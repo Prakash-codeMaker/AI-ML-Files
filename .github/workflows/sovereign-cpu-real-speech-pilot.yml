@@ -7,7 +7,6 @@ on:
     paths:
       - "sovereign_speech_lab/run_cpu_pilot.py"
       - "requirements.txt"
-      - ".github/workflows/sovereign-cpu-real-speech-pilot.yml"
   workflow_dispatch:
 
 permissions:
