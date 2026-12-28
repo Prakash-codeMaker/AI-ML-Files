@@ -1,6 +1,6 @@
 import unittest
 
-from transcribe import normalize_language, resolve_engine
+from transcribe import normalize_language, resolve_engine, transcribe_one
 
 
 class LanguageResolutionTests(unittest.TestCase):
@@ -72,6 +72,49 @@ class RoutingTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             resolve_engine("Hindi", "turbo")
 
+
+
+
+class _FakeStreamingSession:
+    def __init__(self):
+        self.text = ""
+        self.accepted = []
+
+    def accept(self, chunk):
+        self.accepted.append(len(chunk))
+        self.text = f"partial-{len(self.accepted)}"
+
+    def finish(self):
+        return "final transcript"
+
+
+class _FakeStreamingModel:
+    def __init__(self):
+        self.session = _FakeStreamingSession()
+        self.language = None
+
+    def stream(self, language):
+        self.language = language
+        return self.session
+
+
+class StreamingExecutionTests(unittest.TestCase):
+    def test_emits_incremental_partials_and_measures_first_partial(self):
+        model = _FakeStreamingModel()
+        route = resolve_engine("Hindi", "streaming")
+        updates = []
+        audio = [0.0] * 11000  # 2 full 320 ms chunks and one final partial chunk
+        text, elapsed, first_partial_ms = transcribe_one(
+            model, route, audio, duration=11000 / 16000,
+            on_partial=updates.append,
+        )
+        self.assertEqual(model.language, "hi")
+        self.assertEqual(model.session.accepted, [5120, 5120, 760])
+        self.assertEqual(text, "final transcript")
+        self.assertEqual(updates, ["partial-1", "partial-2", "partial-3", "final transcript"])
+        self.assertIsNotNone(first_partial_ms)
+        self.assertGreaterEqual(first_partial_ms, 0.0)
+        self.assertGreaterEqual(elapsed * 1000.0, first_partial_ms)
 
 if __name__ == "__main__":
     unittest.main()

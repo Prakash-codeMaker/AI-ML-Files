@@ -266,8 +266,9 @@ def load_pravega(language: str, decoder: str, threads: int, offline: bool = Fals
 def transcribe_one(
     model: Any, route: dict[str, str], audio: Any, duration: float,
     on_partial=None,
-) -> tuple[str, float]:
+) -> tuple[str, float, float | None]:
     started = time.perf_counter()
+    first_partial_ms = None
     if route["backend"] == "sravaani_int8":
         stream = model.create_stream()
         stream.accept_waveform(16000, audio)
@@ -281,8 +282,11 @@ def transcribe_one(
         for start in range(0, len(audio), chunk_samples):
             stream.accept(audio[start:start + chunk_samples])
             partial = str(stream.text)
-            if on_partial is not None and partial and partial != last_partial:
-                on_partial(partial)
+            if partial and partial != last_partial:
+                if first_partial_ms is None:
+                    first_partial_ms = (time.perf_counter() - started) * 1000.0
+                if on_partial is not None:
+                    on_partial(partial)
                 last_partial = partial
         text = str(stream.finish())
         if on_partial is not None and text and text != last_partial:
@@ -295,7 +299,7 @@ def transcribe_one(
                 audio, language_code, mode="full", decoding=route["decoder"]
             ))
     elapsed = time.perf_counter() - started
-    return text, elapsed
+    return text, elapsed, first_partial_ms
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -363,7 +367,7 @@ def main(argv: list[str] | None = None) -> int:
                 partial_callback = lambda partial: print(
                     "\r" + partial, end="", file=sys.stdout, flush=True
                 )
-            text, inference_seconds = transcribe_one(
+            text, inference_seconds, first_partial_ms = transcribe_one(
                 model, route, audio, duration, on_partial=partial_callback
             )
             results.append({
@@ -376,6 +380,7 @@ def main(argv: list[str] | None = None) -> int:
                 "audio_seconds": duration,
                 "preprocess_ms": round(meta["preprocess_ms"], 3),
                 "inference_ms": round(inference_seconds * 1000.0, 3),
+                "first_partial_ms": None if first_partial_ms is None else round(first_partial_ms, 3),
                 "real_time_factor": round(inference_seconds / duration, 5),
                 "model_load_seconds": round(model_load_seconds, 3),
             })
@@ -397,9 +402,13 @@ def main(argv: list[str] | None = None) -> int:
                     if len(results) > 1:
                         print(f"\n[{item['file']}]")
                     print(item["transcript"])
+                partial_note = (
+                    f" | first partial {item['first_partial_ms']:.1f} ms"
+                    if item["first_partial_ms"] is not None else ""
+                )
                 print(
-                    f"[{item['backend']} | {item['inference_ms']:.1f} ms | "
-                    f"RTF {item['real_time_factor']:.3f}]",
+                    f"[{item['backend']} | {item['inference_ms']:.1f} ms"
+                    f"{partial_note} | RTF {item['real_time_factor']:.3f}]",
                     file=sys.stderr,
                 )
         return 0
