@@ -14,7 +14,12 @@ from datasets import Audio, load_dataset
 
 from transcribe import FLEURS_LANGUAGES, INDICCONFORMER_LANGUAGES, main
 
-TEST_LANGUAGES = ("assamese", "gujarati", "urdu")
+TEST_BACKENDS = {
+    "assamese": "indicconformer_int8",
+    "gujarati": "indicconformer_int8",
+    "urdu": "indicconformer_int8",
+    "odia": "odia_int8",
+}
 SEED_REVISION = "70bb2e84b976b7e960aa89f1c648e09c59f894dd"
 
 
@@ -55,11 +60,11 @@ def first_audio(language: str):
 
 
 def main_test():
-    if set(TEST_LANGUAGES) != INDICCONFORMER_LANGUAGES:
-        raise RuntimeError("Test language coverage differs from the pinned fast-route allowlist")
+    if set(INDICCONFORMER_LANGUAGES) != {"assamese", "gujarati", "urdu"}:
+        raise RuntimeError("IndicConformer fast-route allowlist changed unexpectedly")
     records = []
     with tempfile.TemporaryDirectory(prefix="sovereign-fast-ctc-") as tmp:
-        for language in TEST_LANGUAGES:
+        for language, expected_backend in TEST_BACKENDS.items():
             audio = first_audio(language)
             wav = Path(tmp) / f"{language}.wav"
             sf.write(wav, audio, 16000, subtype="PCM_16")
@@ -73,7 +78,7 @@ def main_test():
                 raise RuntimeError(f"CLI failed for {language}: exit={code}")
             payload = json.loads(stdout.getvalue())
             result = payload["results"][0]
-            if payload["route"]["backend"] != "indicconformer_int8":
+            if payload["route"]["backend"] != expected_backend:
                 raise RuntimeError(f"{language} routed to unexpected backend {payload['route']}")
             if not result["transcript"].strip():
                 raise RuntimeError(f"{language} produced an empty transcript")
@@ -87,7 +92,7 @@ def main_test():
                 "transcript_nonempty": True,
             })
             print(json.dumps(records[-1], ensure_ascii=False), flush=True)
-    print("[PASS] fast IndicConformer CLI produced non-empty output on all 3 real FLEURS clips")
+    print("[PASS] fast INT8 CLI produced non-empty output on all 4 real FLEURS clips")
 
 
 if __name__ == "__main__":

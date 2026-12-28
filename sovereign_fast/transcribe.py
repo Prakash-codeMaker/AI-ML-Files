@@ -36,6 +36,12 @@ SRAVAANI_LANGUAGES = {
     "marathi", "punjabi", "tamil", "telugu",
 }
 INDICCONFORMER_LANGUAGES = {"assamese", "gujarati", "urdu"}
+ODIA_INT8_REPO = "sachinmallick/openflow-odia-asr-int8"
+ODIA_INT8_REV = "eee9033d4c4b4b3a7548b1ac70671ce5126707b0"
+ODIA_INT8_SHA256 = {
+    "or/model.onnx": "c6a4a6cae413ca50f679b325fafd7cbb9347952505230f4f0d8b6ea3c5adcc2e",
+    "or/vocab.json": "69fb197067f139f7961e70fed986274f366c7d1c26f777aada635f6237b75d43",
+}
 LANGUAGE_ALIASES = {
     "as": "assamese", "as_in": "assamese",
     "bn": "bengali", "bn_in": "bengali",
@@ -113,6 +119,13 @@ def resolve_engine(language: str, mode: str = "fast") -> dict[str, str]:
             "decoder": "greedy",
             "language": language,
             "reason": "paired FLEURS CPU validation found lower latency and lower WER/CER than Pravega greedy on this language cohort",
+        }
+    if mode == "fast" and language == "odia":
+        return {
+            "backend": "odia_int8",
+            "decoder": "greedy",
+            "language": language,
+            "reason": "Odia-specific INT8 CTC beat Pravega greedy on matched FLEURS validation clips",
         }
     decoder = "beam" if mode == "accuracy" else "greedy"
     reason = (
@@ -264,6 +277,30 @@ def load_indicconformer(language: str, threads: int, offline: bool = False):
     return model, str(directory)
 
 
+def load_odia_int8(threads: int, offline: bool = False):
+    """Load the pinned Odia-specific INT8 CTC model with CPU ONNX Runtime."""
+    try:
+        from odia_ctc import load_odia_model
+    except ImportError as exc:
+        raise RuntimeError(
+            "Odia fast mode requires onnxruntime and the Odia CTC runtime. "
+            "Install with: pip install -r sovereign_fast/requirements-odia.txt"
+        ) from exc
+    try:
+        return load_odia_model(
+            threads=threads,
+            offline=offline,
+            repo_id=ODIA_INT8_REPO,
+            revision=ODIA_INT8_REV,
+            expected_sha256=ODIA_INT8_SHA256,
+        )
+    except ImportError as exc:
+        raise RuntimeError(
+            "Odia fast mode requires ONNX Runtime. "
+            "Install with: pip install -r sovereign_fast/requirements-odia.txt"
+        ) from exc
+
+
 def load_pravega(language: str, decoder: str, threads: int, offline: bool = False):
     os.environ.setdefault("OMP_NUM_THREADS", str(threads))
     os.environ.setdefault("MKL_NUM_THREADS", str(threads))
@@ -325,6 +362,9 @@ def transcribe_one(
         stream.accept_waveform(16000, audio)
         model.decode_stream(stream)
         text = str(stream.result.text)
+    elif route["backend"] == "odia_int8":
+        from odia_ctc import transcribe_odia
+        text = transcribe_odia(model, audio)
     elif route["backend"] == "pravega_streaming":
         _, language_code = FLEURS_LANGUAGES[route["language"]]
         stream = model.stream(language_code)
@@ -367,7 +407,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--mode", choices=("fast", "streaming", "balanced", "accuracy"), default="fast",
-        help="fast: SraVaani INT8 or IndicConformer INT8 where validated; streaming: incremental Pravega partials; "
+        help="fast: SraVaani/IndicConformer INT8 where validated; streaming: incremental Pravega partials; "
              "balanced: Pravega full-context greedy; accuracy: Pravega beam+LM. Default: fast.",
     )
     parser.add_argument(
@@ -400,6 +440,9 @@ def main(argv: list[str] | None = None) -> int:
         elif route["backend"] == "indicconformer_int8":
             model, model_path = load_indicconformer(language, args.threads, args.offline)
             model_name = "IndicConformer INT8 CTC (Sherpa-ONNX CPU)"
+        elif route["backend"] == "odia_int8":
+            model, model_path = load_odia_int8(args.threads, args.offline)
+            model_name = "Odia IndicConformer INT8 CTC (ONNX Runtime CPU)"
         else:
             model, model_path = load_pravega(
                 language, route["decoder"], args.threads, args.offline

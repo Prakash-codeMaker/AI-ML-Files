@@ -6,7 +6,7 @@ A local CPU transcription CLI for Assamese, Bengali, Gujarati, Hindi, Kannada, M
 
 | Mode | Bengali, Hindi, Kannada, Malayalam, Marathi, Punjabi, Tamil, Telugu | Assamese, Gujarati, Urdu | Odia |
 |---|---|---|---|
-| **fast** (default) | SraVaani 1.5 INT8 | IndicConformer CTC INT8 | Pravega greedy fallback |
+| **fast** (default) | SraVaani 1.5 INT8 | IndicConformer CTC INT8 | Odia specialist INT8 CTC |
 | **streaming** | Pravega incremental | Pravega incremental | Pravega incremental |
 | **balanced** | Pravega full-context greedy | Pravega full-context greedy | Pravega full-context greedy |
 | **accuracy** | Pravega beam + LM | Pravega beam + LM | Pravega beam + LM |
@@ -27,7 +27,7 @@ A seeded reservoir sample of 30 FLEURS validation clips per language (90 clips t
 
 IndicConformer was about **2.9× faster than Pravega greedy** and **4.9× faster than beam+LM** by median inference time on that runner. Versus greedy, paired 5,000-replicate clip-bootstrap deltas (IndicConformer minus Pravega) were -3.36 WER points (95% CI [-5.33, -1.50]) and -2.15 CER points ([-2.98, -1.40]). Versus beam+LM, CER improved by 1.32 points ([-2.03, -0.60]); the WER interval [-2.98, +0.61] includes zero. Per-language candidate scores: Assamese 20.96% WER / 7.29% CER; Gujarati 19.32% / 6.09%; Urdu 19.12% / 6.21%.
 
-This is small-sample FLEURS validation development evidence, not a final independent test. The pinned FLEURS revision has no speaker IDs, so confidence intervals use clip bootstrap. FLEURS test remains sealed. CLI routing uses the candidate only for these three languages pending an independent speaker-disjoint evaluation.
+This is small-sample FLEURS validation development evidence, not a final independent test. The pinned FLEURS revision has no speaker IDs, so confidence intervals use clip bootstrap. FLEURS test remains sealed. CLI fast routing also uses the Odia-specific INT8 specialist. The route remains a development choice pending an independent speaker-disjoint evaluation.
 
 ## SraVaani fast profile trade-off
 
@@ -43,13 +43,17 @@ The Pravega model card reports 320 ms streaming chunks, with pooled test CER 13.
 
 ## Odia candidate status
 
-The Odia-specific INT8 candidate `sachinmallick/openflow-odia-asr-int8` scored 18.20% WER / 5.70% CER with 0.323 s median latency on 30 matched Odia clips, versus Pravega greedy at 22.06% / 8.20% and 0.784 s. The broad IndicConformer export is being compared with this specialist on the exact same Odia sample. Until that head-to-head finishes, fast mode keeps Pravega for Odia.
+The Odia-specific INT8 candidate `sachinmallick/openflow-odia-asr-int8` was evaluated in two matched 30-clip FLEURS validation experiments. In the direct broad-vs-specialist run it achieved 18.20% WER / 5.70% CER at 0.191 s median inference, versus Pravega greedy at 22.06% / 8.20% and 0.707 s. The broad shared IndicConformer export achieved 23.90% / 11.30% at 0.161 s. Specialist-minus-Pravega-greedy paired 95% CIs were -3.86 pp WER ([-6.69,-1.20]) and -2.50 pp CER ([-3.60,-1.44]); specialist-minus-broad intervals included zero, so the specialist's apparent accuracy advantage over the shared export is not decisive on 30 clips. It is used as the Odia fast option because it is much more accurate than the Pravega greedy fallback in this sample while remaining several times faster. Keep this route provisional pending speaker-disjoint evaluation.
 
 ## Install
 
 Python 3.11 is recommended. For fast-mode SraVaani and IndicConformer on Sherpa-ONNX:
 
     python -m pip install -r sovereign_fast/requirements-sravaani.txt
+
+For Odia fast-mode specialist inference:
+
+    python -m pip install -r sovereign_fast/requirements-odia.txt
 
 For Pravega streaming, balanced and accuracy modes, install CPU-only PyTorch first, then the Pravega requirements:
 
@@ -62,6 +66,7 @@ For Pravega streaming, balanced and accuracy modes, install CPU-only PyTorch fir
     python sovereign_fast/transcribe.py recording.wav --language Assamese --mode fast
     python sovereign_fast/transcribe.py recording.wav --language Gujarati --mode fast
     python sovereign_fast/transcribe.py recording.wav --language Urdu --mode fast
+    python sovereign_fast/transcribe.py recording.wav --language Odia --mode fast
     python sovereign_fast/transcribe.py recording.wav --language Hindi --mode streaming
     python sovereign_fast/transcribe.py recording.wav --language Odia --mode accuracy
 

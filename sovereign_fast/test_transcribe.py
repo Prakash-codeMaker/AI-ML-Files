@@ -52,6 +52,11 @@ class RoutingTests(unittest.TestCase):
         self.assertEqual(route["backend"], "pravega")
         self.assertEqual(route["decoder"], "greedy")
 
+    def test_fast_mode_uses_odia_specialist_int8(self):
+        route = resolve_engine("Odia", "fast")
+        self.assertEqual(route["backend"], "odia_int8")
+        self.assertEqual(route["decoder"], "greedy")
+
     def test_streaming_mode_uses_pravega_streaming_for_all_languages(self):
         for language in ("Assamese", "Bengali", "Gujarati", "Hindi",
                          "Kannada", "Malayalam", "Marathi", "Odia",
