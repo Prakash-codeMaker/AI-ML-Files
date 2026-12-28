@@ -43,7 +43,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: sovereign-odia-broad-specialist-\${{ github.run_id }}
+          name: sovereign-odia-broad-specialist
           path: reports/odia_broad_vs_specialist.json
           if-no-files-found: warn
           retention-days: 7
