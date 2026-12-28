@@ -1,0 +1,53 @@
+name: SOVEREIGN IndicConformer vs SraVaani — 8-language CPU benchmark
+
+on:
+  push:
+    branches:
+      - sovereign-cpu-real-speech-pilot-2026-12-28
+    paths:
+      - "sovereign_speech_lab/benchmark_indicconformer_sra_8lang.py"
+      - ".github/workflows/sovereign-indicconformer-sra-8lang.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sovereign-indicconformer-sra-8lang
+  cancel-in-progress: false
+
+jobs:
+  cpu-eight-language:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      OMP_NUM_THREADS: "4"
+      MKL_NUM_THREADS: "4"
+      TOKENIZERS_PARALLELISM: "false"
+      HF_HUB_DISABLE_TELEMETRY: "1"
+    steps:
+      - name: Checkout isolated pilot branch
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install CPU-only PyTorch
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.6,<3"
+      - name: Install benchmark dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Run exact-match eight-language comparison
+        run: python sovereign_speech_lab/benchmark_indicconformer_sra_8lang.py
+      - name: Upload metrics and predictions only (no source audio)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sovereign-indicconformer-sra-8lang
+          path: |
+            reports_indicconformer_8lang/metrics.json
+            reports_indicconformer_8lang/report.md
+            reports_indicconformer_8lang/predictions.jsonl
+          if-no-files-found: warn
+          retention-days: 7
