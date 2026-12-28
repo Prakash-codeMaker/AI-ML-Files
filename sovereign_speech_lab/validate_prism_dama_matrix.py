@@ -52,6 +52,15 @@ def validate_matrix(matrix: dict) -> dict:
     }:
         errors.append("the matched adapter budget must cover LoRA, DAMA and PRISM")
 
+    prism_protocol = matrix.get("prism_reference_protocol", {})
+    required_ablations = {"E03", "E04", "E05", "E06", "E07"}
+    configured_ablations = {
+        item.get("id") for item in prism_protocol.get("required_ablations", [])
+        if isinstance(item, dict)
+    }
+    if not required_ablations.issubset(configured_ablations):
+        errors.append("PRISM reference protocol is missing one or more required ablations E03-E07")
+
     if errors:
         return {
             "protocol_validation": "FAIL",
@@ -89,15 +98,6 @@ def validate_matrix(matrix: dict) -> dict:
         blockers.append("normalization policy is missing")
     if not common.get("pilot_update_cap") or not common.get("effective_batch_size_clips"):
         blockers.append("common optimization exposure is incomplete")
-
-    prism_protocol = matrix.get("prism_reference_protocol", {})
-    required_ablations = {"E03", "E04", "E05", "E06", "E07"}
-    configured_ablations = {
-        item.get("id") for item in prism_protocol.get("required_ablations", [])
-        if isinstance(item, dict)
-    }
-    if not required_ablations.issubset(configured_ablations):
-        errors.append("PRISM reference protocol is missing one or more required ablations E03-E07")
 
     statuses = {a["id"]: a.get("status", "") for a in arms if isinstance(a, dict)}
     if statuses.get("prism_original") != "ready":
