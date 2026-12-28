@@ -40,7 +40,7 @@ Transcribe several files while loading the selected model only once:
 
     python sovereign_fast/transcribe.py a.wav b.wav c.wav --language Hindi --mode fast --json
 
-The CLI reads WAV/FLAC, converts stereo to mono, resamples to 16 kHz, reports preprocessing, model initialization and inference times separately, and reports real-time factor. Model downloads are pinned to immutable revisions; the four SraVaani INT8 files are SHA-256 checked.
+The CLI reads WAV/FLAC, converts stereo to mono, resamples to 16 kHz, reports preprocessing, model initialization and inference times separately, reports real-time factor, and includes time-to-first-partial for streaming mode. Model downloads are pinned to immutable revisions; the four SraVaani INT8 files are SHA-256 checked.
 
 Use --offline after the models have been cached. Use --threads 2 or --threads 4 to tune CPU use for the target machine.
 
