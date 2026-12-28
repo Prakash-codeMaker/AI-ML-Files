@@ -13,7 +13,7 @@ from pathlib import Path
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", required=True,
-                        help="IndicVoices config, e.g. assamese, bengali, hindi or odia")
+                        help="Exact config name from the accepted revision metadata; do not guess language labels")
     parser.add_argument("--split", choices=("train", "valid"), default="valid")
     parser.add_argument("--revision", required=True,
                         help="Immutable dataset commit SHA")
