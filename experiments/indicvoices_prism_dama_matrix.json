@@ -4,25 +4,74 @@
   "status": "protocol_only_not_executable",
   "dataset": {
     "id": "ai4bharat/IndicVoices",
-    "hub_revision": null,
-    "declared_license": "CC-BY-4.0 metadata on Hub card only; verify every exact release/source component",
-    "access_status": "gated_acceptance_required",
+    "hub_revision": "c96f9088f138cf89d419da7e8e643e1f05c00a87",
+    "declared_license": "CC-BY-4.0 in public dataset-card frontmatter; account holder must inspect/accept current gated conditions",
+    "access_status": "gated_acceptance_required_account_acceptance_not_verifiable_by_connected_tool",
     "publisher_splits": {
       "train": "train",
       "validation": "valid",
       "official_test": null
     },
-    "reference_field": null,
+    "reference_field": "text",
     "source_audio_status": "not_downloaded",
-    "speaker_identity_status": "must_be_verified_from_accepted_dataset_schema",
+    "speaker_identity_status": "speaker_id_field_present_but_cross_config_uniqueness_semantics_unverified",
     "target_languages": [
       "Assamese",
       "Bengali",
       "Hindi",
       "Odia"
     ],
-    "config_names_status": "must_be_read_from_accepted_revision_metadata",
-    "per_row_license_policy": "require license and license_source in each canonical input row; preserve per-row values after operator review; do not infer from card tag alone"
+    "config_names_status": "verified_from_public_dataset_card_at_pinned_readme_revision",
+    "per_row_license_policy": "card indicates CC-BY-4.0 for dataset repo; retain explicit operator-reviewed licence provenance on each row; do not infer rights beyond card/terms",
+    "configurations": [
+      "assamese",
+      "bengali",
+      "hindi",
+      "odia"
+    ],
+    "reference_field_status": "verified_from_public_dataset_card_metadata; confirm again through authenticated schema inspection",
+    "speaker_identity_evidence": "Public dataset card lists speaker_id:string in all four target configs; no cross-config uniqueness guarantee found.",
+    "feature_schema": {
+      "audio_filepath": "audio",
+      "text": "string",
+      "duration": "float64",
+      "lang": "string",
+      "samples": "int64",
+      "verbatim": "string",
+      "normalized": "string",
+      "speaker_id": "string",
+      "scenario": "string",
+      "task_name": "string",
+      "gender": "string",
+      "age_group": "string",
+      "job_type": "string",
+      "qualification": "string",
+      "area": "string",
+      "district": "string",
+      "state": "string",
+      "occupation": "string",
+      "verification_report": "string",
+      "unsanitized_verbatim": "string",
+      "unsanitized_normalized": "string"
+    },
+    "published_split_counts": {
+      "assamese": {
+        "valid": 5062,
+        "train": 469187
+      },
+      "bengali": {
+        "valid": 4009,
+        "train": 335367
+      },
+      "hindi": {
+        "valid": 5530,
+        "train": 445160
+      },
+      "odia": {
+        "valid": 5245,
+        "train": 394263
+      }
+    }
   },
   "split": {
     "policy": "publisher_train plus speaker-disjoint dev/test derived from publisher_valid; use a private HMAC key to pseudonymize speaker and source-row identifiers in output manifests",
@@ -32,7 +81,7 @@
     "cross_source_overlap_policy": "keep publisher_train; exclude all publisher_valid rows for any speaker appearing in train",
     "minimum_speakers_per_language_per_split": 1,
     "derived_eval_names_are_official_test": false,
-    "speaker_scope_status": "unverified; operator must choose global or language only after confirming ID semantics from dataset documentation"
+    "speaker_scope_status": "pending confirmation whether speaker_id is unique globally across language configurations; global is conservative for matching ids but may conflate language-local IDs"
   },
   "backbone": {
     "model_id": null,
@@ -53,7 +102,7 @@
     "hyperparameter_selection": "DEV only; equal search-trial budget per arm; record all tried configurations",
     "checkpoint_selection": "best DEV checkpoint under predeclared primary metric; TEST opened once after all arms and policies freeze",
     "audio_sample_rate_hz": 16000,
-    "reference_field": null,
+    "reference_field": "text",
     "normalization_policy": "NFC; preserve native script and diacritics; freeze punctuation/number policy before training",
     "primary_metrics": [
       "micro_WER",
