@@ -358,8 +358,8 @@ def main() -> int:
     parser.add_argument("--seed", type=int, default=20261229)
     parser.add_argument("--test-fraction", type=float, default=0.5,
                         help="Fraction of eligible valid speakers assigned to derived test.")
-    parser.add_argument("--speaker-scope", choices=("global", "language"), default="global",
-                        help="Use language scope only if IDs are documented as language-local.")
+    parser.add_argument("--speaker-scope", choices=("global", "language"), required=True,
+                        help="Choose only after verifying whether speaker IDs are global or language-local.")
     parser.add_argument("--reference-field", required=True,
                         help="Exact transcript field verified from the accepted dataset schema.")
     parser.add_argument("--min-speakers-per-language", type=int, default=1)
