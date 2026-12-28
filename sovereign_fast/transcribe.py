@@ -264,10 +264,12 @@ def transcribe_one(model: Any, route: dict[str, str], audio: Any, duration: floa
         model.decode_stream(stream)
         text = str(stream.result.text)
     else:
+        import torch
         _, language_code = FLEURS_LANGUAGES[route["language"]]
-        text = str(model.transcribe(
-            audio, language_code, mode="full", decoding=route["decoder"]
-        ))
+        with torch.inference_mode():
+            text = str(model.transcribe(
+                audio, language_code, mode="full", decoding=route["decoder"]
+            ))
     elapsed = time.perf_counter() - started
     return text, elapsed
 
@@ -308,10 +310,9 @@ def main(argv: list[str] | None = None) -> int:
     try:
         language = normalize_language(args.language)
         route = resolve_engine(language, args.mode)
-        audio_items = []
         for path in args.audio:
-            audio, duration, meta = read_audio(path)
-            audio_items.append((path, audio, duration, meta))
+            if not Path(path).expanduser().is_file():
+                raise FileNotFoundError(f"Audio file not found: {path}")
 
         load_started = time.perf_counter()
         if route["backend"] == "sravaani_int8":
@@ -326,7 +327,8 @@ def main(argv: list[str] | None = None) -> int:
         model_load_seconds = time.perf_counter() - load_started
 
         results = []
-        for path, audio, duration, meta in audio_items:
+        for path in args.audio:
+            audio, duration, meta = read_audio(path)
             text, inference_seconds = transcribe_one(model, route, audio, duration)
             results.append({
                 "file": str(path),
@@ -362,7 +364,7 @@ def main(argv: list[str] | None = None) -> int:
                     file=sys.stderr,
                 )
         return 0
-    except (FileNotFoundError, ValueError, RuntimeError) as exc:
+    except (FileNotFoundError, ValueError, RuntimeError, OSError, ImportError) as exc:
         print(f"sovereign-asr: {exc}", file=sys.stderr)
         return 2
 
