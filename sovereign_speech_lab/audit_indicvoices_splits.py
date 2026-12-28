@@ -45,21 +45,21 @@ def audit_split_dir(directory: Path):
         speakers = set()
         audio_hashes = set()
         for index, row in enumerate(rows, 1):
-            for field in ("record_id", "source_row_id", "language",
-                          "speaker_key_sha256", "audio_sha256", "split"):
+            for field in ("record_id", "source_row_key_hmac_sha256", "language",
+                          "speaker_key_hmac_sha256", "audio_sha256", "split"):
                 if row.get(field) in (None, ""):
                     raise ValueError(f"{split}.jsonl row {index}: missing {field}")
             if row["split"] != split:
                 raise ValueError(
                     f"{split}.jsonl row {index}: row.split={row['split']!r}"
                 )
-            if not SHA256_RE.fullmatch(str(row["speaker_key_sha256"])):
+            if not SHA256_RE.fullmatch(str(row["speaker_key_hmac_sha256"])):
                 raise ValueError(f"{split}.jsonl row {index}: invalid speaker hash")
             if not SHA256_RE.fullmatch(str(row["audio_sha256"])):
                 raise ValueError(f"{split}.jsonl row {index}: invalid audio hash")
-            if row.get("speaker_id") is not None:
+            if row.get("speaker_id") is not None or row.get("source_row_id") is not None:
                 raise ValueError(
-                    f"{split}.jsonl row {index}: raw speaker_id must not be exported"
+                    f"{split}.jsonl row {index}: raw speaker/source IDs must not be exported"
                 )
             expected_source = "train" if split == "train" else "valid"
             if row.get("source_split") != expected_source:
@@ -67,7 +67,7 @@ def audit_split_dir(directory: Path):
                     f"{split}.jsonl row {index}: expected source_split={expected_source!r}"
                 )
             record_id = str(row["record_id"])
-            source_row_id = str(row["source_row_id"])
+            source_row_id = str(row["source_row_key_hmac_sha256"])
             if record_id in record_ids:
                 raise ValueError(f"duplicate record_id: {record_id}")
             if source_row_id in source_rows:
@@ -77,7 +77,7 @@ def audit_split_dir(directory: Path):
             audio_hash = str(row["audio_sha256"])
             if audio_hash in audio_hashes:
                 raise ValueError(f"{split}.jsonl row {index}: duplicate audio hash {audio_hash}")
-            speakers.add(str(row["speaker_key_sha256"]))
+            speakers.add(str(row["speaker_key_hmac_sha256"]))
             audio_hashes.add(audio_hash)
             stat = by_language[str(row["language"]).lower()][split]
             stat["rows"] += 1
@@ -97,6 +97,8 @@ def audit_split_dir(directory: Path):
 
     report = {
         "status": "PASS",
+        "raw_speaker_ids_exported": False,
+        "raw_source_row_ids_exported": False,
         "files": {split: str(directory / f"{split}.jsonl") for split in expected},
         "rows": {split: len(loaded[split]) for split in expected},
         "speakers": {split: len(speaker_sets[split]) for split in expected},
