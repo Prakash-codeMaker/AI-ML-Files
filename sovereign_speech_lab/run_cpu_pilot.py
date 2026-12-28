@@ -112,19 +112,40 @@ def token_confidence_features(log_probs):
       "confidence_p10_probability":float(np.percentile(probs,10)),
       "confidence_fraction_probability_below_0_2":float(np.mean(probs<0.2))}
 
-def load_fleurs(n):
+def load_fleurs(n,seed=20261228):
     rows=[]
+    population={}
     for name,(config,code) in LANGS.items():
         print(f"[data] loading {name}/{config} validation",flush=True)
         ds=load_dataset("google/fleurs",name=config,split="validation",revision=FLEURS_REV,streaming=True)
         try:
             ds=ds.cast_column("audio",Audio(sampling_rate=16000,decode=False))
         except Exception: pass
-        count=0
+        seed_material=int(hashlib.sha256(config.encode("utf-8")).hexdigest()[:8],16)
+        rng=random.Random(int(seed)+seed_material)
+        reservoir=[]; eligible=0
         for idx,row in enumerate(ds):
-            a=row["audio"]
+            ref=row.get("transcription") or row.get("raw_transcription") or ""
+            if not ref: continue
+            candidate={
+              "row_index":idx,"audio_payload":row.get("audio"),
+              "reference":str(ref),"source_sample_id":str(row.get("id",idx)),
+              "speaker_id":None if row.get("speaker_id") is None else str(row.get("speaker_id")),
+              "gender":row.get("gender")
+            }
+            if len(reservoir)<n:
+                reservoir.append(candidate)
+            else:
+                j=rng.randrange(eligible+1)
+                if j<n: reservoir[j]=candidate
+            eligible+=1
+        if eligible<n: raise RuntimeError(f"Only {eligible}/{n} eligible clips loaded for {name}")
+        population[name]=eligible
+        print(f"[data] {name}: sampled {n} of {eligible} eligible validation clips by seeded reservoir sampling",flush=True)
+        for item in sorted(reservoir,key=lambda x:x["row_index"]):
+            a=item["audio_payload"]
             if not isinstance(a,dict):
-                raise RuntimeError(f"Unexpected audio payload for {name} row {idx}: {type(a)}")
+                raise RuntimeError(f"Unexpected audio payload for {name} row {item['row_index']}: {type(a)}")
             if a.get("array") is not None:
                 audio=np.asarray(a["array"],dtype=np.float32)
                 sr=int(a.get("sampling_rate",16000))
@@ -133,21 +154,16 @@ def load_fleurs(n):
             elif a.get("path"):
                 audio,sr=sf.read(a["path"],dtype="float32",always_2d=False)
             else:
-                raise RuntimeError(f"Audio bytes/path missing for {name} row {idx}: keys={list(a)}")
+                raise RuntimeError(f"Audio bytes/path missing for {name} row {item['row_index']}: keys={list(a)}")
             if audio.ndim==2: audio=audio.mean(axis=1)
             if sr!=16000: raise RuntimeError(f"Expected 16kHz, got {sr} for {name}")
-            ref=row.get("transcription") or row.get("raw_transcription") or ""
-            if not ref: continue
             audio=np.ascontiguousarray(audio.reshape(-1),dtype=np.float32)
             rows.append({"language":name,"code":code,"config":config,
-                         "sample_id":f"{config}:{idx}","source_sample_id":str(row.get("id",idx)),
-                         "dataset_row_index":idx,
+                         "sample_id":f"{config}:{item['row_index']}","source_sample_id":item["source_sample_id"],
+                         "dataset_row_index":item["row_index"],"speaker_id":item["speaker_id"],
+                         "gender":item["gender"],"sampling_population":eligible,
                          "audio_sha256":hashlib.sha256(audio.tobytes()).hexdigest(),
-                         "audio":audio,"reference":str(ref),"duration":len(audio)/16000})
-            count+=1
-            if count>=n: break
-        if count<n: raise RuntimeError(f"Only {count}/{n} clips loaded for {name}")
-        print(f"[data] {name}: {count} clips",flush=True)
+                         "audio":audio,"reference":item["reference"],"duration":len(audio)/16000})
     return rows
 
 def load_pravega():
@@ -186,16 +202,16 @@ def load_sravaani():
         feature_dim=128,decoding_method="greedy_search",provider="cpu",model_type="nemo_transducer")
     return model,time.perf_counter()-t
 
-def run_pravega(model,rows):
+def run_pravega(model,rows,decoding="beam"):
     out=[]
     for i,r in enumerate(rows,1):
         t=time.perf_counter()
-        hyp=model.transcribe(r["audio"],r["code"],mode="full",decoding="beam")
+        hyp=model.transcribe(r["audio"],r["code"],mode="full",decoding=decoding)
         elapsed=time.perf_counter()-t
-        out.append({k:v for k,v in r.items() if k!="audio"}|{"model":"Pravega-v1-beam-LM-full-context",
+        out.append({k:v for k,v in r.items() if k!="audio"}|{"model":f"Pravega-v1-{decoding}-full-context",
           "hypothesis":str(hyp),"latency_seconds":elapsed,"rtf":elapsed/max(r["duration"],1e-9)}|
           waveform_quality_features(r["audio"])|error_counts(r["reference"],str(hyp)))
-        if i%12==0 or i==len(rows): print(f"[Pravega beam+LM] {i}/{len(rows)}",flush=True)
+        if i%12==0 or i==len(rows): print(f"[Pravega {decoding}] {i}/{len(rows)}",flush=True)
     return out
 
 def run_sravaani(model,rows):
@@ -224,26 +240,40 @@ def _group_arrays(rows):
       "rc":np.asarray([r["reference_chars"] for r in rows],dtype=np.float64),
     }
 
+def _bootstrap_indices(rows,rng):
+    """Resample speakers as clusters when speaker IDs are present; else clips."""
+    speaker_ids=[r.get("speaker_id") for r in rows]
+    if rows and all(v is not None for v in speaker_ids):
+        groups={}
+        for i,speaker in enumerate(speaker_ids):
+            groups.setdefault(str(speaker),[]).append(i)
+        if len(groups)>1:
+            keys=list(groups)
+            draws=rng.integers(0,len(keys),size=len(keys))
+            return np.asarray([i for draw in draws for i in groups[keys[int(draw)]]],dtype=np.int64)
+    return rng.integers(0,len(rows),size=len(rows))
+
 def _bootstrap_group(rows,seed,n_boot=2000):
     a=_group_arrays(rows); n=len(rows); rng=np.random.default_rng(seed)
     wer=np.empty(n_boot); cer=np.empty(n_boot)
     for b in range(n_boot):
-        ix=rng.integers(0,n,size=n)
+        ix=_bootstrap_indices(rows,rng)
         wer[b]=100*a["we"][ix].sum()/max(a["rw"][ix].sum(),1)
         cer[b]=100*a["ce"][ix].sum()/max(a["rc"][ix].sum(),1)
     return {"WER":_ci95(wer),"CER":_ci95(cer)}
 
 def _bootstrap_stratified(rows,seed,n_boot=2000):
-    groups={lang:_group_arrays([r for r in rows if r["language"]==lang])
-            for lang in sorted({r["language"] for r in rows})}
+    lang_rows={lang:[r for r in rows if r["language"]==lang]
+               for lang in sorted({r["language"] for r in rows})}
+    groups={lang:_group_arrays(g) for lang,g in lang_rows.items()}
     rng=np.random.default_rng(seed)
     vals={k:np.empty(n_boot) for k in
           ("micro_WER","micro_CER","macro_WER","macro_CER")}
     for b in range(n_boot):
         sum_we=sum_rw=sum_ce=sum_rc=0.0
         lang_wer=[]; lang_cer=[]
-        for a in groups.values():
-            n=len(a["we"]); ix=rng.integers(0,n,size=n)
+        for lang,a in groups.items():
+            ix=_bootstrap_indices(lang_rows[lang],rng)
             we=float(a["we"][ix].sum()); rw=float(a["rw"][ix].sum())
             ce=float(a["ce"][ix].sum()); rc=float(a["rc"][ix].sum())
             sum_we+=we; sum_rw+=rw; sum_ce+=ce; sum_rc+=rc
@@ -254,7 +284,7 @@ def _bootstrap_stratified(rows,seed,n_boot=2000):
         vals["macro_CER"][b]=statistics.mean(lang_cer)
     return {k:_ci95(v) for k,v in vals.items()}
 
-def paired_model_delta(pravega_rows,sravaani_rows,seed=20261228,n_boot=5000):
+def paired_model_delta(pravega_rows,sravaani_rows,seed=20261228,n_boot=5000,model_a="Pravega",model_b="SraVaani"):
     pmap={r["audio_sha256"]:r for r in pravega_rows}
     smap={r["audio_sha256"]:r for r in sravaani_rows}
     if len(pmap)!=len(pravega_rows) or len(smap)!=len(sravaani_rows):
@@ -274,6 +304,7 @@ def paired_model_delta(pravega_rows,sravaani_rows,seed=20261228,n_boot=5000):
     for lang in languages:
         g=[(p,s) for p,s in pairs if p["language"]==lang]
         grouped[lang]={
+          "pairs":g,
           "p_we":np.asarray([p["word_edits"] for p,s in g],dtype=np.float64),
           "s_we":np.asarray([s["word_edits"] for p,s in g],dtype=np.float64),
           "rw":np.asarray([p["reference_words"] for p,s in g],dtype=np.float64),
@@ -304,7 +335,7 @@ def paired_model_delta(pravega_rows,sravaani_rows,seed=20261228,n_boot=5000):
         sum_pwe=sum_swe=sum_rw=sum_pce=sum_sce=sum_rc=0.0
         macro_w=[]; macro_c=[]
         for a in grouped.values():
-            n=len(a["rw"]); ix=rng.integers(0,n,size=n)
+            ix=_bootstrap_indices([p for p,s in a["pairs"]],rng)
             pwe=float(a["p_we"][ix].sum()); swe=float(a["s_we"][ix].sum())
             rw=float(a["rw"][ix].sum()); pce=float(a["p_ce"][ix].sum())
             sce=float(a["s_ce"][ix].sum()); rc=float(a["rc"][ix].sum())
@@ -319,10 +350,10 @@ def paired_model_delta(pravega_rows,sravaani_rows,seed=20261228,n_boot=5000):
     intervals={k:_ci95(v) for k,v in draws.items()}
     return {
       "clips":len(pairs),"languages":languages,
-      "delta_definition":"SraVaani INT8 minus Pravega; negative favours SraVaani",
+      "delta_definition":f"{model_b} minus {model_a}; negative favours {model_b}",
       "point_estimate":point,
       "bootstrap_95_ci":intervals,
-      "bootstrap_method":"5,000 paired clip-bootstrap replicates, stratified within language; not speaker-bootstrap",
+      "bootstrap_method":"5,000 paired bootstrap replicates, stratified within language; speaker-cluster resampling where speaker IDs are present, otherwise clip resampling",
       "ci_excludes_zero":{k:bool(v[0]>0 or v[1]<0) for k,v in intervals.items()}
     }
 
@@ -345,6 +376,7 @@ def summarize(rows,seed=20261228):
       "median_latency_seconds":statistics.median(r["latency_seconds"] for r in rows),
       "median_RTF":statistics.median(r["rtf"] for r in rows),
       "bootstrap_95_ci_stratified_by_language":_bootstrap_stratified(rows,seed+50000),
+      "bootstrap_unit":"speaker clusters where IDs are present; clips otherwise",
       "by_language":by}
 
 
@@ -380,12 +412,17 @@ def confidence_quality_summary(rows):
       "quartiles_low_to_high":bins,
       "caution":"Within-SraVaani diagnostic only; scores are not cross-model calibrated and correlation is not a routing result."}
 
-def confidence_aware_router_oof(pravega_rows,sravaani_rows,seed=20261228):
+def confidence_aware_router_oof(pravega_rows,sravaani_rows,seed=20261228,objective="WER"):
     """Five-fold out-of-fold selector; references are labels only, never features."""
+    objective=objective.upper()
+    if objective not in {"WER","CER"}:
+        raise ValueError("objective must be WER or CER")
+    error_key="word_edits" if objective=="WER" else "char_edits"
+    reference_key="reference_words" if objective=="WER" else "reference_chars"
     try:
         from sklearn.impute import SimpleImputer
         from sklearn.linear_model import LogisticRegression
-        from sklearn.model_selection import StratifiedKFold
+        from sklearn.model_selection import StratifiedKFold, StratifiedGroupKFold
         from sklearn.pipeline import make_pipeline
         from sklearn.preprocessing import StandardScaler
     except Exception as e:
@@ -419,31 +456,49 @@ def confidence_aware_router_oof(pravega_rows,sravaani_rows,seed=20261228):
           s.get("audio_active_frame_fraction")]
         X.append([np.nan if v is None else float(v) for v in vals]+
                  [1.0 if p["language"]==l else 0.0 for l in languages])
-        target=1 if s["word_edits"]<p["word_edits"] else 0
+        target=1 if s[error_key]<p[error_key] else 0
         y.append(target); strata.append(f"{p['language']}:{target}")
     X=np.asarray(X,dtype=np.float64); y=np.asarray(y,dtype=np.int64)
-    counts={k:strata.count(k) for k in set(strata)}
-    n_splits=min(5,min(counts.values())) if counts else 0
-    if n_splits<2: return {"status":"skipped","reason":"insufficient examples in language/outcome strata"},[]
-    splitter=StratifiedKFold(n_splits=n_splits,shuffle=True,random_state=seed)
+    has_speaker_ids=all(p.get("speaker_id") is not None for p,s in pairs)
+    if has_speaker_ids:
+        speaker_groups=[str(p["speaker_id"]) for p,s in pairs]
+        groups_per_stratum={}
+        for st,group in zip(strata,speaker_groups):
+            groups_per_stratum.setdefault(st,set()).add(group)
+        n_splits=min(5,min(len(v) for v in groups_per_stratum.values())) if groups_per_stratum else 0
+        if n_splits<2:
+            return {"status":"skipped","reason":"too few distinct speakers in one or more language/outcome strata for speaker-grouped folds"},[]
+        splitter=StratifiedGroupKFold(n_splits=n_splits,shuffle=True,random_state=seed)
+        split_iter=splitter.split(X,strata,groups=speaker_groups)
+        split_method=f"{n_splits}-fold stratified group CV with speakers held out between folds"
+    else:
+        counts={k:strata.count(k) for k in set(strata)}
+        n_splits=min(5,min(counts.values())) if counts else 0
+        if n_splits<2: return {"status":"skipped","reason":"insufficient examples in language/outcome strata"},[]
+        splitter=StratifiedKFold(n_splits=n_splits,shuffle=True,random_state=seed)
+        split_iter=splitter.split(X,strata)
+        split_method=f"{n_splits}-fold stratified clip-level CV; speaker IDs unavailable in sampled rows"
+    splits=list(split_iter)
+    if any(len(np.unique(y[train_ix]))<2 for train_ix,test_ix in splits):
+        return {"status":"skipped","reason":"a cross-validation training fold does not contain both model-winner classes"},[]
     oof_prob=np.full(len(pairs),np.nan); oof_global=np.full(len(pairs),-1,dtype=np.int64)
     oof_lang=np.full(len(pairs),-1,dtype=np.int64); fold_ids=np.full(len(pairs),-1,dtype=np.int64)
     coefficients=[]
-    for fold,(train_ix,test_ix) in enumerate(splitter.split(X,strata),1):
+    for fold,(train_ix,test_ix) in enumerate(splits,1):
         model=make_pipeline(SimpleImputer(strategy="median",keep_empty_features=True),StandardScaler(),
           LogisticRegression(C=0.25,max_iter=2000,class_weight="balanced",random_state=seed))
         model.fit(X[train_ix],y[train_ix]); oof_prob[test_ix]=model.predict_proba(X[test_ix])[:,1]
         fold_ids[test_ix]=fold; coefficients.append(model.named_steps["logisticregression"].coef_[0])
         train_pairs=[pairs[int(i)] for i in train_ix]
-        pw=sum(a["word_edits"] for a,b in train_pairs); sw=sum(b["word_edits"] for a,b in train_pairs)
-        rw=sum(a["reference_words"] for a,b in train_pairs)
+        pw=sum(a[error_key] for a,b in train_pairs); sw=sum(b[error_key] for a,b in train_pairs)
+        rw=sum(a[reference_key] for a,b in train_pairs)
         global_choice=1 if sw/max(1,rw)<pw/max(1,rw) else 0
         oof_global[test_ix]=global_choice
         per_lang={}
         for lang in languages:
             g=[(a,b) for a,b in train_pairs if a["language"]==lang]
-            p_err=sum(a["word_edits"] for a,b in g)/max(1,sum(a["reference_words"] for a,b in g))
-            s_err=sum(b["word_edits"] for a,b in g)/max(1,sum(a["reference_words"] for a,b in g))
+            p_err=sum(a[error_key] for a,b in g)/max(1,sum(a[reference_key] for a,b in g))
+            s_err=sum(b[error_key] for a,b in g)/max(1,sum(a[reference_key] for a,b in g))
             per_lang[lang]=1 if s_err<p_err else 0
         for i in test_ix: oof_lang[i]=per_lang[pairs[int(i)][0]["language"]]
     choices={"always_Pravega":np.zeros(len(pairs),dtype=np.int64),
@@ -460,26 +515,28 @@ def confidence_aware_router_oof(pravega_rows,sravaani_rows,seed=20261228):
           "micro_WER":100*sum(r["word_edits"] for r in selected)/max(1,rw),
           "micro_CER":100*sum(r["char_edits"] for r in selected)/max(1,rc),
           "selected_SraVaani_fraction":float(np.mean(flags))}
-    non_ties=np.asarray([a["word_edits"]!=b["word_edits"] for a,b in pairs],dtype=bool)
-    truth=np.asarray([b["word_edits"]<a["word_edits"] for a,b in pairs],dtype=bool)
+    non_ties=np.asarray([a[error_key]!=b[error_key] for a,b in pairs],dtype=bool)
+    truth=np.asarray([b[error_key]<a[error_key] for a,b in pairs],dtype=bool)
     pred=choices["confidence_aware_logistic_router"].astype(bool)
     accuracy=float(np.mean(pred[non_ties]==truth[non_ties])) if non_ties.any() else None
     avg_coef=np.mean(np.asarray(coefficients),axis=0); order=np.argsort(np.abs(avg_coef))[::-1][:10]
-    result={"status":"complete","clips":len(pairs),"languages":languages,
-      "method":f"{n_splits}-fold stratified out-of-fold validation; strata combine language and which recognizer had fewer word edits",
-      "target":"1 when SraVaani has fewer word edits on the clip; ties assigned to Pravega",
+    result={"status":"complete","objective":objective,"clips":len(pairs),"languages":languages,
+      "method":split_method+f"; strata combine language and which recognizer had fewer {objective} errors",
+      "target":f"1 when SraVaani has fewer {objective} errors on the clip; ties assigned to Pravega",
       "features":"SraVaani token log-probability summaries, transcript disagreement, output length ratio, duration, waveform descriptors, and language indicators; no reference-derived feature",
       "router_threshold":0.5,"out_of_fold_non_tie_selection_accuracy":accuracy,
       "strategies":results,
       "top_mean_absolute_standardized_coefficients":[{"feature":feature_names[int(i)],"mean_coefficient":float(avg_coef[i])} for i in order],
+      "speaker_grouped":has_speaker_ids,
       "caution":"Exploratory cross-validation on FLEURS validation only. Small sample and no independent test confirmation; do not claim transfer to spontaneous speech. Oracle is not deployable."}
     oof=[]
     for i,(p,s) in enumerate(pairs):
-        oof.append({"language":p["language"],"sample_id":p["sample_id"],"audio_sha256":p["audio_sha256"],
-          "fold":int(fold_ids[i]),"sra_confidence_mean_logprob":s.get("confidence_mean_logprob"),
+        oof.append({"objective":objective,"language":p["language"],"sample_id":p["sample_id"],"audio_sha256":p["audio_sha256"],
+          "fold":int(fold_ids[i]),"speaker_id":p.get("speaker_id"),
+          "sra_confidence_mean_logprob":s.get("confidence_mean_logprob"),
           "router_probability_SraVaani_better":float(oof_prob[i]),
           "router_selected":"SraVaani" if pred[i] else "Pravega",
-          "Pravega_word_edits":p["word_edits"],"SraVaani_word_edits":s["word_edits"]})
+          "Pravega_objective_errors":p[error_key],"SraVaani_objective_errors":s[error_key]})
     return result,oof
 
 def main():
@@ -491,59 +548,80 @@ def main():
         raise SystemExit("samples-per-language must be 1..30")
     random.seed(args.seed); np.random.seed(args.seed)
     OUT.mkdir(parents=True,exist_ok=True); CACHE.mkdir(parents=True,exist_ok=True)
-    rows=load_fleurs(args.samples_per_language)
+    rows=load_fleurs(args.samples_per_language,args.seed)
     print(f"[model] loading Pravega ({PRAVEGA}@{PRAVEGA_REV})",flush=True)
     pravega,pravega_load,pravega_hash,pravega_lm_hashes=load_pravega()
-    pred_p=run_pravega(pravega,rows); del pravega
-    print(f"[model] Pravega beam+LM loaded in {pravega_load:.1f}s; weights SHA256={pravega_hash}",flush=True)
+    pred_p_greedy=run_pravega(pravega,rows,decoding="greedy")
+    pred_p_beam=run_pravega(pravega,rows,decoding="beam")
+    del pravega
+    print(f"[model] Pravega greedy and beam+LM evaluated; weights SHA256={pravega_hash}",flush=True)
     print(f"[model] Verified {len(pravega_lm_hashes)} pinned beam-LM asset hashes",flush=True)
     print(f"[model] loading SraVaani INT8 ({SRAVAANI}@{SRAVAANI_REV})",flush=True)
     sravaani,sravaani_load=load_sravaani()
     pred_s=run_sravaani(sravaani,rows); del sravaani
-    allpred=pred_p+pred_s
+    allpred=pred_p_greedy+pred_p_beam+pred_s
     with (OUT/"predictions.jsonl").open("w",encoding="utf-8") as f:
         for r in allpred: f.write(json.dumps(r,ensure_ascii=False)+"\n")
     matched_langs=sorted(SRAVAANI_LANGS)
-    pred_p_matched=[r for r in pred_p if r["language"] in SRAVAANI_LANGS]
-    summary_all=summarize(pred_p,seed=args.seed)
-    summary_p_matched=summarize(pred_p_matched,seed=args.seed+11)
+    pred_p_greedy_matched=[r for r in pred_p_greedy if r["language"] in SRAVAANI_LANGS]
+    pred_p_beam_matched=[r for r in pred_p_beam if r["language"] in SRAVAANI_LANGS]
+    summary_greedy_all=summarize(pred_p_greedy,seed=args.seed)
+    summary_beam_all=summarize(pred_p_beam,seed=args.seed+5)
+    summary_greedy_matched=summarize(pred_p_greedy_matched,seed=args.seed+11)
+    summary_beam_matched=summarize(pred_p_beam_matched,seed=args.seed+17)
     summary_s_matched=summarize(pred_s,seed=args.seed+23)
-    paired=paired_model_delta(pred_p_matched,pred_s,seed=args.seed+37)
+    paired_greedy_s=paired_model_delta(pred_p_greedy_matched,pred_s,seed=args.seed+31,model_a="Pravega greedy",model_b="SraVaani INT8")
+    paired_beam_s=paired_model_delta(pred_p_beam_matched,pred_s,seed=args.seed+37,model_a="Pravega beam+LM",model_b="SraVaani INT8")
+    paired_greedy_beam=paired_model_delta(pred_p_greedy_matched,pred_p_beam_matched,seed=args.seed+43,model_a="Pravega greedy",model_b="Pravega beam+LM")
     confidence_diagnostics=confidence_quality_summary(pred_s)
-    router_result,router_oof=confidence_aware_router_oof(pred_p_matched,pred_s,seed=args.seed+53)
-    with (OUT/"router_oof_predictions.jsonl").open("w",encoding="utf-8") as f:
-        for row in router_oof: f.write(json.dumps(row,ensure_ascii=False)+"\n")
+    router_wer_result,router_wer_oof=confidence_aware_router_oof(pred_p_beam_matched,pred_s,seed=args.seed+53,objective="WER")
+    router_cer_result,router_cer_oof=confidence_aware_router_oof(pred_p_beam_matched,pred_s,seed=args.seed+53,objective="CER")
+    with (OUT/"router_oof_predictions_wer.jsonl").open("w",encoding="utf-8") as f:
+        for row in router_wer_oof: f.write(json.dumps(row,ensure_ascii=False)+"\n")
+    with (OUT/"router_oof_predictions_cer.jsonl").open("w",encoding="utf-8") as f:
+        for row in router_cer_oof: f.write(json.dumps(row,ensure_ascii=False)+"\n")
     metrics={
       "status":"completed","dataset":"google/fleurs","dataset_revision":FLEURS_REV,
       "split":"validation only","test_split_accessed":False,
-      "samples_per_language":args.samples_per_language,"languages":list(LANGS),
+      "samples_per_language":args.samples_per_language,"seed":args.seed,"languages":list(LANGS),
+      "sampling":{"method":"seeded uniform reservoir sample over the entire validation split per language",
+        "eligible_validation_rows_by_language":{lang:next(r["sampling_population"] for r in rows if r["language"]==lang) for lang in LANGS},
+        "sampled_rows_with_speaker_id":sum(r.get("speaker_id") is not None for r in rows),
+        "unique_speaker_ids_by_language":{lang:len({r["speaker_id"] for r in rows if r["language"]==lang and r.get("speaker_id") is not None}) for lang in LANGS}},
       "pravega":{"repo":PRAVEGA,"revision":PRAVEGA_REV,"license":"CC-BY-4.0",
-        "decoding":"4-hypothesis beam search + per-language 5-gram LM + LODR, full-context CPU",
+        "decodings":["greedy full-context CPU","4-hypothesis beam search + per-language 5-gram LM + LODR, full-context CPU"],
         "load_seconds":pravega_load,"weights_sha256":pravega_hash,
-        "beam_lm_asset_sha256":pravega_lm_hashes,"clips":len(pred_p)},
+        "beam_lm_asset_sha256":pravega_lm_hashes,"clips_per_decoding":len(pred_p_greedy)},
       "sravaani_int8":{"repo":SRAVAANI,"revision":SRAVAANI_REV,
         "license":"MIT (publisher-declared third-party conversion)",
         "supported_languages":sorted(SRAVAANI_LANGS),"decoding":"greedy CPU",
         "load_seconds":sravaani_load,"asset_sha256":EXPECTED,"clips":len(pred_s)},
       "metrics":{
-        "Pravega_all_12_languages":summary_all,
+        "Pravega_greedy_all_12_languages":summary_greedy_all,
+        "Pravega_beam_LM_all_12_languages":summary_beam_all,
         "matched_8_language_comparison":{
           "languages":matched_langs,
-          "Pravega":summary_p_matched,
+          "Pravega_greedy":summary_greedy_matched,
+          "Pravega_beam_LM":summary_beam_matched,
           "SraVaani_INT8":summary_s_matched,
-          "paired_delta_SraVaani_minus_Pravega":paired
+          "paired_SraVaani_minus_Pravega_greedy":paired_greedy_s,
+          "paired_SraVaani_minus_Pravega_beam_LM":paired_beam_s,
+          "paired_Pravega_beam_LM_minus_greedy":paired_greedy_beam
         },
         "SraVaani_confidence_diagnostics":confidence_diagnostics,
-        "confidence_aware_router_out_of_fold":router_result
+        "confidence_aware_router_WER_out_of_fold":router_wer_result,
+        "confidence_aware_router_CER_out_of_fold":router_cer_result
       },
       "notes":[
         "Development validation run; not a final leaderboard or superiority claim.",
-        "Confidence intervals are clip-bootstrap intervals, stratified within language; FLEURS rows do not provide speaker IDs.",
-        "The paired comparison uses all exact shared-language recordings matched one-to-one by unique audio SHA-256 and identical references.",
+        "Bootstrap intervals resample speaker clusters where the pinned dataset yields speaker IDs, otherwise clips; resampling is stratified within language.",
+        "The sample is selected by seeded uniform reservoir sampling over each entire validation split, not by taking the first rows.",
+        "All paired comparisons use exact shared-language recordings matched one-to-one by unique audio SHA-256 and identical references.",
         "Source dataset row IDs can be non-unique; source IDs are retained separately and sample IDs are made unique by config and row index.",
+        "Speaker IDs and gender metadata are retained when exposed by the pinned FLEURS revision.",
         "SraVaani ys_log_probs are model-internal emitted-token log probabilities, not cross-model-calibrated confidence scores.",
         "The confidence-aware router is evaluated out-of-fold on validation only, with Pravega beam+LM as the competing baseline; it is exploratory and does not replace a sealed test evaluation.",
-      "Pravega beam+LM is the official model-card recommended full-context decoder; greedy was benchmarked separately in an earlier run and is not the baseline for this router.",
+        "Pravega's model card states that its beam-LM fusion weights were tuned on validation; validation scores here are development evidence and must not be presented as an independent final estimate.",
         "Pravega is language-conditioned; SraVaani performs automatic language recognition.",
         "Only the validation split was read. FLEURS test remains sealed.",
         "WER/CER use Unicode NFC, case-folding and punctuation removal; CER uses grapheme clusters where regex is available."
@@ -555,8 +633,10 @@ def main():
         w.writerow(["model","language","clips","WER_percent","WER_CI95_low","WER_CI95_high",
                     "CER_percent","CER_CI95_low","CER_CI95_high","median_latency_seconds","median_RTF"])
         tables=[
-          ("Pravega_beam_LM_all_12_languages",summary_all),
-          ("Pravega_beam_LM_matched_8_languages",summary_p_matched),
+          ("Pravega_greedy_all_12_languages",summary_greedy_all),
+          ("Pravega_beam_LM_all_12_languages",summary_beam_all),
+          ("Pravega_greedy_matched_8_languages",summary_greedy_matched),
+          ("Pravega_beam_LM_matched_8_languages",summary_beam_matched),
           ("SraVaani_INT8_matched_8_languages",summary_s_matched)
         ]
         for model,report in tables:
@@ -574,35 +654,41 @@ def main():
       "",
       "| Model | Clips | Macro WER | Macro CER | Micro WER | Micro CER |",
       "|---|---:|---:|---:|---:|---:|",
-      f"| Pravega beam+LM | {summary_all['clips']} | {summary_all['macro_WER']:.2f}% | {summary_all['macro_CER']:.2f}% | {summary_all['micro_WER']:.2f}% | {summary_all['micro_CER']:.2f}% |",
+      f"| Pravega greedy | {summary_greedy_all['clips']} | {summary_greedy_all['macro_WER']:.2f}% | {summary_greedy_all['macro_CER']:.2f}% | {summary_greedy_all['micro_WER']:.2f}% | {summary_greedy_all['micro_CER']:.2f}% |",
+      f"| Pravega beam+LM | {summary_beam_all['clips']} | {summary_beam_all['macro_WER']:.2f}% | {summary_beam_all['macro_CER']:.2f}% | {summary_beam_all['micro_WER']:.2f}% | {summary_beam_all['micro_CER']:.2f}% |",
       "",
       "## Matched comparison on the eight shared languages",
       "",
       "| Model | Clips | Macro WER | Macro CER | Micro WER | Micro CER | Median latency | Median RTF |",
       "|---|---:|---:|---:|---:|---:|---:|---:|",
-      f"| Pravega beam+LM | {summary_p_matched['clips']} | {summary_p_matched['macro_WER']:.2f}% | {summary_p_matched['macro_CER']:.2f}% | {summary_p_matched['micro_WER']:.2f}% | {summary_p_matched['micro_CER']:.2f}% | {summary_p_matched['median_latency_seconds']:.3f}s | {summary_p_matched['median_RTF']:.4f} |",
+      f"| Pravega greedy | {summary_greedy_matched['clips']} | {summary_greedy_matched['macro_WER']:.2f}% | {summary_greedy_matched['macro_CER']:.2f}% | {summary_greedy_matched['micro_WER']:.2f}% | {summary_greedy_matched['micro_CER']:.2f}% | {summary_greedy_matched['median_latency_seconds']:.3f}s | {summary_greedy_matched['median_RTF']:.4f} |",
+      f"| Pravega beam+LM | {summary_beam_matched['clips']} | {summary_beam_matched['macro_WER']:.2f}% | {summary_beam_matched['macro_CER']:.2f}% | {summary_beam_matched['micro_WER']:.2f}% | {summary_beam_matched['micro_CER']:.2f}% | {summary_beam_matched['median_latency_seconds']:.3f}s | {summary_beam_matched['median_RTF']:.4f} |",
       f"| SraVaani INT8 | {summary_s_matched['clips']} | {summary_s_matched['macro_WER']:.2f}% | {summary_s_matched['macro_CER']:.2f}% | {summary_s_matched['micro_WER']:.2f}% | {summary_s_matched['micro_CER']:.2f}% | {summary_s_matched['median_latency_seconds']:.3f}s | {summary_s_matched['median_RTF']:.4f} |",
       "",
-      "## Paired clip-bootstrap deltas",
+      "## Paired speaker-cluster bootstrap deltas (clip bootstrap fallback where speaker IDs are absent)",
       "",
-      "Delta is SraVaani minus Pravega; negative favours SraVaani. Intervals resample clips within each language, not speakers.",
+      "Each comparison reports model B minus model A; negative favours model B. Intervals resample speaker clusters within language where speaker IDs are available, otherwise individual clips.",
       "",
       "| Metric | Delta (percentage points) | 95% CI |",
       "|---|---:|---:|",
     ]
-    delta=paired["point_estimate"]; ci=paired["bootstrap_95_ci"]
-    for key,label in [("micro_WER_pp","Micro WER"),("macro_WER_pp","Macro WER"),("micro_CER_pp","Micro CER"),("macro_CER_pp","Macro CER")]:
-        lines.append(f"| {label} | {delta[key]:.2f} | [{ci[key][0]:.2f}, {ci[key][1]:.2f}] |")
+    for title,comparison in [("SraVaani minus Pravega beam+LM",paired_beam_s),
+                              ("Pravega beam+LM minus greedy",paired_greedy_beam)]:
+        lines += ["",f"### {title}",""]
+        delta= comparison["point_estimate"]; ci=comparison["bootstrap_95_ci"]
+        lines += ["| Metric | Delta (percentage points) | 95% CI |","|---|---:|---:|"]
+        for key,label in [("micro_WER_pp","Micro WER"),("macro_WER_pp","Macro WER"),("micro_CER_pp","Micro CER"),("macro_CER_pp","Macro CER")]:
+            lines.append(f"| {label} | {delta[key]:.2f} | [{ci[key][0]:.2f}, {ci[key][1]:.2f}] |")
     lines += [
       "",
       "## Per-language scores",
       "",
-      "| Language | Pravega WER | SraVaani WER | Pravega CER | SraVaani CER |",
+      "| Language | Pravega greedy WER | Pravega beam+LM WER | SraVaani WER | Pravega beam+LM CER | Pravega greedy CER | SraVaani CER |",
       "|---|---:|---:|---:|---:|",
     ]
     for lang in matched_langs:
-        p=summary_p_matched["by_language"][lang]; s=summary_s_matched["by_language"][lang]
-        lines.append(f"| {lang} | {p['WER']:.2f}% | {s['WER']:.2f}% | {p['CER']:.2f}% | {s['CER']:.2f}% |")
+        p=summary_beam_matched["by_language"][lang]; g=summary_greedy_matched["by_language"][lang]; s=summary_s_matched["by_language"][lang]
+        lines.append(f"| {lang} | {g['WER']:.2f}% | {p['WER']:.2f}% | {s['WER']:.2f}% | {p['CER']:.2f}% | {g['CER']:.2f}% | {s['CER']:.2f}% |")
     lines += ["","## SraVaani confidence diagnostics",""]
     lines.append(f"Token scores available on {confidence_diagnostics.get('clips_with_token_scores',0)} clips.")
     if confidence_diagnostics.get("status")=="complete":
@@ -610,24 +696,28 @@ def main():
         lines += ["","| Confidence quartile (low to high) | Clips | WER | CER |","|---|---:|---:|---:|"]
         for q in confidence_diagnostics["quartiles_low_to_high"]:
             lines.append(f"| Q{q['confidence_quartile_low_to_high']} | {q['clips']} | {q['micro_WER']:.2f}% | {q['micro_CER']:.2f}% |")
-    lines += ["","## Confidence-aware router — out-of-fold exploratory result",""]
-    if router_result.get("status")=="complete":
-        lines += ["| Strategy | Micro WER | Micro CER |","|---|---:|---:|"]
-        for name,result in router_result["strategies"].items():
-            lines.append(f"| {name} | {result['micro_WER']:.2f}% | {result['micro_CER']:.2f}% |")
-        lines.append("")
-        lines.append(f"Non-tie model-selection accuracy: {router_result['out_of_fold_non_tie_selection_accuracy']:.3f}.")
-        lines.append(router_result["caution"])
-    else:
-        lines.append(f"Router skipped: {router_result.get('reason','no usable confidence features')}.")
+    lines += ["","## Confidence-aware routing — objective-specific out-of-fold results",""]
+    for title,router_result in [("WER-optimized",router_wer_result),("CER-optimized",router_cer_result)]:
+        lines += ["",f"### {title}",""]
+        if router_result.get("status")=="complete":
+            lines += ["| Strategy | Micro WER | Micro CER |","|---|---:|---:|"]
+            for name,result in router_result["strategies"].items():
+                lines.append(f"| {name} | {result['micro_WER']:.2f}% | {result['micro_CER']:.2f}% |")
+            lines.append("")
+            lines.append(f"Non-tie selection accuracy for {router_result['objective']}: {router_result['out_of_fold_non_tie_selection_accuracy']:.3f}.")
+            lines.append(f"Split method: {router_result['method']}.")
+            lines.append(router_result["caution"])
+        else:
+            lines.append(f"Router skipped: {router_result.get('reason','no usable confidence features')}.")
     lines += [
       "",
       "This remains a validation-set development benchmark, not a final leaderboard or a claim of superiority over Sarvam or Gemini.",
-      "The two model systems differ in language-conditioning behavior and declared language coverage. FLEURS test remains sealed.",
-      "See metrics.json, metrics.csv, predictions.jsonl, and router_oof_predictions.jsonl for full per-clip provenance and outputs.",
+      "Pravega's beam-LM weights were tuned on validation, so those results are development-only. FLEURS test remains sealed for a future frozen final evaluation.",
+      "The two model systems differ in language-conditioning behavior and declared language coverage.",
+      "See metrics.json, metrics.csv, predictions.jsonl, router_oof_predictions_wer.jsonl, and router_oof_predictions_cer.jsonl for full per-clip provenance and outputs.",
       ""
     ]
     (OUT/"report.md").write_text("\n".join(lines),encoding="utf-8")
-    print(f"[done] generated {len(pred_p)} Pravega and {len(pred_s)} SraVaani predictions",flush=True)
+    print(f"[done] generated {len(pred_p_greedy)} Pravega greedy, {len(pred_p_beam)} Pravega beam+LM, and {len(pred_s)} SraVaani predictions",flush=True)
 
 if __name__=="__main__": main()
