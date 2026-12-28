@@ -1,0 +1,52 @@
+name: SOVEREIGN IndicVoices protocol CI
+
+on:
+  push:
+    branches:
+      - sovereign-indicvoices-speaker-disjoint-prism-dama-2026-12-29
+    paths:
+      - "sovereign_speech_lab/indicvoices_speaker_split.py"
+      - "sovereign_speech_lab/audit_indicvoices_splits.py"
+      - "sovereign_speech_lab/validate_prism_dama_matrix.py"
+      - "sovereign_speech_lab/inspect_indicvoices_schema.py"
+      - "sovereign_speech_lab/test_indicvoices_*.py"
+      - "experiments/indicvoices_prism_dama_matrix.json"
+      - ".github/workflows/sovereign-indicvoices-protocol-ci.yml"
+  pull_request:
+    paths:
+      - "sovereign_speech_lab/indicvoices_speaker_split.py"
+      - "sovereign_speech_lab/audit_indicvoices_splits.py"
+      - "sovereign_speech_lab/validate_prism_dama_matrix.py"
+      - "sovereign_speech_lab/inspect_indicvoices_schema.py"
+      - "sovereign_speech_lab/test_indicvoices_*.py"
+      - "experiments/indicvoices_prism_dama_matrix.json"
+      - ".github/workflows/sovereign-indicvoices-protocol-ci.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  protocol:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Compile protocol code
+        run: |
+          python -m py_compile \
+            sovereign_speech_lab/indicvoices_speaker_split.py \
+            sovereign_speech_lab/audit_indicvoices_splits.py \
+            sovereign_speech_lab/validate_prism_dama_matrix.py \
+            sovereign_speech_lab/inspect_indicvoices_schema.py \
+            sovereign_speech_lab/test_indicvoices_speaker_split.py \
+            sovereign_speech_lab/test_indicvoices_protocol.py
+      - name: Unit and synthetic leakage tests
+        run: python -m unittest discover -s sovereign_speech_lab -p "test_indicvoices*.py" -v
+      - name: Validate research matrix structure (execution remains gated)
+        run: |
+          python sovereign_speech_lab/validate_prism_dama_matrix.py \
+            --config experiments/indicvoices_prism_dama_matrix.json \
+            --report reports/indicvoices_matrix_readiness.json
