@@ -63,6 +63,55 @@ def error_counts(ref,hyp):
     return {"word_edits":distance(rw,hw),"reference_words":len(rw),
             "char_edits":distance(rc,hc),"reference_chars":len(rc)}
 
+def waveform_quality_features(audio):
+    """Lightweight waveform diagnostics; deliberately not presented as SNR."""
+    x=np.asarray(audio,dtype=np.float32).reshape(-1)
+    if x.size==0:
+        return {"audio_peak_db":None,"audio_rms_db":None,
+                "audio_clipping_fraction":None,"audio_near_silence_fraction":None,
+                "audio_active_frame_fraction":None,"audio_frame_rms_p10_db":None,
+                "audio_frame_rms_p90_db"}
+    ax=np.abs(x)
+    peak=float(ax.max()); rms=float(np.sqrt(np.mean(x*x)))
+    frame_len,hop=400,160
+    frame_rms=[]
+    for start in range(0,len(x),hop):
+        frame=x[start:start+frame_len]
+        if frame.size: frame_rms.append(float(np.sqrt(np.mean(frame*frame))))
+        if start+frame_len>=len(x): break
+    fr=np.asarray(frame_rms,dtype=np.float64)
+    p10=float(np.percentile(fr,10)); p90=float(np.percentile(fr,90))
+    threshold=max(1e-4,p90*(10.0**(-35.0/20.0)))
+    to_db=lambda v: float(20.0*np.log10(max(float(v),1e-8)))
+    return {"audio_peak_db":to_db(peak),"audio_rms_db":to_db(rms),
+      "audio_clipping_fraction":float(np.mean(ax>=0.999)),
+      "audio_near_silence_fraction":float(np.mean(ax<1e-4)),
+      "audio_active_frame_fraction":float(np.mean(fr>=threshold)),
+      "audio_frame_rms_p10_db":to_db(p10),"audio_frame_rms_p90_db":to_db(p90)}
+
+def token_confidence_features(log_probs):
+    """Summarize Sherpa-ONNX per-emitted-token log probabilities."""
+    try:
+        lp=np.asarray(list(log_probs),dtype=np.float64)
+        lp=lp[np.isfinite(lp)]
+    except Exception:
+        lp=np.asarray([],dtype=np.float64)
+    if lp.size==0:
+        return {"confidence_token_count":0,"confidence_mean_logprob":None,
+          "confidence_median_logprob":None,"confidence_p10_logprob":None,
+          "confidence_std_logprob":None,"confidence_mean_probability":None,
+          "confidence_p10_probability":None,
+          "confidence_fraction_probability_below_0_2":None}
+    probs=np.exp(np.clip(lp,-50.0,0.0))
+    return {"confidence_token_count":int(lp.size),
+      "confidence_mean_logprob":float(np.mean(lp)),
+      "confidence_median_logprob":float(np.median(lp)),
+      "confidence_p10_logprob":float(np.percentile(lp,10)),
+      "confidence_std_logprob":float(np.std(lp)),
+      "confidence_mean_probability":float(np.mean(probs)),
+      "confidence_p10_probability":float(np.percentile(probs,10)),
+      "confidence_fraction_probability_below_0_2":float(np.mean(probs<0.2))}
+
 def load_fleurs(n):
     rows=[]
     for name,(config,code) in LANGS.items():
@@ -90,7 +139,9 @@ def load_fleurs(n):
             ref=row.get("transcription") or row.get("raw_transcription") or ""
             if not ref: continue
             audio=np.ascontiguousarray(audio.reshape(-1),dtype=np.float32)
-            rows.append({"language":name,"code":code,"config":config,"sample_id":str(row.get("id",idx)),
+            rows.append({"language":name,"code":code,"config":config,
+                         "sample_id":f"{config}:{idx}","source_sample_id":str(row.get("id",idx)),
+                         "dataset_row_index":idx,
                          "audio_sha256":hashlib.sha256(audio.tobytes()).hexdigest(),
                          "audio":audio,"reference":str(ref),"duration":len(audio)/16000})
             count+=1
@@ -130,7 +181,8 @@ def run_pravega(model,rows):
         hyp=model.transcribe(r["audio"],r["code"],mode="full",decoding="greedy")
         elapsed=time.perf_counter()-t
         out.append({k:v for k,v in r.items() if k!="audio"}|{"model":"Pravega-v1-greedy-full-context",
-          "hypothesis":str(hyp),"latency_seconds":elapsed,"rtf":elapsed/max(r["duration"],1e-9)}|error_counts(r["reference"],str(hyp)))
+          "hypothesis":str(hyp),"latency_seconds":elapsed,"rtf":elapsed/max(r["duration"],1e-9)}|
+          waveform_quality_features(r["audio"])|error_counts(r["reference"],str(hyp)))
         if i%12==0 or i==len(rows): print(f"[Pravega] {i}/{len(rows)}",flush=True)
     return out
 
@@ -139,9 +191,12 @@ def run_sravaani(model,rows):
     for i,r in enumerate(subset,1):
         t=time.perf_counter(); stream=model.create_stream()
         stream.accept_waveform(16000,r["audio"]); model.decode_stream(stream)
-        hyp=stream.result.text; elapsed=time.perf_counter()-t
+        result=stream.result
+        hyp=result.text; elapsed=time.perf_counter()-t
+        confidence=token_confidence_features(getattr(result,"ys_log_probs",[]))
         out.append({k:v for k,v in r.items() if k!="audio"}|{"model":"SraVaani-1.5-INT8-sherpa-onnx",
-          "hypothesis":str(hyp),"latency_seconds":elapsed,"rtf":elapsed/max(r["duration"],1e-9)}|error_counts(r["reference"],str(hyp)))
+          "hypothesis":str(hyp),"latency_seconds":elapsed,"rtf":elapsed/max(r["duration"],1e-9)}|
+          waveform_quality_features(r["audio"])|confidence|error_counts(r["reference"],str(hyp)))
         if i%12==0 or i==len(subset): print(f"[SraVaani INT8] {i}/{len(subset)}",flush=True)
     return out
 
@@ -188,15 +243,19 @@ def _bootstrap_stratified(rows,seed,n_boot=2000):
     return {k:_ci95(v) for k,v in vals.items()}
 
 def paired_model_delta(pravega_rows,sravaani_rows,seed=20261228,n_boot=5000):
-    pmap={(r["language"],r["sample_id"]):r for r in pravega_rows}
-    smap={(r["language"],r["sample_id"]):r for r in sravaani_rows}
-    keys=sorted(set(pmap)&set(smap))
+    pmap={r["audio_sha256"]:r for r in pravega_rows}
+    smap={r["audio_sha256"]:r for r in sravaani_rows}
+    if len(pmap)!=len(pravega_rows) or len(smap)!=len(sravaani_rows):
+        raise RuntimeError("Duplicate waveform SHA-256 found in one model's paired rows")
+    if set(pmap)!=set(smap):
+        raise RuntimeError(f"Paired audio hash sets differ: Pravega-only={len(set(pmap)-set(smap))}, SraVaani-only={len(set(smap)-set(pmap))}")
+    keys=sorted(pmap)
     if not keys: raise RuntimeError("No matched clips for paired model comparison")
     pairs=[]
     for key in keys:
         p,s=pmap[key],smap[key]
-        if p["audio_sha256"]!=s["audio_sha256"] or p["reference"]!=s["reference"]:
-            raise RuntimeError(f"Audio/reference mismatch for paired clip {key}")
+        if p["language"]!=s["language"] or p["reference"]!=s["reference"]:
+            raise RuntimeError(f"Language/reference mismatch for paired audio hash {key}")
         pairs.append((p,s))
     languages=sorted({p["language"] for p,s in pairs})
     grouped={}
@@ -276,6 +335,138 @@ def summarize(rows,seed=20261228):
       "bootstrap_95_ci_stratified_by_language":_bootstrap_stratified(rows,seed+50000),
       "by_language":by}
 
+
+def _rankdata_average(values):
+    x=np.asarray(values,dtype=np.float64)
+    order=np.argsort(x,kind="mergesort"); ranks=np.empty(len(x),dtype=np.float64); i=0
+    while i<len(x):
+        j=i+1
+        while j<len(x) and x[order[j]]==x[order[i]]: j+=1
+        ranks[order[i:j]]=(i+j-1)/2.0+1.0; i=j
+    return ranks
+
+def confidence_quality_summary(rows):
+    usable=[r for r in rows if r.get("confidence_mean_logprob") is not None]
+    if not usable: return {"status":"unavailable","clips_with_token_scores":0}
+    conf=np.asarray([r["confidence_mean_logprob"] for r in usable],dtype=np.float64)
+    wer=np.asarray([r["word_edits"]/max(1,r["reference_words"]) for r in usable],dtype=np.float64)
+    cer=np.asarray([r["char_edits"]/max(1,r["reference_chars"]) for r in usable],dtype=np.float64)
+    rc=np.corrcoef(_rankdata_average(conf),_rankdata_average(wer))[0,1] if len(usable)>2 else float("nan")
+    cc=np.corrcoef(_rankdata_average(conf),_rankdata_average(cer))[0,1] if len(usable)>2 else float("nan")
+    order=np.argsort(conf); bins=[]
+    for i,ix in enumerate(np.array_split(order,4),1):
+        if len(ix)==0: continue
+        g=[usable[int(j)] for j in ix]
+        rw=sum(r["reference_words"] for r in g); rcnt=sum(r["reference_chars"] for r in g)
+        bins.append({"confidence_quartile_low_to_high":i,"clips":len(g),
+          "micro_WER":100*sum(r["word_edits"] for r in g)/max(1,rw),
+          "micro_CER":100*sum(r["char_edits"] for r in g)/max(1,rcnt),
+          "mean_log_probability":float(np.mean(conf[ix]))})
+    return {"status":"complete","clips_with_token_scores":len(usable),
+      "spearman_mean_logprob_vs_clip_WER":float(rc),
+      "spearman_mean_logprob_vs_clip_CER":float(cc),
+      "quartiles_low_to_high":bins,
+      "caution":"Within-SraVaani diagnostic only; scores are not cross-model calibrated and correlation is not a routing result."}
+
+def confidence_aware_router_oof(pravega_rows,sravaani_rows,seed=20261228):
+    """Five-fold out-of-fold selector; references are labels only, never features."""
+    try:
+        from sklearn.impute import SimpleImputer
+        from sklearn.linear_model import LogisticRegression
+        from sklearn.model_selection import StratifiedKFold
+        from sklearn.pipeline import make_pipeline
+        from sklearn.preprocessing import StandardScaler
+    except Exception as e:
+        return {"status":"skipped","reason":f"scikit-learn unavailable: {e}"},[]
+    pmap={r["audio_sha256"]:r for r in pravega_rows}
+    smap={r["audio_sha256"]:r for r in sravaani_rows}
+    if len(pmap)!=len(pravega_rows) or len(smap)!=len(sravaani_rows) or set(pmap)!=set(smap):
+        return {"status":"skipped","reason":"paired audio hashes are not one-to-one"},[]
+    keys=sorted(pmap); pairs=[(pmap[k],smap[k]) for k in keys]
+    languages=sorted({p["language"] for p,s in pairs})
+    feature_names=["confidence_mean_logprob","confidence_p10_logprob",
+      "confidence_std_logprob","confidence_fraction_probability_below_0_2",
+      "confidence_tokens_per_second","hypothesis_disagreement_rate",
+      "hypothesis_word_count_ratio","log_duration_seconds","audio_rms_db",
+      "audio_peak_db","audio_clipping_fraction","audio_near_silence_fraction",
+      "audio_active_frame_fraction"]+[f"language_{l}" for l in languages]
+    X=[]; y=[]; strata=[]
+    for p,s in pairs:
+        sw=norm(s["hypothesis"]).split(); pw=norm(p["hypothesis"]).split()
+        disagreement=distance(sw,pw)/max(1,len(sw),len(pw))
+        ratio=min(len(sw),len(pw))/max(1,max(len(sw),len(pw)))
+        duration=max(float(p["duration"]),1e-6)
+        vals=[s.get("confidence_mean_logprob"),s.get("confidence_p10_logprob"),
+          s.get("confidence_std_logprob"),s.get("confidence_fraction_probability_below_0_2"),
+          (s.get("confidence_token_count") or 0)/duration,disagreement,ratio,
+          float(np.log(duration)),s.get("audio_rms_db"),s.get("audio_peak_db"),
+          s.get("audio_clipping_fraction"),s.get("audio_near_silence_fraction"),
+          s.get("audio_active_frame_fraction")]
+        X.append([np.nan if v is None else float(v) for v in vals]+
+                 [1.0 if p["language"]==l else 0.0 for l in languages])
+        target=1 if s["word_edits"]<p["word_edits"] else 0
+        y.append(target); strata.append(f"{p['language']}:{target}")
+    X=np.asarray(X,dtype=np.float64); y=np.asarray(y,dtype=np.int64)
+    counts={k:strata.count(k) for k in set(strata)}
+    n_splits=min(5,min(counts.values())) if counts else 0
+    if n_splits<2: return {"status":"skipped","reason":"insufficient examples in language/outcome strata"},[]
+    splitter=StratifiedKFold(n_splits=n_splits,shuffle=True,random_state=seed)
+    oof_prob=np.full(len(pairs),np.nan); oof_global=np.full(len(pairs),-1,dtype=np.int64)
+    oof_lang=np.full(len(pairs),-1,dtype=np.int64); fold_ids=np.full(len(pairs),-1,dtype=np.int64)
+    coefficients=[]
+    for fold,(train_ix,test_ix) in enumerate(splitter.split(X,strata),1):
+        model=make_pipeline(SimpleImputer(strategy="median"),StandardScaler(),
+          LogisticRegression(C=0.25,max_iter=2000,class_weight="balanced",random_state=seed))
+        model.fit(X[train_ix],y[train_ix]); oof_prob[test_ix]=model.predict_proba(X[test_ix])[:,1]
+        fold_ids[test_ix]=fold; coefficients.append(model.named_steps["logisticregression"].coef_[0])
+        train_pairs=[pairs[int(i)] for i in train_ix]
+        pw=sum(a["word_edits"] for a,b in train_pairs); sw=sum(b["word_edits"] for a,b in train_pairs)
+        rw=sum(a["reference_words"] for a,b in train_pairs)
+        global_choice=1 if sw/max(1,rw)<pw/max(1,rw) else 0
+        oof_global[test_ix]=global_choice
+        per_lang={}
+        for lang in languages:
+            g=[(a,b) for a,b in train_pairs if a["language"]==lang]
+            p_err=sum(a["word_edits"] for a,b in g)/max(1,sum(a["reference_words"] for a,b in g))
+            s_err=sum(b["word_edits"] for a,b in g)/max(1,sum(a["reference_words"] for a,b in g))
+            per_lang[lang]=1 if s_err<p_err else 0
+        for i in test_ix: oof_lang[i]=per_lang[pairs[int(i)][0]["language"]]
+    choices={"always_Pravega":np.zeros(len(pairs),dtype=np.int64),
+      "always_SraVaani":np.ones(len(pairs),dtype=np.int64),
+      "best_global_single_model_from_training_fold":oof_global,
+      "best_per_language_single_model_from_training_fold":oof_lang,
+      "confidence_aware_logistic_router":(oof_prob>=0.5).astype(np.int64),
+      "oracle_best_of_two_not_deployable":y.copy()}
+    results={}
+    for name,flags in choices.items():
+        selected=[pairs[i][1] if int(flags[i])==1 else pairs[i][0] for i in range(len(pairs))]
+        rw=sum(a["reference_words"] for a,b in pairs); rc=sum(a["reference_chars"] for a,b in pairs)
+        results[name]={"clips":len(selected),
+          "micro_WER":100*sum(r["word_edits"] for r in selected)/max(1,rw),
+          "micro_CER":100*sum(r["char_edits"] for r in selected)/max(1,rc),
+          "selected_SraVaani_fraction":float(np.mean(flags))}
+    non_ties=np.asarray([a["word_edits"]!=b["word_edits"] for a,b in pairs],dtype=bool)
+    truth=np.asarray([b["word_edits"]<a["word_edits"] for a,b in pairs],dtype=bool)
+    pred=choices["confidence_aware_logistic_router"].astype(bool)
+    accuracy=float(np.mean(pred[non_ties]==truth[non_ties])) if non_ties.any() else None
+    avg_coef=np.mean(np.asarray(coefficients),axis=0); order=np.argsort(np.abs(avg_coef))[::-1][:10]
+    result={"status":"complete","clips":len(pairs),"languages":languages,
+      "method":f"{n_splits}-fold stratified out-of-fold validation; strata combine language and which recognizer had fewer word edits",
+      "target":"1 when SraVaani has fewer word edits on the clip; ties assigned to Pravega",
+      "features":"SraVaani token log-probability summaries, transcript disagreement, output length ratio, duration, waveform descriptors, and language indicators; no reference-derived feature",
+      "router_threshold":0.5,"out_of_fold_non_tie_selection_accuracy":accuracy,
+      "strategies":results,
+      "top_mean_absolute_standardized_coefficients":[{"feature":feature_names[int(i)],"mean_coefficient":float(avg_coef[i])} for i in order],
+      "caution":"Exploratory cross-validation on FLEURS validation only. Small sample and no independent test confirmation; do not claim transfer to spontaneous speech. Oracle is not deployable."}
+    oof=[]
+    for i,(p,s) in enumerate(pairs):
+        oof.append({"language":p["language"],"sample_id":p["sample_id"],"audio_sha256":p["audio_sha256"],
+          "fold":int(fold_ids[i]),"sra_confidence_mean_logprob":s.get("confidence_mean_logprob"),
+          "router_probability_SraVaani_better":float(oof_prob[i]),
+          "router_selected":"SraVaani" if pred[i] else "Pravega",
+          "Pravega_word_edits":p["word_edits"],"SraVaani_word_edits":s["word_edits"]})
+    return result,oof
+
 def main():
     p=argparse.ArgumentParser()
     p.add_argument("--samples-per-language",type=int,default=30)
@@ -302,6 +493,10 @@ def main():
     summary_p_matched=summarize(pred_p_matched,seed=args.seed+11)
     summary_s_matched=summarize(pred_s,seed=args.seed+23)
     paired=paired_model_delta(pred_p_matched,pred_s,seed=args.seed+37)
+    confidence_diagnostics=confidence_quality_summary(pred_s)
+    router_result,router_oof=confidence_aware_router_oof(pred_p_matched,pred_s,seed=args.seed+53)
+    with (OUT/"router_oof_predictions.jsonl").open("w",encoding="utf-8") as f:
+        for row in router_oof: f.write(json.dumps(row,ensure_ascii=False)+"\\n")
     metrics={
       "status":"completed","dataset":"google/fleurs","dataset_revision":FLEURS_REV,
       "split":"validation only","test_split_accessed":False,
@@ -320,12 +515,17 @@ def main():
           "Pravega":summary_p_matched,
           "SraVaani_INT8":summary_s_matched,
           "paired_delta_SraVaani_minus_Pravega":paired
-        }
+        },
+        "SraVaani_confidence_diagnostics":confidence_diagnostics,
+        "confidence_aware_router_out_of_fold":router_result
       },
       "notes":[
         "Development validation run; not a final leaderboard or superiority claim.",
         "Confidence intervals are clip-bootstrap intervals, stratified within language; FLEURS rows do not provide speaker IDs.",
-        "The paired comparison uses exactly the same audio hashes and references on the eight languages supported by both models.",
+        "The paired comparison uses all exact shared-language recordings matched one-to-one by unique audio SHA-256 and identical references.",
+        "Source dataset row IDs can be non-unique; source IDs are retained separately and sample IDs are made unique by config and row index.",
+        "SraVaani ys_log_probs are model-internal emitted-token log probabilities, not cross-model-calibrated confidence scores.",
+        "The confidence-aware router is evaluated out-of-fold on validation only; it is exploratory and does not replace a sealed test evaluation.",
         "Pravega is language-conditioned; SraVaani performs automatic language recognition.",
         "Only the validation split was read. FLEURS test remains sealed.",
         "WER/CER use Unicode NFC, case-folding and punctuation removal; CER uses grapheme clusters where regex is available."
@@ -385,11 +585,28 @@ def main():
     for lang in matched_langs:
         p=summary_p_matched["by_language"][lang]; s=summary_s_matched["by_language"][lang]
         lines.append(f"| {lang} | {p['WER']:.2f}% | {s['WER']:.2f}% | {p['CER']:.2f}% | {s['CER']:.2f}% |")
+    lines += ["","## SraVaani confidence diagnostics",""]
+    lines.append(f"Token scores available on {confidence_diagnostics.get('clips_with_token_scores',0)} clips.")
+    if confidence_diagnostics.get("status")=="complete":
+        lines.append(f"Spearman correlation of mean token log-probability with clip WER: {confidence_diagnostics['spearman_mean_logprob_vs_clip_WER']:.3f} (diagnostic only).")
+        lines += ["","| Confidence quartile (low to high) | Clips | WER | CER |","|---|---:|---:|---:|"]
+        for q in confidence_diagnostics["quartiles_low_to_high"]:
+            lines.append(f"| Q{q['confidence_quartile_low_to_high']} | {q['clips']} | {q['micro_WER']:.2f}% | {q['micro_CER']:.2f}% |")
+    lines += ["","## Confidence-aware router — out-of-fold exploratory result",""]
+    if router_result.get("status")=="complete":
+        lines += ["| Strategy | Micro WER | Micro CER |","|---|---:|---:|"]
+        for name,result in router_result["strategies"].items():
+            lines.append(f"| {name} | {result['micro_WER']:.2f}% | {result['micro_CER']:.2f}% |")
+        lines.append("")
+        lines.append(f"Non-tie model-selection accuracy: {router_result['out_of_fold_non_tie_selection_accuracy']:.3f}.")
+        lines.append(router_result["caution"])
+    else:
+        lines.append(f"Router skipped: {router_result.get('reason','no usable confidence features')}.")
     lines += [
       "",
       "This remains a validation-set development benchmark, not a final leaderboard or a claim of superiority over Sarvam or Gemini.",
       "The two model systems differ in language-conditioning behavior and declared language coverage. FLEURS test remains sealed.",
-      "See metrics.json, metrics.csv, and predictions.jsonl for full per-clip provenance and outputs.",
+      "See metrics.json, metrics.csv, predictions.jsonl, and router_oof_predictions.jsonl for full per-clip provenance and outputs.",
       ""
     ]
     (OUT/"report.md").write_text("\n".join(lines),encoding="utf-8")
