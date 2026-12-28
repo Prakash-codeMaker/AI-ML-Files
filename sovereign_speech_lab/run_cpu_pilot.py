@@ -145,26 +145,146 @@ def run_sravaani(model,rows):
         if i%12==0 or i==len(subset): print(f"[SraVaani INT8] {i}/{len(subset)}",flush=True)
     return out
 
-def summarize(rows):
+def _ci95(values):
+    q=np.percentile(np.asarray(values,dtype=np.float64),[2.5,97.5])
+    return [float(q[0]),float(q[1])]
+
+def _group_arrays(rows):
+    return {
+      "we":np.asarray([r["word_edits"] for r in rows],dtype=np.float64),
+      "rw":np.asarray([r["reference_words"] for r in rows],dtype=np.float64),
+      "ce":np.asarray([r["char_edits"] for r in rows],dtype=np.float64),
+      "rc":np.asarray([r["reference_chars"] for r in rows],dtype=np.float64),
+    }
+
+def _bootstrap_group(rows,seed,n_boot=2000):
+    a=_group_arrays(rows); n=len(rows); rng=np.random.default_rng(seed)
+    wer=np.empty(n_boot); cer=np.empty(n_boot)
+    for b in range(n_boot):
+        ix=rng.integers(0,n,size=n)
+        wer[b]=100*a["we"][ix].sum()/max(a["rw"][ix].sum(),1)
+        cer[b]=100*a["ce"][ix].sum()/max(a["rc"][ix].sum(),1)
+    return {"WER":_ci95(wer),"CER":_ci95(cer)}
+
+def _bootstrap_stratified(rows,seed,n_boot=2000):
+    groups={lang:_group_arrays([r for r in rows if r["language"]==lang])
+            for lang in sorted({r["language"] for r in rows})}
+    rng=np.random.default_rng(seed)
+    vals={k:np.empty(n_boot) for k in
+          ("micro_WER","micro_CER","macro_WER","macro_CER")}
+    for b in range(n_boot):
+        sum_we=sum_rw=sum_ce=sum_rc=0.0
+        lang_wer=[]; lang_cer=[]
+        for a in groups.values():
+            n=len(a["we"]); ix=rng.integers(0,n,size=n)
+            we=float(a["we"][ix].sum()); rw=float(a["rw"][ix].sum())
+            ce=float(a["ce"][ix].sum()); rc=float(a["rc"][ix].sum())
+            sum_we+=we; sum_rw+=rw; sum_ce+=ce; sum_rc+=rc
+            lang_wer.append(100*we/max(rw,1)); lang_cer.append(100*ce/max(rc,1))
+        vals["micro_WER"][b]=100*sum_we/max(sum_rw,1)
+        vals["micro_CER"][b]=100*sum_ce/max(sum_rc,1)
+        vals["macro_WER"][b]=statistics.mean(lang_wer)
+        vals["macro_CER"][b]=statistics.mean(lang_cer)
+    return {k:_ci95(v) for k,v in vals.items()}
+
+def paired_model_delta(pravega_rows,sravaani_rows,seed=20261228,n_boot=5000):
+    pmap={(r["language"],r["sample_id"]):r for r in pravega_rows}
+    smap={(r["language"],r["sample_id"]):r for r in sravaani_rows}
+    keys=sorted(set(pmap)&set(smap))
+    if not keys: raise RuntimeError("No matched clips for paired model comparison")
+    pairs=[]
+    for key in keys:
+        p,s=pmap[key],smap[key]
+        if p["audio_sha256"]!=s["audio_sha256"] or p["reference"]!=s["reference"]:
+            raise RuntimeError(f"Audio/reference mismatch for paired clip {key}")
+        pairs.append((p,s))
+    languages=sorted({p["language"] for p,s in pairs})
+    grouped={}
+    for lang in languages:
+        g=[(p,s) for p,s in pairs if p["language"]==lang]
+        grouped[lang]={
+          "p_we":np.asarray([p["word_edits"] for p,s in g],dtype=np.float64),
+          "s_we":np.asarray([s["word_edits"] for p,s in g],dtype=np.float64),
+          "rw":np.asarray([p["reference_words"] for p,s in g],dtype=np.float64),
+          "p_ce":np.asarray([p["char_edits"] for p,s in g],dtype=np.float64),
+          "s_ce":np.asarray([s["char_edits"] for p,s in g],dtype=np.float64),
+          "rc":np.asarray([p["reference_chars"] for p,s in g],dtype=np.float64),
+        }
+    def point_delta():
+        sum_pwe=sum_swe=sum_rw=sum_pce=sum_sce=sum_rc=0.0
+        macro_w=[]; macro_c=[]
+        for a in grouped.values():
+            pwe=a["p_we"].sum(); swe=a["s_we"].sum(); rw=a["rw"].sum()
+            pce=a["p_ce"].sum(); sce=a["s_ce"].sum(); rc=a["rc"].sum()
+            sum_pwe+=pwe; sum_swe+=swe; sum_rw+=rw
+            sum_pce+=pce; sum_sce+=sce; sum_rc+=rc
+            macro_w.append(100*(swe-pwe)/max(rw,1))
+            macro_c.append(100*(sce-pce)/max(rc,1))
+        return {
+          "micro_WER_pp":100*(sum_swe-sum_pwe)/max(sum_rw,1),
+          "micro_CER_pp":100*(sum_sce-sum_pce)/max(sum_rc,1),
+          "macro_WER_pp":statistics.mean(macro_w),
+          "macro_CER_pp":statistics.mean(macro_c),
+        }
+    point=point_delta()
+    rng=np.random.default_rng(seed)
+    draws={k:np.empty(n_boot) for k in point}
+    for b in range(n_boot):
+        sum_pwe=sum_swe=sum_rw=sum_pce=sum_sce=sum_rc=0.0
+        macro_w=[]; macro_c=[]
+        for a in grouped.values():
+            n=len(a["rw"]); ix=rng.integers(0,n,size=n)
+            pwe=float(a["p_we"][ix].sum()); swe=float(a["s_we"][ix].sum())
+            rw=float(a["rw"][ix].sum()); pce=float(a["p_ce"][ix].sum())
+            sce=float(a["s_ce"][ix].sum()); rc=float(a["rc"][ix].sum())
+            sum_pwe+=pwe; sum_swe+=swe; sum_rw+=rw
+            sum_pce+=pce; sum_sce+=sce; sum_rc+=rc
+            macro_w.append(100*(swe-pwe)/max(rw,1))
+            macro_c.append(100*(sce-pce)/max(rc,1))
+        draws["micro_WER_pp"][b]=100*(sum_swe-sum_pwe)/max(sum_rw,1)
+        draws["micro_CER_pp"][b]=100*(sum_sce-sum_pce)/max(sum_rc,1)
+        draws["macro_WER_pp"][b]=statistics.mean(macro_w)
+        draws["macro_CER_pp"][b]=statistics.mean(macro_c)
+    intervals={k:_ci95(v) for k,v in draws.items()}
+    return {
+      "clips":len(pairs),"languages":languages,
+      "delta_definition":"SraVaani INT8 minus Pravega; negative favours SraVaani",
+      "point_estimate":point,
+      "bootstrap_95_ci":intervals,
+      "bootstrap_method":"5,000 paired clip-bootstrap replicates, stratified within language; not speaker-bootstrap",
+      "ci_excludes_zero":{k:bool(v[0]>0 or v[1]<0) for k,v in intervals.items()}
+    }
+
+def summarize(rows,seed=20261228):
     by={}
-    for lang in sorted({r["language"] for r in rows}):
+    for i,lang in enumerate(sorted({r["language"] for r in rows})):
         g=[r for r in rows if r["language"]==lang]
         w=sum(x["reference_words"] for x in g); c=sum(x["reference_chars"] for x in g)
-        by[lang]={"n":len(g),"WER":100*sum(x["word_edits"] for x in g)/max(1,w),
+        point={"n":len(g),"WER":100*sum(x["word_edits"] for x in g)/max(1,w),
           "CER":100*sum(x["char_edits"] for x in g)/max(1,c),
           "median_latency_seconds":statistics.median(x["latency_seconds"] for x in g),
           "median_RTF":statistics.median(x["rtf"] for x in g)}
+        point["bootstrap_95_ci"]=_bootstrap_group(g,seed+1009*i)
+        by[lang]=point
     w=sum(r["reference_words"] for r in rows); c=sum(r["reference_chars"] for r in rows)
     return {"clips":len(rows),"micro_WER":100*sum(r["word_edits"] for r in rows)/max(w,1),
       "micro_CER":100*sum(r["char_edits"] for r in rows)/max(c,1),
       "macro_WER":statistics.mean(v["WER"] for v in by.values()),
-      "macro_CER":statistics.mean(v["CER"] for v in by.values()),"by_language":by}
+      "macro_CER":statistics.mean(v["CER"] for v in by.values()),
+      "median_latency_seconds":statistics.median(r["latency_seconds"] for r in rows),
+      "median_RTF":statistics.median(r["rtf"] for r in rows),
+      "bootstrap_95_ci_stratified_by_language":_bootstrap_stratified(rows,seed+50000),
+      "by_language":by}
 
 def main():
-    p=argparse.ArgumentParser(); p.add_argument("--samples-per-language",type=int,default=3); p.add_argument("--seed",type=int,default=20261228)
+    p=argparse.ArgumentParser()
+    p.add_argument("--samples-per-language",type=int,default=30)
+    p.add_argument("--seed",type=int,default=20261228)
     args=p.parse_args()
-    if not 1<=args.samples_per_language<=30: raise SystemExit("samples-per-language must be 1..30")
-    random.seed(args.seed); np.random.seed(args.seed); OUT.mkdir(parents=True,exist_ok=True); CACHE.mkdir(parents=True,exist_ok=True)
+    if not 1<=args.samples_per_language<=30:
+        raise SystemExit("samples-per-language must be 1..30")
+    random.seed(args.seed); np.random.seed(args.seed)
+    OUT.mkdir(parents=True,exist_ok=True); CACHE.mkdir(parents=True,exist_ok=True)
     rows=load_fleurs(args.samples_per_language)
     print(f"[model] loading Pravega ({PRAVEGA}@{PRAVEGA_REV})",flush=True)
     pravega,pravega_load,pravega_hash=load_pravega()
@@ -176,27 +296,103 @@ def main():
     allpred=pred_p+pred_s
     with (OUT/"predictions.jsonl").open("w",encoding="utf-8") as f:
         for r in allpred: f.write(json.dumps(r,ensure_ascii=False)+"\n")
-    metrics={"status":"completed","dataset":"google/fleurs","dataset_revision":FLEURS_REV,"split":"validation only",
-      "test_split_accessed":False,"samples_per_language":args.samples_per_language,"languages":list(LANGS),
-      "pravega":{"repo":PRAVEGA,"revision":PRAVEGA_REV,"license":"CC-BY-4.0","load_seconds":pravega_load,"weights_sha256":pravega_hash},
-      "sravaani_int8":{"repo":SRAVAANI,"revision":SRAVAANI_REV,"license":"MIT (publisher-declared third-party conversion)",
-        "supported_languages":sorted(SRAVAANI_LANGS),"load_seconds":sravaani_load,"asset_sha256":EXPECTED},
-      "metrics":{"Pravega":summarize(pred_p),"SraVaani_INT8":summarize(pred_s)},
-      "notes":["Small validation pilot; not a final leaderboard or superiority claim.",
-       "Confidence intervals are not computed in this first smoke run; FLEURS rows do not provide speaker IDs.",
-       "Pravega is language-conditioned; SraVaani performs automatic language recognition.",
-       "Only the validation split was read. Keep FLEURS test sealed until the protocol is frozen.",
-       "WER/CER use Unicode NFC, case-folding and punctuation removal; CER uses grapheme clusters where regex is available."]}
+    matched_langs=sorted(SRAVAANI_LANGS)
+    pred_p_matched=[r for r in pred_p if r["language"] in SRAVAANI_LANGS]
+    summary_all=summarize(pred_p,seed=args.seed)
+    summary_p_matched=summarize(pred_p_matched,seed=args.seed+11)
+    summary_s_matched=summarize(pred_s,seed=args.seed+23)
+    paired=paired_model_delta(pred_p_matched,pred_s,seed=args.seed+37)
+    metrics={
+      "status":"completed","dataset":"google/fleurs","dataset_revision":FLEURS_REV,
+      "split":"validation only","test_split_accessed":False,
+      "samples_per_language":args.samples_per_language,"languages":list(LANGS),
+      "pravega":{"repo":PRAVEGA,"revision":PRAVEGA_REV,"license":"CC-BY-4.0",
+        "decoding":"greedy full-context CPU","load_seconds":pravega_load,
+        "weights_sha256":pravega_hash,"clips":len(pred_p)},
+      "sravaani_int8":{"repo":SRAVAANI,"revision":SRAVAANI_REV,
+        "license":"MIT (publisher-declared third-party conversion)",
+        "supported_languages":sorted(SRAVAANI_LANGS),"decoding":"greedy CPU",
+        "load_seconds":sravaani_load,"asset_sha256":EXPECTED,"clips":len(pred_s)},
+      "metrics":{
+        "Pravega_all_12_languages":summary_all,
+        "matched_8_language_comparison":{
+          "languages":matched_langs,
+          "Pravega":summary_p_matched,
+          "SraVaani_INT8":summary_s_matched,
+          "paired_delta_SraVaani_minus_Pravega":paired
+        }
+      },
+      "notes":[
+        "Development validation run; not a final leaderboard or superiority claim.",
+        "Confidence intervals are clip-bootstrap intervals, stratified within language; FLEURS rows do not provide speaker IDs.",
+        "The paired comparison uses exactly the same audio hashes and references on the eight languages supported by both models.",
+        "Pravega is language-conditioned; SraVaani performs automatic language recognition.",
+        "Only the validation split was read. FLEURS test remains sealed.",
+        "WER/CER use Unicode NFC, case-folding and punctuation removal; CER uses grapheme clusters where regex is available."
+      ]
+    }
     (OUT/"metrics.json").write_text(json.dumps(metrics,ensure_ascii=False,indent=2),encoding="utf-8")
     with (OUT/"metrics.csv").open("w",newline="",encoding="utf-8") as f:
-        w=csv.writer(f); w.writerow(["model","language","clips","WER_percent","CER_percent","median_latency_seconds","median_RTF"])
-        for model,report in metrics["metrics"].items():
-            for lang,v in report["by_language"].items(): w.writerow([model,lang,v["n"],v["WER"],v["CER"],v["median_latency_seconds"],v["median_RTF"]])
-    lines=["# SOVEREIGN real-speech CPU pilot","","Real speech: Google FLEURS validation (CC-BY-4.0). Test split accessed: **No**.","",
-      "| Model | Clips | Macro WER | Macro CER | Micro WER | Micro CER |","|---|---:|---:|---:|---:|---:|"]
-    for model,report in metrics["metrics"].items():
-        lines.append(f"| {model} | {report['clips']} | {report['macro_WER']:.2f}% | {report['macro_CER']:.2f}% | {report['micro_WER']:.2f}% | {report['micro_CER']:.2f}% |")
-    lines += ["","Small validation smoke run; no superiority claim. See metrics.csv and metrics.json for per-language values.",""]
+        w=csv.writer(f)
+        w.writerow(["model","language","clips","WER_percent","WER_CI95_low","WER_CI95_high",
+                    "CER_percent","CER_CI95_low","CER_CI95_high","median_latency_seconds","median_RTF"])
+        tables=[
+          ("Pravega_all_12_languages",summary_all),
+          ("Pravega_matched_8_languages",summary_p_matched),
+          ("SraVaani_INT8_matched_8_languages",summary_s_matched)
+        ]
+        for model,report in tables:
+            for lang,v in report["by_language"].items():
+                w.writerow([model,lang,v["n"],v["WER"],*v["bootstrap_95_ci"]["WER"],
+                            v["CER"],*v["bootstrap_95_ci"]["CER"],
+                            v["median_latency_seconds"],v["median_RTF"]])
+    lines=[
+      "# SOVEREIGN real-speech CPU benchmark",
+      "",
+      f"Dataset: Google FLEURS validation, pinned revision {FLEURS_REV}. Test split accessed: **No**.",
+      f"Sample size: {args.samples_per_language} clips per language.",
+      "",
+      "## Pravega on all 12 languages",
+      "",
+      "| Model | Clips | Macro WER | Macro CER | Micro WER | Micro CER |",
+      "|---|---:|---:|---:|---:|---:|",
+      f"| Pravega | {summary_all['clips']} | {summary_all['macro_WER']:.2f}% | {summary_all['macro_CER']:.2f}% | {summary_all['micro_WER']:.2f}% | {summary_all['micro_CER']:.2f}% |",
+      "",
+      "## Matched comparison on the eight shared languages",
+      "",
+      "| Model | Clips | Macro WER | Macro CER | Micro WER | Micro CER | Median latency | Median RTF |",
+      "|---|---:|---:|---:|---:|---:|---:|---:|",
+      f"| Pravega | {summary_p_matched['clips']} | {summary_p_matched['macro_WER']:.2f}% | {summary_p_matched['macro_CER']:.2f}% | {summary_p_matched['micro_WER']:.2f}% | {summary_p_matched['micro_CER']:.2f}% | {summary_p_matched['median_latency_seconds']:.3f}s | {summary_p_matched['median_RTF']:.4f} |",
+      f"| SraVaani INT8 | {summary_s_matched['clips']} | {summary_s_matched['macro_WER']:.2f}% | {summary_s_matched['macro_CER']:.2f}% | {summary_s_matched['micro_WER']:.2f}% | {summary_s_matched['micro_CER']:.2f}% | {summary_s_matched['median_latency_seconds']:.3f}s | {summary_s_matched['median_RTF']:.4f} |",
+      "",
+      "## Paired clip-bootstrap deltas",
+      "",
+      "Delta is SraVaani minus Pravega; negative favours SraVaani. Intervals resample clips within each language, not speakers.",
+      "",
+      "| Metric | Delta (percentage points) | 95% CI |",
+      "|---|---:|---:|",
+    ]
+    delta=paired["point_estimate"]; ci=paired["bootstrap_95_ci"]
+    for key,label in [("micro_WER_pp","Micro WER"),("macro_WER_pp","Macro WER"),("micro_CER_pp","Micro CER"),("macro_CER_pp","Macro CER")]:
+        lines.append(f"| {label} | {delta[key]:.2f} | [{ci[key][0]:.2f}, {ci[key][1]:.2f}] |")
+    lines += [
+      "",
+      "## Per-language scores",
+      "",
+      "| Language | Pravega WER | SraVaani WER | Pravega CER | SraVaani CER |",
+      "|---|---:|---:|---:|---:|",
+    ]
+    for lang in matched_langs:
+        p=summary_p_matched["by_language"][lang]; s=summary_s_matched["by_language"][lang]
+        lines.append(f"| {lang} | {p['WER']:.2f}% | {s['WER']:.2f}% | {p['CER']:.2f}% | {s['CER']:.2f}% |")
+    lines += [
+      "",
+      "This remains a validation-set development benchmark, not a final leaderboard or a claim of superiority over Sarvam or Gemini.",
+      "The two model systems differ in language-conditioning behavior and declared language coverage. FLEURS test remains sealed.",
+      "See metrics.json, metrics.csv, and predictions.jsonl for full per-clip provenance and outputs.",
+      ""
+    ]
     (OUT/"report.md").write_text("\n".join(lines),encoding="utf-8")
     print(f"[done] generated {len(pred_p)} Pravega and {len(pred_s)} SraVaani predictions",flush=True)
+
 if __name__=="__main__": main()
