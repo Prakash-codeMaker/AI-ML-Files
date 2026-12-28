@@ -63,6 +63,18 @@ First export rows with the exact field mapping confirmed from the accepted revis
 export SOVEREIGN_SPEAKER_HMAC_KEY="$(openssl rand -hex 32)"
 ```
 
+On Windows PowerShell:
+
+```powershell
+$rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+$bytes = New-Object byte[] 32
+$rng.GetBytes($bytes)
+$env:SOVEREIGN_SPEAKER_HMAC_KEY = [BitConverter]::ToString($bytes).Replace("-", "")
+$rng.Dispose()
+```
+
+Keep the same secret in a secure store for repeat runs. Never paste it into GitHub, manifests, issue comments or this chat.
+
 Then run:
 
 ```bash
