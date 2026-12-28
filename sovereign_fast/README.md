@@ -15,6 +15,12 @@ The fast policy uses the lower-latency recognizer on languages supported by the 
 
 The streaming mode uses Pravega's incremental API, accepting 320 ms chunks and displaying partial transcripts as they become available. The model card reports a pooled test CER of 13.9% for streaming greedy versus 11.4% for full-context greedy, so streaming prioritizes responsiveness over the best final transcription score. This is the appropriate mode to try for interactive, live-style use; it is not a faster batch-accuracy guarantee.
 
+### Measured CPU trade-offs (FLEURS validation development runs)
+
+On a separate 240-recording matched subset across SraVaani's eight languages, SraVaani INT8 had 0.927 s median latency versus 2.371 s for Pravega beam+LM (about 2.56x faster), but its micro-WER was 24.84% versus 20.19% and micro-CER was 16.33% versus 8.85%. The paired SraVaani-minus-Pravega-beam deltas were +4.65 WER points (95% CI +2.68 to +6.80) and +7.47 CER points (+5.58 to +9.49). This makes fast mode explicitly latency-first.
+
+Across 360 exactly matched recordings for all 12 languages, Pravega beam+LM improved micro-WER from 24.11% (greedy) to 20.21% and micro-CER from 9.82% to 8.42%; paired beam-minus-greedy 95% CIs were [-4.65, -3.20] WER points and [-1.66, -1.13] CER points. Median latency increased from 1.61 s to 2.28 s. These earlier runs used a 30-record sequential sample and clip-level bootstrap, so they are development evidence; the expanded full-validation reservoir sample is being evaluated separately.
+
 ## Install
 
 Python 3.11 is recommended. For SraVaani fast mode on its eight supported languages:
@@ -46,10 +52,11 @@ Use --offline after the models have been cached. Use --threads 2 or --threads 4 
 
 ## Known limits
 
-- SraVaani's public ONNX conversion auto-detects language but is only used for the eight languages listed above.
+- SraVaani's public ONNX conversion auto-detects language but is only used for the eight languages listed above. It can be substantially faster than Pravega beam+LM on the tested runner, but with a large CER/WER penalty.
 - Pravega is language-conditioned: pass the spoken language correctly. Heavily code-mixed speech should be tested with Pravega greedy rather than assuming that a monolingual language-model decoder will help.
 - Accuracy mode may take longer; it uses full-context decoding and is not a streaming decoder.
 - Streaming mode prints evolving partial text while processing a file. Its final accuracy is lower than the full-context version in the model card's pooled test results.
 - The CLI is a local batch/file interface with incremental progress for files, not a live microphone or production server.
 - Benchmark numbers depend on CPU, thread count, audio length, model-cache state and filesystem.
+- A smaller Whisper Tiny CTranslate2 INT8 candidate is being benchmarked separately for Assamese, Gujarati and Urdu. It is not routed in the CLI unless matched real-speech evidence justifies it; it does not declare Odia support.
 - No model weights, source audio, paid API or paid GPU service are included.

@@ -9,6 +9,11 @@ This is an isolated experimental folder. It does not modify the repository's exi
 - SraVaani 1.5: public third-party Sherpa-ONNX INT8 conversion, eight declared languages. Four model files are SHA-256 checked before inference.
 - Outputs: per-clip predictions, WER/CER, per-language and paired bootstrap intervals, median latency/RTF, SraVaani token-confidence diagnostics, separate WER- and CER-oriented out-of-fold routing experiments, and speaker metadata when available.
 - Compute: standard GitHub-hosted CPU runner only. No GPU, API key, secret or paid endpoint. Original source audio is not uploaded as an artifact.
+- A separate candidate experiment compares a 75.5 MB CTranslate2 Whisper Tiny checkpoint, loaded with CPU INT8, against Pravega on matched FLEURS validation audio in Assamese, Gujarati and Urdu. Odia remains on Pravega because the candidate does not declare Odia support.
+
+## Measured decoder trade-off
+
+On 360 exact waveform-hash matched recordings, Pravega beam+LM compared with Pravega greedy produced micro-WER 20.21% versus 24.11% and micro-CER 8.42% versus 9.82%. Paired clip-bootstrap 95% CIs for beam minus greedy were [-4.65, -3.20] WER points and [-1.66, -1.13] CER points. Median latency rose from 1.61 s to 2.28 s. On 240 shared-language recordings, SraVaani INT8 was faster than Pravega beam+LM (0.927 s versus 2.371 s median latency) but had worse micro-WER (24.84% versus 20.19%) and CER (16.33% versus 8.85%). These are development results from the earlier fixed 30-clip sample, not independent final scores. The beam+LM validation score is also not independent because its fusion weights were tuned on validation.
 
 ## Important limits
 This is a development validation experiment, not a final leaderboard. FLEURS test remains untouched. Pravega's model card states its beam-LM fusion weights were tuned on the FLEURS validation set; therefore beam+LM results on this split are development evidence, not an independent final estimate. A frozen evaluation on untouched test data is still required.
