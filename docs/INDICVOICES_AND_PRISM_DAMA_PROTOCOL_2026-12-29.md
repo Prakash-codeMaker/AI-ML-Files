@@ -57,7 +57,13 @@ The script fails when any selected language lacks the minimum speaker coverage i
 
 ## Example after access and schema review
 
-First export the rows with the exact field mapping confirmed from the accepted revision. Then run:
+First export rows with the exact field mapping confirmed from the accepted revision, including the actual per-row `license` and `license_source`. Generate a private HMAC key (do not commit or upload it) and keep it in a secure secret store; use the same key for repeat runs so speaker pseudonyms remain stable:
+
+```bash
+export SOVEREIGN_SPEAKER_HMAC_KEY="$(openssl rand -hex 32)"
+```
+
+Then run:
 
 ```bash
 python sovereign_speech_lab/indicvoices_speaker_split.py \
@@ -65,9 +71,9 @@ python sovereign_speech_lab/indicvoices_speaker_split.py \
   --output-dir data/indicvoices_speaker_splits \
   --dataset-revision <40-character-immutable-commit-sha> \
   --seed 20261229 \
-  --dev-fraction 0.5 \
-  --speaker-scope global \
-  --reference-field text \
+  --test-fraction 0.5 \
+  --speaker-scope <global-or-language-after-verification> \
+  --reference-field <verified-transcript-field> \
   --confirm-terms-and-provenance
 ```
 
@@ -80,6 +86,12 @@ python sovereign_speech_lab/audit_indicvoices_splits.py \
 ```
 
 Do not set `--speaker-scope language` unless the dataset documentation confirms IDs are only unique within language. If the actual schema lacks speaker IDs, stop: no row shuffle or filename heuristic can substitute for a speaker-disjoint split.
+
+## PRISM method definition and source recovery
+
+The recovered 0.2.8 research harness describes the intended full PRISM policy as adaptive rank allocation, language-conditioned routing, residual-informed sampling, calibrated/dynamic routing, a factorized blank/nonblank CTC distillation term, and optional teacher-consensus pseudo-labels with abstention. Its experiment matrix specifies fixed-rank, no-residual-sampler, no-KD, no-dynamic-routing and teacher-consensus ablations (E03–E07).
+
+The 0.2.8 archive is a companion protocol/harness, not the original PRISM kernel. The exact SVD-summed adapter implementation and its tensor/initialization/optimizer details remain missing. See `docs/PRISM_SOURCE_RECOVERY_AUDIT_2026-12-29.md`. The PRISM arm must remain blocked until the exact source or a complete versioned mathematical specification is restored; the harness description alone is not enough to claim a faithful implementation.
 
 ## Controlled adaptation experiment
 
