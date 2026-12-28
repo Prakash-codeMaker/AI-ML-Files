@@ -65,10 +65,16 @@ def validate_matrix(matrix: dict) -> dict:
         blockers.append("IndicVoices access conditions have not been accepted/verified by the account holder")
     if not dataset.get("hub_revision") or not SHA40.fullmatch(str(dataset.get("hub_revision", ""))):
         blockers.append("IndicVoices dataset revision is not pinned to an immutable 40-character commit")
+    if dataset.get("config_names_status") != "verified":
+        blockers.append("IndicVoices config names have not been read from accepted revision metadata")
     if not dataset.get("reference_field"):
         blockers.append("dataset reference field has not been selected from the accepted dataset schema")
     if not dataset.get("speaker_identity_status") == "verified":
         blockers.append("speaker_id scope/semantics have not been verified from the accepted dataset export")
+    if not dataset.get("per_row_license_policy"):
+        blockers.append("per-row licence provenance policy is missing")
+    if matrix.get("split", {}).get("speaker_scope") not in {"global", "language"}:
+        blockers.append("speaker scope is not explicitly selected after verifying ID semantics")
 
     backbone = matrix.get("backbone", {})
     if not backbone.get("model_id"):
@@ -83,6 +89,15 @@ def validate_matrix(matrix: dict) -> dict:
         blockers.append("normalization policy is missing")
     if not common.get("pilot_update_cap") or not common.get("effective_batch_size_clips"):
         blockers.append("common optimization exposure is incomplete")
+
+    prism_protocol = matrix.get("prism_reference_protocol", {})
+    required_ablations = {"E03", "E04", "E05", "E06", "E07"}
+    configured_ablations = {
+        item.get("id") for item in prism_protocol.get("required_ablations", [])
+        if isinstance(item, dict)
+    }
+    if not required_ablations.issubset(configured_ablations):
+        errors.append("PRISM reference protocol is missing one or more required ablations E03-E07")
 
     statuses = {a["id"]: a.get("status", "") for a in arms if isinstance(a, dict)}
     if statuses.get("prism_original") != "ready":
