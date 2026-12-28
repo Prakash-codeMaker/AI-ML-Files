@@ -46,13 +46,18 @@ def audit_split_dir(directory: Path):
         audio_hashes = set()
         for index, row in enumerate(rows, 1):
             for field in ("record_id", "source_row_key_hmac_sha256", "language",
-                          "speaker_key_hmac_sha256", "audio_sha256", "split"):
+                          "speaker_key_hmac_sha256", "audio_sha256", "split",
+                          "license", "license_source"):
                 if row.get(field) in (None, ""):
                     raise ValueError(f"{split}.jsonl row {index}: missing {field}")
             if row["split"] != split:
                 raise ValueError(
                     f"{split}.jsonl row {index}: row.split={row['split']!r}"
                 )
+            if not SHA256_RE.fullmatch(str(row["record_id"])):
+                raise ValueError(f"{split}.jsonl row {index}: invalid record_id HMAC")
+            if not SHA256_RE.fullmatch(str(row["source_row_key_hmac_sha256"])):
+                raise ValueError(f"{split}.jsonl row {index}: invalid source-row HMAC")
             if not SHA256_RE.fullmatch(str(row["speaker_key_hmac_sha256"])):
                 raise ValueError(f"{split}.jsonl row {index}: invalid speaker hash")
             if not SHA256_RE.fullmatch(str(row["audio_sha256"])):
