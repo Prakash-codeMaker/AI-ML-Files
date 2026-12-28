@@ -61,16 +61,22 @@ class AuditTests(unittest.TestCase):
                 "record_id":"r1","source_row_key_hmac_sha256":sha("row1"),
                 "language":"hi","speaker_key_hmac_sha256":common,
                 "audio_sha256":sha("a"),"split":"train","source_split":"train",
+                "license":"CC-BY-4.0","license_source":"test source",
+                "license_attestation":"operator_confirmed_access_terms_and_intended_use",
             }],
             "dev": [{
                 "record_id":"r2","source_row_key_hmac_sha256":sha("row2"),
                 "language":"hi","speaker_key_hmac_sha256":common,
                 "audio_sha256":sha("b"),"split":"dev","source_split":"valid",
+                "license":"CC-BY-4.0","license_source":"test source",
+                "license_attestation":"operator_confirmed_access_terms_and_intended_use",
             }],
             "test": [{
                 "record_id":"r3","source_row_key_hmac_sha256":sha("row3"),
                 "language":"hi","speaker_key_hmac_sha256":sha("speaker2"),
                 "audio_sha256":sha("c"),"split":"test","source_split":"valid",
+                "license":"CC-BY-4.0","license_source":"test source",
+                "license_attestation":"operator_confirmed_access_terms_and_intended_use",
             }],
         }
         with tempfile.TemporaryDirectory() as tmp:
