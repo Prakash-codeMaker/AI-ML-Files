@@ -19,7 +19,17 @@ Source: https://aclanthology.org/2026.aacl-srw.38/
 
 1. The account holder must review and accept the current Hugging Face dataset conditions. The assistant does not accept terms, download gated files, or attest rights for the user.
 2. Inspect the accepted revision's feature schema and capture the immutable dataset commit SHA. Verify that the split/config names and speaker-ID semantics match the local export.
-3. Export a JSONL index with the required canonical fields:
+3. Inspect the accepted schema without iterating any records or decoding audio:
+
+   ```bash
+   python sovereign_speech_lab/inspect_indicvoices_schema.py \
+     --config assamese --split valid \
+     --revision <40-character-immutable-commit-sha> \
+     --output reports/indicvoices_schema_assamese_valid.json
+   ```
+
+   This prints feature names/types only. Run it for each language config and source split you intend to use. It does not bypass the Hub gate and reads no speaker values or audio.
+4. Export a JSONL index with the required canonical fields:
    - `source_row_id`: globally unique row key; qualify by config if source IDs are local.
    - `source_split`: publisher `train` or `valid`.
    - `language`: language/config.
