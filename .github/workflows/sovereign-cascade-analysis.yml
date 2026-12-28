@@ -44,7 +44,7 @@ jobs:
         run: |
           python sovereign_speech_lab/analyze_sra_only_cascade.py \
             --predictions input-artifact/predictions.jsonl \
-            --fallback-model Pravega-v1-beam-full-context \
+            --fallback-model Pravega-v1-beam-LM-full-context \
             --out reports/sra_only_cascade.json \
             --bootstrap '${{ inputs.bootstrap_replicates }}'
       - name: Upload reports only (no source audio)
