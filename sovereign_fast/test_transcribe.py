@@ -47,6 +47,15 @@ class RoutingTests(unittest.TestCase):
                 self.assertEqual(route["backend"], "pravega")
                 self.assertEqual(route["decoder"], "greedy")
 
+    def test_streaming_mode_uses_pravega_streaming_for_all_languages(self):
+        for language in ("Assamese", "Bengali", "Gujarati", "Hindi",
+                         "Kannada", "Malayalam", "Marathi", "Odia",
+                         "Punjabi", "Tamil", "Telugu", "Urdu"):
+            route = resolve_engine(language, "streaming")
+            with self.subTest(language=language):
+                self.assertEqual(route["backend"], "pravega_streaming")
+                self.assertEqual(route["decoder"], "greedy")
+
     def test_balanced_mode_uses_pravega_greedy_for_all_languages(self):
         for language in ("Bengali", "Assamese", "Urdu"):
             route = resolve_engine(language, "balanced")

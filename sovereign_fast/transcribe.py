@@ -81,9 +81,16 @@ def resolve_engine(language: str, mode: str = "fast") -> dict[str, str]:
     """Resolve a transparent, deterministic backend policy."""
     language = normalize_language(language)
     mode = mode.lower()
-    if mode not in {"fast", "balanced", "accuracy"}:
-        raise ValueError("mode must be one of: fast, balanced, accuracy")
+    if mode not in {"fast", "streaming", "balanced", "accuracy"}:
+        raise ValueError("mode must be one of: fast, streaming, balanced, accuracy")
 
+    if mode == "streaming":
+        return {
+            "backend": "pravega_streaming",
+            "decoder": "greedy",
+            "language": language,
+            "reason": "incremental partial transcripts are emitted from 320 ms audio chunks",
+        }
     if mode == "fast" and language in SRAVAANI_LANGUAGES:
         return {
             "backend": "sravaani_int8",
@@ -256,13 +263,30 @@ def load_pravega(language: str, decoder: str, threads: int, offline: bool = Fals
     return model, str(directory)
 
 
-def transcribe_one(model: Any, route: dict[str, str], audio: Any, duration: float) -> tuple[str, float]:
+def transcribe_one(
+    model: Any, route: dict[str, str], audio: Any, duration: float,
+    on_partial=None,
+) -> tuple[str, float]:
     started = time.perf_counter()
     if route["backend"] == "sravaani_int8":
         stream = model.create_stream()
         stream.accept_waveform(16000, audio)
         model.decode_stream(stream)
         text = str(stream.result.text)
+    elif route["backend"] == "pravega_streaming":
+        _, language_code = FLEURS_LANGUAGES[route["language"]]
+        stream = model.stream(language_code)
+        chunk_samples = 5120  # 320 ms at 16 kHz, matching Pravega's streaming chunk size
+        last_partial = ""
+        for start in range(0, len(audio), chunk_samples):
+            stream.accept(audio[start:start + chunk_samples])
+            partial = str(stream.text)
+            if on_partial is not None and partial and partial != last_partial:
+                on_partial(partial)
+                last_partial = partial
+        text = str(stream.finish())
+        if on_partial is not None and text and text != last_partial:
+            on_partial(text)
     else:
         import torch
         _, language_code = FLEURS_LANGUAGES[route["language"]]
@@ -287,9 +311,9 @@ def build_parser() -> argparse.ArgumentParser:
         help="Language name or code: as, bn, gu, hi, kn, ml, mr, or, pa, ta, te, ur.",
     )
     parser.add_argument(
-        "--mode", choices=("fast", "balanced", "accuracy"), default="fast",
-        help="fast: SraVaani INT8 where supported; balanced: Pravega greedy; "
-             "accuracy: Pravega beam+LM. Default: fast.",
+        "--mode", choices=("fast", "streaming", "balanced", "accuracy"), default="fast",
+        help="fast: SraVaani INT8 where supported; streaming: incremental Pravega partials; "
+             "balanced: Pravega full-context greedy; accuracy: Pravega beam+LM. Default: fast.",
     )
     parser.add_argument(
         "--threads", type=int, default=min(4, os.cpu_count() or 1),
@@ -322,14 +346,26 @@ def main(argv: list[str] | None = None) -> int:
             model, model_path = load_pravega(
                 language, route["decoder"], args.threads, args.offline
             )
-            suffix = "beam + LM" if route["decoder"] == "beam" else "greedy"
-            model_name = f"Pravega v1 {suffix} (CPU)"
+            if route["backend"] == "pravega_streaming":
+                model_name = "Pravega v1 streaming greedy (CPU)"
+            else:
+                suffix = "beam + LM" if route["decoder"] == "beam" else "greedy"
+                model_name = f"Pravega v1 {suffix} (CPU)"
         model_load_seconds = time.perf_counter() - load_started
 
         results = []
         for path in args.audio:
             audio, duration, meta = read_audio(path)
-            text, inference_seconds = transcribe_one(model, route, audio, duration)
+            partial_callback = None
+            if route["backend"] == "pravega_streaming" and not args.json:
+                if len(args.audio) > 1:
+                    print(f"\n[{path}]")
+                partial_callback = lambda partial: print(
+                    "\r" + partial, end="", file=sys.stdout, flush=True
+                )
+            text, inference_seconds = transcribe_one(
+                model, route, audio, duration, on_partial=partial_callback
+            )
             results.append({
                 "file": str(path),
                 "language": language,
@@ -355,9 +391,12 @@ def main(argv: list[str] | None = None) -> int:
             }, ensure_ascii=False, indent=2))
         else:
             for item in results:
-                if len(results) > 1:
-                    print(f"\n[{item['file']}]")
-                print(item["transcript"])
+                if route["backend"] == "pravega_streaming":
+                    print("", flush=True)
+                else:
+                    if len(results) > 1:
+                        print(f"\n[{item['file']}]")
+                    print(item["transcript"])
                 print(
                     f"[{item['backend']} | {item['inference_ms']:.1f} ms | "
                     f"RTF {item['real_time_factor']:.3f}]",
