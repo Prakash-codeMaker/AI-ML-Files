@@ -1,0 +1,56 @@
+name: SOVEREIGN fast-path integration and small-model candidate
+
+on:
+  push:
+    branches:
+      - sovereign-cpu-real-speech-pilot-2026-12-28
+    paths:
+      - "sovereign_fast/**"
+      - "sovereign_speech_lab/benchmark_whisper_tiny.py"
+      - ".github/workflows/sovereign-small-model-cpu-pilot.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sovereign-small-model-cpu-pilot-\${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  cpu-candidate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      OMP_NUM_THREADS: "4"
+      MKL_NUM_THREADS: "4"
+      TOKENIZERS_PARALLELISM: "false"
+      HF_HUB_DISABLE_TELEMETRY: "1"
+    steps:
+      - name: Checkout isolated pilot branch
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install CPU-only PyTorch
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.6,<3"
+      - name: Install dataset, Pravega and CTranslate2 candidate dependencies
+        run: |
+          python -m pip install "numpy>=2" "soundfile>=0.12" "scipy>=1.10" \
+            "huggingface_hub>=0.27" "datasets>=3.0,<5" "regex>=2024.11" \
+            "safetensors>=0.4" "sentencepiece>=0.2" "faster-whisper==1.2.1"
+      - name: Real-audio streaming CLI integration test
+        run: python sovereign_fast/test_real_audio_streaming.py
+      - name: Compare Whisper Tiny INT8 with Pravega on matched recordings
+        run: python sovereign_speech_lab/benchmark_whisper_tiny.py --clips-per-language 30 --threads 4
+      - name: Upload metric reports only (no source audio)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sovereign-small-model-cpu-evidence-\${{ github.run_id }}
+          path: reports/whisper_tiny_candidate.json
+          if-no-files-found: warn
+          retention-days: 7
