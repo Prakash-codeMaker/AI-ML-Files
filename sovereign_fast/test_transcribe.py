@@ -47,10 +47,6 @@ class RoutingTests(unittest.TestCase):
                 self.assertEqual(route["backend"], "indicconformer_int8")
                 self.assertEqual(route["decoder"], "greedy")
 
-    def test_fast_mode_keeps_odia_on_pravega_until_candidate_is_validated(self):
-        route = resolve_engine("Odia", "fast")
-        self.assertEqual(route["backend"], "pravega")
-        self.assertEqual(route["decoder"], "greedy")
 
     def test_fast_mode_uses_odia_specialist_int8(self):
         route = resolve_engine("Odia", "fast")

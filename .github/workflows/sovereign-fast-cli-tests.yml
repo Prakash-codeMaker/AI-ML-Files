@@ -28,5 +28,7 @@ jobs:
         run: python -m py_compile sovereign_fast/transcribe.py sovereign_fast/test_transcribe.py
       - name: Unit tests (no model downloads)
         run: python -m unittest discover -s sovereign_fast -p "test_transcribe.py" -v
+      - name: Odia CTC feature and token tests (no model downloads)
+        run: python -m unittest discover -s sovereign_fast -p "test_odia_ctc.py" -v
       - name: CLI help smoke test
         run: python sovereign_fast/transcribe.py --help
