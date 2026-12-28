@@ -1,0 +1,34 @@
+name: SOVEREIGN cascade research CI
+
+on:
+  push:
+    branches:
+      - sovereign-selective-cascade-research-2026-12-29
+    paths:
+      - "sovereign_speech_lab/analyze_sra_only_cascade.py"
+      - "sovereign_speech_lab/test_sra_only_cascade.py"
+      - ".github/workflows/sovereign-cascade-ci.yml"
+  pull_request:
+    paths:
+      - "sovereign_speech_lab/analyze_sra_only_cascade.py"
+      - "sovereign_speech_lab/test_sra_only_cascade.py"
+      - ".github/workflows/sovereign-cascade-ci.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install analysis dependencies
+        run: python -m pip install --upgrade pip -r sovereign_speech_lab/requirements-cascade.txt
+      - name: Compile
+        run: python -m py_compile sovereign_speech_lab/analyze_sra_only_cascade.py sovereign_speech_lab/test_sra_only_cascade.py
+      - name: Unit and synthetic speaker-grouped integration tests
+        run: python -m unittest discover -s sovereign_speech_lab -p "test_sra_only_cascade.py" -v
