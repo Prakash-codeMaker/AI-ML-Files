@@ -1,0 +1,126 @@
+# IndicVoices speaker-disjoint benchmark and PRISM–DAMA protocol
+
+**Date:** 29 December 2026  
+**Status:** protocol and split/audit tooling only; no IndicVoices data downloaded or model adapted.
+
+## Why IndicVoices is the next evaluation lane
+
+The official dataset card describes IndicVoices as natural and spontaneous speech with 23.7K hours across 22 languages and 51K speakers; 11.2K hours are transcribed. The card lists CC-BY-4.0 metadata, but the Hub currently requires the account holder to agree to share account information and accept the dataset access conditions before files can be read. The full-length audio is separately distributed in incremental v1–v5 archives. We have not downloaded any of these files.
+
+Sources:
+- Dataset card and access gate: https://huggingface.co/datasets/ai4bharat/IndicVoices
+- Dataset paper: https://aclanthology.org/2024.findings-acl.646/ (confirm the canonical citation on the card before publication)
+
+The Hub card shows a `valid` usage example. The available repository revision and its actual row schema must be inspected after the gate is accepted; this protocol does not assume that every export exposes a stable `speaker_id`, audio field, or official test split. The initial target languages are Assamese, Bengali, Hindi and Odia because a 2026 speaker-disjoint ASR study used those four languages and reported zero-shot IndicConformer-600M as its strongest in-domain reference. That study is an external result, not SOVEREIGN's score.
+
+Source: https://aclanthology.org/2026.aacl-srw.38/
+
+## Access and data-integrity gate
+
+1. The account holder must review and accept the current Hugging Face dataset conditions. The assistant does not accept terms, download gated files, or attest rights for the user.
+2. Inspect the accepted revision's feature schema and capture the immutable dataset commit SHA. Verify that the split/config names and speaker-ID semantics match the local export.
+3. Export a JSONL index with the required canonical fields:
+   - `source_row_id`: globally unique row key; qualify by config if source IDs are local.
+   - `source_split`: publisher `train` or `valid`.
+   - `language`: language/config.
+   - `speaker_id`: original dataset speaker key, kept local and never written to output manifests.
+   - `audio_sha256`: hash of the exact decoded or stored waveform, with the representation documented.
+   - `text` (or one other explicitly chosen reference field), plus optional `audio_path`, `duration_seconds`, and `scenario`.
+4. The split tool requires the explicit `--confirm-terms-and-provenance` flag. Set it only after verifying the current access terms, attribution requirements and intended use. The flag records the operator's attestation; it does not grant rights.
+5. Keep source audio and raw speaker IDs local. Output manifests contain SHA-256 pseudonyms for speaker groups and no raw speaker IDs.
+
+## Speaker-disjoint partition rule
+
+The splitter in `sovereign_speech_lab/indicvoices_speaker_split.py` follows a deliberately conservative policy:
+
+- Keep publisher `train` rows for training.
+- Find speakers present in both publisher `train` and `valid`; exclude their `valid` rows from all evaluation.
+- Assign each remaining publisher-`valid` speaker to exactly one deterministic derived `dev` or `test` partition using a SHA-256 hash of dataset ID, seed and speaker key.
+- All recordings from one speaker remain together, including a speaker represented in multiple languages when IDs are global.
+- Reject missing speaker IDs, duplicate source row IDs, duplicate audio hashes, missing references and invalid hash formats.
+- Write hashed speaker keys, split provenance and an audit report. An independent auditor reopens the three output manifests and checks speaker/audio/record ID isolation.
+
+**Important:** `dev` and `test` are derived from the publisher's `valid` split. They are not an official publisher test split. Do not report them as such. If speaker IDs are not globally unique, the data owner must establish the correct scope before choosing `--speaker-scope language`; a language-local ID cannot detect cross-language identity leakage.
+
+The script fails when any selected language lacks the minimum speaker coverage in train, derived dev or derived test. It does not silently relax the isolation rule. The input JSONL is a local export from the accepted dataset revision; this PR does not include data/audio or a gated downloader.
+
+## Example after access and schema review
+
+First export the rows with the exact field mapping confirmed from the accepted revision. Then run:
+
+```bash
+python sovereign_speech_lab/indicvoices_speaker_split.py \
+  --input-jsonl data/indicvoices_export.jsonl \
+  --output-dir data/indicvoices_speaker_splits \
+  --dataset-revision <40-character-immutable-commit-sha> \
+  --seed 20261229 \
+  --dev-fraction 0.5 \
+  --speaker-scope global \
+  --reference-field text \
+  --confirm-terms-and-provenance
+```
+
+Independently re-audit the generated files:
+
+```bash
+python sovereign_speech_lab/audit_indicvoices_splits.py \
+  --split-dir data/indicvoices_speaker_splits \
+  --report reports/indicvoices_split_audit.json
+```
+
+Do not set `--speaker-scope language` unless the dataset documentation confirms IDs are only unique within language. If the actual schema lacks speaker IDs, stop: no row shuffle or filename heuristic can substitute for a speaker-disjoint split.
+
+## Controlled adaptation experiment
+
+The matrix is `experiments/indicvoices_prism_dama_matrix.json`. It specifies these arms:
+
+1. Frozen base checkpoint.
+2. Full fine-tuning.
+3. Uniform LoRA.
+4. DAMA paper-aligned adaptation.
+5. Original SOVEREIGN PRISM kernel.
+
+For LoRA, DAMA and PRISM, the initial comparison target is 1.0% of backbone parameters trainable, with ±5% relative tolerance. The measured trainable parameter count must be recorded after module insertion; a rank value alone is not a proxy for the parameter budget. Full fine-tuning is the unconstrained reference arm.
+
+The common contract requires three seeds, the same speaker partitions, immutable base model/tokenizer revisions, fixed reference field and normalization, identical audio preprocessing, the same effective batch size and update cap, and equal development-only hyperparameter search budgets. The test partition is opened only after every arm, checkpoint-selection rule and metric policy is frozen.
+
+Primary metrics:
+- Corpus-micro and language-macro WER.
+- Grapheme-cluster CER (not only code-point CER).
+- Per-language WER/CER and speaker-cluster bootstrap confidence intervals.
+- Trainable parameters, peak RAM/VRAM, training time, model bytes, p50/p95 inference latency and RTF.
+
+A data-efficiency curve should sample training speakers, not individual clips, at predeclared fractions (e.g. 5%, 10%, 25%, 50%, 100%). The same sampled speakers and clips must be used across methods and seeds. DEV drives selection; derived TEST is used once for the final locked comparison.
+
+## DAMA is a serious comparator, not a new SOVEREIGN claim
+
+The 2026 DAMA paper describes a U-shaped depth-adaptability pattern, a depth-aware rank schedule, SVD-based initialization and a basis-protected/frozen middle-layer component. It reports results on 18 low-resource languages across two benchmark datasets, including 80% fewer trainable parameters and a 29% error reduction under extreme data scarcity in its own experiments. These are the paper's results, not SOVEREIGN results.
+
+Source: https://aclanthology.org/2026.findings-acl.827/
+
+Do not implement only a heuristic rank schedule and call it a faithful DAMA reproduction. The exact paper-level rank schedule, SVD initialization and basis-protection mechanics must be transcribed, reviewed and frozen. A port to a different CTC backbone must be labelled a DAMA-inspired adaptation, not a reproduction on the paper's backbone.
+
+## PRISM restoration requirement
+
+The previously supplied G1.2, recovered G0.26 and G1.3.1 source archives were inspected. They contain the general SOVEREIGN training/evaluation pipeline but do not contain the described custom PRISM SVD-summed adapter kernel. The separate PRISM 0.2.6 archive is not present in the Library or mounted workspace. Therefore:
+
+- The PRISM arm remains `blocked_missing_original_0_2_6_kernel`.
+- No ordinary LoRA or guessed SVD adapter is relabelled PRISM.
+- No PRISM training or accuracy claim is made.
+- Restore the exact 0.2.6 source/kernel or a confirmed mathematical specification before implementation and comparison.
+
+The candidate common CTC backbone `hf-audio/omniasr-ctc-300m-v2` is listed only as a candidate. Its immutable revision and compatibility with the original PRISM kernel must be confirmed before selecting it as the shared backbone. The matrix validator therefore reports a structurally valid protocol that is **not execution-ready**.
+
+## Current blockers and cost
+
+- IndicVoices acceptance and actual row schema: awaiting account-holder action.
+- Dataset and model revisions: not yet frozen.
+- Speaker-ID semantics: not yet verified from an accepted export.
+- PRISM 0.2.6 kernel: missing.
+- DAMA implementation: not yet reproduced/validated on a common backbone.
+- No dataset downloads, model downloads, training jobs or paid API/GPU jobs were started for this milestone.
+- Spend for this milestone: $0.
+
+## What this milestone establishes
+
+The data split builder, independent split auditor, research matrix and matrix validator make the next experiment reproducible and fail closed on missing identity/access/source requirements. Their synthetic tests establish software behavior only. They do not establish speech accuracy or a PRISM/DAMA performance result.
