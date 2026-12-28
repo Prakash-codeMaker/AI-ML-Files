@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Matched real-speech CPU pilot: FLEURS validation, Pravega v1 and SraVaani INT8."""
 from __future__ import annotations
-import argparse, csv, hashlib, json, os, random, re, statistics, sys, time, unicodedata
+import argparse, csv, hashlib, io, json, os, random, re, statistics, sys, time, unicodedata
 from pathlib import Path
 from typing import Any
 import numpy as np
@@ -69,16 +69,22 @@ def load_fleurs(n):
         print(f"[data] loading {name}/{config} validation",flush=True)
         ds=load_dataset("google/fleurs",name=config,split="validation",revision=FLEURS_REV,streaming=True)
         try:
-            ds=ds.cast_column("audio",Audio(sampling_rate=16000))
+            ds=ds.cast_column("audio",Audio(sampling_rate=16000,decode=False))
         except Exception: pass
         count=0
         for idx,row in enumerate(ds):
             a=row["audio"]
-            if isinstance(a,dict) and a.get("array") is not None:
+            if not isinstance(a,dict):
+                raise RuntimeError(f"Unexpected audio payload for {name} row {idx}: {type(a)}")
+            if a.get("array") is not None:
                 audio=np.asarray(a["array"],dtype=np.float32)
                 sr=int(a.get("sampling_rate",16000))
+            elif a.get("bytes") is not None:
+                audio,sr=sf.read(io.BytesIO(a["bytes"]),dtype="float32",always_2d=False)
+            elif a.get("path"):
+                audio,sr=sf.read(a["path"],dtype="float32",always_2d=False)
             else:
-                raise RuntimeError(f"Audio decode failed for {name} row {idx}: keys={list(a) if isinstance(a,dict) else type(a)}")
+                raise RuntimeError(f"Audio bytes/path missing for {name} row {idx}: keys={list(a)}")
             if audio.ndim==2: audio=audio.mean(axis=1)
             if sr!=16000: raise RuntimeError(f"Expected 16kHz, got {sr} for {name}")
             ref=row.get("transcription") or row.get("raw_transcription") or ""
