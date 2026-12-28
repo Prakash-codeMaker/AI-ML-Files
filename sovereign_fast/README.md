@@ -58,5 +58,5 @@ Use --offline after the models have been cached. Use --threads 2 or --threads 4 
 - Streaming mode prints evolving partial text while processing a file. Its final accuracy is lower than the full-context version in the model card's pooled test results.
 - The CLI is a local batch/file interface with incremental progress for files, not a live microphone or production server.
 - Benchmark numbers depend on CPU, thread count, audio length, model-cache state and filesystem.
-- A smaller Whisper Tiny CTranslate2 INT8 candidate is being benchmarked separately for Assamese, Gujarati and Urdu. It is not routed in the CLI unless matched real-speech evidence justifies it; it does not declare Odia support.
+- Whisper Tiny CTranslate2 INT8 was tested on 90 matched FLEURS clips (30 each in Assamese, Gujarati and Urdu). It was about 1.53× faster than Pravega greedy, but micro-WER was 125.01% vs 23.02% and micro-CER was 125.84% vs 8.60%; it is rejected for routing. Whisper Base INT8 (145 MB model file) is being evaluated on the same sample; neither candidate declares Odia support.
 - No model weights, source audio, paid API or paid GPU service are included.

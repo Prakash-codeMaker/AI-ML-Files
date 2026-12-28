@@ -9,7 +9,7 @@ This is an isolated experimental folder. It does not modify the repository's exi
 - SraVaani 1.5: public third-party Sherpa-ONNX INT8 conversion, eight declared languages. Four model files are SHA-256 checked before inference.
 - Outputs: per-clip predictions, WER/CER, per-language and paired bootstrap intervals, median latency/RTF, SraVaani token-confidence diagnostics, separate WER- and CER-oriented out-of-fold routing experiments, and speaker metadata when available.
 - Compute: standard GitHub-hosted CPU runner only. No GPU, API key, secret or paid endpoint. Original source audio is not uploaded as an artifact.
-- A separate candidate experiment compares a 75.5 MB CTranslate2 Whisper Tiny checkpoint, loaded with CPU INT8, against Pravega on matched FLEURS validation audio in Assamese, Gujarati and Urdu. Odia remains on Pravega because the candidate does not declare Odia support.
+- A 90-clip CTranslate2 Whisper Tiny INT8 experiment completed for Assamese, Gujarati and Urdu. It was about 1.53× faster but micro-WER/CER were 125.01%/125.84%, compared with Pravega's 23.02%/8.60%; therefore Tiny was rejected. A 145 MB Whisper Base INT8 checkpoint is being tested on the same recordings. Neither Whisper candidate declares Odia support.
 
 ## Measured decoder trade-off
 

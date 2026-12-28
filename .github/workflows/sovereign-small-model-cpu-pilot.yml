@@ -14,7 +14,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: sovereign-small-model-cpu-pilot-\${{ github.ref }}
+  group: sovereign-small-model-cpu-pilot-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -44,13 +44,13 @@ jobs:
             "safetensors>=0.4" "sentencepiece>=0.2" "lhotse>=1.30,<2" "faster-whisper==1.2.1"
       - name: Real-audio streaming CLI integration test
         run: python sovereign_fast/test_real_audio_streaming.py
-      - name: Compare Whisper Tiny INT8 with Pravega on matched recordings
+      - name: Compare Whisper Tiny and Base INT8 with Pravega on matched recordings
         run: python sovereign_speech_lab/benchmark_whisper_tiny.py --clips-per-language 30 --threads 4
       - name: Upload metric reports only (no source audio)
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: sovereign-small-model-cpu-evidence-${{ github.run_id }}
-          path: reports/whisper_tiny_candidate.json
+          path: reports/whisper_small_candidates.json
           if-no-files-found: warn
           retention-days: 7

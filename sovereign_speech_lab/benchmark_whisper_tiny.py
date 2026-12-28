@@ -14,8 +14,20 @@ sys.path.insert(0, str(ROOT / "sovereign_speech_lab"))
 from run_cpu_pilot import FLEURS_REV, LANGS, PRAVEGA, PRAVEGA_REV, error_counts
 
 TARGETS = ("Assamese", "Gujarati", "Urdu")
-WHISPER_REPO = "Systran/faster-whisper-tiny"
-WHISPER_REV = "d90ca5fe260221311c53c58e660288d3deb8d356"
+WHISPER_CANDIDATES = {
+    "tiny": {
+        "repo": "Systran/faster-whisper-tiny",
+        "revision": "d90ca5fe260221311c53c58e660288d3deb8d356",
+        "model_file_size_bytes": 75_538_270,
+        "model_file_size_mb": 75.54,
+    },
+    "base": {
+        "repo": "Systran/faster-whisper-base",
+        "revision": "ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66",
+        "model_file_size_bytes": 145_217_532,
+        "model_file_size_mb": 145.22,
+    },
+}
 WHISPER_LANG = {"Assamese": "as", "Gujarati": "gu", "Urdu": "ur"}
 CACHE, OUT = ROOT / ".model-cache", ROOT / "reports"
 
@@ -97,7 +109,7 @@ def summarise(rows, predictions, latencies):
         "by_language": per,
     }
 
-def paired_delta(rows, p_texts, w_texts, seed, n_boot=2000):
+def paired_delta(rows, p_texts, w_texts, seed, candidate_name, n_boot=2000):
     p = [error_counts(r["reference"], t) for r, t in zip(rows, p_texts)]
     w = [error_counts(r["reference"], t) for r, t in zip(rows, w_texts)]
     groups = {lang: [i for i, r in enumerate(rows) if r["language"] == lang] for lang in TARGETS}
@@ -119,7 +131,7 @@ def paired_delta(rows, p_texts, w_texts, seed, n_boot=2000):
             draws[key][b] = values[key]
     ci = {k: [float(np.percentile(v, 2.5)), float(np.percentile(v, 97.5))] for k, v in draws.items()}
     return {
-        "definition": "Whisper Tiny INT8 minus Pravega greedy; negative favours Whisper",
+        "definition": f"Whisper {candidate_name} INT8 minus Pravega greedy; negative favours Whisper",
         "point_estimate_percentage_points": point,
         "bootstrap_95_ci": ci,
         "bootstrap_method": "2,000 paired clip bootstrap replicates, resampled within language",
@@ -149,17 +161,20 @@ def run_pravega(model, rows):
             print(f"[Pravega greedy] {i}/{len(rows)}", flush=True)
     return texts, times
 
-def load_whisper(threads):
+def load_whisper(threads, candidate_name):
     from faster_whisper import WhisperModel
+    candidate = WHISPER_CANDIDATES[candidate_name]
     directory = snapshot_download(
-        repo_id=WHISPER_REPO, revision=WHISPER_REV, local_dir=str(CACHE / "whisper-tiny"),
+        repo_id=candidate["repo"], revision=candidate["revision"],
+        local_dir=str(CACHE / f"whisper-{candidate_name}"),
         allow_patterns=["config.json", "model.bin", "tokenizer.json", "vocabulary.txt"],
     )
     start = time.perf_counter()
-    model = WhisperModel(str(directory), device="cpu", compute_type="int8", cpu_threads=threads, num_workers=1)
+    model = WhisperModel(str(directory), device="cpu", compute_type="int8",
+                         cpu_threads=threads, num_workers=1)
     return model, time.perf_counter() - start
 
-def run_whisper(model, rows):
+def run_whisper(model, rows, candidate_name):
     texts, times = [], []
     for i, row in enumerate(rows, 1):
         start = time.perf_counter()
@@ -171,7 +186,7 @@ def run_whisper(model, rows):
         text = "".join(segment.text for segment in segments).strip()
         times.append(time.perf_counter() - start); texts.append(text)
         if i % 15 == 0 or i == len(rows):
-            print(f"[Whisper tiny INT8] {i}/{len(rows)}", flush=True)
+            print(f"[Whisper {candidate_name} INT8] {i}/{len(rows)}", flush=True)
     return texts, times
 
 def main():
@@ -193,15 +208,44 @@ def main():
     if len({r["audio_sha256"] for r in rows}) != len(rows):
         raise RuntimeError("Duplicate waveform hashes in sampled candidate clips")
 
-    print("[model] load Whisper Tiny INT8", flush=True)
-    whisper, whisper_load = load_whisper(args.threads)
-    whisper_texts, whisper_times = run_whisper(whisper, rows)
-    del whisper; gc.collect()
+    whisper_results = {}
+    for candidate_name in ("tiny", "base"):
+        print(f"[model] loading Whisper {candidate_name.title()} INT8", flush=True)
+        whisper, load_seconds = load_whisper(args.threads, candidate_name)
+        texts, latencies = run_whisper(whisper, rows, candidate_name)
+        whisper_results[candidate_name] = {
+            "load_seconds": load_seconds,
+            "texts": texts,
+            "latencies": latencies,
+        }
+        del whisper
+        gc.collect()
 
     print("[model] load Pravega greedy baseline", flush=True)
     pravega, pravega_load = load_pravega_greedy(args.threads)
     pravega_texts, pravega_times = run_pravega(pravega, rows)
-    del pravega; gc.collect()
+    del pravega
+    gc.collect()
+
+    candidates_report = {}
+    for candidate_name, result in whisper_results.items():
+        meta = WHISPER_CANDIDATES[candidate_name]
+        candidates_report[candidate_name] = {
+            "repo": meta["repo"],
+            "revision": meta["revision"],
+            "license": "MIT",
+            "model_file_size_bytes": meta["model_file_size_bytes"],
+            "model_file_size_mb": meta["model_file_size_mb"],
+            "declared_language_codes": ["as", "gu", "ur"],
+            "runtime": "faster-whisper / CTranslate2 CPU INT8 compute",
+            "package": "faster-whisper==1.2.1",
+            "load_seconds": result["load_seconds"],
+            "metrics": summarise(rows, result["texts"], result["latencies"]),
+            "paired_comparison_vs_pravega_greedy": paired_delta(
+                rows, pravega_texts, result["texts"], args.seed + 13,
+                candidate_name=candidate_name,
+            ),
+        }
 
     metrics = {
         "status": "completed", "dataset": "google/fleurs",
@@ -210,33 +254,42 @@ def main():
         "sample": {"method": "seeded uniform reservoir over entire validation stream",
                    "clips_per_language": args.clips_per_language,
                    "eligible_validation_rows": populations, "languages": list(TARGETS), "seed": args.seed},
-        "candidate": {"repo": WHISPER_REPO, "revision": WHISPER_REV, "license": "MIT",
-                      "model_file_size_bytes": 75538270, "model_file_size_mb": 75.54,
-                      "declared_language_codes": ["as", "gu", "ur"],
-                      "runtime": "faster-whisper / CTranslate2 CPU INT8",
-                      "package": "faster-whisper==1.2.1", "load_seconds": whisper_load},
+        "candidates": candidates_report,
         "baseline": {"repo": PRAVEGA, "revision": PRAVEGA_REV, "parameters": "297.6M",
-                     "decoder": "full-context greedy CPU", "load_seconds": pravega_load},
-        "whisper_tiny_int8": summarise(rows, whisper_texts, whisper_times),
-        "pravega_greedy": summarise(rows, pravega_texts, pravega_times),
-        "paired_comparison": paired_delta(rows, pravega_texts, whisper_texts, args.seed + 13),
-        "per_clip_provenance": [{"language": r["language"], "dataset_row_index": r["row_index"],
-                                 "audio_sha256": r["audio_sha256"], "duration_seconds": r["duration"]}
-                                for r in rows],
+                     "decoder": "full-context greedy CPU", "load_seconds": pravega_load,
+                     "metrics": summarise(rows, pravega_texts, pravega_times)},
+        "per_clip": [
+            {
+                "language": r["language"], "dataset_row_index": r["row_index"],
+                "audio_sha256": r["audio_sha256"], "duration_seconds": r["duration"],
+                "reference": r["reference"], "pravega_greedy": pravega_texts[i],
+                "whisper_tiny_int8": whisper_results["tiny"]["texts"][i],
+                "whisper_base_int8": whisper_results["base"]["texts"][i],
+            }
+            for i, r in enumerate(rows)
+        ],
         "cautions": [
             "Small development sample from FLEURS validation, not a final estimate.",
-            "Whisper Tiny declares Assamese, Gujarati and Urdu; it does not declare Odia support.",
-            "Both systems receive the same waveforms and references.",
-            "CTranslate2 INT8 and beam_size=1 are used for the candidate; latency depends on CPU hardware.",
+            "Whisper Tiny and Base have broad declared multilingual support; neither declares Odia in this deployment policy.",
+            "All three models receive the same waveforms and references.",
+            "CTranslate2 CPU INT8 compute and beam_size=1 are used; latency depends on CPU hardware.",
             "Pravega validation results remain development evidence; FLEURS test was not accessed.",
+            "No Whisper model is routed in production/default CLI policy until evidence shows an acceptable speed/accuracy trade-off.",
         ],
     }
-    output = OUT / "whisper_tiny_candidate.json"
+    output = OUT / "whisper_small_candidates.json"
     output.write_text(json.dumps(metrics, ensure_ascii=False, indent=2), encoding="utf-8")
-    print("[done] candidate benchmark written", flush=True)
-    print(json.dumps({"whisper_tiny_int8": metrics["whisper_tiny_int8"],
-                      "pravega_greedy": metrics["pravega_greedy"],
-                      "paired_comparison": metrics["paired_comparison"]}, indent=2), flush=True)
+    print("[done] small-model candidate benchmark written", flush=True)
+    print(json.dumps({
+        "candidates": {
+            name: {
+                "metrics": value["metrics"],
+                "paired_comparison_vs_pravega_greedy": value["paired_comparison_vs_pravega_greedy"],
+            }
+            for name, value in candidates_report.items()
+        },
+        "pravega_greedy": metrics["baseline"]["metrics"],
+    }, indent=2), flush=True)
 
 if __name__ == "__main__":
     main()
