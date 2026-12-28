@@ -63,7 +63,7 @@ def stable_partition(
         f"{dataset_id}\0{seed}\0{speaker_key}".encode("utf-8")
     ).hexdigest()
     score = int(digest[:16], 16) / float(16**16)
-    return "dev" if score < dev_fraction else "test"
+    return "test" if score < dev_fraction else "dev"
 
 
 def normalize_source_split(value: Any) -> str:
