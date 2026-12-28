@@ -108,7 +108,7 @@ def audit_split_dir(directory: Path):
         "rows": {split: len(loaded[split]) for split in expected},
         "speakers": {split: len(speaker_sets[split]) for split in expected},
         "speaker_intersections": intersections,
-        "audio_intersections": intersections,
+        "audio_intersections": {k: {"speakers": 0, "audio_hashes": 0} for k in intersections},
         "languages": languages,
         "counts_by_language": {
             lang: {
@@ -120,7 +120,6 @@ def audit_split_dir(directory: Path):
             }
             for lang in languages
         },
-        "raw_speaker_ids_exported": False,
     }
     return report
 
