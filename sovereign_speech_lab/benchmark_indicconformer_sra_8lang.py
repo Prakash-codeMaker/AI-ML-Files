@@ -213,8 +213,6 @@ def main():
         "| Model | Micro WER | Micro CER | Macro WER | Macro CER | Median latency | Median RTF |",
         "|---|---:|---:|---:|---:|---:|---:|",
     ]
-    for label in labels:
-        s = summaries[label.replace(" ", "_").replace("+", "_").replace("-", "_")] if False else None
     for label, key in [
         ("Pravega greedy", "Pravega_greedy"),
         ("Pravega beam+LM", "Pravega_beam_LM"),
