@@ -1,63 +1,74 @@
 # SOVEREIGN Fast CPU CLI
 
-A low-dependency local command-line interface for the 12 target languages. It loads one recognizer once and can process multiple files in one process, avoiding repeated model initialization.
+A local CPU transcription CLI for Assamese, Bengali, Gujarati, Hindi, Kannada, Malayalam, Marathi, Odia, Punjabi, Tamil, Telugu and Urdu. It loads the selected recognizer once and reuses it across files in the same process.
 
-## Fast, streaming, balanced and accuracy modes
+## Operating modes
 
-| Mode | Bengali / Hindi / Kannada / Malayalam / Marathi / Punjabi / Tamil / Telugu | Assamese / Gujarati / Odia / Urdu |
-|---|---|---|
-| **fast** (default) | SraVaani 1.5 INT8 via Sherpa-ONNX | Pravega greedy |
-| **streaming** | Pravega incremental partial text | Pravega incremental partial text |
-| **balanced** | Pravega full-context greedy | Pravega full-context greedy |
-| **accuracy** | Pravega beam + language-model fusion | Pravega beam + language-model fusion |
+| Mode | Bengali, Hindi, Kannada, Malayalam, Marathi, Punjabi, Tamil, Telugu | Assamese, Gujarati, Urdu | Odia |
+|---|---|---|---|
+| **fast** (default) | SraVaani 1.5 INT8 | IndicConformer CTC INT8 | Pravega greedy fallback |
+| **streaming** | Pravega incremental | Pravega incremental | Pravega incremental |
+| **balanced** | Pravega full-context greedy | Pravega full-context greedy | Pravega full-context greedy |
+| **accuracy** | Pravega beam + LM | Pravega beam + LM | Pravega beam + LM |
 
-The fast policy uses the lower-latency recognizer on languages supported by the public INT8 conversion. This is a speed/character-accuracy trade-off, not a claim of better transcription. In the 240-recording CPU pilot, SraVaani's median inference latency was 1.324 s versus 1.676 s for Pravega greedy. Pooled micro-WER was 24.47% for both, while SraVaani CER was 16.27% versus 10.37% for Pravega. These are small-sample development measurements on FLEURS read speech, not a guarantee on other devices or real-world code-mixed audio.
+Fast mode is deliberately latency-oriented. It only routes a language to an alternate quantized model when we have measured the same speech against Pravega. As new candidates pass validation, the policy can be extended. Streaming uses Pravega's incremental decoder and emits partial text as 320 ms chunks are accepted.
 
-The streaming mode uses Pravega's incremental API, accepting 320 ms chunks and displaying partial transcripts as they become available. The model card reports a pooled test CER of 13.9% for streaming greedy versus 11.4% for full-context greedy, so streaming prioritizes responsiveness over the best final transcription score. This is the appropriate mode to try for interactive, live-style use; it is not a faster batch-accuracy guarantee.
+## Measured IndicConformer INT8 results
 
-### Measured CPU trade-offs (FLEURS validation development runs)
+Pinned candidate: `parismitaglobalsolutions/indicconformer-sherpa-onnx` at revision `9721eb71eea141fae0982cfcdb9dd2e3d4953c4a`. Repository license: Apache-2.0; upstream AI4Bharat IndicConformer source license: MIT. The export provides per-language INT8 ONNX files and a shared tokenizer, with Sherpa-ONNX `OfflineRecognizer.from_nemo_ctc` inference.
 
-On a separate 240-recording matched subset across SraVaani's eight languages, SraVaani INT8 had 0.927 s median latency versus 2.371 s for Pravega beam+LM (about 2.56x faster), but its micro-WER was 24.84% versus 20.19% and micro-CER was 16.33% versus 8.85%. The paired SraVaani-minus-Pravega-beam deltas were +4.65 WER points (95% CI +2.68 to +6.80) and +7.47 CER points (+5.58 to +9.49). This makes fast mode explicitly latency-first.
+A seeded reservoir sample of 30 FLEURS validation clips per language (90 clips total; Assamese, Gujarati and Urdu) produced:
 
-Across 360 exactly matched recordings for all 12 languages, Pravega beam+LM improved micro-WER from 24.11% (greedy) to 20.21% and micro-CER from 9.82% to 8.42%; paired beam-minus-greedy 95% CIs were [-4.65, -3.20] WER points and [-1.66, -1.13] CER points. Median latency increased from 1.61 s to 2.28 s. These earlier runs used a 30-record sequential sample and clip-level bootstrap, so they are development evidence; the expanded full-validation reservoir sample is being evaluated separately.
+| Model | Micro WER | Micro CER | Median inference | Median RTF |
+|---|---:|---:|---:|---:|
+| IndicConformer INT8 CTC | **19.66%** | **6.45%** | **0.210 s** | **0.0217** |
+| Pravega full-context greedy | 23.02% | 8.60% | 0.606 s | 0.0629 |
+| Pravega beam+LM | 20.87% | 7.77% | 1.035 s | 0.1083 |
+
+IndicConformer was about **2.9× faster than Pravega greedy** and **4.9× faster than beam+LM** by median inference time on that runner. Versus greedy, paired 5,000-replicate clip-bootstrap deltas (IndicConformer minus Pravega) were -3.36 WER points (95% CI [-5.33, -1.50]) and -2.15 CER points ([-2.98, -1.40]). Versus beam+LM, CER improved by 1.32 points ([-2.03, -0.60]); the WER interval [-2.98, +0.61] includes zero. Per-language candidate scores: Assamese 20.96% WER / 7.29% CER; Gujarati 19.32% / 6.09%; Urdu 19.12% / 6.21%.
+
+This is small-sample FLEURS validation development evidence, not a final independent test. The pinned FLEURS revision has no speaker IDs, so confidence intervals use clip bootstrap. FLEURS test remains sealed. CLI routing uses the candidate only for these three languages pending an independent speaker-disjoint evaluation.
+
+## SraVaani fast profile trade-off
+
+On 240 exact FLEURS validation matches across eight SraVaani-supported languages, its INT8 CPU median latency was 0.949 s versus 2.628 s for Pravega beam+LM, about 2.77× faster. However SraVaani micro-WER/CER were 27.16%/18.10%, compared with 22.77%/9.37% for Pravega beam+LM. SraVaani is therefore retained as an explicit fast option, not presented as equally accurate.
+
+The earlier WER/CER learned routers did not pass the quality gate: they slightly improved WER but worsened CER, so they are not used.
+
+## Streaming latency
+
+A real 15-second Hindi FLEURS clip passed through the Pravega streaming CLI integration test: first non-empty partial at 568 ms, total inference 5.944 s (RTF 0.396), and model initialization 13.227 s. This is one CPU smoke-test clip, not a universal guarantee or live microphone test. The CLI reports time-to-first-partial separately.
+
+The Pravega model card reports 320 ms streaming chunks, with pooled test CER 13.9% for streaming greedy versus 11.4% for full-context greedy. Streaming prioritizes responsive partial output over the best final transcript score.
+
+## Odia candidate status
+
+The Odia-specific INT8 candidate `sachinmallick/openflow-odia-asr-int8` scored 18.20% WER / 5.70% CER with 0.323 s median latency on 30 matched Odia clips, versus Pravega greedy at 22.06% / 8.20% and 0.784 s. The broad IndicConformer export is being compared with this specialist on the exact same Odia sample. Until that head-to-head finishes, fast mode keeps Pravega for Odia.
 
 ## Install
 
-Python 3.11 is recommended. For SraVaani fast mode on its eight supported languages:
+Python 3.11 is recommended. For fast-mode SraVaani and IndicConformer on Sherpa-ONNX:
 
     python -m pip install -r sovereign_fast/requirements-sravaani.txt
 
-For all 12 languages with the Pravega fallback and streaming/full-context modes, first install CPU-only PyTorch, then the Pravega dependencies:
+For Pravega streaming, balanced and accuracy modes, install CPU-only PyTorch first, then the Pravega requirements:
 
     python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.6,<3"
     python -m pip install -r sovereign_fast/requirements-pravega.txt
 
-To use both fast routing and all-language fallback, install both requirements files.
-
 ## Run
 
     python sovereign_fast/transcribe.py recording.wav --language Hindi
-    python sovereign_fast/transcribe.py recording.wav --language bn --mode fast
+    python sovereign_fast/transcribe.py recording.wav --language Assamese --mode fast
+    python sovereign_fast/transcribe.py recording.wav --language Gujarati --mode fast
+    python sovereign_fast/transcribe.py recording.wav --language Urdu --mode fast
     python sovereign_fast/transcribe.py recording.wav --language Hindi --mode streaming
-    python sovereign_fast/transcribe.py recording.wav --language Assamese --mode balanced
-    python sovereign_fast/transcribe.py recording.wav --language Urdu --mode accuracy
+    python sovereign_fast/transcribe.py recording.wav --language Odia --mode accuracy
 
-Transcribe several files while loading the selected model only once:
+Process several WAV/FLAC files while loading one model once:
 
-    python sovereign_fast/transcribe.py a.wav b.wav c.wav --language Hindi --mode fast --json
+    python sovereign_fast/transcribe.py a.wav b.wav c.wav --language Gujarati --mode fast --json
 
-The CLI reads WAV/FLAC, converts stereo to mono, resamples to 16 kHz, reports preprocessing, model initialization and inference times separately, reports real-time factor, and includes time-to-first-partial for streaming mode. Model downloads are pinned to immutable revisions; the four SraVaani INT8 files are SHA-256 checked.
+The CLI converts stereo to mono, resamples to 16 kHz, reports preprocessing/model-load/inference time and RTF, and reports first-partial latency in streaming mode. Model revisions and the tested IndicConformer/SraVaani files are SHA-256 pinned.
 
-Use --offline after the models have been cached. Use --threads 2 or --threads 4 to tune CPU use for the target machine.
-
-## Known limits
-
-- SraVaani's public ONNX conversion auto-detects language but is only used for the eight languages listed above. It can be substantially faster than Pravega beam+LM on the tested runner, but with a large CER/WER penalty.
-- Pravega is language-conditioned: pass the spoken language correctly. Heavily code-mixed speech should be tested with Pravega greedy rather than assuming that a monolingual language-model decoder will help.
-- Accuracy mode may take longer; it uses full-context decoding and is not a streaming decoder.
-- Streaming mode prints evolving partial text while processing a file. Its final accuracy is lower than the full-context version in the model card's pooled test results.
-- The CLI is a local batch/file interface with incremental progress for files, not a live microphone or production server.
-- Benchmark numbers depend on CPU, thread count, audio length, model-cache state and filesystem.
-- Whisper Tiny CTranslate2 INT8 was tested on 90 matched FLEURS clips (30 each in Assamese, Gujarati and Urdu). It was about 1.53× faster than Pravega greedy, but micro-WER was 125.01% vs 23.02% and micro-CER was 125.84% vs 8.60%; it is rejected for routing. Whisper Base INT8 (145 MB model file) is being evaluated on the same sample; neither Whisper candidate declares Odia support.
-- For Odia, an Odia-specific 197 MB IndicConformer CTC ONNX model with dynamic INT8 MatMul/Gemm quantization has been located. The publisher reports 19.7% WER / 5.5% CER and 364 ms/clip on 8 CPU threads over its first 30 FLEURS dev clips. This is a candidate, not yet a SOVEREIGN benchmark result; our full-validation reservoir comparison against Pravega is pending. Model: https://huggingface.co/sachinmallick/openflow-odia-asr-int8.
-- No model weights, source audio, paid API or paid GPU service are included.
+Use `--offline` after models are cached; use `--threads 2` or `--threads 4` to tune CPU use. No model weights, source audio, paid API or paid GPU service are committed or uploaded.

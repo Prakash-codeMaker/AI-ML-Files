@@ -5,10 +5,12 @@ on:
     branches:
       - sovereign-cpu-real-speech-pilot-2026-12-28
     paths:
-      - "sovereign_fast/**"
-      - "sovereign_speech_lab/benchmark_whisper_tiny.py"
+      - "sovereign_fast/test_real_audio_streaming.py"
       - "sovereign_fast/benchmark_odia_int8.py"
-      - ".github/workflows/sovereign-small-model-cpu-pilot.yml"
+      - "sovereign_fast/benchmark_remaining_indic_int8.py"
+      - "sovereign_speech_lab/benchmark_whisper_tiny.py"
+      - "sovereign_speech_lab/run_cpu_pilot.py"
+      - "requirements.txt"
   workflow_dispatch:
 
 permissions:

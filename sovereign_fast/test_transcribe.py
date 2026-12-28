@@ -40,12 +40,17 @@ class RoutingTests(unittest.TestCase):
                 self.assertEqual(route["backend"], "sravaani_int8")
                 self.assertEqual(route["decoder"], "greedy")
 
-    def test_fast_mode_falls_back_to_pravega_for_other_four(self):
-        for language in ("Assamese", "Gujarati", "Odia", "Urdu"):
+    def test_fast_mode_uses_indicconformer_for_assamese_gujarati_urdu(self):
+        for language in ("Assamese", "Gujarati", "Urdu"):
             route = resolve_engine(language, "fast")
             with self.subTest(language=language):
-                self.assertEqual(route["backend"], "pravega")
+                self.assertEqual(route["backend"], "indicconformer_int8")
                 self.assertEqual(route["decoder"], "greedy")
+
+    def test_fast_mode_keeps_odia_on_pravega_until_candidate_is_validated(self):
+        route = resolve_engine("Odia", "fast")
+        self.assertEqual(route["backend"], "pravega")
+        self.assertEqual(route["decoder"], "greedy")
 
     def test_streaming_mode_uses_pravega_streaming_for_all_languages(self):
         for language in ("Assamese", "Bengali", "Gujarati", "Hindi",

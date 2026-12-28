@@ -35,6 +35,7 @@ SRAVAANI_LANGUAGES = {
     "bengali", "hindi", "kannada", "malayalam",
     "marathi", "punjabi", "tamil", "telugu",
 }
+INDICCONFORMER_LANGUAGES = {"assamese", "gujarati", "urdu"}
 LANGUAGE_ALIASES = {
     "as": "assamese", "as_in": "assamese",
     "bn": "bengali", "bn_in": "bengali",
@@ -58,6 +59,14 @@ SRAVAANI_SHA256 = {
     "decoder.int8.onnx": "bef88379ff35cc7c886a71c412b10fe8308e86602711cf6c24381b6727015e3e",
     "joiner.int8.onnx": "9ca7d313aff1c9e6c35b441ee71e0ecd9d8ca5b204c7dc5f25cb959de111c63f",
     "tokens.txt": "c7ec5663275afc974ef21cc412c46e6210befdb42b2a5b54df9fd895451be1a6",
+}
+INDICCONFORMER_REPO = "parismitaglobalsolutions/indicconformer-sherpa-onnx"
+INDICCONFORMER_REV = "9721eb71eea141fae0982cfcdb9dd2e3d4953c4a"
+INDICCONFORMER_SHA256 = {
+    "tokens.txt": "ee60967630213f31951817ac8b402b92ec18cce80718a24a49b388e56672dfb2",
+    "as/model.int8.onnx": "b8c027e8ab6c9f64417a879b85c61254aefc3557b1875bf793fb5a33abb20426",
+    "gu/model.int8.onnx": "822ed7f0b809bbd479275bf91c913d05564b88c0d082bbcba2f37999b88cb598",
+    "ur/model.int8.onnx": "0239f1c371a38f7623f29a8d7bae79f91f16f58aba45ea67103630dbb425cb07",
 }
 
 
@@ -98,9 +107,16 @@ def resolve_engine(language: str, mode: str = "fast") -> dict[str, str]:
             "language": language,
             "reason": "lowest measured CPU latency among the tested supported backends",
         }
+    if mode == "fast" and language in INDICCONFORMER_LANGUAGES:
+        return {
+            "backend": "indicconformer_int8",
+            "decoder": "greedy",
+            "language": language,
+            "reason": "paired FLEURS CPU validation found lower latency and lower WER/CER than Pravega greedy on this language cohort",
+        }
     decoder = "beam" if mode == "accuracy" else "greedy"
     reason = (
-        "Pravega supports this language; SraVaani INT8 conversion has no declared support"
+        "no fast quantized candidate has passed the matched evaluation gate; use Pravega greedy fallback"
         if mode == "fast"
         else "Pravega greedy full-context decoding"
         if mode == "balanced"
@@ -213,6 +229,41 @@ def load_sravaani(threads: int, offline: bool = False):
     return model, str(directory)
 
 
+def load_indicconformer(language: str, threads: int, offline: bool = False):
+    """Load the pinned per-language INT8 IndicConformer CTC export."""
+    try:
+        import sherpa_onnx
+    except ImportError as exc:
+        raise RuntimeError(
+            "This language's fast mode requires sherpa-onnx. "
+            "Install it with: pip install -r sovereign_fast/requirements-sravaani.txt"
+        ) from exc
+
+    _, language_code = FLEURS_LANGUAGES[language]
+    model_relative = f"{language_code}/model.int8.onnx"
+    required = [model_relative, "tokens.txt"]
+    directory = _download(
+        INDICCONFORMER_REPO, INDICCONFORMER_REV, required, offline
+    )
+    for filename in required:
+        expected = INDICCONFORMER_SHA256.get(filename)
+        if expected is None:
+            raise RuntimeError(f"No pinned SHA-256 is configured for {filename}")
+        actual = _sha256(directory / filename)
+        if actual != expected:
+            raise RuntimeError(
+                f"SHA-256 mismatch for {filename}: expected {expected}, got {actual}"
+            )
+
+    model = sherpa_onnx.OfflineRecognizer.from_nemo_ctc(
+        model=str(directory / model_relative),
+        tokens=str(directory / "tokens.txt"),
+        num_threads=threads,
+        decoding_method="greedy_search",
+    )
+    return model, str(directory)
+
+
 def load_pravega(language: str, decoder: str, threads: int, offline: bool = False):
     os.environ.setdefault("OMP_NUM_THREADS", str(threads))
     os.environ.setdefault("MKL_NUM_THREADS", str(threads))
@@ -269,7 +320,7 @@ def transcribe_one(
 ) -> tuple[str, float, float | None]:
     started = time.perf_counter()
     first_partial_ms = None
-    if route["backend"] == "sravaani_int8":
+    if route["backend"] in {"sravaani_int8", "indicconformer_int8"}:
         stream = model.create_stream()
         stream.accept_waveform(16000, audio)
         model.decode_stream(stream)
@@ -316,7 +367,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--mode", choices=("fast", "streaming", "balanced", "accuracy"), default="fast",
-        help="fast: SraVaani INT8 where supported; streaming: incremental Pravega partials; "
+        help="fast: SraVaani INT8 or IndicConformer INT8 where validated; streaming: incremental Pravega partials; "
              "balanced: Pravega full-context greedy; accuracy: Pravega beam+LM. Default: fast.",
     )
     parser.add_argument(
@@ -346,6 +397,9 @@ def main(argv: list[str] | None = None) -> int:
         if route["backend"] == "sravaani_int8":
             model, model_path = load_sravaani(args.threads, args.offline)
             model_name = "SraVaani 1.5 INT8 (Sherpa-ONNX CPU)"
+        elif route["backend"] == "indicconformer_int8":
+            model, model_path = load_indicconformer(language, args.threads, args.offline)
+            model_name = "IndicConformer INT8 CTC (Sherpa-ONNX CPU)"
         else:
             model, model_path = load_pravega(
                 language, route["decoder"], args.threads, args.offline
