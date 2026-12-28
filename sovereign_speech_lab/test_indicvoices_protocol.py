@@ -1,0 +1,100 @@
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "sovereign_speech_lab"))
+from indicvoices_speaker_split import prepare_rows, write_outputs
+from audit_indicvoices_splits import audit_split_dir
+from validate_prism_dama_matrix import validate_matrix
+
+
+def sha(value):
+    import hashlib
+    return hashlib.sha256(value.encode()).hexdigest()
+
+
+def source_row(record, split, language, speaker):
+    return {
+        "source_row_id": record,
+        "source_split": split,
+        "language": language,
+        "speaker_id": speaker,
+        "audio_sha256": sha("audio/" + record),
+        "text": "verified transcript " + record,
+    }
+
+
+class AuditTests(unittest.TestCase):
+    def test_written_manifests_pass_independent_audit(self):
+        rows = []
+        for language in ("assamese", "bengali"):
+            for i in range(50):
+                rows.append(source_row(f"tr-{language}-{i}", "train", language,
+                                       f"train-{language}-{i}"))
+            for i in range(50):
+                rows.append(source_row(f"va-{language}-{i}", "valid", language,
+                                       f"valid-{language}-{i}"))
+        output, _ = prepare_rows(
+            rows, dataset_id="ai4bharat/IndicVoices",
+            dataset_revision="a" * 40, seed=23, dev_fraction=.5,
+            speaker_scope="global", reference_field="text",
+            license_attested=True, min_speakers_per_language=1)
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            write_outputs(output, {}, directory)
+            report = audit_split_dir(directory)
+        self.assertEqual(report["status"], "PASS")
+        self.assertEqual(report["speaker_intersections"]["train_dev"]["speakers"], 0)
+
+    def test_independent_audit_catches_speaker_leakage(self):
+        common = sha("same speaker key")
+        rows = {
+            "train": [{
+                "record_id":"r1","source_row_id":"s1","language":"hi",
+                "speaker_key_sha256":common,"audio_sha256":sha("a"),"split":"train",
+            }],
+            "dev": [{
+                "record_id":"r2","source_row_id":"s2","language":"hi",
+                "speaker_key_sha256":common,"audio_sha256":sha("b"),"split":"dev",
+                "source_split":"valid",
+            }],
+            "test": [{
+                "record_id":"r3","source_row_id":"s3","language":"hi",
+                "speaker_key_sha256":sha("speaker2"),"audio_sha256":sha("c"),
+                "split":"test","source_split":"valid",
+            }],
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            for split, items in rows.items():
+                (directory / f"{split}.jsonl").write_text(
+                    "".join(json.dumps(x) + "\n" for x in items), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "speaker leakage"):
+                audit_split_dir(directory)
+
+
+class MatrixTests(unittest.TestCase):
+    def test_protocol_is_structurally_valid_but_not_execution_ready(self):
+        config = json.loads(
+            (ROOT / "experiments" / "indicvoices_prism_dama_matrix.json").read_text(
+                encoding="utf-8"))
+        report = validate_matrix(config)
+        self.assertEqual(report["protocol_validation"], "PASS")
+        self.assertFalse(report["execution_ready"])
+        self.assertTrue(any("PRISM" in x for x in report["blockers"]))
+        self.assertTrue(any("DAMA" in x for x in report["blockers"]))
+
+    def test_duplicate_seed_fails_protocol_validation(self):
+        config = json.loads(
+            (ROOT / "experiments" / "indicvoices_prism_dama_matrix.json").read_text(
+                encoding="utf-8"))
+        config["common_training_contract"]["seeds"] = [1, 1, 2]
+        report = validate_matrix(config)
+        self.assertEqual(report["protocol_validation"], "FAIL")
+
+
+if __name__ == "__main__":
+    unittest.main()
