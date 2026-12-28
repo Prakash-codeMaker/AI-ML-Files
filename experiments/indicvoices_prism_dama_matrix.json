@@ -5,14 +5,8 @@
   "dataset": {
     "id": "ai4bharat/IndicVoices",
     "hub_revision": null,
-    "declared_license": "CC-BY-4.0",
+    "declared_license": "CC-BY-4.0 metadata on Hub card only; verify every exact release/source component",
     "access_status": "gated_acceptance_required",
-    "configurations": [
-      "assamese",
-      "bengali",
-      "hindi",
-      "odia"
-    ],
     "publisher_splits": {
       "train": "train",
       "validation": "valid",
@@ -20,16 +14,25 @@
     },
     "reference_field": null,
     "source_audio_status": "not_downloaded",
-    "speaker_identity_status": "must_be_verified_from_accepted_dataset_schema"
+    "speaker_identity_status": "must_be_verified_from_accepted_dataset_schema",
+    "target_languages": [
+      "Assamese",
+      "Bengali",
+      "Hindi",
+      "Odia"
+    ],
+    "config_names_status": "must_be_read_from_accepted_revision_metadata",
+    "per_row_license_policy": "require license and license_source in each canonical input row; preserve per-row values after operator review; do not infer from card tag alone"
   },
   "split": {
-    "policy": "publisher_train plus speaker-disjoint dev/test derived from publisher_valid",
+    "policy": "publisher_train plus speaker-disjoint dev/test derived from publisher_valid; use a private HMAC key to pseudonymize speaker and source-row identifiers in output manifests",
     "seed": 20261229,
     "derived_test_fraction_of_eligible_valid_speakers": 0.5,
-    "speaker_scope": "global",
+    "speaker_scope": null,
     "cross_source_overlap_policy": "keep publisher_train; exclude all publisher_valid rows for any speaker appearing in train",
     "minimum_speakers_per_language_per_split": 1,
-    "derived_eval_names_are_official_test": false
+    "derived_eval_names_are_official_test": false,
+    "speaker_scope_status": "unverified; operator must choose global or language only after confirming ID semantics from dataset documentation"
   },
   "backbone": {
     "model_id": null,
