@@ -81,7 +81,7 @@ def audit_split_dir(directory: Path):
             audio_hashes.add(audio_hash)
             stat = by_language[str(row["language"]).lower()][split]
             stat["rows"] += 1
-            stat["speakers"].add(str(row["speaker_key_sha256"]))
+            stat["speakers"].add(str(row["speaker_key_hmac_sha256"]))
         speaker_sets[split] = speakers
         audio_sets[split] = audio_hashes
 
