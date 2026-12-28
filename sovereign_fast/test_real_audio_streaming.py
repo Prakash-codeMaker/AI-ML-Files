@@ -53,6 +53,8 @@ def choose_audio():
     return item, audio
 
 def main():
+    import soundfile as sf
+
     item, audio = choose_audio()
     with tempfile.TemporaryDirectory(prefix="sovereign-stream-smoke-") as td:
         wav = Path(td) / "hindi_validation_sample.wav"
