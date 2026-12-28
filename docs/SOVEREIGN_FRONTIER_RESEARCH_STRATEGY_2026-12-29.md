@@ -44,7 +44,7 @@ Paired clip-bootstrap evidence favours Pravega beam+LM over greedy on this sampl
 - Candidate-minus-Pravega-greedy paired 95% CIs: WER [-5.33, -1.50] pp; CER [-2.98, -1.40] pp.
 - Versus Pravega beam+LM, WER delta -1.21 pp with CI [-2.98, +0.61] (not decisive); CER delta -1.32 pp with CI [-2.03, -0.60] (supports a CER improvement on this sample).
 
-Candidate export: `parismitaglobalsolutions/indicconformer-sherpa-onnx`, pinned revision `9721eb71eea141fae0982cfcdb9dd2e3d4953c4a`. It is a 120M-parameter CTC-only Conformer export, dynamic MatMul INT8, about 190 MB per language plus shared tokenizer. Repository declares Apache-2.0; upstream AI4Bharat IndicConformer declares MIT. Recheck exact file and upstream terms before redistribution.
+Candidate export: `parismitaglobalsolutions/indicconformer-sherpa-onnx`, pinned revision `9721eb71eea141fae0982cfcdb9dd2e3d4953c4a`. It is a 120M-parameter CTC-only Conformer export, dynamic MatMul INT8, about 190 MB per language plus shared tokenizer. Repository declares Apache-2.0; upstream AI4Bharat IndicConformer declares MIT. Recheck exact file and upstream terms before redistribution. This 120M export is a separate candidate from the official `ai4bharat/indic-conformer-600m-multilingual` checkpoint (600M, hybrid CTC+RNNT). Do not assume architectural or weight equivalence from the shared IndicConformer name; verify ancestry, tensor graph and per-file licensing before treating them as the same model family or transferring claims.
 
 **Odia specialist**
 
