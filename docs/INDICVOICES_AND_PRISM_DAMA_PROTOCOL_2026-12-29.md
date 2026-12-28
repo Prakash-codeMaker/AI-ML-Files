@@ -1,3 +1,41 @@
+## Public IndicVoices metadata verified (29 December 2026)
+
+The current public dataset-card README metadata is pinned at commit
+`c96f9088f138cf89d419da7e8e643e1f05c00a87`. The card exposes the following
+config names and feature declarations for the four SOVEREIGN target languages:
+
+| Config | Publisher train rows | Publisher valid rows |
+|---|---:|---:|
+| `assamese` | 469,187 | 5,062 |
+| `bengali` | 335,367 | 4,009 |
+| `hindi` | 445,160 | 5,530 |
+| `odia` | 394,263 | 5,245 |
+
+The public card declares these common features: `audio_filepath` (audio),
+`text` (string), `duration` (float64), `lang` (string), `samples` (int64),
+`verbatim`, `normalized`, `speaker_id`, `scenario`, `task_name`,
+`gender`, `age_group`, `job_type`, `qualification`, `area`, `district`,
+`state`, `occupation`, `verification_report`, `unsanitized_verbatim`
+and `unsanitized_normalized` (the remaining fields are strings).
+
+This verifies the public card's published metadata, not the schema returned by
+an authenticated streaming read. After account-holder acceptance, run the
+schema-inspection script for each config at the same immutable commit and
+compare the returned fields before exporting any rows.
+
+**Speaker-ID caution:** the card shows a `speaker_id` field in all four
+configs, but does not state whether values are globally unique across configs,
+or whether they are language-local. The protocol therefore does not select a
+speaker scope automatically. Do not use a per-language scope unless the source
+documentation confirms it; a global scope may conservatively conflate matching
+IDs but still cannot prove cross-config identity where IDs are local.
+
+The Hub connector still labels the repo gated and does not expose a dataset-row
+preview/streaming action. The connected identity endpoint reports the account
+as `PrakashCider`, but the displayed OAuth expiry is 28 December 2026; refresh
+the connected Hugging Face authorization if row-level authenticated inspection
+continues to fail. No data rows or audio were accessed in this metadata check.
+
 # IndicVoices speaker-disjoint benchmark and PRISM–DAMA protocol
 
 **Date:** 29 December 2026  
