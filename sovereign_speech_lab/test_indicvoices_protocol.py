@@ -10,6 +10,8 @@ from indicvoices_speaker_split import prepare_rows, write_outputs
 from audit_indicvoices_splits import audit_split_dir
 from validate_prism_dama_matrix import validate_matrix
 
+SECRET = b"protocol-test-only-secret-do-not-use-on-real-data"
+
 
 def sha(value):
     import hashlib
@@ -24,6 +26,8 @@ def source_row(record, split, language, speaker):
         "speaker_id": speaker,
         "audio_sha256": sha("audio/" + record),
         "text": "verified transcript " + record,
+        "license": "CC-BY-4.0",
+        "license_source": "synthetic reviewed fixture",
     }
 
 
@@ -39,9 +43,10 @@ class AuditTests(unittest.TestCase):
                                        f"valid-{language}-{i}"))
         output, _ = prepare_rows(
             rows, dataset_id="ai4bharat/IndicVoices",
-            dataset_revision="a" * 40, seed=23, dev_fraction=.5,
+            dataset_revision="a" * 40, seed=23, test_fraction=.5,
             speaker_scope="global", reference_field="text",
-            license_attested=True, min_speakers_per_language=1)
+            license_attested=True, min_speakers_per_language=1,
+            speaker_hmac_key=SECRET)
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp)
             write_outputs(output, {}, directory)
@@ -53,18 +58,19 @@ class AuditTests(unittest.TestCase):
         common = sha("same speaker key")
         rows = {
             "train": [{
-                "record_id":"r1","source_row_id":"s1","language":"hi",
-                "speaker_key_sha256":common,"audio_sha256":sha("a"),"split":"train","source_split":"train",
+                "record_id":"r1","source_row_key_hmac_sha256":sha("row1"),
+                "language":"hi","speaker_key_hmac_sha256":common,
+                "audio_sha256":sha("a"),"split":"train","source_split":"train",
             }],
             "dev": [{
-                "record_id":"r2","source_row_id":"s2","language":"hi",
-                "speaker_key_sha256":common,"audio_sha256":sha("b"),"split":"dev",
-                "source_split":"valid",
+                "record_id":"r2","source_row_key_hmac_sha256":sha("row2"),
+                "language":"hi","speaker_key_hmac_sha256":common,
+                "audio_sha256":sha("b"),"split":"dev","source_split":"valid",
             }],
             "test": [{
-                "record_id":"r3","source_row_id":"s3","language":"hi",
-                "speaker_key_sha256":sha("speaker2"),"audio_sha256":sha("c"),
-                "split":"test","source_split":"valid",
+                "record_id":"r3","source_row_key_hmac_sha256":sha("row3"),
+                "language":"hi","speaker_key_hmac_sha256":sha("speaker2"),
+                "audio_sha256":sha("c"),"split":"test","source_split":"valid",
             }],
         }
         with tempfile.TemporaryDirectory() as tmp:
