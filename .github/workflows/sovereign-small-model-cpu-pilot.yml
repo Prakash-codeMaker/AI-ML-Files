@@ -7,6 +7,7 @@ on:
     paths:
       - "sovereign_fast/**"
       - "sovereign_speech_lab/benchmark_whisper_tiny.py"
+      - "sovereign_fast/benchmark_odia_int8.py"
       - ".github/workflows/sovereign-small-model-cpu-pilot.yml"
   workflow_dispatch:
 
@@ -41,16 +42,20 @@ jobs:
         run: |
           python -m pip install "numpy>=2" "soundfile>=0.12" "scipy>=1.10" \
             "huggingface_hub>=0.27" "datasets>=3.0,<5" "regex>=2024.11" \
-            "safetensors>=0.4" "sentencepiece>=0.2" "lhotse>=1.30,<2" "faster-whisper==1.2.1"
+            "safetensors>=0.4" "sentencepiece>=0.2" "lhotse>=1.30,<2" "faster-whisper==1.2.1" "onnxruntime>=1.20,<2"
       - name: Real-audio streaming CLI integration test
         run: python sovereign_fast/test_real_audio_streaming.py
       - name: Compare Whisper Tiny and Base INT8 with Pravega on matched recordings
         run: python sovereign_speech_lab/benchmark_whisper_tiny.py --clips-per-language 30 --threads 4
+      - name: Compare Odia INT8 ONNX with Pravega on matched recordings
+        run: python sovereign_fast/benchmark_odia_int8.py --clips 30 --threads 4
       - name: Upload metric reports only (no source audio)
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: sovereign-small-model-cpu-evidence-${{ github.run_id }}
-          path: reports/whisper_small_candidates.json
+          path: |
+            reports/whisper_small_candidates.json
+            reports/odia_int8_candidate.json
           if-no-files-found: warn
           retention-days: 7
