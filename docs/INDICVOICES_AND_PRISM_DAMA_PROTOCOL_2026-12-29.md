@@ -9,7 +9,7 @@ The official dataset card describes IndicVoices as natural and spontaneous speec
 
 Sources:
 - Dataset card and access gate: https://huggingface.co/datasets/ai4bharat/IndicVoices
-- Dataset paper: https://aclanthology.org/2024.findings-acl.646/ (confirm the canonical citation on the card before publication)
+- Dataset paper: https://arxiv.org/abs/2403.01926 (confirm the exact release citation and dataset revision before publication)
 
 The Hub card shows a `valid` usage example. The available repository revision and its actual row schema must be inspected after the gate is accepted; this protocol does not assume that every export exposes a stable `speaker_id`, audio field, or official test split. The initial target languages are Assamese, Bengali, Hindi and Odia because a 2026 speaker-disjoint ASR study used those four languages and reported zero-shot IndicConformer-600M as its strongest in-domain reference. That study is an external result, not SOVEREIGN's score.
 
