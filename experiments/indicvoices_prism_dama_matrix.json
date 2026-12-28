@@ -1,0 +1,141 @@
+{
+  "schema_version": "1.0",
+  "project": "SOVEREIGN IndicVoices / PRISM–DAMA controlled adaptation study",
+  "status": "protocol_only_not_executable",
+  "dataset": {
+    "id": "ai4bharat/IndicVoices",
+    "hub_revision": null,
+    "declared_license": "CC-BY-4.0",
+    "access_status": "gated_acceptance_required",
+    "configurations": [
+      "assamese",
+      "bengali",
+      "hindi",
+      "odia"
+    ],
+    "publisher_splits": {
+      "train": "train",
+      "validation": "valid",
+      "official_test": null
+    },
+    "reference_field": null,
+    "source_audio_status": "not_downloaded",
+    "speaker_identity_status": "must_be_verified_from_accepted_dataset_schema"
+  },
+  "split": {
+    "policy": "publisher_train plus speaker-disjoint dev/test derived from publisher_valid",
+    "seed": 20261229,
+    "derived_test_fraction_of_eligible_valid_speakers": 0.5,
+    "speaker_scope": "global",
+    "cross_source_overlap_policy": "keep publisher_train; exclude all publisher_valid rows for any speaker appearing in train",
+    "minimum_speakers_per_language_per_split": 1,
+    "derived_eval_names_are_official_test": false
+  },
+  "backbone": {
+    "model_id": null,
+    "revision": null,
+    "candidate_for_ctc_track": "hf-audio/omniasr-ctc-300m-v2",
+    "candidate_for_dama_paper_faithful_track": "openai/whisper-large-v2",
+    "rule": "A direct method comparison must use the exact same backbone and immutable revision. DAMA's published study used Whisper large-v2; an encoder-only port to an OmniASR CTC backbone must be labelled a DAMA-inspired adaptation, not a faithful reproduction."
+  },
+  "common_training_contract": {
+    "seeds": [
+      13,
+      29,
+      47
+    ],
+    "pilot_update_cap": 2000,
+    "effective_batch_size_clips": 16,
+    "optimizer": "AdamW",
+    "hyperparameter_selection": "DEV only; equal search-trial budget per arm; record all tried configurations",
+    "checkpoint_selection": "best DEV checkpoint under predeclared primary metric; TEST opened once after all arms and policies freeze",
+    "audio_sample_rate_hz": 16000,
+    "reference_field": null,
+    "normalization_policy": "NFC; preserve native script and diacritics; freeze punctuation/number policy before training",
+    "primary_metrics": [
+      "micro_WER",
+      "macro_WER",
+      "micro_grapheme_CER",
+      "macro_grapheme_CER"
+    ],
+    "efficiency_metrics": [
+      "trainable_parameters",
+      "peak_host_RAM",
+      "peak_GPU_RAM",
+      "train_seconds",
+      "checkpoint_bytes",
+      "p50_latency",
+      "p95_latency",
+      "RTF"
+    ],
+    "uncertainty": "speaker-cluster bootstrap within language; if speaker IDs cannot be verified, stop rather than substitute utterance bootstrap for the primary CI"
+  },
+  "adapter_budget": {
+    "target_fraction_of_backbone_parameters": 0.01,
+    "relative_tolerance": 0.05,
+    "applies_to": [
+      "lora_uniform",
+      "dama_paper_method",
+      "prism_original"
+    ],
+    "note": "Measure actual trainable parameters after module injection. Adjust rank/placement to match target within ±5%; never infer counts from rank alone."
+  },
+  "arms": [
+    {
+      "id": "frozen_base",
+      "method": "frozen_backbone",
+      "status": "pending_data_access",
+      "trainable_parameter_budget": "0"
+    },
+    {
+      "id": "full_finetune",
+      "method": "full_finetune",
+      "status": "implementation_required",
+      "trainable_parameter_budget": "all_backbone_parameters"
+    },
+    {
+      "id": "lora_uniform",
+      "method": "uniform_lora",
+      "status": "implementation_required",
+      "trainable_parameter_budget": "matched_1_percent_target"
+    },
+    {
+      "id": "dama_paper_method",
+      "method": "DAMA faithful reproduction",
+      "status": "blocked_until_backbone_and_method_details_frozen",
+      "trainable_parameter_budget": "matched_1_percent_target",
+      "required_components": [
+        "U-shaped depth-aware rank schedule",
+        "SVD-based middle-layer initialization",
+        "basis-protected projection with frozen middle basis"
+      ],
+      "paper_backbone": "openai/whisper-large-v2",
+      "note": "A port to a different encoder/CTC backbone must be labelled DAMA-inspired, not paper-faithful."
+    },
+    {
+      "id": "prism_original",
+      "method": "original SOVEREIGN PRISM kernel",
+      "status": "blocked_missing_original_0_2_6_kernel",
+      "trainable_parameter_budget": "matched_1_percent_target",
+      "required_source": "SOVEREIGN PRISM 0.2.6 exact kernel/source archive and its original mathematical specification",
+      "note": "Do not replace with standard LoRA, a hand-written SVD variant or an approximation and call it PRISM."
+    }
+  ],
+  "readiness_gates": [
+    "dataset gate accepted by account holder and exact data terms reviewed",
+    "dataset revision SHA pinned and source schema inspected",
+    "speaker_id scope/semantics verified in accepted IndicVoices export",
+    "speaker-disjoint manifests generated and independently audited",
+    "reference field and normalization frozen",
+    "one common immutable backbone selected and verified for every compared arm",
+    "DAMA method specification transcribed from paper and implementation reviewed",
+    "original PRISM 0.2.6 kernel restored and unit-tested",
+    "matched training/parameter budget and three seeds frozen"
+  ],
+  "sources": {
+    "indicvoices": "https://huggingface.co/datasets/ai4bharat/IndicVoices",
+    "indicvoices_speaker_disjoint_asr_paper": "https://aclanthology.org/2026.aacl-srw.38/",
+    "dama_paper": "https://aclanthology.org/2026.findings-acl.827/",
+    "omnilingual_ctc_candidate": "https://huggingface.co/hf-audio/omniasr-ctc-300m-v2"
+  }
+}
