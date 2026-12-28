@@ -54,7 +54,7 @@ class AuditTests(unittest.TestCase):
         rows = {
             "train": [{
                 "record_id":"r1","source_row_id":"s1","language":"hi",
-                "speaker_key_sha256":common,"audio_sha256":sha("a"),"split":"train",
+                "speaker_key_sha256":common,"audio_sha256":sha("a"),"split":"train","source_split":"train",
             }],
             "dev": [{
                 "record_id":"r2","source_row_id":"s2","language":"hi",
