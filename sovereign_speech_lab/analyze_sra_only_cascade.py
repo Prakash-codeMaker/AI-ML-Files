@@ -5,7 +5,7 @@ from collections import defaultdict
 from pathlib import Path
 
 SRA = "SraVaani-1.5-INT8-sherpa-onnx"
-FALLBACK = "Pravega-v1-beam-full-context"
+FALLBACK = "Pravega-v1-beam-LM-full-context"
 FEATURES = ("confidence_mean_logprob","confidence_p10_logprob","confidence_std_logprob",
  "confidence_fraction_probability_below_0_2","audio_rms_db","audio_peak_db",
  "audio_clipping_fraction","audio_near_silence_fraction","audio_active_frame_fraction")
