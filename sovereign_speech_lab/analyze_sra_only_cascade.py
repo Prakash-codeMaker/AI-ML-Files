@@ -27,8 +27,15 @@ def pair(rows, fallback_model=FALLBACK):
         if not isinstance(h,str) or len(h)!=64: raise ValueError("Every prediction needs a 64-char audio_sha256")
         if h in maps[r["model"]]: raise ValueError(f"Duplicate audio hash: {h}")
         maps[r["model"]][h]=r
-    s,p=maps[SRA],maps[fallback_model]
-    if not s or not p or set(s)!=set(p): raise ValueError("SraVaani and Pravega predictions must be one-to-one paired by audio SHA-256")
+    s,p_all=maps[SRA],maps[fallback_model]
+    if not s or not p_all: raise ValueError("Need predictions for both SraVaani and Pravega")
+    # Pravega covers 12 languages, while this SraVaani INT8 conversion
+    # declares only eight. Restrict the fallback set to SraVaani's supported
+    # languages, then require exact one-to-one waveform matching in that domain.
+    sra_languages={r.get("language") for r in s.values()}
+    p={h:r for h,r in p_all.items() if r.get("language") in sra_languages}
+    if set(s)!=set(p):
+        raise ValueError(f"Shared-language outputs must pair exactly by waveform SHA-256: SraVaani-only={len(set(s)-set(p))}, fallback-only={len(set(p)-set(s))}")
     out=[]
     for h in sorted(s):
         a,b=s[h],p[h]
