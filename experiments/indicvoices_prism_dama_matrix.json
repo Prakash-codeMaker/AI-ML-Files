@@ -117,8 +117,23 @@
       "method": "original SOVEREIGN PRISM kernel",
       "status": "blocked_missing_original_0_2_6_kernel",
       "trainable_parameter_budget": "matched_1_percent_target",
-      "required_source": "SOVEREIGN PRISM 0.2.6 exact kernel/source archive and its original mathematical specification",
-      "note": "Do not replace with standard LoRA, a hand-written SVD variant or an approximation and call it PRISM."
+      "required_source": "SOVEREIGN PRISM 0.2.6 exact kernel/source archive, including SVD-summed adapter, adaptive rank, language routing, residual-informed policy, dynamic routing, and factorized blank/nonblank CTC KD implementation",
+      "note": "Do not replace with standard LoRA, a hand-written SVD variant or an approximation and call it PRISM.",
+      "described_method_components": [
+        "adaptive rank allocation",
+        "language-conditioned routing",
+        "residual-informed sampling based on DEV grapheme substitution/deletion/insertion patterns",
+        "calibrated dynamic routing",
+        "factorized blank/nonblank CTC knowledge-distillation term",
+        "optional teacher-consensus pseudo-labels with abstention and capped influence"
+      ],
+      "required_ablations": [
+        "E03",
+        "E04",
+        "E05",
+        "E06",
+        "E07"
+      ]
     }
   ],
   "readiness_gates": [
@@ -137,5 +152,53 @@
     "indicvoices_speaker_disjoint_asr_paper": "https://aclanthology.org/2026.aacl-srw.38/",
     "dama_paper": "https://aclanthology.org/2026.findings-acl.827/",
     "omnilingual_ctc_candidate": "https://huggingface.co/hf-audio/omniasr-ctc-300m-v2"
+  },
+  "prism_reference_protocol": {
+    "source_release": "SOVEREIGN_PRISM_0_2_8_RESEARCH_HARNESS",
+    "source_role": "companion experiment harness and protocol only; not the original 0.2.6 training kernel",
+    "full_method_components": [
+      "adaptive rank allocation",
+      "language-conditioned routing",
+      "residual-informed sampling based on DEV grapheme substitution/deletion/insertion patterns",
+      "calibrated dynamic routing",
+      "factorized blank/nonblank CTC knowledge-distillation term",
+      "optional teacher-consensus pseudo-labels with abstention and capped influence"
+    ],
+    "required_ablations": [
+      {
+        "id": "E03",
+        "name": "PRISM fixed rank",
+        "change": "disable adaptive rank only"
+      },
+      {
+        "id": "E04",
+        "name": "PRISM no residual sampler",
+        "change": "disable residual-driven example weighting"
+      },
+      {
+        "id": "E05",
+        "name": "PRISM no blank/nonblank KD",
+        "change": "remove factorized CTC distillation term"
+      },
+      {
+        "id": "E06",
+        "name": "PRISM no dynamic routing",
+        "change": "always execute full encoder path"
+      },
+      {
+        "id": "E07",
+        "name": "Teacher-consensus pseudo-labels",
+        "change": "independent-family consensus with abstention and capped pseudo-label weight"
+      }
+    ],
+    "acceptance_rules": [
+      "paired prediction identity by audio SHA-256 and exact reference",
+      "pre-registered primary metric and confidence interval supporting improvement",
+      "per-language disclosure and no hidden severe regression",
+      "three predeclared seeds or explicitly preliminary claims",
+      "report speed only on identical hardware/timing boundaries"
+    ],
+    "kernel_recovery_status": "not_found_in_recovered_archives_or_full_library_scan",
+    "caution": "Do not assume the companion harness completely specifies the original SVD-summed PRISM kernel. Restore original source or obtain its complete versioned mathematical spec before claiming implementation fidelity."
   }
 }
