@@ -21,7 +21,7 @@
       "Hindi",
       "Odia"
     ],
-    "config_names_status": "verified_from_public_dataset_card_at_pinned_readme_revision",
+    "config_names_status": "verified",
     "per_row_license_policy": "card indicates CC-BY-4.0 for dataset repo; retain explicit operator-reviewed licence provenance on each row; do not infer rights beyond card/terms",
     "configurations": [
       "assamese",
@@ -71,7 +71,8 @@
         "valid": 5245,
         "train": 394263
       }
-    }
+    },
+    "config_names_evidence": "Verified against public README dataset_info metadata at the pinned README revision; authenticated dataset stream schema remains to be rechecked after access acceptance."
   },
   "split": {
     "policy": "publisher_train plus speaker-disjoint dev/test derived from publisher_valid; use a private HMAC key to pseudonymize speaker and source-row identifiers in output manifests",
