@@ -34,8 +34,9 @@ Source: https://aclanthology.org/2026.aacl-srw.38/
    - `source_split`: publisher `train` or `valid`.
    - `language`: language/config.
    - `speaker_id`: original dataset speaker key, kept local and never written to output manifests.
-   - `audio_sha256`: hash of the exact decoded or stored waveform, with the representation documented.
-   - `text` (or one other explicitly chosen reference field), plus optional `audio_path`, `duration_seconds`, and `scenario`.
+   - `audio_sha256`: hash of the exact decoded/stored waveform, with its representation documented.
+   - `license` and `license_source`: the actual per-row/source-component licence and its provenance after review; do not assume the Hub card tag applies uniformly to every underlying component.
+   - `text` (or one explicitly selected transcript field), plus optional `audio_path`, `duration_seconds`, and `scenario`.
 4. The split tool requires the explicit `--confirm-terms-and-provenance` flag. Set it only after verifying the current access terms, attribution requirements and intended use. The flag records the operator's attestation; it does not grant rights.
 5. Keep source audio and raw speaker IDs local. Output manifests contain SHA-256 pseudonyms for speaker groups and no raw speaker IDs.
 
