@@ -41,7 +41,7 @@ jobs:
         run: |
           python -m pip install "numpy>=2" "soundfile>=0.12" "scipy>=1.10" \
             "huggingface_hub>=0.27" "datasets>=3.0,<5" "regex>=2024.11" \
-            "safetensors>=0.4" "sentencepiece>=0.2" "faster-whisper==1.2.1"
+            "safetensors>=0.4" "sentencepiece>=0.2" "lhotse>=1.30,<2" "faster-whisper==1.2.1"
       - name: Real-audio streaming CLI integration test
         run: python sovereign_fast/test_real_audio_streaming.py
       - name: Compare Whisper Tiny INT8 with Pravega on matched recordings

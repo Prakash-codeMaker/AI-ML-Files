@@ -3,14 +3,14 @@
 from __future__ import annotations
 import hashlib, io, json, os, random, subprocess, sys, tempfile
 from pathlib import Path
-import numpy as np
-import soundfile as sf
-from datasets import Audio, load_dataset
-
 ROOT = Path(__file__).resolve().parents[1]
 REVISION = "70bb2e84b976b7e960aa89f1c648e09c59f894dd"
 
 def choose_audio():
+    import numpy as np
+    import soundfile as sf
+    from datasets import Audio, load_dataset
+
     ds = load_dataset("google/fleurs", name="hi_in", split="validation", revision=REVISION, streaming=True)
     try:
         ds = ds.cast_column("audio", Audio(sampling_rate=16000, decode=False))
