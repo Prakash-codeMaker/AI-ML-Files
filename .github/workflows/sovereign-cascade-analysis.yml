@@ -1,0 +1,58 @@
+name: SOVEREIGN selective cascade analysis
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: Completed CPU pilot run ID containing predictions.jsonl
+        required: true
+        type: string
+      bootstrap_replicates:
+        description: Paired bootstrap replicates per threshold/objective
+        required: true
+        default: "1000"
+        type: string
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Download existing predictions (no ASR rerun)
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: ${{ inputs.source_run_id }}
+          name: sovereign-real-speech-cpu-evidence-${{ inputs.source_run_id }}
+          path: input-artifact
+      - name: Install analysis-only dependencies
+        run: python -m pip install --upgrade pip -r sovereign_speech_lab/requirements-cascade.txt
+      - name: Validate source artifact
+        run: test -s input-artifact/predictions.jsonl
+      - name: Analyze separate WER and CER objectives
+        run: |
+          python sovereign_speech_lab/analyze_sra_only_cascade.py \
+            --predictions input-artifact/predictions.jsonl \
+            --fallback-model Pravega-v1-beam-LM-full-context \
+            --out reports/sra_only_cascade.json \
+            --bootstrap '${{ inputs.bootstrap_replicates }}'
+      - name: Upload reports only (no source audio)
+        uses: actions/upload-artifact@v4
+        with:
+          name: sovereign-selective-cascade-analysis-${{ github.run_id }}
+          path: |
+            reports/sra_only_cascade.json
+            reports/sra_only_cascade.md
+          if-no-files-found: error
+          retention-days: 14
