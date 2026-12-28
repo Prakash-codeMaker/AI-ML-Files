@@ -152,12 +152,24 @@ def load_fleurs(n):
 
 def load_pravega():
     torch.set_num_threads(int(os.getenv("OMP_NUM_THREADS","4")))
+    lm_patterns=["lm/weights.json"]+[f"lm/{code}.*" for _,code in LANGS.values()]
+    patterns=["config.json","model.safetensors","bpe.model","tokens.txt","pravega_asr/**"]+lm_patterns
     d=Path(snapshot_download(repo_id=PRAVEGA,revision=PRAVEGA_REV,local_dir=str(CACHE/"pravega"),
-        allow_patterns=["config.json","model.safetensors","bpe.model","tokens.txt","pravega_asr/**"]))
+        allow_patterns=patterns))
+    lm_hashes={}
+    for _,code in LANGS.values():
+        for filename in (f"{code}.npz",f"{code}.lodr.npz"):
+            path=d/"lm"/filename
+            if not path.is_file():
+                raise RuntimeError(f"Missing pinned Pravega beam-LM asset: {path}")
+            lm_hashes[f"lm/{filename}"]=sha(path)
+    weights_path=d/"lm"/"weights.json"
+    if not weights_path.is_file(): raise RuntimeError("Missing Pravega beam-LM fusion weights")
+    lm_hashes["lm/weights.json"]=sha(weights_path)
     sys.path.insert(0,str(d))
     from pravega_asr import Recognizer
-    t=time.perf_counter(); model=Recognizer(str(d),device="cpu",decoding="greedy")
-    return model,time.perf_counter()-t,sha(d/"model.safetensors")
+    t=time.perf_counter(); model=Recognizer(str(d),device="cpu",decoding="beam")
+    return model,time.perf_counter()-t,sha(d/"model.safetensors"),lm_hashes
 
 def load_sravaani():
     import sherpa_onnx
@@ -178,12 +190,12 @@ def run_pravega(model,rows):
     out=[]
     for i,r in enumerate(rows,1):
         t=time.perf_counter()
-        hyp=model.transcribe(r["audio"],r["code"],mode="full",decoding="greedy")
+        hyp=model.transcribe(r["audio"],r["code"],mode="full",decoding="beam")
         elapsed=time.perf_counter()-t
-        out.append({k:v for k,v in r.items() if k!="audio"}|{"model":"Pravega-v1-greedy-full-context",
+        out.append({k:v for k,v in r.items() if k!="audio"}|{"model":"Pravega-v1-beam-LM-full-context",
           "hypothesis":str(hyp),"latency_seconds":elapsed,"rtf":elapsed/max(r["duration"],1e-9)}|
           waveform_quality_features(r["audio"])|error_counts(r["reference"],str(hyp)))
-        if i%12==0 or i==len(rows): print(f"[Pravega] {i}/{len(rows)}",flush=True)
+        if i%12==0 or i==len(rows): print(f"[Pravega beam+LM] {i}/{len(rows)}",flush=True)
     return out
 
 def run_sravaani(model,rows):
@@ -481,9 +493,10 @@ def main():
     OUT.mkdir(parents=True,exist_ok=True); CACHE.mkdir(parents=True,exist_ok=True)
     rows=load_fleurs(args.samples_per_language)
     print(f"[model] loading Pravega ({PRAVEGA}@{PRAVEGA_REV})",flush=True)
-    pravega,pravega_load,pravega_hash=load_pravega()
+    pravega,pravega_load,pravega_hash,pravega_lm_hashes=load_pravega()
     pred_p=run_pravega(pravega,rows); del pravega
-    print(f"[model] Pravega loaded in {pravega_load:.1f}s; weights SHA256={pravega_hash}",flush=True)
+    print(f"[model] Pravega beam+LM loaded in {pravega_load:.1f}s; weights SHA256={pravega_hash}",flush=True)
+    print(f"[model] Verified {len(pravega_lm_hashes)} pinned beam-LM asset hashes",flush=True)
     print(f"[model] loading SraVaani INT8 ({SRAVAANI}@{SRAVAANI_REV})",flush=True)
     sravaani,sravaani_load=load_sravaani()
     pred_s=run_sravaani(sravaani,rows); del sravaani
@@ -505,8 +518,9 @@ def main():
       "split":"validation only","test_split_accessed":False,
       "samples_per_language":args.samples_per_language,"languages":list(LANGS),
       "pravega":{"repo":PRAVEGA,"revision":PRAVEGA_REV,"license":"CC-BY-4.0",
-        "decoding":"greedy full-context CPU","load_seconds":pravega_load,
-        "weights_sha256":pravega_hash,"clips":len(pred_p)},
+        "decoding":"4-hypothesis beam search + per-language 5-gram LM + LODR, full-context CPU",
+        "load_seconds":pravega_load,"weights_sha256":pravega_hash,
+        "beam_lm_asset_sha256":pravega_lm_hashes,"clips":len(pred_p)},
       "sravaani_int8":{"repo":SRAVAANI,"revision":SRAVAANI_REV,
         "license":"MIT (publisher-declared third-party conversion)",
         "supported_languages":sorted(SRAVAANI_LANGS),"decoding":"greedy CPU",
@@ -528,7 +542,8 @@ def main():
         "The paired comparison uses all exact shared-language recordings matched one-to-one by unique audio SHA-256 and identical references.",
         "Source dataset row IDs can be non-unique; source IDs are retained separately and sample IDs are made unique by config and row index.",
         "SraVaani ys_log_probs are model-internal emitted-token log probabilities, not cross-model-calibrated confidence scores.",
-        "The confidence-aware router is evaluated out-of-fold on validation only; it is exploratory and does not replace a sealed test evaluation.",
+        "The confidence-aware router is evaluated out-of-fold on validation only, with Pravega beam+LM as the competing baseline; it is exploratory and does not replace a sealed test evaluation.",
+      "Pravega beam+LM is the official model-card recommended full-context decoder; greedy was benchmarked separately in an earlier run and is not the baseline for this router.",
         "Pravega is language-conditioned; SraVaani performs automatic language recognition.",
         "Only the validation split was read. FLEURS test remains sealed.",
         "WER/CER use Unicode NFC, case-folding and punctuation removal; CER uses grapheme clusters where regex is available."
@@ -540,8 +555,8 @@ def main():
         w.writerow(["model","language","clips","WER_percent","WER_CI95_low","WER_CI95_high",
                     "CER_percent","CER_CI95_low","CER_CI95_high","median_latency_seconds","median_RTF"])
         tables=[
-          ("Pravega_all_12_languages",summary_all),
-          ("Pravega_matched_8_languages",summary_p_matched),
+          ("Pravega_beam_LM_all_12_languages",summary_all),
+          ("Pravega_beam_LM_matched_8_languages",summary_p_matched),
           ("SraVaani_INT8_matched_8_languages",summary_s_matched)
         ]
         for model,report in tables:
@@ -555,17 +570,17 @@ def main():
       f"Dataset: Google FLEURS validation, pinned revision {FLEURS_REV}. Test split accessed: **No**.",
       f"Sample size: {args.samples_per_language} clips per language.",
       "",
-      "## Pravega on all 12 languages",
+      "## Pravega beam + language model on all 12 languages",
       "",
       "| Model | Clips | Macro WER | Macro CER | Micro WER | Micro CER |",
       "|---|---:|---:|---:|---:|---:|",
-      f"| Pravega | {summary_all['clips']} | {summary_all['macro_WER']:.2f}% | {summary_all['macro_CER']:.2f}% | {summary_all['micro_WER']:.2f}% | {summary_all['micro_CER']:.2f}% |",
+      f"| Pravega beam+LM | {summary_all['clips']} | {summary_all['macro_WER']:.2f}% | {summary_all['macro_CER']:.2f}% | {summary_all['micro_WER']:.2f}% | {summary_all['micro_CER']:.2f}% |",
       "",
       "## Matched comparison on the eight shared languages",
       "",
       "| Model | Clips | Macro WER | Macro CER | Micro WER | Micro CER | Median latency | Median RTF |",
       "|---|---:|---:|---:|---:|---:|---:|---:|",
-      f"| Pravega | {summary_p_matched['clips']} | {summary_p_matched['macro_WER']:.2f}% | {summary_p_matched['macro_CER']:.2f}% | {summary_p_matched['micro_WER']:.2f}% | {summary_p_matched['micro_CER']:.2f}% | {summary_p_matched['median_latency_seconds']:.3f}s | {summary_p_matched['median_RTF']:.4f} |",
+      f"| Pravega beam+LM | {summary_p_matched['clips']} | {summary_p_matched['macro_WER']:.2f}% | {summary_p_matched['macro_CER']:.2f}% | {summary_p_matched['micro_WER']:.2f}% | {summary_p_matched['micro_CER']:.2f}% | {summary_p_matched['median_latency_seconds']:.3f}s | {summary_p_matched['median_RTF']:.4f} |",
       f"| SraVaani INT8 | {summary_s_matched['clips']} | {summary_s_matched['macro_WER']:.2f}% | {summary_s_matched['macro_CER']:.2f}% | {summary_s_matched['micro_WER']:.2f}% | {summary_s_matched['micro_CER']:.2f}% | {summary_s_matched['median_latency_seconds']:.3f}s | {summary_s_matched['median_RTF']:.4f} |",
       "",
       "## Paired clip-bootstrap deltas",
