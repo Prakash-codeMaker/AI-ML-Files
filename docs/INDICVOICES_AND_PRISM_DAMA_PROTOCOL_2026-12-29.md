@@ -25,7 +25,7 @@ Source: https://aclanthology.org/2026.aacl-srw.38/
    python sovereign_speech_lab/inspect_indicvoices_schema.py \
      --config assamese --split valid \
      --revision <40-character-immutable-commit-sha> \
-     --output reports/indicvoices_schema_assamese_valid.json
+     --output reports/indicvoices_schema.json
    ```
 
    This prints feature names/types only. Run it for each language config and source split you intend to use. It does not bypass the Hub gate and reads no speaker values or audio.
