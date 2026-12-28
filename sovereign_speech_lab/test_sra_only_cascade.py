@@ -12,14 +12,19 @@ def record(model,h,lang="Hindi",speaker="s1",we=2,ce=3):
 class PairTests(unittest.TestCase):
     def test_exact_audio_pairing(self):
         rows=[record("SraVaani-1.5-INT8-sherpa-onnx","a"),
-              record("Pravega-v1-beam-full-context","a",we=1)]
+              record("Pravega-v1-beam-LM-full-context","a",we=1)]
         self.assertEqual(len(pair(rows)),1)
     def test_duplicate_and_reference_mismatch_rejected(self):
         a=record("SraVaani-1.5-INT8-sherpa-onnx","a")
-        b=record("Pravega-v1-beam-full-context","a")
+        b=record("Pravega-v1-beam-LM-full-context","a")
         with self.assertRaises(ValueError): pair([a,a,b])
         b["reference"]="different"
         with self.assertRaises(ValueError): pair([a,b])
+    def test_extra_fallback_languages_are_excluded_before_pairing(self):
+        s=record("SraVaani-1.5-INT8-sherpa-onnx","a",lang="Hindi")
+        p=record("Pravega-v1-beam-LM-full-context","a",lang="Hindi")
+        extra=record("Pravega-v1-beam-LM-full-context","b",lang="Assamese")
+        self.assertEqual(len(pair([s,p,extra])),1)
 
 class CascadeTests(unittest.TestCase):
     def test_threshold_selects_fallback_only_above_threshold(self):
@@ -46,7 +51,7 @@ class OOFTests(unittest.TestCase):
                 for _ in range(2):
                     h=f"{index:064x}"
                     s=record("SraVaani-1.5-INT8-sherpa-onnx",h[0],lang,f"{lang}-{sp}",4,8)
-                    p=record("Pravega-v1-beam-full-context",h[0],lang,f"{lang}-{sp}",
+                    p=record("Pravega-v1-beam-LM-full-context",h[0],lang,f"{lang}-{sp}",
                         1 if target else 6,2 if target else 12)
                     s["audio_sha256"]=h; p["audio_sha256"]=h
                     s.update({"confidence_token_count":20,"confidence_mean_logprob":-2.5+target,
