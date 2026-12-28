@@ -70,7 +70,7 @@ def waveform_quality_features(audio):
         return {"audio_peak_db":None,"audio_rms_db":None,
                 "audio_clipping_fraction":None,"audio_near_silence_fraction":None,
                 "audio_active_frame_fraction":None,"audio_frame_rms_p10_db":None,
-                "audio_frame_rms_p90_db"}
+                "audio_frame_rms_p90_db":None}
     ax=np.abs(x)
     peak=float(ax.max()); rms=float(np.sqrt(np.mean(x*x)))
     frame_len,hop=400,160
@@ -383,6 +383,9 @@ def confidence_aware_router_oof(pravega_rows,sravaani_rows,seed=20261228):
     if len(pmap)!=len(pravega_rows) or len(smap)!=len(sravaani_rows) or set(pmap)!=set(smap):
         return {"status":"skipped","reason":"paired audio hashes are not one-to-one"},[]
     keys=sorted(pmap); pairs=[(pmap[k],smap[k]) for k in keys]
+    scored=sum((s.get("confidence_token_count") or 0)>0 for p,s in pairs)
+    if scored < max(10,int(0.8*len(pairs))):
+        return {"status":"skipped","reason":f"token-level confidence present on only {scored}/{len(pairs)} clips; refusing to call an audio/disagreement-only model a confidence router"},[]
     languages=sorted({p["language"] for p,s in pairs})
     feature_names=["confidence_mean_logprob","confidence_p10_logprob",
       "confidence_std_logprob","confidence_fraction_probability_below_0_2",
@@ -415,7 +418,7 @@ def confidence_aware_router_oof(pravega_rows,sravaani_rows,seed=20261228):
     oof_lang=np.full(len(pairs),-1,dtype=np.int64); fold_ids=np.full(len(pairs),-1,dtype=np.int64)
     coefficients=[]
     for fold,(train_ix,test_ix) in enumerate(splitter.split(X,strata),1):
-        model=make_pipeline(SimpleImputer(strategy="median"),StandardScaler(),
+        model=make_pipeline(SimpleImputer(strategy="median",keep_empty_features=True),StandardScaler(),
           LogisticRegression(C=0.25,max_iter=2000,class_weight="balanced",random_state=seed))
         model.fit(X[train_ix],y[train_ix]); oof_prob[test_ix]=model.predict_proba(X[test_ix])[:,1]
         fold_ids[test_ix]=fold; coefficients.append(model.named_steps["logisticregression"].coef_[0])
@@ -496,7 +499,7 @@ def main():
     confidence_diagnostics=confidence_quality_summary(pred_s)
     router_result,router_oof=confidence_aware_router_oof(pred_p_matched,pred_s,seed=args.seed+53)
     with (OUT/"router_oof_predictions.jsonl").open("w",encoding="utf-8") as f:
-        for row in router_oof: f.write(json.dumps(row,ensure_ascii=False)+"\\n")
+        for row in router_oof: f.write(json.dumps(row,ensure_ascii=False)+"\n")
     metrics={
       "status":"completed","dataset":"google/fleurs","dataset_revision":FLEURS_REV,
       "split":"validation only","test_split_accessed":False,
