@@ -1,0 +1,253 @@
+# SOVEREIGN Frontier Research Strategy
+**Date:** 2026-12-29  
+**Status:** Research strategy and experiment contract; no model-quality claim is made by this document.
+
+## Mission
+
+Build a genuinely open, multilingual speech-recognition system that is competitive at the frontier on Indian-language and broader multilingual speech while remaining deployable on ordinary CPUs and constrained devices.
+
+The objective is not to maximize parameter count or training hours. It is to maximize measured quality per unit of data, compute, memory, latency and energy, with explicit coverage of spontaneous speech, regional accents, code-switching, noisy channels and low-resource languages.
+
+SOVEREIGN should be treated as a **model system and research programme**, not as a commitment to one backbone. Existing recognizers are candidate teachers and specialist experts. A compact student model is a likely deployment target, but that decision must follow controlled experiments.
+
+## 1. Verified project baseline (2026-12-29)
+
+### Existing implementation and evidence
+
+- Repository: `Prakash-codeMaker/AI-ML-Files`.
+- Main branch has not been modified by the SOVEREIGN pilot work.
+- PR #1 (CPU multilingual speech pilot), PR #2 (selective cascade), and PR #3 (speaker-disjoint IndicVoices / PRISM–DAMA protocol) are draft and unmerged.
+- The current CLI has fast, streaming, balanced and accuracy profiles. It loads a selected model once for multiple files, handles WAV/FLAC, mono conversion and 16 kHz resampling, and reports preprocessing, load, inference and RTF.
+- A real 15-second Hindi streaming integration passed: first non-empty partial at 568 ms after decoding began, total inference 5.944 s, RTF 0.396, model load 13.227 s. This is one CPU smoke test, not a general latency guarantee.
+- FLEURS validation is the only currently measured common benchmark family in the supplied pilot. Its test split remains untouched.
+
+### Completed model comparisons
+
+**Run 10 — seeded full-validation reservoir sample**
+
+On all 12 languages (360 clips):
+- Pravega greedy: 25.45% micro-WER / 9.92% micro-CER; median inference 1.784 s.
+- Pravega beam + per-language 5-gram LM + LODR: 22.07% / 8.75%; median inference 2.461 s.
+
+On the exact 240 matched clips across the eight languages shared with SraVaani:
+- Pravega greedy: 26.95% WER / 10.70% CER; median 1.914 s.
+- Pravega beam + LM: 22.77% / 9.37%; median 2.628 s.
+- SraVaani 1.5 INT8: 27.16% / 18.10%; median 0.949 s.
+
+Paired clip-bootstrap evidence favours Pravega beam+LM over greedy on this sample. SraVaani is faster but has materially worse error rates on this particular read-speech sample. This does not contradict SraVaani's publisher-reported broader benchmark; the datasets, normalization and evaluation protocol differ. Do not generalize FLEURS to conversational or code-switched speech.
+
+**IndicConformer INT8 candidate — Assamese, Gujarati and Urdu**
+
+90 exact matched FLEURS validation clips, 30 per language:
+- Candidate micro-WER 19.66%, micro-CER 6.45%, median latency 0.210 s, median RTF 0.0217.
+- Pravega greedy: 23.02%, 8.60%, 0.606 s, RTF 0.0629.
+- Candidate-minus-Pravega-greedy paired 95% CIs: WER [-5.33, -1.50] pp; CER [-2.98, -1.40] pp.
+- Versus Pravega beam+LM, WER delta -1.21 pp with CI [-2.98, +0.61] (not decisive); CER delta -1.32 pp with CI [-2.03, -0.60] (supports a CER improvement on this sample).
+
+Candidate export: `parismitaglobalsolutions/indicconformer-sherpa-onnx`, pinned revision `9721eb71eea141fae0982cfcdb9dd2e3d4953c4a`. It is a 120M-parameter CTC-only Conformer export, dynamic MatMul INT8, about 190 MB per language plus shared tokenizer. Repository declares Apache-2.0; upstream AI4Bharat IndicConformer declares MIT. Recheck exact file and upstream terms before redistribution.
+
+**Odia specialist**
+
+30 matched FLEURS validation clips:
+- Odia INT8 specialist: 18.20% WER / 5.70% CER, median 0.251 s.
+- Pravega greedy: 22.06% / 8.20%, median 0.618 s.
+- Paired 95% clip-bootstrap intervals for the candidate improvements exclude zero.
+- Candidate is promising but remains a small validation pilot.
+
+**Rejected candidates**
+- Whisper Tiny INT8: 125.01% WER / 125.84% CER on 90 matched clips.
+- Whisper Base INT8: 91.87% / 95.51%.
+Neither is suitable for routing based on this experiment.
+
+**Routing**
+- Earlier confidence-only and sequential cascade experiments expose an accuracy/latency trade-off, not a reliable universal quality gain.
+- The cascade's near-Pravega accuracy points fall back to Pravega on most clips and can be slower than Pravega alone.
+- No confidence router or cascade is promoted as the default.
+
+## 2. Important research update: the candidate set has changed
+
+The model landscape has moved. Do not treat the previous Pravega/SraVaani pair as the complete frontier.
+
+### Tier A — primary teacher candidates
+
+1. **SraVaani 1.5** — publisher reports coverage of all 22 scheduled Indian languages, mixed-language transcription, approximately 39,000 hours of transcribed speech, and CPU/mobile deployment. Its published aggregate is 20.1% WER across its stated 18-language evaluation. These are publisher-reported claims; SOVEREIGN must independently reproduce matched comparisons. Confirm exact checkpoint licence, conversion provenance and per-file hashes.
+2. **AI4Bharat IndicConformer-600M** — multilingual hybrid CTC + RNNT model covering 22 Indian languages, MIT model licence. A 2026 speaker-disjoint IndicVoices study reports it as the strongest unfine-tuned system on Assamese, Bengali, Hindi and Odia in that study. Treat this as an important in-domain reference, not a universal ranking.
+3. **Pravega** — retain as an accuracy and streaming baseline; compare greedy and beam+LM separately. Verify the licence and LM provenance for every released component.
+4. **OmniASR CTC-300M / LLM family** — Apache-2.0 model/code family with claimed coverage of 1,600+ languages. The 300M CTC model is a non-autoregressive Wav2Vec2-style encoder with a CTC head; the LLM variant is a distinct, much larger autoregressive decoder. Test actual Indic language/script coverage, normalization, hallucinations, CPU feasibility and per-language quality before selecting it as a teacher.
+5. **Whisper large-v2** — retain as the backbone for a faithful DAMA replication because the DAMA paper uses it. It is a research comparator/teacher, not an assumed CPU deployment model.
+
+### Tier B — specialist and deployment candidates
+
+- The 120M INT8 IndicConformer CTC export for Assamese, Gujarati and Urdu.
+- The Odia-specific INT8 IndicConformer candidate.
+- SraVaani INT8 for fast CPU operation.
+- Other verified language specialists discovered by per-language error analysis.
+
+A model is eligible for production routing only after matched evaluation, licence review, reproducible asset hashes, memory/latency measurement and an independent speaker-disjoint confirmation.
+
+## 3. Data strategy: quality and coverage before raw hours
+
+Do not train on the largest available dataset merely because it is large. Build a legally auditable, quality-weighted mixture with deliberate coverage.
+
+### Evaluation first
+
+Maintain separate datasets/partitions for:
+- Read speech and controlled multilingual comparison: FLEURS, Kathbath, Common Voice.
+- Spontaneous, extempore and conversational speech: IndicVoices and other permitted conversational corpora.
+- Noisy and channel-degraded speech: Kathbath noisy and verified telephony/noise corpora.
+- Regional, rural and underrepresented speech: RESPIN, Gram Vaani, SRUTI and other appropriately licensed resources.
+- Code-switching and mixed-language speech: dedicated Hinglish and multilingual conversational evaluation.
+- External sanity checks: independently curated public test sets and, where access permits, private/hidden benchmark evaluation.
+
+Never train on an evaluation test set. Record exact dataset revision, source, row-level licence, transcript field, speaker identity semantics, audio hash, sampling rate and normalization version.
+
+### IndicVoices access and provenance gate
+
+The dataset is gated in the current experiment protocol. The account holder must review and accept the current terms before data access. No gate has been accepted and no audio was downloaded by the protocol branch.
+
+Public descriptions differ by release/version: the current Hugging Face card and the GitHub project page report different corpus sizes and speaker/hour totals. Do not merge these statistics or assume a config name, speaker-ID meaning or per-row licence. Pin an exact accepted revision and inspect its actual schema first.
+
+The existing PR #3 protocol deliberately:
+- preserves publisher train rows;
+- excludes valid rows for any speaker overlapping train;
+- derives speaker-disjoint development and test partitions only from eligible publisher-valid speakers;
+- labels those partitions as derived, not official publisher test;
+- requires operator attestation, private HMAC pseudonyms and per-row licence provenance;
+- stops if speaker identity semantics cannot be verified.
+
+Keep these safeguards. Do not weaken them to make an experiment run.
+
+### Data selection policy
+
+Prefer a smaller, carefully selected training mixture over indiscriminate ingestion:
+- balance by language, dialect/region, speaker, domain and recording channel;
+- deduplicate by waveform/audio fingerprints and transcript similarity;
+- filter clipped, corrupted, misaligned and low-confidence transcripts;
+- preserve hard examples rather than dropping every noisy or accented recording;
+- use residual/error buckets to oversample underrepresented graphemes, phoneme contrasts, names, numbers, code-switch boundaries and acoustic conditions;
+- cap the contribution of any single speaker, source and language;
+- keep synthetic/TTS speech as a separately tagged augmentation source, never as a substitute for natural conversational speech;
+- audit consent, privacy, copyright, dataset and model licences before training or redistribution.
+
+## 4. Proposed model research architecture
+
+Do not lock a final architecture until the teacher benchmark and data audit are complete. The leading student hypothesis is:
+
+**A compact multilingual Conformer/Zipformer-family encoder with dual CTC + streaming transducer/TDT objectives, language-aware adapters or conditional routing, and a shared script-capable tokenizer.**
+
+Why this is a strong hypothesis:
+- CTC provides fast non-autoregressive decoding and efficient distillation/alignment.
+- RNNT/TDT supports incremental streaming and reduces dependence on full-utterance context.
+- A shared encoder supports cross-lingual transfer; small adapters or conditional experts can specialize where evidence shows language-specific needs.
+- A single shared tokenizer should cover native scripts and code-switching without forcing transliteration.
+- A shallow-fusion language model or rescoring stage can be optional. It must not silently rewrite the audio evidence or hallucinate plausible content.
+
+### Training objectives to test
+
+- Supervised CTC and transducer/TDT losses.
+- Teacher-to-student sequence/logit distillation, with separate blank/nonblank CTC treatment where justified.
+- Confidence-calibrated teacher consensus and abstention for pseudo-labels.
+- Contrastive/self-supervised representation learning only where it improves held-out transfer.
+- Targeted augmentation: speed, room impulse response, background noise, codecs, clipping robustness and channel simulation.
+- Language/script auxiliary prediction only if ablations show it helps without damaging code-switching.
+
+### Parameter-efficient adaptation
+
+Compare frozen base, full fine-tuning, parameter-matched LoRA and DAMA. DAMA's published method uses depth-aware capacity allocation, SVD-based initialization and a frozen middle-layer basis; its paper reports strong low-resource results with fewer trainable parameters. A faithful reproduction must use the paper's Whisper large-v2 backbone and implementation details. A port to a CTC/Conformer encoder must be labelled DAMA-inspired, not paper-faithful.
+
+The original SOVEREIGN PRISM 0.2.6 kernel has not been recovered from the available archives or repository. The 0.2.8 harness describes adaptive rank, language routing, residual-informed sampling, dynamic routing and factorized CTC distillation, but does not contain the original kernel math/source. Keep the original PRISM experiment blocked until the exact kernel or complete versioned specification is recovered. Do not substitute ordinary LoRA or an approximate SVD adapter and call it PRISM.
+
+## 5. Controlled experiment sequence
+
+### Phase 0 — Freeze evaluation and provenance
+1. Freeze audio preprocessing, transcript normalization and metric implementations.
+2. Pin all model/dataset revisions and hashes.
+3. Build exact audio-SHA matched manifests.
+4. Separate DEV from speaker-disjoint TEST; use DEV for all selection.
+5. Report per-language and macro/micro results with paired speaker-cluster confidence intervals.
+
+### Phase 1 — Frontier teacher matrix
+Run each candidate on identical recordings and references:
+- SraVaani 1.5 official/verified runtime and INT8 conversion.
+- IndicConformer-600M hybrid model.
+- IndicConformer 120M INT8 specialist exports.
+- Pravega greedy and beam+LM.
+- OmniASR CTC-300M and, where feasible, a language-conditioned OmniASR LLM.
+- Whisper large-v2 as a strong research reference.
+
+Include all 22 scheduled languages where supported, plus dialects and code-switching. Do not compare systems on different subsets and report a pooled winner.
+
+### Phase 2 — Error complementarity and selective inference
+- Measure paired substitutions, deletions and insertions by language, grapheme, phoneme, word class and acoustic condition.
+- Estimate calibrated per-model error risk on DEV.
+- Compare single-best models, confidence selection, transcript consensus, token-level edit alignment, rescoring and sequential cascades.
+- Include model-load time, peak RAM and contention in end-to-end latency.
+- Promote a selector only if it improves a predeclared quality/latency objective on untouched data.
+
+### Phase 3 — Data-efficient student
+- Build a compact, high-quality, balanced labelled subset rather than maximizing raw hours.
+- Generate teacher predictions from diverse architectures.
+- Retain only high-confidence consensus pseudo-labels; abstain on disagreement and route those clips to human review or supervised-only training.
+- Train a dual-head multilingual student with controlled baselines: frozen, full fine-tune, LoRA, DAMA and PRISM only if recovered.
+- Use equal search budgets, multiple seeds and language-stratified ablations.
+
+### Phase 4 — Deployment optimization
+- Export ONNX and test INT8, mixed precision where supported, dynamic/static quantization, pruning and structured sparsity.
+- Measure p50/p95 latency, RTF, cold-start, peak RAM, model bytes, CPU utilization, energy where measurable, first partial latency and partial revision stability.
+- Test on at least one ordinary Windows CPU laptop and one constrained/mobile-class CPU before claiming edge readiness.
+
+### Phase 5 — Independent final validation
+Freeze weights, decoding, normalization, router and thresholds before opening the held-out test set. Run once, report all languages and failure slices, and preserve the raw prediction/metric provenance without uploading source audio.
+
+## 6. Acceptance criteria
+
+No model is called "best" on a single aggregate score. Publish a Pareto frontier across:
+
+**Recognition quality**
+- micro and macro WER;
+- micro and macro grapheme CER;
+- per-language WER/CER;
+- substitutions, deletions, insertions and hallucinated insertions;
+- code-switch and named-entity accuracy;
+- robustness by speaker, region, accent, domain and channel.
+
+**Efficiency**
+- model/checkpoint size;
+- peak RAM and accelerator memory;
+- cold-start and warm p50/p95 latency;
+- RTF and first-partial latency;
+- CPU thread scaling and energy where available.
+
+**Trust and openness**
+- exact model/data licences and provenance;
+- reproducible scripts, revisions, hashes and seeds;
+- no hidden test leakage;
+- no unsupported claims of superiority;
+- a documented path for users to reproduce results on free CPU infrastructure.
+
+A release candidate must improve the chosen objective with paired uncertainty supporting the gain, show no unacceptable per-language regression, pass licence/provenance checks and reproduce from a clean environment.
+
+## 7. Immediate execution priorities
+
+1. Extend the current model matrix to include the latest SraVaani 1.5 conversion and official inference path, IndicConformer-600M, the 120M INT8 specialist exports, OmniASR CTC-300M and Whisper large-v2.
+2. Resolve why the public SraVaani 1.5 model card's broad results and our small FLEURS sample differ; compare the exact same audio, transcript normalization and decoder settings.
+3. Finish the IndicVoices access/schema/speaker/licence gate only after the account holder reviews the terms.
+4. Build a second evaluation track on naturally spoken and code-switched data; do not let FLEURS alone determine the model.
+5. Run a small student pilot only after teacher complementarity and data quality are established. Do not start a large training job yet.
+6. Keep all work on isolated research branches. Do not merge into main until the acceptance gates pass.
+
+## 8. Key external references
+
+- SraVaani 1.5: https://vaani.iisc.ac.in/models/sravaani-1.5
+- AI4Bharat IndicConformer: https://huggingface.co/ai4bharat/indic-conformer-600m-multilingual
+- IndicConformer speaker-disjoint evaluation (AACL 2026): https://aclanthology.org/2026.aacl-srw.38/
+- OmniASR CTC-300M: https://huggingface.co/facebook/omniASR-CTC-300M
+- OmniASR Transformers model card: https://huggingface.co/hf-audio/omniasr-ctc-300m-v2
+- DAMA paper: https://aclanthology.org/2026.findings-acl.827/
+- IndicVoices dataset: https://huggingface.co/datasets/ai4bharat/IndicVoices
+- Indic ASR Eval: https://huggingface.co/datasets/ayush-shunyalabs/Indic_ASR_Eval
+- Open ASR Leaderboard / Monsoon benchmark overview: https://huggingface.co/blog/open-asr-leaderboard-global-south
+
+---
+
+**Current conclusion:** SOVEREIGN has already demonstrated that a language-specialist INT8 model can beat the general baseline on matched validation clips while running substantially faster. The next leap is not another arbitrary router or a huge training run. It is a speaker-disjoint, multi-domain teacher benchmark, followed by carefully controlled data-efficient distillation into a compact multilingual streaming model.
