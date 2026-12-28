@@ -61,9 +61,10 @@ def audit_split_dir(directory: Path):
                 raise ValueError(
                     f"{split}.jsonl row {index}: raw speaker_id must not be exported"
                 )
-            if split in ("dev", "test") and row.get("source_split") != "valid":
+            expected_source = "train" if split == "train" else "valid"
+            if row.get("source_split") != expected_source:
                 raise ValueError(
-                    f"{split}.jsonl row {index}: derived eval rows must originate in valid"
+                    f"{split}.jsonl row {index}: expected source_split={expected_source!r}"
                 )
             record_id = str(row["record_id"])
             source_row_id = str(row["source_row_id"])
@@ -73,8 +74,11 @@ def audit_split_dir(directory: Path):
                 raise ValueError(f"duplicate source_row_id: {source_row_id}")
             record_ids.add(record_id)
             source_rows.add(source_row_id)
+            audio_hash = str(row["audio_sha256"])
+            if audio_hash in audio_hashes:
+                raise ValueError(f"{split}.jsonl row {index}: duplicate audio hash {audio_hash}")
             speakers.add(str(row["speaker_key_sha256"]))
-            audio_hashes.add(str(row["audio_sha256"]))
+            audio_hashes.add(audio_hash)
             stat = by_language[str(row["language"]).lower()][split]
             stat["rows"] += 1
             stat["speakers"].add(str(row["speaker_key_sha256"]))
