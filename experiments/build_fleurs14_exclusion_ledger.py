@@ -171,21 +171,26 @@ def download_artifact_zip(artifact_id: int, token: str) -> bytes:
 
 
 def hashes_from_undecoded_audio(audio: dict, *, allow_resample: bool) -> set[str]:
-    """Return raw-file SHA and the legacy 16-kHz mono float32 waveform SHA."""
+    """Return source-file SHA (when available) and legacy 16-kHz waveform SHA."""
     raw = audio.get("bytes")
     audio_path = audio.get("path")
+    source_hash = None
     if raw is not None:
-        source_digest = hashlib.sha256(bytes(raw)).hexdigest()
-        waveform, sample_rate = sf.read(io.BytesIO(bytes(raw)), dtype="float32")
+        raw = bytes(raw)
+        source_hash = hashlib.sha256(raw).hexdigest()
+        waveform, sample_rate = sf.read(io.BytesIO(raw), dtype="float32")
     elif audio_path:
         source_hasher = hashlib.sha256()
         with Path(str(audio_path)).open("rb") as handle:
             for block in iter(lambda: handle.read(1024 * 1024), b""):
                 source_hasher.update(block)
-        source_digest = source_hasher.hexdigest()
+        source_hash = source_hasher.hexdigest()
         waveform, sample_rate = sf.read(str(audio_path), dtype="float32")
+    elif audio.get("array") is not None:
+        waveform = np.asarray(audio["array"], dtype=np.float32)
+        sample_rate = int(audio.get("sampling_rate", 16000))
     else:
-        raise RuntimeError("Historical FLEURS row has no source bytes or path")
+        raise RuntimeError("Historical FLEURS row has no source bytes, path or decoded array")
 
     waveform = np.asarray(waveform, dtype=np.float32)
     if waveform.ndim == 2:
@@ -198,10 +203,10 @@ def hashes_from_undecoded_audio(audio: dict, *, allow_resample: bool) -> set[str
     waveform = np.ascontiguousarray(waveform.reshape(-1), dtype=np.float32)
     if waveform.size == 0:
         raise RuntimeError("Historical FLEURS row decoded to an empty waveform")
-    return {
-        source_digest,
-        hashlib.sha256(waveform.tobytes()).hexdigest(),
-    }
+    result = {hashlib.sha256(waveform.tobytes()).hexdigest()}
+    if source_hash is not None:
+        result.add(source_hash)
+    return result
 
 
 def reconstruct_historical_odia_validation_hashes() -> set[str]:
@@ -234,8 +239,7 @@ def reconstruct_historical_odia_validation_hashes() -> set[str]:
         audio = row.get("audio")
         if not isinstance(audio, dict):
             raise RuntimeError(f"Unexpected audio payload in Odia validation row {row_index}")
-        row_hashes = hashes_from_undecoded_audio(audio, allow_resample=False)
-        item = (row_index, row_hashes)
+        item = (row_index, audio)
         if len(reservoir) < count:
             reservoir.append(item)
         else:
@@ -246,7 +250,13 @@ def reconstruct_historical_odia_validation_hashes() -> set[str]:
 
     if len(reservoir) != count:
         raise RuntimeError(f"Expected {count} Odia historical clips, selected {len(reservoir)}")
-    return {digest for _, digests in reservoir for digest in digests}
+    # Decode/hash only the 30 selected rows; selection above uses the original
+    # reservoir algorithm and consumes no audio decoding randomness.
+    return {
+        digest
+        for _, selected_audio in reservoir
+        for digest in hashes_from_undecoded_audio(selected_audio, allow_resample=False)
+    }
 
 
 def reconstruct_first_row_cli_integration_hashes() -> dict[str, set[str]]:
