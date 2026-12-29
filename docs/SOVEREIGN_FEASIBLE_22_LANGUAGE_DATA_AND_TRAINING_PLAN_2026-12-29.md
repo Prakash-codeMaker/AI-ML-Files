@@ -114,6 +114,16 @@ The pinned `google/fleurs` TRAIN-only materializer has passed its first end-to-e
 
 This validates the dataset decoder, 16 kHz conversion, deduplication, manifest schema and language mapping only. It is **not** a student training run, a 14-language benchmark, or a claim that FLEURS alone can support a 22-language conversational model. The next useful data stage is a bounded TRAIN/DEV materialization with a frozen exclusion list for previously exposed validation IDs/audio hashes, followed by a small CPU training smoke on a separately validated compatible student.
 
+### FLEURS historical exposure and split policy (29 December 2026)
+
+An earlier SOVEREIGN OmniASR baseline used **200 examples from the publisher TEST split** (50 each for Assamese, Bengali, Hindi and Odia) in [Actions run 52450495634](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52450495634). The enriched, hash-bearing metadata is preserved in [artifact 18117346362](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52453723151). This means the official FLEURS TEST split is **not an untouched final evaluation set** for those four languages. Do not use it for further selection, tuning, promotion or final claims. The workflow remains hard-coded to allow only publisher TRAIN and VALIDATION; it does not load TEST.
+
+A hash-only exposure builder now collects the historical validation artifacts, the old 30-clip Odia seeded-reservoir sample, and the four first-row CLI integration clips. It records both source-file SHA-256 and legacy 16-kHz mono float32 waveform SHA-256 because older pilots and newer benchmark runners used different hash definitions. The materializer compares both representations, excludes prior validation exposure from both new TRAIN and DEV materialization, separately blocks publisher-TEST source hashes, and asserts that the resulting TRAIN and DEV source hashes are disjoint. The ledger is generated on the ephemeral workflow runner from metric artifacts; it contains hashes and provenance only, never audio, transcripts or speaker metadata.
+
+The stricter, hash-audited workflow is [Actions run 52562126212](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52562126212) (queued when this note was prepared). The preceding 28-example TRAIN-only smoke passed in [run 52557948357](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52557948357), but it preceded this complete exclusion-ledger enforcement and should be treated as a decoder/materializer smoke only.
+
+For final evaluation, freeze a different licensed corpus with verified speaker IDs and source-recording provenance, create speaker-disjoint DEV/TEST before training, and keep all FLEURS TEST rows sealed from new experiments. FLEURS read-speech results can remain a historical/DEV comparator; they cannot support a clean final generalisation claim.
+
 ## Evaluation system
 
 The sources serve different jobs and must remain independent:
