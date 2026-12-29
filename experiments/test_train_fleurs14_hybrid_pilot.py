@@ -64,7 +64,7 @@ class Fleurs14TrainingPreflightTests(unittest.TestCase):
                     audio_path.write_bytes(payload)
                     row["audio_filepath"] = str(audio_path)
                     row["audio_sha256"] = hashlib.sha256(payload).hexdigest()
-                    manifest_path.write_text(json.dumps(row) + "\\n", encoding="utf-8")
+                    manifest_path.write_text(json.dumps(row) + "\n", encoding="utf-8")
 
             report = validate_pilot_manifests(
                 train, dev, require_audio=True, audio_root=audio_root
@@ -75,7 +75,7 @@ class Fleurs14TrainingPreflightTests(unittest.TestCase):
             first = train / "as.jsonl"
             row = json.loads(first.read_text(encoding="utf-8"))
             row["audio_sha256"] = "0" * 64
-            first.write_text(json.dumps(row) + "\\n", encoding="utf-8")
+            first.write_text(json.dumps(row) + "\n", encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "Audio SHA-256 mismatch"):
                 validate_pilot_manifests(
                     train, dev, require_audio=True, audio_root=audio_root
@@ -91,7 +91,7 @@ class Fleurs14TrainingPreflightTests(unittest.TestCase):
             row = json.loads(first.read_text(encoding="utf-8"))
             row["audio_filepath"] = str(outside)
             row["audio_sha256"] = hashlib.sha256(b"payload").hexdigest()
-            first.write_text(json.dumps(row) + "\\n", encoding="utf-8")
+            first.write_text(json.dumps(row) + "\n", encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "Audio path escapes staged audio root"):
                 validate_pilot_manifests(
                     train, dev, require_audio=True, audio_root=base / "audio"
