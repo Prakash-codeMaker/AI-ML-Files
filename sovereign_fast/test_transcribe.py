@@ -328,7 +328,7 @@ class IndicConformer120MTests(unittest.TestCase):
             def melspectrogram(self, **kwargs):
                 self.kwargs = kwargs
                 self.audio = kwargs["y"].copy()
-                values = np.tile(np.linspace(0.1, 1.0, 16, dtype=np.float32), (80, 1))
+                values = np.tile(np.linspace(0.1, 1.0, 12, dtype=np.float32), (80, 1))
                 return values
 
         features = FakeFeatures()
@@ -411,7 +411,7 @@ class IndicConformer120MTests(unittest.TestCase):
         class FakeFeatures:
             @staticmethod
             def melspectrogram(**kwargs):
-                return np.tile(np.linspace(0.1, 1.0, 12, dtype=np.float32), (80, 1))
+                return np.tile(np.linspace(0.1, 1.0, 16, dtype=np.float32), (80, 1))
 
         fake_librosa = types.SimpleNamespace(feature=FakeFeatures())
         with tempfile.TemporaryDirectory() as tmp:
