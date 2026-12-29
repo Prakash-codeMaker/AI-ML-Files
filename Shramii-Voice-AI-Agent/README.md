@@ -17,6 +17,14 @@ python -m app.live_demo --case urgent --visit-id demo_v02
 
 Open `demo/index.html` in a browser for the interactive scenario / schedule demo. The deterministic agent path runs without API credentials. If LangGraph is installed, `build_graph()` compiles the actual `StateGraph`; otherwise an offline fallback supports logic testing. The optional LangChain model path activates when `OPENAI_API_KEY` is present.
 
+## Assignment deliverables
+
+- [Standalone flow diagram](docs/flow-diagram.md)
+- [Integration design page](docs/integration-design.md) — APIs, webhooks, database ownership, idempotency and failure handling
+- [Eight test cases](tests/test_cases.py) and [recorded results](TEST_RESULTS.txt)
+- [Ten Hindi/English JSONL examples](data/training_samples.jsonl)
+- [Submission status and integration limitations](SUBMISSION_STATUS.md)
+
 ## Agent responsibilities
 
 1. **Calling agent:** records confirm, cancel, reschedule, no-answer, invalid input and do-not-call outcomes.
