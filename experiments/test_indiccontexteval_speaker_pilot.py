@@ -221,5 +221,52 @@ class IndicContextEvalPilotTests(unittest.TestCase):
         self.assertEqual(result["metrics"]["indicconformer_int8_ctc"]["native_wer_clamped_2x_macro"], 0.0)
 
 
+    def test_console_summary_uses_macro_metric_keys_and_keeps_cluster_intervals(self):
+        samples = {
+            language: [
+                {
+                    "speaker_id": f"{language}-speaker-{index}",
+                    "code_mixing": index % 2 == 0,
+                    "speech_style": "Extempore" if index % 2 else "Read",
+                }
+                for index in range(10)
+            ]
+            for language in pilot.TARGET_LANGUAGES
+        }
+        result = {
+            "status": "completed",
+            "models": ["pravega_beam", "indicconformer_int8_rnnt"],
+            "metrics": {
+                "pravega_beam": {
+                    "native_wer_clamped_2x_macro": 0.183,
+                    "native_wer_clamped_2x_micro": 0.178,
+                    "surface_wer_macro": 0.267,
+                },
+                "indicconformer_int8_rnnt": {
+                    "native_wer_clamped_2x_macro": 0.171,
+                    "native_wer_clamped_2x_micro": 0.163,
+                    "surface_wer_macro": 0.257,
+                },
+            },
+            "paired_speaker_cluster_bootstrap": {
+                "indicconformer_int8_rnnt": {
+                    "macro_improvement_pp": 1.2,
+                    "macro_ci_95_pp": [0.4, 2.0],
+                }
+            },
+        }
+        summary = pilot._console_summary(result, samples)
+        self.assertEqual(summary["native_WER_macro"]["pravega_beam"], 0.183)
+        self.assertEqual(summary["native_WER_micro"]["indicconformer_int8_rnnt"], 0.163)
+        self.assertEqual(summary["surface_WER_macro"]["indicconformer_int8_rnnt"], 0.257)
+        self.assertEqual(
+            summary["speaker_cluster_bootstrap"]["indicconformer_int8_rnnt"]["macro_ci_95_pp"],
+            [0.4, 2.0],
+        )
+        for language in pilot.TARGET_LANGUAGES:
+            self.assertEqual(summary["coverage"][language]["speakers"], 10)
+
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
