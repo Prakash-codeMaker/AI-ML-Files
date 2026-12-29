@@ -786,10 +786,13 @@ def model_preflight(*, threads: int, source_commit: str, output_path: Path) -> d
     return summary
 
 
-def verify_model_preflight(path: Path, source_commit: str) -> dict[str, Any]:
-    if not path.is_file():
-        raise FileNotFoundError("successful model-preflight manifest is required before TEST access")
-    summary = json.loads(path.read_text(encoding="utf-8"))
+def validate_model_preflight_manifest(
+    summary: Mapping[str, Any],
+    *,
+    source_commit: str,
+    current_script_hash: str,
+) -> dict[str, Any]:
+    """Fail closed unless the cache smoke test froze the exact code and model pins."""
     if summary.get("status") != "passed":
         raise ValueError("model-preflight manifest does not have passed status")
     if summary.get("source_commit") != source_commit:
@@ -798,10 +801,21 @@ def verify_model_preflight(path: Path, source_commit: str) -> dict[str, Any]:
         raise ValueError("model-preflight manifest dataset pin does not match")
     if summary.get("models") != MODEL_SET:
         raise ValueError("model-preflight manifest model pins do not match")
-    current_hash = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
-    if summary.get("evaluator_script_sha256") != current_hash:
+    if summary.get("evaluator_script_sha256") != current_script_hash:
         raise ValueError("evaluator code changed after model preflight; repeat the preflight")
-    return summary
+    return dict(summary)
+
+
+def verify_model_preflight(path: Path, source_commit: str) -> dict[str, Any]:
+    if not path.is_file():
+        raise FileNotFoundError("successful model-preflight manifest is required before TEST access")
+    summary = json.loads(path.read_text(encoding="utf-8"))
+    current_hash = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
+    return validate_model_preflight_manifest(
+        summary,
+        source_commit=source_commit,
+        current_script_hash=current_hash,
+    )
 
 
 def _score_all_models(samples_by_language, *, threads: int, offline: bool):
