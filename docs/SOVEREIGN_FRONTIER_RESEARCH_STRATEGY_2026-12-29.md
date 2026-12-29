@@ -410,6 +410,23 @@ The matched 100-clip/language FLEURS validation run [52519216815](https://github
 
 This is strong enough to reject the **third-party INT8 conversion** as an accuracy route on this benchmark. It remains a fast-only comparator. It does not test the official, gated SraVaani 1.5 checkpoint or official ONNX distribution, and does not invalidate the publisher's different multi-dataset evaluation. See [full report](SOVEREIGN_SRAVAANI_INT8_100_CLIP_REPLICATION_2026-12-29.md).
 
+
+
+## Humyn strict two-speaker conversational result — retain both CTC and RNNT
+
+The recording-balanced Humyn run [52527909740](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52527909740) completed 20 clips per language across two source recordings each for Assamese, Bengali and Hindi. The public release has no Odia rows and no publisher-held-out split. It is a diagnostic sample only.
+
+Macro WER/CER:
+- Pravega beam+LM: 37.34% / 30.07%, mean RTF 0.180.
+- IndicConformer CTC: 37.04% / 29.69%, mean RTF 0.110.
+- IndicConformer RNNT: 35.96% / 30.10%, mean RTF 0.129.
+
+Paired 5,000-replicate recording-cluster bootstrap against Pravega gives CTC +0.30 pp WER improvement (95% CI [-0.70, +1.79]) and RNNT +1.38 pp (95% CI [+0.07, +3.35]). The RNNT point estimate and interval favour it on this sample, but two source recordings per language make the uncertainty coarse. CTC remains fastest and best CER. Retain two explicit CPU head options; no automatic routing or default change. See `docs/SOVEREIGN_HUMYN_MULTISPEAKER_NATURAL_RESULTS_2026-12-29.md`.
+
+## 120M per-language IndicConformer CTC candidate
+
+The public CC-BY-4.0 repository `sulabhkatiyar/indicconformer-120m-onnx` exports one ~120M CTC-only ONNX model (~470MB) and vocabulary per language for 12 Indian languages, including the four SOVEREIGN pilot languages. The model card gives exact NeMo-compatible preprocessing and CTC decoding; it is not yet independently evaluated. The pinned repository revision is in the model registry. Integrate it with CPU-only ONNX Runtime and lazy language session loading, then compare same-audio accuracy, RSS/peak RAM, cold start and RTF against the 600M CTC/RNNT heads. It must remain an opt-in until measured.
+
 ## Natural conversational speech pilot — preliminary preference for IndicConformer CTC
 
 Completed workflow [52521591730](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52521591730) evaluated 41 eQOURSE segments across four target languages. Only one recording per language exists; no train/DEV/TEST split is declared. The results are descriptive and cannot support inferential or speaker-disjoint claims.
