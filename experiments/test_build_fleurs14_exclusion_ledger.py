@@ -1,9 +1,15 @@
+import hashlib
+import io
 import json
 import unittest
 from collections import defaultdict
 
+import numpy as np
+import soundfile as sf
+
 from build_fleurs14_exclusion_ledger import (
     normalize_language,
+    hashes_from_undecoded_audio,
     parse_validation_jsonl,
     parse_publisher_test_json,
     valid_sha256,
