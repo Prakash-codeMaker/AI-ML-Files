@@ -40,6 +40,7 @@ MODEL_OMNI_REVISION = "fb9c4942543c9f3dbfa09df7d448618dd47cd1b5"
 MODEL_WHISPER_ID = "openai/whisper-large-v3-turbo"
 MODEL_WHISPER_REVISION = "41f01f3fe87f28c78e2fbf8b568835947dd65ed9"
 MODEL_GEMINI_ID = "gemini-transcribe-1"
+MODEL_GEMINI_35_ID = "gemini-3.5-transcribe"
 GEMINI_LANGUAGE_CODES = {
     "assamese": "as-IN",
     "bengali": "bn-IN",
@@ -79,6 +80,7 @@ LANGUAGES = {
 MODEL_NAMES = (
     "pravega_beam", "sravaani_int8", "omniasr_ctc_300m_v2",
     "whisper_large_v3_turbo", "vakya_hima_asr", "gemini_transcribe_1",
+    "gemini_35_transcribe",
 )
 DEFAULT_MODEL_NAMES = (
     "pravega_beam", "sravaani_int8", "omniasr_ctc_300m_v2",
@@ -402,72 +404,75 @@ def _transcribe_whisper(model_pack, audio, language: str):
 
 
 def _load_gemini():
-    """Create an explicitly opted-in Gemini API client; this is not an open model."""
-    if not os.environ.get("GEMINI_API_KEY"):
-        raise RuntimeError("Set GEMINI_API_KEY after enabling the paid external API benchmark.")
+    """Create an explicitly opted-in Google Cloud GenAI client; this is not an open model."""
+    project = os.environ.get("GOOGLE_CLOUD_PROJECT")
+    if not project:
+        raise RuntimeError(
+            "Set GOOGLE_CLOUD_PROJECT and configure Google Cloud Application Default Credentials."
+        )
     try:
         from google import genai
     except ImportError as exc:
         raise RuntimeError(
             "Install the optional dependency with: pip install -r experiments/requirements-gemini-api.txt"
         ) from exc
-    # Gemini Transcribe 1 is exposed through the v1beta Interactions API.
-    return genai.Client(http_options={"api_version": "v1beta"})
+    # This follows Google's documented enterprise client for Gemini Transcribe models.
+    location = os.environ.get("GOOGLE_CLOUD_LOCATION", "global")
+    return genai.Client(enterprise=True, project=project, location=location)
 
 
-def _transcribe_gemini(client, audio, language: str):
-    """Upload one selected public FLEURS clip and request verbatim Interactions transcription."""
+def _gemini_transcription_config(types, language: str):
     if language not in GEMINI_LANGUAGE_CODES:
-        raise ValueError(f"Gemini Transcribe 1 does not list support for {language}")
-    import soundfile
-    import tempfile
+        raise ValueError(f"Gemini Transcribe does not list support for {language}")
+    return types.GenerateContentConfig(
+        audio_transcription_config=types.AudioTranscriptionConfig(
+            mode="VERBATIM",
+            language_codes=[GEMINI_LANGUAGE_CODES[language]],
+        ),
+    )
 
+
+def _extract_gemini_transcript(response) -> str:
+    text = str(getattr(response, "text", "") or "").strip()
+    if text:
+        return text
+    recovered = []
+    for part in getattr(response, "parts", []) or []:
+        part_text = getattr(part, "text", None)
+        if part_text:
+            recovered.append(str(part_text))
+            continue
+        audio_transcription = getattr(part, "audio_transcription", None)
+        part_text = getattr(audio_transcription, "text", None) if audio_transcription else None
+        if part_text:
+            recovered.append(str(part_text))
+    return " ".join(recovered).strip()
+
+
+def _transcribe_gemini(client_pack, audio, language: str, model_id: str = MODEL_GEMINI_ID):
+    """Run synchronous VERBATIM transcription on one selected public FLEURS clip."""
+    import soundfile
+    client, types = client_pack
+    wav_buffer = io.BytesIO()
+    soundfile.write(wav_buffer, audio, SAMPLE_RATE, format="WAV", subtype="PCM_16")
+    config = _gemini_transcription_config(types, language)
     started = time.perf_counter()
-    uploaded = None
-    try:
-        # The Files API accepts a local path; the file is explicitly removed after use.
-        with tempfile.NamedTemporaryFile(suffix=".wav") as wav_file:
-            soundfile.write(
-                wav_file.name, audio, SAMPLE_RATE, format="WAV", subtype="PCM_16",
-            )
-            uploaded = client.files.upload(file=wav_file.name)
-        interaction = client.interactions.create(
-            model=MODEL_GEMINI_ID,
-            store=False,
-            background=False,
-            input=[{
-                "type": "audio",
-                "uri": uploaded.uri,
-                "mime_type": getattr(uploaded, "mime_type", None) or "audio/wav",
-            }],
-            generation_config={
-                "transcription_config": {
-                    "language_codes": [GEMINI_LANGUAGE_CODES[language]],
-                    "mode": {"type": "verbatim"},
-                },
-            },
-        )
-        hypothesis = str(getattr(interaction, "output_text", "") or "").strip()
-        if not hypothesis:
-            recovered = []
-            for step in getattr(interaction, "steps", []) or []:
-                for block in getattr(step, "content", []) or []:
-                    text = getattr(block, "text", None)
-                    if text:
-                        recovered.append(str(text))
-            hypothesis = " ".join(recovered).strip()
-        if not hypothesis:
-            raise RuntimeError("Gemini Transcribe 1 returned an empty transcript")
-        return hypothesis, time.perf_counter() - started
-    finally:
-        # Minimize provider-side retention of each audio clip where deletion is supported.
-        uploaded_name = getattr(uploaded, "name", None) if uploaded is not None else None
-        if uploaded_name:
-            try:
-                client.files.delete(name=uploaded_name)
-            except Exception:
-                # The uploaded File resource has provider-managed expiry as a fallback.
-                pass
+    response = client.models.generate_content(
+        model=model_id,
+        contents=[types.Part.from_bytes(data=wav_buffer.getvalue(), mime_type="audio/wav")],
+        config=config,
+    )
+    hypothesis = _extract_gemini_transcript(response)
+    if not hypothesis:
+        raise RuntimeError(f"{model_id} returned an empty transcript")
+    return hypothesis, time.perf_counter() - started
+
+
+def _transcribe_gemini_35(client_pack, audio, language: str):
+    """Run the current Gemini 3.5 Transcribe batch model with explicit language hint."""
+    return _transcribe_gemini(
+        client_pack, audio, language, model_id=MODEL_GEMINI_35_ID,
+    )
 
 
 def _load_vakya(offline: bool):
@@ -513,8 +518,11 @@ def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, 
             "Gemini Transcribe 1 is an external hosted API, not an open/downloadable model. "
             "Review API billing and data-handling terms, then pass --allow-gemini-api explicitly."
         )
-    if "gemini_transcribe_1" in models and not os.environ.get("GEMINI_API_KEY"):
-        raise ValueError("GEMINI_API_KEY is required for Gemini Transcribe 1 benchmarking")
+    if ({"gemini_transcribe_1", "gemini_35_transcribe"} & set(models)) and not os.environ.get("GOOGLE_CLOUD_PROJECT"):
+        raise ValueError(
+            "Set GOOGLE_CLOUD_PROJECT and configure Google Cloud Application Default Credentials "
+            "before invoking the external Gemini transcription benchmark."
+        )
     if "vakya_hima_asr" in models and not allow_gemma_derived_vakya:
         raise ValueError(
             "Vakya/Hima includes a Gemma 3 270M model derivative. Review Google Gemma Terms "
@@ -564,7 +572,7 @@ def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, 
     handle = prediction_path.open("w", encoding="utf-8")
     try:
         for name in models:
-            if name in {"omniasr_ctc_300m_v2", "whisper_large_v3_turbo", "vakya_hima_asr", "gemini_transcribe_1"}:
+            if name in {"omniasr_ctc_300m_v2", "whisper_large_v3_turbo", "vakya_hima_asr", "gemini_transcribe_1", "gemini_35_transcribe"}:
                 started = time.perf_counter()
                 if name == "omniasr_ctc_300m_v2":
                     model_pack = _load_omniasr(offline)
@@ -592,6 +600,7 @@ def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, 
                         else:
                             hypothesis, elapsed = _transcribe_gemini(
                                 model_pack, item["audio"], language,
+                                model_id=(MODEL_GEMINI_35_ID if name == "gemini_35_transcribe" else MODEL_GEMINI_ID),
                             )
                         counts = score_pair(item["reference"], hypothesis)
                         row = {
@@ -671,6 +680,7 @@ def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, 
             "whisper_large_v3_turbo": MODEL_WHISPER_REVISION,
             "vakya_hima_asr": MODEL_VAKYA_REVISION,
             "gemini_transcribe_1": MODEL_GEMINI_ID + " (provider-managed API alias; no downloadable revision)",
+            "gemini_35_transcribe": MODEL_GEMINI_35_ID + " (provider-managed API alias; no downloadable revision)",
         },
         "models": models, "metrics": metrics,
         "terms_review": {
@@ -685,13 +695,29 @@ def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, 
                 "selected": "gemini_transcribe_1" in models,
                 "model_id": MODEL_GEMINI_ID,
                 "paid_external_api": True,
-                "requires_user_api_key": True,
+                "requires_google_cloud_project_and_adc": True,
                 "open_weights": False,
                 "mode": "VERBATIM",
+                "api": "Google GenAI GenerateContent API (Vertex AI enterprise client)",
                 "audio_sent_to_google": "only when explicitly selected and --allow-gemini-api is passed",
             } if "gemini_transcribe_1" in models else None,
+            "gemini_35_transcribe": {
+                "selected": "gemini_35_transcribe" in models,
+                "model_id": MODEL_GEMINI_35_ID,
+                "external_hosted_api": True,
+                "requires_google_cloud_project_and_adc": True,
+                "open_weights": False,
+                "mode": "VERBATIM",
+                "api": "Google GenAI GenerateContent API (Vertex AI enterprise client)",
+                "audio_sent_to_google": "only when explicitly selected and --allow-gemini-api is passed",
+            } if "gemini_35_transcribe" in models else None,
         },
         "model_language_coverage": {
+            "gemini_35_transcribe": {
+                "supported_languages": sorted(GEMINI_LANGUAGE_CODES),
+                "language_codes": GEMINI_LANGUAGE_CODES,
+                "publisher_readiness": GEMINI_LANGUAGE_READINESS,
+            } if "gemini_35_transcribe" in models else None,
             "gemini_transcribe_1": {
                 "supported_languages": sorted(GEMINI_LANGUAGE_CODES),
                 "language_codes": GEMINI_LANGUAGE_CODES,
@@ -737,7 +763,7 @@ def main() -> int:
     )
     parser.add_argument(
         "--allow-gemini-api", action="store_true",
-        help="Explicitly authorizes external Google API requests for public FLEURS clips; may incur charges and requires GEMINI_API_KEY.",
+        help="Explicitly authorizes external Google Cloud GenAI requests for public FLEURS clips; may incur charges and requires GOOGLE_CLOUD_PROJECT plus Application Default Credentials.",
     )
     parser.add_argument("--sample-count-per-language", type=int, default=30)
     parser.add_argument("--seed", type=int, default=20261229)
