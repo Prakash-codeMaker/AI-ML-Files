@@ -117,6 +117,14 @@ def parse_publisher_test_json(payload: bytes, target: dict[str, set[str]]) -> in
 
 
 def download_artifact_zip(artifact_id: int, token: str) -> bytes:
+    """Fetch the API redirect, then download its signed URL anonymously.
+
+    Never forward the GitHub bearer token to the temporary artifact-storage
+    host; the redirect target already carries a short-lived signature.
+    """
+    from urllib.error import HTTPError
+    from urllib.request import HTTPRedirectHandler, build_opener
+
     url = f"https://api.github.com/repos/{REPOSITORY}/actions/artifacts/{artifact_id}/zip"
     request = urllib.request.Request(
         url,
@@ -127,8 +135,31 @@ def download_artifact_zip(artifact_id: int, token: str) -> bytes:
             "User-Agent": "SOVEREIGN-FLEURS-exclusion-audit",
         },
     )
-    with urllib.request.urlopen(request, timeout=90) as response:
-        data = response.read()
+
+    class NoRedirect(HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg, headers, newurl):
+            return None
+
+    opener = build_opener(NoRedirect())
+    try:
+        with opener.open(request, timeout=90) as response:
+            data = response.read()
+    except HTTPError as exc:
+        if exc.code not in (301, 302, 303, 307, 308):
+            raise
+        signed_url = exc.headers.get("Location")
+        if not signed_url:
+            raise RuntimeError(f"Artifact {artifact_id} returned a redirect without a signed URL")
+        # The second request is deliberately unauthenticated.
+        with urllib.request.urlopen(
+            urllib.request.Request(
+                signed_url,
+                headers={"User-Agent": "SOVEREIGN-FLEURS-exclusion-audit"},
+            ),
+            timeout=90,
+        ) as response:
+            data = response.read()
+
     if not data.startswith(b"PK"):
         raise RuntimeError(f"Artifact {artifact_id} did not return a ZIP archive")
     return data
