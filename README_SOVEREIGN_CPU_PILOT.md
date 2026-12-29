@@ -36,6 +36,17 @@ A public INT8 ONNX export of IndicConformer-600M was evaluated on the same 120 F
 
 The CTC and RNNT point estimates improve macro WER by 1.22 pp and 2.21 pp respectively, but paired sentence-group bootstrap intervals both cross zero: [-0.99, +3.16] pp and [-0.25, +4.33] pp. CTC is the fastest and slightly lowers CER, but it regresses on Odia; RNNT is a better Odia point estimate with slightly higher macro CER. These are promising CPU candidates, not proven winners. Full details: [IndicConformer INT8 CPU benchmark](docs/SOVEREIGN_INDICCONFORMER_INT8_CPU_RESULTS_2026-12-29.md).
 
+## Compact 540 MB CPU candidate — SraVaani 1.5 GGUF Q8_0
+
+A public community GGUF Q8_0 conversion of SraVaani 1.5 was tested on the same 120 FLEURS validation clips as Pravega. It ran with `transcribe-cpp` 0.6.0, explicitly CPU-only, four threads.
+
+| Model | Macro WER | Macro CER | Mean RTF | p50 latency |
+|---|---:|---:|---:|---:|
+| Pravega beam+LM | 20.75% | 6.81% | 0.2420 | 2.78 s |
+| SraVaani 1.5 GGUF Q8_0 (~540 MB) | 20.72% | 10.76% | 0.1131 | 1.28 s |
+
+The WER point estimate is effectively tied (paired 95% sentence-group CI for improvement: [-1.64,+1.83] pp), but GGUF is ~2.14× faster by mean RTF and ~2.18× faster by median latency. Its CER is materially worse in every tested language, so keep it as a compact latency-first option, not an accuracy default. It is a community conversion, distinct from the gated official checkpoint and the Sherpa INT8 export. Full report: [SraVaani GGUF Q8 CPU results](docs/SOVEREIGN_SRAVAANI15_GGUF_Q8_CPU_RESULTS_2026-12-29.md).
+
 ## Important limits
 This is a development validation experiment, not a final leaderboard. FLEURS test remains untouched. Pravega's model card states its beam-LM fusion weights were tuned on the FLEURS validation set; therefore beam+LM results on this split are development evidence, not an independent final estimate. A frozen evaluation on untouched test data is still required.
 Bootstrap intervals resample speaker clusters within language when the pinned data supplies speaker IDs, and otherwise resample clips. Router cross-validation holds speakers out between folds when IDs are available, with an explicit clip-level fallback otherwise.
