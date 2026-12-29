@@ -12,6 +12,7 @@ from indic_diarbench_preflight import (
     inspect_builder,
     nested_arrow_fields,
     validate_config_names,
+    _resolve_parquet_url,
 )
 
 
@@ -63,6 +64,21 @@ class FakeDiarBenchMetadataTests(unittest.TestCase):
 
     def test_target_languages_are_exact_four_requested_languages(self):
         self.assertEqual(TARGET_LANGUAGES, ("Assamese", "Bengali", "Hindi", "Odia"))
+
+    def test_hf_scheme_shard_is_resolved_to_pinned_https_revision(self):
+        path = (
+            "hf://datasets/sarvamai/indic-diarbench@"
+            "2edac741ebf5aa3b669dfef9a584ddb344d210e4/Assamese/test-00000-of-00001.parquet"
+        )
+        url = _resolve_parquet_url(path)
+        self.assertIn(
+            "/resolve/2edac741ebf5aa3b669dfef9a584ddb344d210e4/Assamese/test-00000-of-00001.parquet",
+            url,
+        )
+
+    def test_other_hf_repository_reference_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "does not match the pinned dataset revision"):
+            _resolve_parquet_url("hf://datasets/other/repo@deadbeef/x.parquet")
 
     def test_nested_arrow_fields_are_extracted_from_list_struct(self):
         schema = self.make_schema()
