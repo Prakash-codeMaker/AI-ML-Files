@@ -267,8 +267,9 @@ class IndicConformerRoutingTests(unittest.TestCase):
                 (assets / filename).write_bytes(b"test")
 
             class FakeConfig:
-                def __init__(self, ts_folder, device):
+                def __init__(self, ts_folder, device, onnx_intra_op_threads):
                     self.ts_folder, self.device = ts_folder, device
+                    self.onnx_intra_op_threads = onnx_intra_op_threads
 
             fake_vendor = types.ModuleType("indicconformer_model_onnx")
             fake_vendor.IndicASRConfig = FakeConfig
@@ -292,6 +293,7 @@ class IndicConformerRoutingTests(unittest.TestCase):
 
         self.assertEqual(model_path, tmp)
         self.assertEqual(model.config.device, "cpu")
+        self.assertEqual(model.config.onnx_intra_op_threads, 2)
         self.assertTrue(model.evaluated)
         self.assertEqual(calls["repo_id"], cli.INDICCONFORMER_REPO)
         self.assertEqual(calls["revision"], cli.INDICCONFORMER_REV)
