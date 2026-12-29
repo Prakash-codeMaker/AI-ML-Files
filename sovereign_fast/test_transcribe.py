@@ -1,11 +1,14 @@
 import builtins
+import json
+import tempfile
+import types
 import unittest
 from contextlib import contextmanager
 from pathlib import Path
 from unittest.mock import patch
 
 import transcribe as cli
-from transcribe import normalize_language, resolve_engine, transcribe_one, load_indicconformer_int8
+from transcribe import normalize_language, resolve_engine, transcribe_one, load_indicconformer_int8, load_indicconformer_120m
 
 
 @contextmanager
@@ -271,6 +274,189 @@ class IndicConformerRoutingTests(unittest.TestCase):
         self.assertEqual(calls["revision"], cli.INDICCONFORMER_REV)
         self.assertEqual(calls["allow_patterns"], ["assets/**"])
         self.assertTrue(calls["local_files_only"])
+
+
+
+class IndicConformer120MTests(unittest.TestCase):
+    def test_explicit_120m_route_covers_all_twelve_declared_languages_only(self):
+        expected = {
+            "Assamese": "as", "Bengali": "bn", "Gujarati": "gu", "Hindi": "hi",
+            "Kannada": "kn", "Malayalam": "ml", "Marathi": "mr", "Odia": "or",
+            "Punjabi": "pa", "Tamil": "ta", "Telugu": "te", "Urdu": "ur",
+        }
+        for language, code in expected.items():
+            route = resolve_engine(language, "indicconformer-120m")
+            with self.subTest(language=language):
+                self.assertEqual(route["backend"], "indicconformer_120m_ctc")
+                self.assertEqual(route["decoder"], "ctc")
+                self.assertEqual(route["language"], language.lower())
+                self.assertEqual(cli.INDICCONFORMER_120M_LANGUAGES[route["language"]], code)
+        with self.assertRaises(ValueError):
+            resolve_engine("English", "indicconformer-120m")
+
+    def test_fast_default_remains_unchanged_after_120m_candidate(self):
+        self.assertEqual(resolve_engine("Hindi", "fast")["backend"], "sravaani_int8")
+        self.assertEqual(resolve_engine("Assamese", "fast")["backend"], "pravega")
+        self.assertEqual(resolve_engine("Odia", "accuracy")["backend"], "pravega")
+        self.assertEqual(resolve_engine("Hindi", "balanced")["decoder"], "greedy")
+
+    def test_nemo_preprocessor_matches_documented_shape_and_parameters(self):
+        import numpy as np
+        from indicconformer_120m_onnx import nemo_mel_spectrogram
+
+        class FakeFeatures:
+            def __init__(self):
+                self.kwargs = None
+                self.audio = None
+
+            def melspectrogram(self, **kwargs):
+                self.kwargs = kwargs
+                self.audio = kwargs["y"].copy()
+                values = np.tile(np.linspace(0.1, 1.0, 12, dtype=np.float32), (80, 1))
+                return values
+
+        features = FakeFeatures()
+        fake_librosa = types.SimpleNamespace(feature=features)
+        output = nemo_mel_spectrogram(
+            np.asarray([1.0, 0.5, 0.25, 0.125], dtype=np.float32),
+            fake_librosa, np,
+        )
+        self.assertEqual(output.shape, (80, 12))
+        self.assertEqual(output.dtype, np.float32)
+        self.assertTrue(np.isfinite(output).all())
+        self.assertEqual(features.kwargs["n_fft"], 512)
+        self.assertEqual(features.kwargs["hop_length"], 160)
+        self.assertEqual(features.kwargs["win_length"], 400)
+        self.assertEqual(features.kwargs["n_mels"], 80)
+        self.assertEqual(features.kwargs["norm"], "slaney")
+        self.assertEqual(features.kwargs["power"], 2.0)
+        self.assertEqual(features.kwargs["fmax"], 8000)
+        self.assertAlmostEqual(float(features.audio[1]), 0.5 - 0.97 * 1.0, places=6)
+
+    def test_ctc_greedy_decoder_collapses_repeats_and_blanks(self):
+        import numpy as np
+        from indicconformer_120m_onnx import ctc_greedy_decode
+
+        vocab = ["▁nam", "aste", "▁duniya"]
+        ids = [0, 0, 3, 1, 1, 2, 3]
+        logits = np.full((1, len(ids), len(vocab) + 1), -5.0, dtype=np.float32)
+        for row, token in enumerate(ids):
+            logits[0, row, token] = 5.0
+        self.assertEqual(ctc_greedy_decode(logits, vocab, np), "namaste duniya")
+
+    def test_120m_runtime_pins_files_and_keeps_only_selected_language_loaded(self):
+        import numpy as np
+        from indicconformer_120m_onnx import (
+            IndicConformer120MCPU, REPO_ID, REVISION,
+        )
+
+        calls = []
+        class FakeSessionOptions:
+            pass
+
+        class FakeSession:
+            def __init__(self, model_path, sess_options, providers):
+                self.model_path = model_path
+                self.providers = providers
+                self.closed = False
+
+            def get_providers(self):
+                return self.providers
+
+            def get_inputs(self):
+                return [types.SimpleNamespace(name="audio_signal"),
+                        types.SimpleNamespace(name="length")]
+
+            def get_outputs(self):
+                return [types.SimpleNamespace(name="logits")]
+
+            def run(self, _outputs, inputs):
+                self.inputs = inputs
+                ids = [0, 1, 2, 3]
+                logits = np.full((1, len(ids), 4), -4.0, dtype=np.float32)
+                for row, token in enumerate(ids):
+                    logits[0, row, token] = 4.0
+                return [logits]
+
+        class FakeOrt:
+            SessionOptions = FakeSessionOptions
+            ExecutionMode = types.SimpleNamespace(ORT_SEQUENTIAL=1)
+            GraphOptimizationLevel = types.SimpleNamespace(ORT_ENABLE_ALL=1)
+            @staticmethod
+            def get_available_providers():
+                return ["CPUExecutionProvider"]
+            @staticmethod
+            def InferenceSession(model_path, sess_options, providers):
+                session = FakeSession(model_path, sess_options, providers)
+                calls.append(("session", Path(model_path).parent.name, providers))
+                return session
+
+        class FakeFeatures:
+            @staticmethod
+            def melspectrogram(**kwargs):
+                return np.tile(np.linspace(0.1, 1.0, 12, dtype=np.float32), (80, 1))
+
+        fake_librosa = types.SimpleNamespace(feature=FakeFeatures())
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            def download(repo_id, filename, revision, repo_type, local_files_only):
+                self.assertEqual(repo_id, REPO_ID)
+                self.assertEqual(revision, REVISION)
+                self.assertEqual(repo_type, "model")
+                self.assertTrue(local_files_only)
+                target = root / filename
+                target.parent.mkdir(parents=True, exist_ok=True)
+                if filename.endswith("vocab.json"):
+                    target.write_text(json.dumps(["▁hi", "nam", "▁or", "iya"]), encoding="utf-8")
+                else:
+                    target.write_bytes(b"onnx-test-placeholder")
+                calls.append(("download", filename))
+                return str(target)
+
+            fake_hub = types.ModuleType("huggingface_hub")
+            fake_hub.hf_hub_download = download
+            with fake_imports({
+                "onnxruntime": FakeOrt,
+                "librosa": fake_librosa,
+                "huggingface_hub": fake_hub,
+            }):
+                runtime = IndicConformer120MCPU(threads=2, offline=True)
+                first = runtime.transcribe(np.ones(16000, dtype=np.float32), "hindi")
+                self.assertEqual(first, "hi nam or iya")
+                first_session = runtime.session
+                runtime.transcribe(np.ones(16000, dtype=np.float32), "hindi")
+                self.assertIs(runtime.session, first_session)
+                self.assertEqual(runtime.loaded_language, "hindi")
+                runtime.transcribe(np.ones(16000, dtype=np.float32), "odia")
+                self.assertEqual(runtime.loaded_language, "odia")
+                self.assertIsNot(runtime.session, first_session)
+                self.assertEqual(len([x for x in calls if x[0] == "session"]), 2)
+                self.assertEqual(runtime.model_file_bytes["hindi"], len(b"onnx-test-placeholder"))
+                self.assertGreaterEqual(runtime.model_load_seconds["hindi"], 0.0)
+                self.assertEqual(runtime.session.get_providers(), ["CPUExecutionProvider"])
+                runtime.close()
+
+    def test_cli_120m_mode_uses_transcribe_and_returns_native_script(self):
+        class FakeModel:
+            def __init__(self):
+                self.args = None
+
+            def transcribe(self, audio, language):
+                self.args = (audio, language)
+                return "ଓଡ଼ିଆ"
+
+        import numpy as np
+        model = FakeModel()
+        route = resolve_engine("Odia", "indicconformer-120m")
+        with patch.object(cli, "time", cli.time):
+            text, elapsed, partial = transcribe_one(
+                model, route, np.zeros(16000, dtype=np.float32), duration=1.0,
+            )
+        self.assertEqual(text, "ଓଡ଼ିଆ")
+        self.assertEqual(model.args[1], "odia")
+        self.assertIsNone(partial)
+        self.assertGreaterEqual(elapsed, 0.0)
+
 
 
 if __name__ == "__main__":
