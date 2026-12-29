@@ -141,12 +141,20 @@ def score_pair(reference: str, hypothesis: str) -> dict[str, int]:
     hyp = normalize_text(hypothesis)
     if not ref:
         raise ValueError("reference text is empty after normalization")
+    try:
+        import regex
+    except ImportError as exc:
+        raise RuntimeError(
+            "The regex package is required for Unicode extended-grapheme CER."
+        ) from exc
     ref_words, hyp_words = ref.split(), hyp.split()
+    ref_graphemes = regex.findall(r"\\X", ref)
+    hyp_graphemes = regex.findall(r"\\X", hyp)
     return {
         "wer_errors": edit_distance(ref_words, hyp_words),
         "wer_units": len(ref_words),
-        "cer_errors": edit_distance(list(ref), list(hyp)),
-        "cer_units": len(ref),
+        "cer_errors": edit_distance(ref_graphemes, hyp_graphemes),
+        "cer_units": len(ref_graphemes),
     }
 
 
@@ -1115,7 +1123,7 @@ def run_locked_evaluation(
             },
             "evaluation_contract": {
                 "reference": "annotated_transcript[].transcript exactly as published; parenthetical text retained",
-                "normalization": "NFC + casefold; retain Unicode letters/numbers/marks; punctuation becomes spaces; no transliteration",
+                "normalization": "NFC + casefold; retain Unicode letters/numbers/marks; punctuation becomes spaces; no transliteration; CER uses Unicode extended grapheme clusters (regex \\X)",
                 "resampling": "decode audio, downmix to mono and resample to 16 kHz before turn cropping",
                 "uncertainty": "paired bootstrap resampling complete recording_id clusters within language; all condition and turn rows from a sampled recording travel together",
                 "primary_aggregate": "unweighted macro WER/CER over covered languages; micro metrics over all eligible turns",
