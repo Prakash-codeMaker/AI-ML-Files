@@ -174,7 +174,7 @@ def main() -> int:
     model = AutoModelForCTC.from_pretrained(
         MODEL_ID,
         revision=MODEL_REVISION,
-        torch_dtype=torch.float32,
+        dtype=torch.float32,
         low_cpu_mem_usage=True,
     )
     model.to("cpu")
@@ -302,7 +302,7 @@ def main() -> int:
             "median_inference_seconds": statistics.median(inference_seconds),
             "p95_inference_seconds": percentile(inference_seconds, 0.95),
             "audio_hours_evaluated": total_audio_seconds / 3600,
-            "end_to_end_model_rtf": sum(inference_seconds) / max(1e-9, total_audio_seconds),
+            "model_inference_rtf": sum(inference_seconds) / max(1e-9, total_audio_seconds),
         },
         "results": results,
         "limitations": [
@@ -328,7 +328,7 @@ def main() -> int:
         "corpus_micro_wer": report["metrics"]["corpus_micro_wer"],
         "corpus_micro_grapheme_cer": report["metrics"]["corpus_micro_grapheme_cer"],
         "median_inference_seconds": report["metrics"]["median_inference_seconds"],
-        "end_to_end_model_rtf": report["metrics"]["end_to_end_model_rtf"],
+        "model_inference_rtf": report["metrics"]["model_inference_rtf"],
         "report": str(REPORT_PATH),
     }, ensure_ascii=False, indent=2))
     return 0
