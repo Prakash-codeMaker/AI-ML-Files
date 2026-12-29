@@ -1,3 +1,4 @@
+import builtins
 import hashlib
 import json
 import random
@@ -9,11 +10,26 @@ import numpy as np
 import torch
 import tempfile
 import unittest
+from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
 import run_fleurs_validation_four_language as bench
+
+
+@contextmanager
+def fake_imports(replacements):
+    """Intercept optional imports without mutating process-wide sys.modules."""
+    original_import = builtins.__import__
+
+    def intercepted(name, globals=None, locals=None, fromlist=(), level=0):
+        if level == 0 and name in replacements:
+            return replacements[name]
+        return original_import(name, globals, locals, fromlist, level)
+
+    with patch("builtins.__import__", side_effect=intercepted):
+        yield
 
 
 def make_scored(model, language, index, errors):
@@ -169,16 +185,20 @@ class FleursValidationBenchmarkTests(unittest.TestCase):
                 for i in range(2)
             ]
         calls = []
-        with tempfile.TemporaryDirectory() as tmp, \
-             patch.dict("sys.modules", {"torch": FakeTorch, "soundfile": SimpleNamespace()}), \
-             patch.object(bench, "audio_to_array", return_value=[0.0] * 16000), \
-             patch.object(bench, "load_pravega", return_value=(object(), "local")) as load_pravega, \
-             patch.object(bench, "transcribe_one", return_value=("sample transcript", 0.1, None)), \
-             patch.object(bench, "_load_whisper", return_value=(object(), object())) as load_whisper, \
-             patch.object(bench, "_transcribe_whisper",
-                          side_effect=lambda _pack, _audio, lang: (
-                              calls.append(lang) or ("sample transcript", 0.1)
-                          )):
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            fake_imports({"torch": FakeTorch, "soundfile": SimpleNamespace()}),
+            patch.object(bench, "audio_to_array", return_value=[0.0] * 16000),
+            patch.object(bench, "load_pravega", return_value=(object(), "local")) as load_pravega,
+            patch.object(bench, "transcribe_one", return_value=("sample transcript", 0.1, None)),
+            patch.object(bench, "_load_whisper", return_value=(object(), object())) as load_whisper,
+            patch.object(
+                bench, "_transcribe_whisper",
+                side_effect=lambda _pack, _audio, lang: (
+                    calls.append(lang) or ("sample transcript", 0.1)
+                ),
+            ),
+        ):
             result = bench.run_benchmark(
                 samples,
                 {x: 2 for x in samples},
@@ -249,7 +269,7 @@ class FleursValidationBenchmarkTests(unittest.TestCase):
                 return cls.model
 
         fake_transformers = SimpleNamespace(AutoModel=FakeAutoModel)
-        with patch.dict("sys.modules", {
+        with fake_imports({
             "torch": FakeTorch,
             "transformers": fake_transformers,
         }):
@@ -327,16 +347,20 @@ class FleursValidationBenchmarkTests(unittest.TestCase):
             for info in bench.LANGUAGES.values()
         }
         calls = []
-        with tempfile.TemporaryDirectory() as tmp, \
-             patch.dict("sys.modules", {"torch": FakeTorch, "soundfile": SimpleNamespace()}), \
-             patch.object(bench, "audio_to_array", return_value=np.zeros(16000, dtype=np.float32)), \
-             patch.object(bench, "load_pravega", return_value=(object(), "local")) as load_pravega, \
-             patch.object(bench, "transcribe_one", return_value=("sample transcript", 0.1, None)), \
-             patch.object(bench, "_load_vakya", return_value=object()) as load_vakya, \
-             patch.object(bench, "_transcribe_vakya",
-                          side_effect=lambda _model, _audio, lang: (
-                              calls.append(lang) or ("sample transcript", 0.1)
-                          )):
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            fake_imports({"torch": FakeTorch, "soundfile": SimpleNamespace()}),
+            patch.object(bench, "audio_to_array", return_value=np.zeros(16000, dtype=np.float32)),
+            patch.object(bench, "load_pravega", return_value=(object(), "local")) as load_pravega,
+            patch.object(bench, "transcribe_one", return_value=("sample transcript", 0.1, None)),
+            patch.object(bench, "_load_vakya", return_value=object()) as load_vakya,
+            patch.object(
+                bench, "_transcribe_vakya",
+                side_effect=lambda _model, _audio, lang: (
+                    calls.append(lang) or ("sample transcript", 0.1)
+                ),
+            ),
+        ):
             result = bench.run_benchmark(
                 samples,
                 {language: 2 for language in samples},
@@ -428,7 +452,7 @@ class FleursValidationBenchmarkTests(unittest.TestCase):
                 return "fake-client"
 
         fake_google = SimpleNamespace(genai=FakeGenAI)
-        with patch.dict("sys.modules", {"google": fake_google, "google.genai": FakeGenAI}):
+        with fake_imports({"google": fake_google}):
             with patch.dict("os.environ", {
                 "GOOGLE_API_KEY": "fake-google-api-key",
             }, clear=True):
@@ -450,7 +474,7 @@ class FleursValidationBenchmarkTests(unittest.TestCase):
                 return "fake-client"
 
         fake_google = SimpleNamespace(genai=FakeGenAI)
-        with patch.dict("sys.modules", {"google": fake_google, "google.genai": FakeGenAI}):
+        with fake_imports({"google": fake_google}):
             with patch.dict("os.environ", {
                 "GOOGLE_CLOUD_PROJECT": "sovereign-test-project",
                 "GOOGLE_CLOUD_LOCATION": "global",
@@ -500,7 +524,7 @@ class FleursValidationBenchmarkTests(unittest.TestCase):
                 return SimpleNamespace(text="অসমীয়া বাক্য", parts=[])
 
         client = SimpleNamespace(models=FakeModels())
-        with patch.dict("sys.modules", {"soundfile": FakeSoundFile}):
+        with fake_imports({"soundfile": FakeSoundFile}):
             hypothesis, elapsed = bench._transcribe_gemini_35(
                 (client, FakeTypes), [0.0] * 16000, "assamese"
             )
@@ -581,7 +605,7 @@ class FleursValidationBenchmarkTests(unittest.TestCase):
             fake_ort = types.ModuleType("onnxruntime")
             fake_ort.get_available_providers = lambda: ["CPUExecutionProvider"]
 
-            with patch.dict("sys.modules", {
+            with fake_imports({
                 "huggingface_hub": fake_hub,
                 "onnxruntime": fake_ort,
                 "sovereign_fast.indicconformer_model_onnx": fake_vendor,
@@ -602,7 +626,7 @@ class FleursValidationBenchmarkTests(unittest.TestCase):
 
         fake_ort = types.ModuleType("onnxruntime")
         fake_ort.get_available_providers = lambda: ["CUDAExecutionProvider"]
-        with patch.dict("sys.modules", {"onnxruntime": fake_ort}):
+        with fake_imports({"onnxruntime": fake_ort}):
             with self.assertRaisesRegex(RuntimeError, "CPUExecutionProvider"):
                 bench._load_indicconformer_int8(offline=True)
 
@@ -656,7 +680,7 @@ class FleursValidationBenchmarkTests(unittest.TestCase):
         calls = []
         with (
             tempfile.TemporaryDirectory() as tmp,
-            patch.dict("sys.modules", {"torch": FakeTorch, "soundfile": SimpleNamespace()}),
+            fake_imports({"torch": FakeTorch, "soundfile": SimpleNamespace()}),
             patch.object(bench, "audio_to_array", return_value=np.zeros(16000, dtype=np.float32)),
             patch.object(bench, "load_pravega", return_value=(object(), "local")) as load_pravega,
             patch.object(bench, "transcribe_one", return_value=("sample transcript", 0.1, None)),
