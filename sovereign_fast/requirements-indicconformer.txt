@@ -1,0 +1,10 @@
+# Optional CPU-only IndicConformer-600M INT8 ONNX backend.
+# Kept separate from the default SOVEREIGN CPU installation.
+# The pinned TorchScript preprocessor requires a torch release compatible with
+# the original export; keep the upper bound until a portable ONNX preprocessor
+# replaces preprocessor.ts.
+torch>=2.6,<2.16
+numpy>=2
+onnxruntime>=1.20,<2
+transformers==5.27.1
+huggingface_hub>=2.4,<3
