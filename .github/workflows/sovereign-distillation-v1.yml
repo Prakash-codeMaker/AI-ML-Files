@@ -41,6 +41,8 @@ on:
       - "experiments/test_export_teacher_reliability.py"
       - "experiments/teacher_complementarity.py"
       - "experiments/requirements-distillation.txt"
+      - "experiments/indic_diarbench_contract.py"
+      - "experiments/test_indic_diarbench_contract.py"
       - ".github/workflows/sovereign-distillation-v1.yml"
   workflow_dispatch:
 
@@ -88,6 +90,7 @@ jobs:
           python -m py_compile sovereign_fast/transcribe.py sovereign_fast/test_transcribe.py sovereign_fast/indicconformer_model_onnx.py sovereign_fast/indicconformer_120m_onnx.py
           python -m py_compile experiments/run_humyn_multispeaker_natural_benchmark.py experiments/test_humyn_multispeaker_natural_benchmark.py
           python -m py_compile experiments/export_teacher_reliability.py experiments/test_export_teacher_reliability.py
+          python -m py_compile experiments/indic_diarbench_contract.py experiments/test_indic_diarbench_contract.py
       - name: Run competitive model registry tests
         run: python -m unittest discover -s experiments -p "test_competitive_model_registry.py" -v
       - name: Run four-language competitive ASR benchmark tests
@@ -114,3 +117,5 @@ jobs:
         run: python -m unittest discover -s sovereign_fast -p "test_transcribe.py" -v
       - name: Run Humyn multi-speaker conversational sample-selection tests
         run: python -m unittest discover -s experiments -p "test_humyn_multispeaker_natural_benchmark.py" -v
+      - name: Run locked all-22 Indic DiarBench contract tests
+        run: python -m unittest discover -s experiments -p "test_indic_diarbench_contract.py" -v
