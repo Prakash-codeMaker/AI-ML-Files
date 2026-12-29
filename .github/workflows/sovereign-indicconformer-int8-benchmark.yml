@@ -65,15 +65,15 @@ jobs:
           git -C /tmp/transcribe.cpp remote add origin https://github.com/handy-computer/transcribe.cpp.git
           git -C /tmp/transcribe.cpp fetch --depth 1 origin fcdf11ce393741db1bf7a84c9d3b6d74c6684866
           git -C /tmp/transcribe.cpp checkout --detach FETCH_HEAD
-          cmake -S /tmp/transcribe.cpp -B /tmp/transcribe.cpp/build-shared
-            -DCMAKE_BUILD_TYPE=Release
-            -DTRANSCRIBE_BUILD_SHARED=ON
-            -DTRANSCRIBE_BUILD_TESTS=OFF
-            -DTRANSCRIBE_BUILD_EXAMPLES=OFF
-            -DTRANSCRIBE_BUILD_TOOLS=OFF
-            -DTRANSCRIBE_METAL=OFF
-            -DTRANSCRIBE_VULKAN=OFF
-            -DTRANSCRIBE_CUDA=OFF
+          cmake -S /tmp/transcribe.cpp -B /tmp/transcribe.cpp/build-shared \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DTRANSCRIBE_BUILD_SHARED=ON \
+            -DTRANSCRIBE_BUILD_TESTS=OFF \
+            -DTRANSCRIBE_BUILD_EXAMPLES=OFF \
+            -DTRANSCRIBE_BUILD_TOOLS=OFF \
+            -DTRANSCRIBE_METAL=OFF \
+            -DTRANSCRIBE_VULKAN=OFF \
+            -DTRANSCRIBE_CUDA=OFF \
             -DTRANSCRIBE_HIP=OFF
           cmake --build /tmp/transcribe.cpp/build-shared --target transcribe --parallel 4
           LIBRARY_PATH="$(find /tmp/transcribe.cpp/build-shared -type f -name 'libtranscribe.so' -print -quit)"
