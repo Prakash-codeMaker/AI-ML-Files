@@ -323,12 +323,12 @@ An official LDC-IL catalogue audit identified primary speech corpora for all six
 
 LDC-IL is not an open-download CC BY source. Its own FAQ/access pages describe:
 
-- A non-commercial research route for qualifying students and recognised academic/research institutions. Access is limited to the period of eligible institutional affiliation and **derivatives built under that non-commercial undertaking cannot be used commercially**. The application requires valid ID and an institutional letter forwarded by the Head of Department/competent authority.
+- A non-commercial route for **PhD Scholars/Research Scholars and recognised State/Central Government research/educational institutions**, as described on LDC-IL's access page. The FAQ asks students/researchers/faculty for ID and an institutional/HOD letter, but it does not clearly confirm that an undergraduate student alone qualifies; do not assume eligibility without written LDC-IL confirmation. Use is limited to eligible institutional affiliation and **derivatives built under the non-commercial undertaking cannot be used commercially**.
 - A separate commercial route with commercial undertaking, registration and terms. Pricing/subsidies depend on eligibility and the requested corpora.
-- Speech corpora are generally distributed by physical media rather than direct download due to their size. The published access page lists approximate domestic media/shipping charges of ₹2,000 for 2–110 GB and ₹4,500 above 110 GB (verify current pricing before any order).
+- Speech corpora are generally distributed by physical media rather than direct download due to their size. The current FAQ lists domestic media/shipping charges of ₹2,000 for 2–110 GB and ₹4,500 above 110 GB. Payment is via cheque/demand draft, and orders are non-refundable after payment is realized. No order or purchase is authorised by this plan.
 - No LDC-IL account has been created, no undertaking has been signed, no data ordered, and no payment made by SOVEREIGN.
 
-Official policy pages: https://data.ldcil.org/faq and https://data.ldcil.org/accessing-data.
+Official policy pages: https://data.ldcil.org/faq and https://data.ldcil.org/accessing-data. The access page currently specifies non-commercial categories as PhD Scholars/Research Scholars and State/Central Government research/educational institutions; the FAQ separately requires an ID and a letter forwarded by the HOD/competent authority.
 
 ### Feasible strategy
 
@@ -408,3 +408,6 @@ These sizes must not be summed as unique usable hours without inspecting duplica
 - Sanskrit now has two public candidate corpora, with Su-śrotā as the preferred natural-speech training candidate and Vedavani as a separate Vedic-recitation track.
 - The remaining seven LDC-IL corpora are promising but remain access/rights blocked; do not use them until the non-commercial agreement and data delivery path are verified.
 - Keep the official 22-language IndicConformer model as the protected base. Do not claim that its eight low-resource languages have improved until those languages have legitimate train and independent dev/test audio.
+### Maithili additional option
+
+Alongside the Maithili Raw Speech Corpus (LDCIL-156), the catalogue also lists the [Maithili Sentence Aligned Speech Corpus (LDCIL-238)](https://data.ldcil.org/category/sentence-aligned-corpus), with 41:54:30 hours, 21,412 segments and 300 speakers. Prefer the sentence-aligned version for an initial ASR pilot if its annotation schema and rights are verified; keep both under the same LDC-IL commercial/non-commercial access gate.
