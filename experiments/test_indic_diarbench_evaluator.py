@@ -191,11 +191,34 @@ class IndicDiarBenchEvaluatorTests(unittest.TestCase):
                 replicates=100,
             )
 
-    def test_model_preflight_manifest_rejects_a_different_revision_or_code(self):
-        self.assertIn("evaluator_script_sha256", evaluator.model_preflight.__code__.co_names)
-        self.assertEqual(set(evaluator.MODEL_SET), {
-            "pravega_beam", "indicconformer_int8_ctc", "indicconformer_int8_rnnt"
-        })
+    def test_model_preflight_manifest_freezes_dataset_models_commit_and_code(self):
+        manifest = {
+            "status": "passed",
+            "source_commit": "abc123",
+            "dataset_id": evaluator.DATASET_ID,
+            "dataset_revision": evaluator.DATASET_REVISION,
+            "models": evaluator.MODEL_SET,
+            "evaluator_script_sha256": "script-sha",
+        }
+        self.assertEqual(
+            evaluator.validate_model_preflight_manifest(
+                manifest, source_commit="abc123", current_script_hash="script-sha"
+            )["status"],
+            "passed",
+        )
+        with self.assertRaisesRegex(ValueError, "different source commit"):
+            evaluator.validate_model_preflight_manifest(
+                manifest, source_commit="different", current_script_hash="script-sha"
+            )
+        with self.assertRaisesRegex(ValueError, "model pins"):
+            wrong_models = dict(manifest, models={"unfrozen": {}})
+            evaluator.validate_model_preflight_manifest(
+                wrong_models, source_commit="abc123", current_script_hash="script-sha"
+            )
+        with self.assertRaisesRegex(ValueError, "evaluator code changed"):
+            evaluator.validate_model_preflight_manifest(
+                manifest, source_commit="abc123", current_script_hash="changed-script"
+            )
 
 
 if __name__ == "__main__":
