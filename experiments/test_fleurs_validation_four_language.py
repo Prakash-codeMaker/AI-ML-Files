@@ -26,6 +26,17 @@ class FleursValidationBenchmarkTests(unittest.TestCase):
         self.assertEqual(len(bench.MODEL_OMNI_REVISION), 40)
         self.assertNotIn("test", bench.DATASET_SPLIT.lower())
 
+    def test_whisper_turbo_is_pinned_and_has_explicit_indic_language_prompts(self):
+        self.assertEqual(len(bench.MODEL_WHISPER_REVISION), 40)
+        self.assertEqual(bench.MODEL_WHISPER_ID, "openai/whisper-large-v3-turbo")
+        self.assertEqual(bench.WHISPER_LANGUAGE_PROMPTS, {
+            "assamese": "assamese",
+            "bengali": "bengali",
+            "hindi": "hindi",
+            "odia": "oriya",
+        })
+        self.assertIn("whisper_large_v3_turbo", bench.MODEL_NAMES)
+
     def test_normalization_and_error_counts(self):
         self.assertEqual(bench.normalize_text("  HELLO, World! "), "hello world")
         result = bench.score_pair("hello world", "hello word")
