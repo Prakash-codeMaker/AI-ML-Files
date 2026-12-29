@@ -1,4 +1,4 @@
-name: SOVEREIGN Indic DiarBench locked-test preflight
+name: SOVEREIGN Indic DiarBench 22-language TRAIN metadata preflight (TEST locked)
 
 on:
   push:
@@ -8,7 +8,7 @@ on:
       - "experiments/indic_diarbench_preflight.py"
       - "experiments/test_indic_diarbench_preflight.py"
       - ".github/workflows/sovereign-indic-diarbench-preflight.yml"
-      - "docs/SOVEREIGN_INDIC_DIARBENCH_LOCKED_TEST_PROTOCOL_2026-12-29.md"
+      - "docs/SOVEREIGN_INDIC_DIARBENCH_LOCKED_TEST_PLAN_2026-12-29.md"
   workflow_dispatch:
     inputs:
       rows_per_language:
@@ -26,7 +26,7 @@ concurrency:
 
 jobs:
   preflight:
-    if: ${{ (github.event_name == 'push' && github.event.head_commit.message == 'RUN SOVEREIGN INDICT DIARBENCH PREFLIGHT') || github.event_name == 'workflow_dispatch' }}
+    if: ${{ github.event_name == 'push' || github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
