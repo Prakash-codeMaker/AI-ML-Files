@@ -116,9 +116,6 @@ class Fleurs14ContractTests(unittest.TestCase):
         publisher_test_hash = "b" * 64
         self.assertEqual(
             is_excluded_source_audio(
-                "c" * 64, "d" * 64, set(), set(),
-                {validation_hash}, {publisher_test_hash}
-            ) if False else is_excluded_source_audio(
                 validation_hash, "e" * 64, set(), set(),
                 {validation_hash}, {publisher_test_hash}
             ),
