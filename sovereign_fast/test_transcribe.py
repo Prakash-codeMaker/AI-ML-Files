@@ -528,5 +528,176 @@ class IndicConformer120MCLITests(unittest.TestCase):
 
 
 
+
+class IndicConformer120MRuntimeTests(unittest.TestCase):
+    def test_neMo_mel_features_are_80_bin_normalized_float32(self):
+        import numpy as np
+        from indicconformer_120m_onnx import nemo_mel_spectrogram
+
+        class FakeFeatures:
+            def __init__(self):
+                self.kwargs = None
+                self.audio = None
+
+            def melspectrogram(self, **kwargs):
+                self.kwargs = kwargs
+                self.audio = kwargs["y"].copy()
+                return np.tile(np.linspace(0.1, 1.0, 12, dtype=np.float32), (80, 1))
+
+        features = FakeFeatures()
+        result = nemo_mel_spectrogram(
+            np.asarray([1.0, 0.5, 0.25, 0.125], dtype=np.float32),
+            types.SimpleNamespace(feature=features),
+            np,
+        )
+        self.assertEqual(result.shape, (80, 12))
+        self.assertEqual(result.dtype, np.float32)
+        self.assertTrue(np.isfinite(result).all())
+        self.assertEqual(features.kwargs["n_fft"], 512)
+        self.assertEqual(features.kwargs["hop_length"], 160)
+        self.assertEqual(features.kwargs["win_length"], 400)
+        self.assertEqual(features.kwargs["n_mels"], 80)
+        self.assertEqual(features.kwargs["norm"], "slaney")
+        self.assertEqual(features.kwargs["power"], 2.0)
+        self.assertAlmostEqual(float(features.audio[1]), 0.5 - 0.97, places=6)
+
+    def test_ctc_decoder_collapses_repeats_and_removes_blank(self):
+        import numpy as np
+        from indicconformer_120m_onnx import ctc_greedy_decode
+
+        vocab = ["▁nam", "aste", "▁duniya"]
+        ids = [0, 0, 3, 1, 1, 2, 3]
+        logits = np.full((1, len(ids), len(vocab) + 1), -5.0, dtype=np.float32)
+        for row, token in enumerate(ids):
+            logits[0, row, token] = 5.0
+        self.assertEqual(ctc_greedy_decode(logits, vocab, np), "namaste duniya")
+
+    def test_120m_runtime_is_pinned_cpu_only_and_lazy_per_language(self):
+        import numpy as np
+        from indicconformer_120m_onnx import IndicConformer120MCPU, REPO_ID, REVISION
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            downloads = []
+            sessions = []
+
+            class FakeSessionOptions:
+                intra_op_num_threads = 0
+                inter_op_num_threads = 0
+                execution_mode = None
+                graph_optimization_level = None
+
+            class FakeSession:
+                def __init__(self, model_path, sess_options, providers):
+                    self.model_path = model_path
+                    self.providers = providers
+                    self.inputs = None
+                    sessions.append(self)
+
+                def get_providers(self):
+                    return self.providers
+
+                def get_inputs(self):
+                    return [types.SimpleNamespace(name="audio_signal"),
+                            types.SimpleNamespace(name="length")]
+
+                def get_outputs(self):
+                    return [types.SimpleNamespace(name="logits")]
+
+                def run(self, _outputs, inputs):
+                    self.inputs = inputs
+                    token_ids = [0, 1, 3]
+                    logits = np.full((1, len(token_ids), 4), -3.0, dtype=np.float32)
+                    for row, token in enumerate(token_ids):
+                        logits[0, row, token] = 3.0
+                    return [logits]
+
+            class FakeOrt:
+                SessionOptions = FakeSessionOptions
+                ExecutionMode = types.SimpleNamespace(ORT_SEQUENTIAL=1)
+                GraphOptimizationLevel = types.SimpleNamespace(ORT_ENABLE_ALL=1)
+
+                @staticmethod
+                def get_available_providers():
+                    return ["CPUExecutionProvider"]
+
+                @staticmethod
+                def InferenceSession(model_path, sess_options, providers):
+                    return FakeSession(model_path, sess_options, providers)
+
+            class FakeFeatures:
+                @staticmethod
+                def melspectrogram(**kwargs):
+                    return np.tile(
+                        np.linspace(0.1, 1.0, 12, dtype=np.float32),
+                        (80, 1),
+                    )
+
+            fake_librosa = types.SimpleNamespace(feature=FakeFeatures())
+
+            def fake_download(repo_id, filename, revision, repo_type, local_files_only):
+                self.assertEqual(repo_id, REPO_ID)
+                self.assertEqual(revision, REVISION)
+                self.assertEqual(repo_type, "model")
+                self.assertTrue(local_files_only)
+                path = root / filename
+                path.parent.mkdir(parents=True, exist_ok=True)
+                if filename.endswith("vocab.json"):
+                    path.write_text(json.dumps(["▁ନମ", "ସ୍ତେ", "▁ଓଡ଼ିଆ"]), encoding="utf-8")
+                else:
+                    path.write_bytes(b"fake-onnx")
+                downloads.append(filename)
+                return str(path)
+
+            fake_hub = types.SimpleNamespace(hf_hub_download=fake_download)
+            with fake_imports({
+                "librosa": fake_librosa,
+                "onnxruntime": FakeOrt,
+                "huggingface_hub": fake_hub,
+            }):
+                runtime = IndicConformer120MCPU(threads=2, offline=True)
+                first = runtime.transcribe(np.ones(16000, dtype=np.float32), "assamese")
+                first_session = runtime.session
+                runtime.transcribe(np.ones(16000, dtype=np.float32), "assamese")
+                self.assertIs(runtime.session, first_session)
+                runtime.transcribe(np.ones(16000, dtype=np.float32), "odia")
+                self.assertEqual(runtime.loaded_language, "odia")
+                self.assertEqual(runtime.session.get_providers(), ["CPUExecutionProvider"])
+                self.assertEqual(len(sessions), 2)
+                self.assertEqual(len(downloads), 4)
+                self.assertEqual(runtime.model_file_bytes["assamese"], len(b"fake-onnx"))
+                self.assertGreaterEqual(runtime.model_load_seconds["assamese"], 0.0)
+                self.assertIsNotNone(first)
+                runtime.close()
+
+    def test_120m_runtime_rejects_missing_cpu_provider(self):
+        import sys
+        import types
+        from indicconformer_120m_onnx import IndicConformer120MCPU
+
+        class FakeSessionOptions:
+            pass
+
+        class FakeOrt:
+            SessionOptions = FakeSessionOptions
+            ExecutionMode = types.SimpleNamespace(ORT_SEQUENTIAL=1)
+            GraphOptimizationLevel = types.SimpleNamespace(ORT_ENABLE_ALL=1)
+
+            @staticmethod
+            def get_available_providers():
+                return ["CUDAExecutionProvider"]
+
+        fake_librosa = types.SimpleNamespace(feature=types.SimpleNamespace())
+        fake_hub = types.SimpleNamespace(hf_hub_download=lambda **_kwargs: self.fail("download must not occur"))
+        with fake_imports({
+            "librosa": fake_librosa,
+            "onnxruntime": FakeOrt,
+            "huggingface_hub": fake_hub,
+        }):
+            with self.assertRaisesRegex(RuntimeError, "CPUExecutionProvider"):
+                IndicConformer120MCPU(threads=2, offline=True)
+
+
+
 if __name__ == "__main__":
     unittest.main()
