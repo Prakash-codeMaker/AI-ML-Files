@@ -333,3 +333,15 @@ IndicConformer CTC is the strongest descriptive overall result on this tiny conv
 A coarse reference-text heuristic found Latin characters in 13 of 41 segments. On that slice, WER was 92.47% Pravega, 82.01% CTC, 74.90% RNNT, 92.47% Q8_0. This is **not a verified code-switch score**; Latin-script presence does not identify language spans. All results remain very poor in this slice.
 
 **Strategic decision:** promote IndicConformer CTC as the first CPU candidate for expanded natural-speech error analysis, not as the product-wide default. The next high-value dataset investment is consented conversational audio across many independent recordings/speakers, with verified token-level language-switch labels, regional/dialect coverage, noise and disfluencies. Full report: [Natural Indic conversational pilot](docs/SOVEREIGN_NATURAL_INDIC_CONVERSATIONAL_PILOT_2026-12-29.md).
+
+### Natural conversational evaluation — Humyn multi-speaker corpus (three-language scope)
+
+The new recording-clustered pilot uses the pinned CC BY 4.0 dataset `humyn-labs/Indic-High-Fidelity-MultiSpeaker-ASR`. The dataset release actually declares Assamese, Bengali and Hindi; it does not contain usable Odia recordings. The initial four-language attempt [52526282888](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52526282888) correctly stopped before ASR inference rather than inventing an Odia score.
+
+The revised scope is Assamese/Bengali/Hindi only, sampled across multiple source recordings and both local speaker turns per selected recording. The strict sampler requires at least two eligible two-speaker recordings per language, retains at least two clips per selected recording, and uses recording-group bootstrap rather than utterance bootstrap. It is evaluation-only, uses the single publisher train split as diagnostic data, and exports no audio, references, hypotheses or raw speaker labels.
+
+- Preliminary three-language attempt: [52527241826](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52527241826), old sampler; do not treat as final if it completes.
+- Strict-sampler retry: [52527909740](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52527909740), 20 clips per language, 5,000 recording-cluster bootstrap replicates; running at the time of this update.
+- Latest full CPU CI [52527763686](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52527763686) passed **112 tests**, including the new dataset coverage and two-speaker recording sampler.
+
+This natural-speech track is explicitly separate from the four-language FLEURS/IndicConformer comparisons; it does not add Odia conversational evidence.
