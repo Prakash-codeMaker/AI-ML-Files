@@ -46,9 +46,14 @@ This is a paid external API comparator. The adapter:
 - is excluded from the default local benchmark model list;
 - requires an explicit `--allow-gemini-api` command-line flag;
 - requires `GEMINI_API_KEY`;
+- uses `google-genai>=3.8.0,<4` and `client.interactions.create` on API version `v1beta`;
+- uploads each selected FLEURS clip via the Files API, requests `mode={"type":"verbatim"}` with its BCP-47 language code, and deletes the uploaded file resource after transcription where supported;
+- sets `store=False` and `background=False` for the interaction;
 - sends selected FLEURS audio clips to Google's API only when explicitly selected;
 - does not make any request during ordinary CPU-only CI;
 - does not use Gemini outputs for training or pseudo-labelling.
+
+The Files API upload is still a transfer to Google's service and may be subject to provider-side file retention until deletion/expiry. The API adapter attempts to delete each uploaded file immediately after the transcription response; any failed deletion falls back to the provider's expiry policy. Review Google's current Files API retention and privacy terms before enabling this path.
 
 Install the optional SDK separately:
 
@@ -80,6 +85,10 @@ On PowerShell, set the environment variable with `$env:GEMINI_API_KEY="..."`.
 The 120-call pilot may incur API charges and sends the selected public FLEURS audio to Google. Review Google's current API terms, data handling and billing before running. SOVEREIGN does not accept terms, create a billing account, or use credentials on the account holder's behalf.
 
 ## 4. Reporting requirements
+
+The optional adapter follows the official Interactions API pattern: upload audio with `client.files.upload`, pass an audio URI and MIME type to `client.interactions.create`, put `language_codes` and the verbatim mode under `generation_config.transcription_config`, and read `interaction.output_text`. See Google's current model and API documentation:
+- https://docs.cloud.google.com/gemini/platform/models/gemini/transcribe-1
+- https://github.com/google-gemini/gemini-skills/blob/main/skills/gemini-api-dev/SKILL.md
 
 Every run must preserve:
 - exact FLEURS revision, validation split, clip count, deterministic seed and audio SHA-256;
