@@ -1,6 +1,10 @@
 import hashlib
 import random
+import tempfile
 import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
 import run_fleurs_validation_four_language as bench
 
@@ -136,6 +140,59 @@ class FleursValidationBenchmarkTests(unittest.TestCase):
         self.assertAlmostEqual(low, 10.0)
         self.assertAlmostEqual(high, 10.0)
         self.assertIn("not speakers", comp["method"])
+
+    def test_whisper_runner_skips_odia_and_reports_partial_coverage(self):
+        class FakeTorch:
+            @staticmethod
+            def set_num_threads(_value):
+                return None
+
+            @staticmethod
+            def set_num_interop_threads(_value):
+                return None
+
+        samples = {}
+        for language in bench.LANGUAGES.values():
+            samples[language["name"]] = [
+                {
+                    "id": i,
+                    "transcription": "sample transcript",
+                    "audio": {"bytes": f"{language['name']}-{i}".encode()},
+                }
+                for i in range(2)
+            ]
+        calls = []
+        with tempfile.TemporaryDirectory() as tmp, \\
+             patch.dict("sys.modules", {"torch": FakeTorch, "soundfile": SimpleNamespace()}), \\
+             patch.object(bench, "audio_to_array", return_value=[0.0] * 16000), \\
+             patch.object(bench, "load_pravega", return_value=(object(), "local")) as load_pravega, \\
+             patch.object(bench, "transcribe_one", return_value=("sample transcript", 0.1, None)), \\
+             patch.object(bench, "_load_whisper", return_value=(object(), object())) as load_whisper, \\
+             patch.object(bench, "_transcribe_whisper",
+                          side_effect=lambda _pack, _audio, lang: (
+                              calls.append(lang) or ("sample transcript", 0.1)
+                          )):
+            result = bench.run_benchmark(
+                samples,
+                {x: 2 for x in samples},
+                Path(tmp) / "out",
+                ["pravega_beam", "whisper_large_v3_turbo"],
+                sample_count=2,
+                seed=20261229,
+                threads=2,
+                bootstrap_replicates=100,
+            )
+        self.assertEqual(load_whisper.call_count, 1)
+        self.assertEqual(load_pravega.call_count, 4)
+        self.assertEqual(len(calls), 6)
+        self.assertNotIn("odia", calls)
+        metrics = result["metrics"]["whisper_large_v3_turbo"]
+        self.assertFalse(metrics["coverage_complete"])
+        self.assertIsNone(metrics["macro_WER"])
+        self.assertEqual(metrics["coverage_languages"], ["assamese", "bengali", "hindi"])
+        comparison = result["paired_sentence_group_bootstrap"]["comparisons"]["whisper_large_v3_turbo"]
+        self.assertEqual(comparison["shared_languages"], ["assamese", "bengali", "hindi"])
+        self.assertIsNone(comparison["macro_improvement_percentage_points"])
 
     def test_partial_coverage_has_only_shared_language_comparison(self):
         baseline, candidate = [], []
