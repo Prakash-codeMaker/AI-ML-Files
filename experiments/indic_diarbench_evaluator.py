@@ -853,7 +853,7 @@ def verify_model_preflight(path: Path, source_commit: str) -> dict[str, Any]:
     )
 
 
-def _score_all_models(samples_by_language, *, threads: int, offline: bool):
+def _score_all_models(samples_by_track, *, threads: int, offline: bool):
     import torch
     from experiments.run_fleurs_validation_four_language import (
         _load_indicconformer_int8,
@@ -862,8 +862,9 @@ def _score_all_models(samples_by_language, *, threads: int, offline: bool):
     from sovereign_fast.transcribe import load_pravega, transcribe_one
 
     _set_cpu_threads(threads)
-    scored: dict[str, list[dict[str, Any]]] = {
-        name: [] for name in MODEL_SET
+    scored_by_track: dict[str, dict[str, list[dict[str, Any]]]] = {
+        track: {name: [] for name in MODEL_SET}
+        for track in TRACK_NAMES
     }
     model_load_seconds: dict[str, Any] = {
         name: {} for name in MODEL_SET
@@ -875,20 +876,21 @@ def _score_all_models(samples_by_language, *, threads: int, offline: bool):
         model_load_seconds["pravega_beam"][language] = time.perf_counter() - started
         route = {"backend": "pravega", "decoder": "beam", "language": language}
         try:
-            for item in samples_by_language[language]:
-                hypothesis, elapsed, _ = transcribe_one(
-                    pravega, route, item["audio"], item["audio_seconds"],
-                )
-                scored["pravega_beam"].append({
-                    **score_pair(item["reference"], hypothesis),
-                    "crop_key": item["crop_key"],
-                    "crop_sha256": item["crop_sha256"],
-                    "recording_id": item["recording_id"],
-                    "language": item["language"],
-                    "condition": item["condition"],
-                    "latency_seconds": elapsed,
-                    "audio_seconds": item["audio_seconds"],
-                })
+            for track in TRACK_NAMES:
+                for item in samples_by_track[track][language]:
+                    hypothesis, elapsed, _ = transcribe_one(
+                        pravega, route, item["audio"], item["audio_seconds"],
+                    )
+                    scored_by_track[track]["pravega_beam"].append({
+                        **score_pair(item["reference"], hypothesis),
+                        "crop_key": item["crop_key"],
+                        "crop_sha256": item["crop_sha256"],
+                        "recording_id": item["recording_id"],
+                        "language": item["language"],
+                        "condition": item["condition"],
+                        "latency_seconds": elapsed,
+                        "audio_seconds": item["audio_seconds"],
+                    })
         finally:
             del pravega
 
@@ -899,29 +901,40 @@ def _score_all_models(samples_by_language, *, threads: int, offline: bool):
     model_load_seconds["indicconformer_int8_rnnt"]["all_languages"] = indic_load_seconds
     try:
         for language in TARGET_LANGUAGES:
-            for item in samples_by_language[language]:
-                for model_name, decoding in (
-                    ("indicconformer_int8_ctc", "ctc"),
-                    ("indicconformer_int8_rnnt", "rnnt"),
-                ):
-                    hypothesis, elapsed = _transcribe_indicconformer_int8(
-                        indic, item["audio"], language, decoding,
-                    )
-                    scored[model_name].append({
-                        **score_pair(item["reference"], hypothesis),
-                        "crop_key": item["crop_key"],
-                        "crop_sha256": item["crop_sha256"],
-                        "recording_id": item["recording_id"],
-                        "language": item["language"],
-                        "condition": item["condition"],
-                        "latency_seconds": elapsed,
-                        "audio_seconds": item["audio_seconds"],
-                    })
+            for track in TRACK_NAMES:
+                for item in samples_by_track[track][language]:
+                    for model_name, decoding in (
+                        ("indicconformer_int8_ctc", "ctc"),
+                        ("indicconformer_int8_rnnt", "rnnt"),
+                    ):
+                        hypothesis, elapsed = _transcribe_indicconformer_int8(
+                            indic, item["audio"], language, decoding,
+                        )
+                        scored_by_track[track][model_name].append({
+                            **score_pair(item["reference"], hypothesis),
+                            "crop_key": item["crop_key"],
+                            "crop_sha256": item["crop_sha256"],
+                            "recording_id": item["recording_id"],
+                            "language": item["language"],
+                            "condition": item["condition"],
+                            "latency_seconds": elapsed,
+                            "audio_seconds": item["audio_seconds"],
+                        })
     finally:
         del indic
 
-    matched = verify_matched_crop_sets(scored)
-    return scored, model_load_seconds, matched
+    matched_by_track = {}
+    for track in TRACK_NAMES:
+        baseline_rows = scored_by_track[track][PRIMARY_BASELINE]
+        if baseline_rows:
+            matched_by_track[track] = verify_matched_crop_sets(scored_by_track[track])
+        else:
+            matched_by_track[track] = {
+                "matched": False,
+                "reason": "no turns were available for this track in the selected languages",
+                "turns_per_model": {name: 0 for name in MODEL_SET},
+            }
+    return scored_by_track, model_load_seconds, matched_by_track
 
 
 def run_locked_evaluation(
