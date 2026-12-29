@@ -138,7 +138,6 @@ def prepare(
                 "source_line": line_no,
             }, source_name))
     dev_speakers = _speaker_split(speakers, dev_percent, seed)
-    train_speakers = speakers - dev_speakers
 
     # Other is an unlabeled audio pool: sentence/transcript text is intentionally
     # not copied into any record or used for target generation.
@@ -194,10 +193,10 @@ def prepare(
         split = "dev" if record["speaker_hmac"] in dev_speakers else "train"
         add_record(record, split)
     for record in unlabelled_records:
-        if record["speaker_hmac"] not in train_speakers:
-            # Other-only speakers are train-only by construction; if the hash
-            # appeared in the labelled DEV set it was excluded above.
-            add_record(record, "train")
+        # DEV speakers were excluded while reading other.tsv. Every remaining
+        # unlabeled clip is assigned to TRAIN, including speakers absent from
+        # the labelled publisher train/dev buckets.
+        add_record(record, "train")
 
     manifest = sorted(by_audio.values(), key=lambda row: (row["split"], row["language"], row["audio_sha256"]))
     train_rows = [row for row in manifest if row["split"] == "train"]
