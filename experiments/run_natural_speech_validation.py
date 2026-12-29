@@ -135,8 +135,8 @@ def prepare_segments(metadata_path: Path, audio_dir: Path) -> tuple[dict[str, li
         speaker_counts[language].add(speaker_id) if speaker_id else None
         recording_counts[language].add(recording_id)
         duration_totals[language] += audio_seconds
-        code_switched = bool(LATIN_WORD.search(transcript))
-        if code_switched:
+        has_latin_script = bool(LATIN_WORD.search(transcript))
+        if has_latin_script:
             codeswitch_counts[language] += 1
         samples[language].append({
             "segment_id": segment_id,
@@ -149,7 +149,7 @@ def prepare_segments(metadata_path: Path, audio_dir: Path) -> tuple[dict[str, li
             "source_audio_sha256": file_sha256,
             "source_sample_rate": source_rate,
             "source_channels": channels,
-            "code_switched": code_switched,
+            "reference_has_latin_script": has_latin_script,
         })
         counters[f"{language}_valid_segments"] += 1
 
@@ -169,7 +169,7 @@ def prepare_segments(metadata_path: Path, audio_dir: Path) -> tuple[dict[str, li
                 "speaker_groups_in_memory": len(speaker_counts[language]),
                 "recording_groups": len(recording_counts[language]),
                 "total_audio_seconds": duration_totals[language],
-                "code_switched_reference_segments": codeswitch_counts[language],
+                "reference_segments_with_latin_script": codeswitch_counts[language],
                 "invalid_rows_skipped": counters[f"{language}_invalid_rows"],
                 "duration_mismatches": counters[f"{language}_duration_mismatch"],
                 "source_audio_sha256": sorted({
@@ -208,7 +208,7 @@ def _prediction_row(model_name: str, language: str, sample: dict[str, Any], hypo
         "recording_id": sample["recording_id"],
         "audio_sha256": sample["audio_sha256"],
         "source_audio_sha256": sample["source_audio_sha256"],
-        "reference_has_latin_script": sample["code_switched"],
+        "reference_has_latin_script": sample["reference_has_latin_script"],
         **counts,
         "latency_seconds": elapsed,
         "audio_seconds": sample["audio_seconds"],
@@ -361,7 +361,7 @@ def run_natural_pilot(samples_by_language: dict[str, list[dict[str, Any]]],
                     row["recording_id"] for row in samples_by_language[language]
                 }),
                 "reference_segments_with_latin_script": sum(
-                    row["code_switched"] for row in samples_by_language[language]
+                    row["reference_has_latin_script"] for row in samples_by_language[language]
                 ),
             }
             for language in TARGET_LANGUAGES
@@ -370,7 +370,7 @@ def run_natural_pilot(samples_by_language: dict[str, list[dict[str, Any]]],
         "limitations": [
             "This release contains a single source recording per target language.",
             "Results are descriptive; no speaker-cluster bootstrap confidence interval is reported.",
-            "This is a small conversational/code-switch smoke test, not a representative national benchmark.",
+            "Latin-script presence is a coarse reference-text heuristic, not a verified token-level language-switch annotation; this is a small conversational smoke test, not a representative code-switch benchmark.",
             "Do not pool these numbers with FLEURS read-speech results.",
             "No model training or tuning is performed on these evaluation clips.",
         ],
