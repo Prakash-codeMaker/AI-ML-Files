@@ -54,3 +54,14 @@ The workflow produces a seven-day Actions artifact containing metrics, predictio
 For local WAV/FLAC transcription with explicit latency/fidelity choices, see [the SOVEREIGN Fast CLI](sovereign_fast/README.md). Its default `fast` mode uses SraVaani INT8 on the eight supported languages and Pravega greedy on the remaining four; `balanced` uses Pravega greedy and `accuracy` uses Pravega beam+LM. The CLI loads one model once for multiple files and reports inference latency separately from model initialization.
 
 The observed speed/accuracy trade-off is documented in the CLI guide. The fast mode is a deliberate latency-first option, not a claim of superior CER. The WER-only learned router remains experimental because its initial out-of-fold result improved WER but worsened CER.
+
+For the separate four-language IndicConformer CPU path, install the optional ONNX/TorchScript dependencies and select a head explicitly:
+
+```powershell
+python -m pip install -r sovereign_fast/requirements-base.txt
+python -m pip install -r sovereign_fast/requirements-indicconformer.txt
+python sovereign_fast/transcribe.py recording.wav --language Assamese --mode indicconformer-ctc
+python sovereign_fast/transcribe.py recording.wav --language Odia --mode indicconformer-rnnt
+```
+
+This optional model is pinned to `yashwork-byte/indic-conformer-600m-int8-onnx` revision `9c590ef62f537c30de47df62e525539938549f13`; only the encoder is INT8, with FP32 decoder heads. It runs on CPU only and requires four supported languages: Assamese, Bengali, Hindi and Odia. The default CLI router is unchanged. Full measurements, confidence intervals and limitations are in [the IndicConformer CPU report](docs/SOVEREIGN_INDICCONFORMER_INT8_CPU_RESULTS_2026-12-29.md).
