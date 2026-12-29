@@ -1,9 +1,10 @@
 # SOVEREIGN — IndicContextEval speaker-clustered code-mixing CPU benchmark
 
 **Evaluation date:** 29 December 2026  
-**Completed inference:** GitHub Actions run [52524831906](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52524831906)  
-**Privacy-safe artifact:** `sovereign-indiccontexteval-speaker-grouped-asr` (metrics JSON, prediction error counts and opaque segment hashes only; no audio, references, hypotheses, speaker IDs or demographics).  
-**Result status:** Metrics and speaker-cluster bootstrap are valid and complete. The original CLI process exited non-zero after metrics writing because its final console formatter requested two keys that do not exist. That presentation bug is fixed and the full benchmark is being rerun under [run 6](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52551984895). Do not confuse the formatter failure with an inference failure; the uploaded metrics artifact was complete.
+**Initial inference:** [run 52524831906](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52524831906) wrote a complete metrics artifact but exited non-zero in a final console formatter.  
+**Validated clean rerun:** [run 52551984895](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52551984895) completed successfully, including the same matched inference, regression tests, dataset checks and artifact upload.  
+**Privacy-safe rerun artifact:** artifact `18158193378`, `sovereign-indiccontexteval-speaker-grouped-asr` (metrics JSON, prediction error counts and opaque segment hashes only; no audio, references, hypotheses, speaker IDs or demographics).  
+**Result status:** use the clean rerun numbers below as canonical; they supersede the first-run point estimates. The evaluation protocol and dataset sample are unchanged.
 
 ## Evaluation design
 
@@ -24,34 +25,34 @@
 
 | System | Segments | Macro WER | Micro WER | Macro CER | Mean RTF | p50 latency |
 |---|---:|---:|---:|---:|---:|---:|
-| Pravega beam+LM | 228 | 18.30% | 17.84% | 5.47% | 0.251 | 2.93 s |
-| IndicConformer INT8 CTC | 228 | 17.78% | 17.17% | 5.02% | 0.120 | 1.40 s |
-| **IndicConformer INT8 RNNT** | 228 | **17.06%** | **16.33%** | 5.11% | 0.172 | 1.99 s |
-| SraVaani 1.5 community Q8 GGUF | 228 | 24.02% | 23.93% | 17.06% | **0.113** | **1.39 s** |
+| Pravega beam+LM | 228 | 18.30% | 17.84% | 5.47% | 0.138 | 1.58 s |
+| IndicConformer INT8 CTC | 228 | 17.78% | 17.19% | **5.01%** | **0.075** | **0.87 s** |
+| **IndicConformer INT8 RNNT** | 228 | **17.22%** | **16.49%** | 5.08% | 0.107 | 1.22 s |
+| SraVaani 1.5 community Q8 GGUF | 228 | 24.13% | 24.03% | 17.08% | **0.096** | 1.16 s |
 
-RNNT is 1.26 percentage points better than Pravega on macro WER and has a paired speaker-cluster 95% interval of **+0.42 to +2.08 points** (positive means candidate improvement). That interval excludes zero. RNNT also improves macro CER from 5.47% to 5.11%, while its mean RTF is about 31% lower than Pravega's.
+On the clean rerun, RNNT is 1.10 percentage points better than Pravega on macro WER, with a paired speaker-cluster 95% interval of **+0.25 to +1.92 points** (positive means candidate improvement). That interval excludes zero. RNNT improves macro CER from 5.47% to 5.08%; mean RTF is 0.107 versus 0.138 for Pravega on this runner.
 
-CTC's macro WER improvement is +0.50 points, but its 95% interval [-0.39, +1.37] crosses zero. CTC has the best macro CER (5.02%) and the fastest IndicConformer latency, but the data does not establish a statistically decisive aggregate WER win over Pravega.
+CTC's macro WER improvement is +0.50 points, but its rerun 95% interval [-0.45, +1.40] crosses zero. CTC has the best macro CER (5.01%) and the fastest latency/RTF, but the data does not establish a statistically decisive aggregate WER win over Pravega.
 
-The Q8 GGUF conversion is substantially worse in native-script accuracy: -5.73 WER points relative to Pravega, with 95% speaker-cluster interval [-7.44, -4.00]. It is fast, but its native CER is 17.06% versus 5.47% for Pravega. Do not use this conversion for accuracy-oriented routing.
+The Q8 GGUF conversion is substantially worse in native-script accuracy: -5.84 WER points relative to Pravega, with 95% speaker-cluster interval [-7.56, -4.06]. It is fast, but its native CER is 17.08% versus 5.47% for Pravega. Do not use this conversion for accuracy-oriented routing.
 
 ## Per-language native-script WER and paired uncertainty
 
 | Language | Speakers | Segments | Pravega | CTC | RNNT | Q8 GGUF |
 |---|---:|---:|---:|---:|---:|---:|
-| Bengali | 30 | 89 | 17.54% | 16.78% | **15.19%** | 22.86% |
-| Hindi | 30 | 81 | 16.31% | 15.08% | **14.34%** | 24.41% |
-| Odia | 19 | 58 | **21.04%** | 21.48% | 21.65% | 24.78% |
+| Bengali | 30 | 89 | 17.54% | 16.78% | **15.95%** | 22.86% |
+| Hindi | 30 | 81 | 16.31% | 15.18% | **14.05%** | 24.56% |
+| Odia | 19 | 58 | **21.04%** | 21.39% | 21.65% | 24.96% |
 
 Speaker-cluster bootstrap improvement over Pravega:
 
 | Candidate | Bengali improvement (95% CI) | Hindi improvement (95% CI) | Odia improvement (95% CI) | Macro improvement (95% CI) |
 |---|---|---|---|---|
-| CTC | +0.77 pp [-0.65, +2.14] | +1.23 pp [+0.05, +2.39] | -0.49 pp [-2.42, +1.35] | +0.50 pp [-0.39, +1.37] |
-| RNNT | +2.38 pp [+1.03, +3.82] | +2.00 pp [+0.84, +3.18] | -0.61 pp [-2.43, +1.17] | **+1.26 pp [+0.42, +2.08]** |
-| Q8 GGUF | -5.39 pp [-7.93, -3.10] | -8.07 pp [-12.14, -4.50] | -3.72 pp [-6.62, -1.06] | -5.73 pp [-7.44, -4.00] |
+| CTC | +0.77 pp [-0.63, +2.12] | +1.14 pp [0.00, +2.26] | -0.40 pp [-2.43, +1.54] | +0.50 pp [-0.45, +1.40] |
+| RNNT | +1.59 pp [+0.32, +2.91] | +2.30 pp [+1.11, +3.46] | -0.61 pp [-2.37, +1.20] | **+1.10 pp [+0.25, +1.92]** |
+| Q8 GGUF | -5.39 pp [-7.93, -3.11] | -8.22 pp [-12.27, -4.57] | -3.90 pp [-6.81, -1.09] | -5.84 pp [-7.56, -4.06] |
 
-The directional result is consistent for RNNT in Bengali and Hindi: the speaker-cluster intervals exclude zero and favour RNNT. Odia does not improve for either IndicConformer head in this sample, though the Odia interval crosses zero. This supports a language-aware fallback strategy for Odia, not a claim that a production router has already been validated.
+The clean rerun preserves the central result: RNNT improves Bengali and Hindi with speaker-cluster intervals excluding zero, while Odia does not improve by point estimate and its interval crosses zero. CTC remains the lower-latency/lower-CER alternative, without a statistically decisive aggregate WER win. These results support an opt-in research preview, not a default route.
 
 ## Code-mixing and speech style
 
@@ -60,18 +61,18 @@ Native WER by code-mixing flag:
 | Model | Code-mixed | Not code-mixed |
 |---|---:|---:|
 | Pravega beam+LM | 20.01% | 14.32% |
-| IndicConformer CTC | 19.14% | 13.95% |
-| IndicConformer RNNT | **18.30%** | **13.11%** |
-| SraVaani Q8 GGUF | 29.91% | 14.21% |
+| IndicConformer CTC | 18.88% | 14.42% |
+| IndicConformer RNNT | **18.53%** | **13.16%** |
+| SraVaani Q8 GGUF | 29.94% | 14.42% |
 
 Native WER by speech style:
 
 | Model | Read | Extempore |
 |---|---:|---:|
 | Pravega beam+LM | 15.72% | 21.62% |
-| IndicConformer CTC | 15.44% | 20.23% |
-| IndicConformer RNNT | **14.04%** | **20.40%** |
-| SraVaani Q8 GGUF | 19.99% | 30.93% |
+| IndicConformer CTC | 15.44% | 20.29% |
+| IndicConformer RNNT | **14.25%** | **20.45%** |
+| SraVaani Q8 GGUF | 20.12% | 30.99% |
 
 Code-mixed and extempore speech remain harder than ordinary read/non-code-mixed speech across all systems. RNNT has the best native WER point estimate in both code-mixed and non-code-mixed subsets in this balanced sample, and clearly improves on the Q8 conversion.
 
@@ -96,6 +97,6 @@ Code-mixed and extempore speech remain harder than ordinary read/non-code-mixed 
 
 ## Reproducibility and provenance
 
-The model revisions, dataset revision, sample seed, selected speaker/segment counts, reference policy, metrics and cluster bootstrap are captured in the benchmark artifact. The runner's final console formatter had a schema mismatch after all metrics were written; the report is derived from the complete artifact, not the failed stdout. The formatter has been corrected and is being validated in [run 52551984895](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52551984895).
+The model revisions, dataset revision, sample seed, selected speaker/segment counts, reference policy, metrics and cluster bootstrap are captured in the benchmark artifact. The first run's console-formatter schema mismatch was fixed. The corrected run [52551984895](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52551984895) passed all workflow steps and uploaded the clean rerun artifact (ID `18158193378`). The table and bootstrap values in this document are derived from that clean rerun's `metrics/summary.json`.
 
 The run's artifact contains no speaker IDs, demographics, raw audio, transcript references or ASR hypotheses.
