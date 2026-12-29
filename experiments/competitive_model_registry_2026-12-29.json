@@ -2616,6 +2616,19 @@
       "code_repository": "https://github.com/SujeetNlp/Vedavani",
       "access": "Public Hugging Face dataset card and Google Drive data folder; dataset viewer currently fails due to a feature/schema mismatch, so custom CSV+WAV loader is required",
       "project_decision": "candidate for separate Vedic-chant robustness/augmentation track after rights verification; preserve official train/validation/test; no pooling with ordinary Sanskrit speech"
+    },
+    {
+      "id": "ldcil-maithili-sentence",
+      "dataset_id": "LDC-IL Maithili Sentence Aligned Speech Corpus",
+      "catalogue_id": "LDCIL-238",
+      "language": "mai",
+      "hours": "41:54:30",
+      "segments": 21412,
+      "speakers": 300,
+      "license": "LDC-IL commercial/non-commercial undertaking; not CC BY",
+      "access": "institutional request and physical media; no data acquired",
+      "url": "https://data.ldcil.org/category/sentence-aligned-corpus",
+      "decision": "prefer over raw Maithili for initial ASR pilot after rights and annotation schema review"
     }
   ]
 }
