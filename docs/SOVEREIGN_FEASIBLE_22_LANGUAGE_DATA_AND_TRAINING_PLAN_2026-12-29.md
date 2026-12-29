@@ -79,6 +79,17 @@ https://huggingface.co/datasets/ARTPARK-IISc/Vaani-transcription-part
 
 Kathbath and official `ai4bharat/Shrutilipi` are also gated. Nirantar's rights could not be verified from the inspected public repository. Do not use these sources until their terms are resolved.
 
+### Additional Hugging Face corpus audit (29 December 2026)
+
+A current Hub metadata check found two further CC BY 4.0 datasets that are **not currently usable without account-holder review**:
+
+- `ai4bharat/Rasa`: the Hub marks it gated and tags it for text-to-speech rather than ASR. Its current language metadata lists 13 Indic codes. It may contain paired speech/text useful for a future separately labelled expressive-speech robustness track, but it is not a substitute for natural, spontaneous ASR training data and must not be downloaded until its access conditions are reviewed. [Dataset card](https://huggingface.co/datasets/ai4bharat/Rasa).
+- `ai4bharat/indicvoices_r`: the Hub marks it gated and tags it as a TTS corpus. Its summary describes 1,704 hours and 10,496 speakers across 22 languages, while the current repository metadata advertises a narrower 15-language list. Treat exact coverage, configs and row-level provenance as unresolved until the account holder reviews the gate and the dataset structure is inspected. It is derived from an ASR dataset but is not automatically equivalent to the original transcribed ASR corpus. [Dataset card](https://huggingface.co/datasets/ai4bharat/indicvoices_r).
+
+Mozilla Common Voice is no longer a direct public-download fallback: as of Common Voice 23.0, official downloads are exclusively through Mozilla Data Collective. The language datasets are CC0, but the account holder must review and agree to the current Data Collective conditions before staging. [Official dataset access documentation](https://common-voice.github.io/common-voice-docs/en/datasets/).
+
+**Current no-gate data decision:** the only inspected public candidate suitable for a small auxiliary ASR data-quality pilot is the full `skesiraju/Shrutilipi` corpus, limited to its eight published languages and broadcast/news domain. Its unfiltered release contains empty audio and imperfect alignments, so any trial must be bounded, score-filtered, source-recording-grouped and rights-reviewed. It cannot be the primary conversational dataset or support a 22-language claim. No Rasa, IndicVoices, IndicVoices-R, Vaani, Kathbath or Common Voice Data Collective content has been downloaded or accessed by this project.
+
 ## Evaluation system
 
 The sources serve different jobs and must remain independent:
