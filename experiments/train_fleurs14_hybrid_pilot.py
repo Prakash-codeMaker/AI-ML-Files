@@ -273,6 +273,10 @@ def run_training(args: argparse.Namespace, preflight: dict) -> dict:
 
     result = {
         "status": "completed",
+        "model_role": "14-language FLEURS read-speech specialist candidate",
+        "promotion_policy": "never replace the protected 22-language base without independent all-22 evaluation and regression checks",
+        "global_22_language_base_overwritten": False,
+        "publisher_test_split_accessed": False,
         "base_checkpoint_sha256": digest,
         "candidate_checkpoint_sha256": candidate_sha,
         "candidate_checkpoint": str(candidate_path),
