@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Stage local Common Voice 28 validated audio for SOVEREIGN's CC0 read-speech track.
+"""Stage only Common Voice 28 publisher-TRAIN audio for SOVEREIGN.
 
-No download, API login, speaker identification, voice cloning, re-hosting or
-re-sharing is performed. The opaque Common Voice client_id is used only as a
-grouping key for split hygiene, then replaced with a private HMAC pseudonym.
-Run only after personally reviewing/accepting the exact Mozilla Data
-Collective release terms. Audio and manifests remain local to the operator.
+Publisher DEV and TEST files are never opened. The publisher TRAIN pool is
+repartitioned by opaque contributor HMAC into new speaker-disjoint internal
+TRAIN/DEV/held-out TEST groups. No download, API login, speaker identification,
+voice cloning, re-hosting or re-sharing is performed. Run only after personally
+reviewing/accepting the exact Mozilla Data Collective release terms.
 """
 from __future__ import annotations
 
@@ -100,9 +100,9 @@ def safe_clip_path(clips_dir: Path, relative: str) -> Path:
     return candidate
 
 
-def read_validated_rows(metadata: Path) -> list[dict[str, str]]:
+def read_publisher_train_rows(metadata: Path) -> list[dict[str, str]]:
     if not metadata.is_file():
-        raise FileNotFoundError(f"Missing validated.tsv: {metadata}")
+        raise FileNotFoundError(f"Missing publisher train.tsv: {metadata}")
     rows: list[dict[str, str]] = []
     with metadata.open("r", encoding="utf-8-sig", newline="") as handle:
         reader = csv.DictReader(handle, delimiter="\t")
@@ -240,11 +240,11 @@ def stage(
         if locale not in RELEASES:
             raise ValueError(f"Unsupported locale: {locale}")
         release_root = release_root.resolve()
-        metadata = release_root / "validated.tsv"
+        metadata = release_root / "train.tsv"
         clips_dir = release_root / "clips"
         if not clips_dir.is_dir():
             raise FileNotFoundError(f"Missing clips directory for locale {locale}: {clips_dir}")
-        source_rows = read_validated_rows(metadata)
+        source_rows = read_publisher_train_rows(metadata)
         selected_rows = select_rows(
             source_rows, locale=locale, secret=secret,
             max_clips=max_clips_per_language,
@@ -303,7 +303,7 @@ def stage(
                 "text": row["sentence"],
                 "speaker_key_hmac_sha256": speaker_key,
                 "split": split,
-                "source_split": "publisher_validated_pool",
+                "source_split": "publisher_train_pool",
                 "split_derivation": "opaque_client_id_hmac_partition_80_10_10",
                 "license": LICENSE,
                 "license_source": language_info["url"],
@@ -327,7 +327,7 @@ def stage(
             "language": language_info["name"],
             "dataset_release_id": language_info["dataset_id"],
             "publisher_metadata_sha256": metadata_hash,
-            "validated_rows_in_source_tsv": len(source_rows),
+            "publisher_train_rows_in_source_tsv": len(source_rows),
             "rows_selected": len(selected_rows),
             "rows_staged": len(language_records),
             "rows_by_split": {s: split_counts[s] for s in SPLITS},
@@ -381,6 +381,8 @@ def stage(
             "Keep source audio, derived WAVs and manifests local; do not commit them to GitHub.",
         ],
         "manifests": {s: f"manifests/{s}.jsonl" for s in SPLITS},
+        "source_files_read": ["train.tsv"],
+        "publisher_dev_or_test_files_opened": False,
     }
     report_path = output_root / "staging_report.json"
     report_path.write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
