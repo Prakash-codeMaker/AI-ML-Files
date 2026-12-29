@@ -4,6 +4,8 @@ import unittest
 import numpy as np
 
 from run_humyn_multispeaker_natural_benchmark import (
+    TARGET_LANGUAGES,
+    DATASET_LANGUAGE_CODES,
     balanced_recording_sample,
     parse_timestamp,
     parse_transcript_json,
@@ -12,6 +14,13 @@ from run_humyn_multispeaker_natural_benchmark import (
 
 
 class HumynMultiSpeakerNaturalBenchmarkTests(unittest.TestCase):
+    def test_dataset_coverage_is_explicitly_three_languages_not_odia(self):
+        self.assertEqual(TARGET_LANGUAGES, ("assamese", "bengali", "hindi"))
+        self.assertEqual(DATASET_LANGUAGE_CODES, {
+            "assamese": "as", "bengali": "bn", "hindi": "hi",
+        })
+        self.assertNotIn("odia", TARGET_LANGUAGES)
+
     def test_timestamp_parser_accepts_seconds_and_hms(self):
         self.assertAlmostEqual(parse_timestamp("00:00:02.260"), 2.26)
         self.assertAlmostEqual(parse_timestamp("01:02:03.5"), 3723.5)
@@ -60,12 +69,11 @@ class HumynMultiSpeakerNaturalBenchmarkTests(unittest.TestCase):
                 "assamese": {"Assamese_1.wav": []},
                 "bengali": {"Bengali_1.wav": [], "Bengali_2.wav": []},
                 "hindi": {"Hindi_1.wav": [], "Hindi_2.wav": []},
-                "odia": {"Odia_1.wav": [], "Odia_2.wav": []},
             }, sample_count=2, seed=1)
 
     def test_balanced_sampler_round_robins_across_recordings(self):
         candidates = {}
-        for language in ("assamese", "bengali", "hindi", "odia"):
+        for language in TARGET_LANGUAGES:
             candidates[language] = {}
             for recording in ("recording_1", "recording_2"):
                 candidates[language][recording] = [
