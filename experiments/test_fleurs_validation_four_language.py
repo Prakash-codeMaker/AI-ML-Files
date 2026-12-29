@@ -472,6 +472,66 @@ class FleursValidationBenchmarkTests(unittest.TestCase):
         self.assertNotIn("indicconformer_int8_ctc", bench.DEFAULT_MODEL_NAMES)
         self.assertNotIn("indicconformer_int8_rnnt", bench.DEFAULT_MODEL_NAMES)
 
+    def test_indicconformer_loader_pins_checkpoint_and_checks_all_language_assets(self):
+        import tempfile
+        import types
+
+        class FakeTorch:
+            class cuda:
+                @staticmethod
+                def is_available():
+                    return False
+
+        class FakeConfig:
+            def __init__(self, ts_folder):
+                self.ts_folder = ts_folder
+
+        class FakeModel:
+            def __init__(self, config):
+                self.config = config
+                self.d = "cpu"
+                self.evaluated = False
+
+            def eval(self):
+                self.evaluated = True
+                return self
+
+        calls = {}
+        def snapshot_download(**kwargs):
+            calls.update(kwargs)
+            return tmp
+
+        with tempfile.TemporaryDirectory() as tmp:
+            assets = Path(tmp) / "assets"
+            assets.mkdir()
+            required = [
+                "preprocessor.ts", "vocab.json", "language_masks.json", "encoder.onnx",
+                "ctc_decoder.onnx", "rnnt_decoder.onnx", "joint_enc.onnx",
+                "joint_pred.onnx", "joint_pre_net.onnx",
+                *[f"joint_post_net_{code}.onnx"
+                  for code in bench.INDICCONFORMER_ALL_LANGUAGE_CODES],
+            ]
+            for name in required:
+                (assets / name).write_bytes(b"test")
+            fake_vendor = types.ModuleType("sovereign_fast.indicconformer_model_onnx")
+            fake_vendor.IndicASRConfig = FakeConfig
+            fake_vendor.IndicASRModel = FakeModel
+            fake_hub = types.ModuleType("huggingface_hub")
+            fake_hub.snapshot_download = snapshot_download
+            with patch.dict("sys.modules", {
+                "torch": FakeTorch,
+                "huggingface_hub": fake_hub,
+                "sovereign_fast.indicconformer_model_onnx": fake_vendor,
+            }):
+                loaded = bench._load_indicconformer_int8(offline=False)
+
+        self.assertTrue(loaded.evaluated)
+        self.assertEqual(calls["repo_id"], bench.MODEL_INDICCONFORMER_ID)
+        self.assertEqual(calls["revision"], bench.MODEL_INDICCONFORMER_REVISION)
+        self.assertEqual(calls["repo_type"], "model")
+        self.assertEqual(calls["allow_patterns"], ["assets/**"])
+        self.assertFalse(calls["local_files_only"])
+
     def test_indicconformer_transcription_uses_language_code_and_decoder(self):
         import numpy as np
         import torch
