@@ -10,7 +10,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-import re
+import os
 from collections import defaultdict
 from pathlib import Path
 from typing import Any
@@ -26,7 +26,6 @@ from sovereign_fast.transcribe import (
     read_audio,
     transcribe_one,
 )
-
 
 TEACHERS = ("pravega_beam", "pravega_greedy", "sravaani_int8")
 
@@ -89,8 +88,8 @@ def validate_manifest(rows: list[dict[str, Any]]) -> dict[str, list[dict[str, An
             raise ValueError(f"manifest row {i}: unsupported SOVEREIGN language {language}")
         if split == "dev" and not str(row.get("transcript") or "").strip():
             raise ValueError(f"DEV manifest row {i} must include a reference transcript")
-        splits[split].append(dict(row, language=language, split=split, audio_sha256=digest,
-                                  speaker_hmac=speaker))
+        splits[split].append(dict(row, language=language, split=split,
+                                  audio_sha256=digest, speaker_hmac=speaker))
     overlap = {speaker for speaker, assigned in speaker_splits.items() if len(assigned) > 1}
     if overlap:
         raise ValueError(f"speaker HMAC leakage across TRAIN/DEV: {len(overlap)} speakers")
@@ -140,7 +139,7 @@ def load_teacher(teacher: str, language: str, threads: int, offline: bool):
 def generate_predictions(
     manifest_rows: list[dict[str, Any]],
     audio_root: Path,
-    out_path: Path,
+    out_dir: Path,
     teachers: list[str],
     splits_to_run: list[str],
     threads: int = 4,
@@ -149,9 +148,12 @@ def generate_predictions(
 ) -> dict[str, Any]:
     splits = validate_manifest(manifest_rows)
     audio_root = audio_root.resolve()
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    if out_path.exists():
-        raise FileExistsError(f"Refusing to overwrite existing predictions: {out_path}")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out_paths = {split: out_dir / f"teacher_predictions_{split}.jsonl" for split in splits_to_run}
+    summary_path = out_dir / "teacher_predictions_summary.json"
+    existing = [str(path) for path in [*out_paths.values(), summary_path] if path.exists()]
+    if existing:
+        raise FileExistsError(f"Refusing to overwrite existing output files: {existing}")
 
     selected: dict[str, list[dict[str, Any]]] = {}
     for split in splits_to_run:
@@ -164,19 +166,26 @@ def generate_predictions(
             raise ValueError(f"No eligible {split} rows to transcribe")
         selected[split] = rows
 
+    by_language: dict[str, dict[str, list[dict[str, Any]]]] = {}
+    for split, rows in selected.items():
+        for row in rows:
+            by_language.setdefault(row["language"], {}).setdefault(split, []).append(row)
+
+    temp_paths = {split: path.with_suffix(path.suffix + ".tmp") for split, path in out_paths.items()}
     counts: dict[str, dict[str, int]] = defaultdict(dict)
-    with out_path.open("w", encoding="utf-8") as handle:
+    handles = {}
+    try:
+        for split, path in temp_paths.items():
+            handles[split] = path.open("w", encoding="utf-8")
         for teacher in teachers:
-            for split, rows in selected.items():
-                by_language: dict[str, list[dict[str, Any]]] = defaultdict(list)
-                for row in rows:
-                    by_language[row["language"]].append(row)
-                for language, language_rows in sorted(by_language.items()):
-                    model, model_path, route, revision = load_teacher(
-                        teacher, language, threads, offline
-                    )
-                    try:
-                        for row in language_rows:
+            for language, language_splits in sorted(by_language.items()):
+                model, _model_path, route, revision = load_teacher(
+                    teacher, language, threads, offline
+                )
+                try:
+                    for split, rows in language_splits.items():
+                        handle = handles[split]
+                        for row in rows:
                             path = resolve_audio(audio_root, row["audio_path"], row["audio_sha256"])
                             audio, duration, _meta = read_audio(path)
                             hypothesis, elapsed, _partial = transcribe_one(
@@ -196,11 +205,20 @@ def generate_predictions(
                             handle.flush()
                             counts.setdefault(split, {}).setdefault(teacher, 0)
                             counts[split][teacher] += 1
-                    finally:
-                        del model
+                finally:
+                    del model
+        for handle in handles.values():
+            handle.close()
+        handles.clear()
+        for split, path in temp_paths.items():
+            os.replace(path, out_paths[split])
+    finally:
+        for handle in handles.values():
+            handle.close()
+
     return {
         "status": "completed",
-        "output": str(out_path),
+        "outputs": {split: str(path) for split, path in out_paths.items()},
         "counts": dict(counts),
         "teachers": teachers,
         "splits": splits_to_run,
@@ -215,7 +233,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Generate split-separated teacher predictions for SOVEREIGN.")
     parser.add_argument("--manifest", type=Path, required=True)
     parser.add_argument("--audio-root", type=Path, required=True)
-    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--out-dir", type=Path, required=True)
     parser.add_argument("--teachers", nargs="+", choices=TEACHERS,
                         default=["pravega_beam", "sravaani_int8"])
     parser.add_argument("--splits", nargs="+", choices=("train", "dev"), default=["train", "dev"])
@@ -231,10 +249,11 @@ def main() -> int:
     if len(set(args.teachers)) != len(args.teachers) or len(set(args.splits)) != len(args.splits):
         raise SystemExit("--teachers and --splits must not contain duplicates")
     manifest = read_jsonl(args.manifest)
-    result = generate_predictions(manifest, args.audio_root, args.out, args.teachers,
+    result = generate_predictions(manifest, args.audio_root, args.out_dir, args.teachers,
                                   args.splits, args.threads, args.offline, args.limit_per_split)
-    summary_path = args.out.with_suffix(".summary.json")
-    summary_path.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+    (args.out_dir / "teacher_predictions_summary.json").write_text(
+        json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
     print(json.dumps(result, ensure_ascii=False, indent=2))
     return 0
 
