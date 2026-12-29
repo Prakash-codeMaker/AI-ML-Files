@@ -343,3 +343,37 @@ Potential catalogue coverage is not the same as training coverage: the published
 ## Model-promotion safeguard for FLEURS14
 
 The FLEURS14 experiment is explicitly a **14-language controlled read-speech specialist candidate**, not the replacement for the 22-language model. The existing 600M multilingual checkpoint remains protected and unchanged. The runner writes its candidate to a separate output directory and records `global_22_language_base_overwritten=false`. Promotion requires independent evaluation across all 22 scheduled languages, with no hidden regression on the eight languages absent from FLEURS. A FLEURS-only improvement is insufficient to change the default model.
+## Consolidated 22-language source coverage map (potential sources, not yet acquired)
+
+This map shows how the identified data sources can cover all 22 scheduled languages. It is a *data acquisition map*, not a claim that all listed sources are licensed, downloaded or ready for training.
+
+| Language | FLEURS14 | Vistaar | RESPIN-S1.0 | LDC-IL source | Current usable status |
+|---|---|---|---|---|---|
+| Assamese (as) | Yes | — | — | — | FLEURS14 train path |
+| Bengali (bn) | Yes | Yes | Yes | — | FLEURS14 train path; supplements rights-pending |
+| Bodo (brx) | — | — | — | Bodo Raw Speech | LDC-IL terms/access required |
+| Dogri (doi) | — | — | — | Dogri Sentence Aligned | LDC-IL terms/access required |
+| Gujarati (gu) | Yes | Yes | — | — | FLEURS14 train path |
+| Hindi (hi) | Yes | Yes | Yes | — | FLEURS14 train path; supplements rights-pending |
+| Kannada (kn) | Yes | Yes | Yes | — | FLEURS14 train path; supplements rights-pending |
+| Kashmiri (ks) | — | — | — | Kashmiri Raw Speech | LDC-IL terms/access required |
+| Konkani (kok) | — | — | — | Konkani Sentence Aligned | LDC-IL terms/access required |
+| Maithili (mai) | — | — | Yes | Maithili Raw Speech alternative | RESPIN/LDC-IL rights/access required |
+| Malayalam (ml) | Yes | Yes | — | — | FLEURS14 train path |
+| Manipuri (mni) | — | — | — | Manipuri Sentence Aligned | LDC-IL terms/access required |
+| Marathi (mr) | Yes | Yes | Yes | — | FLEURS14 train path; supplements rights-pending |
+| Nepali (ne) | Yes | — | — | — | FLEURS14 train path |
+| Odia (or) | Yes | Yes | — | — | FLEURS14 train path |
+| Punjabi (pa) | Yes | Yes | — | — | FLEURS14 train path |
+| Sanskrit (sa) | — | Yes | — | — | Vistaar source-component rights audit required |
+| Santali (sat) | — | — | — | Santali Raw Speech | LDC-IL terms/access required |
+| Sindhi (sd) | Yes | — | — | — | FLEURS14 train path |
+| Tamil (ta) | Yes | Yes | — | — | FLEURS14 train path |
+| Telugu (te) | Yes | Yes | Yes | — | FLEURS14 train path; supplements rights-pending |
+| Urdu (ur) | Yes | Yes | — | — | FLEURS14 train path |
+
+### Decision
+
+All 22 scheduled languages now have at least one identified candidate corpus in the research registry. However, **only FLEURS14's public TRAIN split is currently the immediate, pinned, no-gate supervised path**. Vistaar component audio, RESPIN, and all LDC-IL corpora remain rights/access pending. No full 22-language mixture can be built until those rights and actual audio/transcript manifests are verified.
+
+FLEURS14 is the first fine-tuning arm, not the final data mix. Its 14 languages can improve under supervised adaptation while the existing 600M base preserves the remaining eight until separately licensed data is available. Do not claim the adapted model is an all-22 improvement until the missing six plus Sanskrit/Maithili paths are actually acquired and measured.
