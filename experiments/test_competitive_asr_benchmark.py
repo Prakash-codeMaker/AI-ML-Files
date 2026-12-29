@@ -26,7 +26,7 @@ class CompetitiveASRBenchmarkTests(unittest.TestCase):
                     "transcript": "hello world",
                     "license": "CC-BY-4.0",
                     "license_source": "https://example.invalid/license",
-                    "dataset_id": "example/four-language",
+                    "dataset_id": "example/" + language,
                     "dataset_revision": "0123456789abcdef0123456789abcdef01234567",
                     "split": "dev",
                 })
@@ -43,6 +43,14 @@ class CompetitiveASRBenchmarkTests(unittest.TestCase):
         self.assertEqual(summary["languages"], list(bench.LANGUAGES))
         self.assertTrue(summary["speaker_disjoint_from_train"])
         self.assertFalse(summary["test_accessed"])
+
+    def test_accepts_per_language_release_ids_with_one_corpus_revision(self):
+        _rows, summary = bench.validate_manifest(self.rows, self.root, self.train_speakers)
+        self.assertIsNone(summary["dataset_id"])
+        self.assertEqual(summary["dataset_ids"], [
+            "example/assamese", "example/bengali", "example/hindi", "example/odia"
+        ])
+        self.assertEqual(summary["dataset_revision"], "0123456789abcdef0123456789abcdef01234567")
 
     def test_rejects_test_and_non_dev_rows(self):
         test_rows = [dict(x) for x in self.rows]
@@ -130,6 +138,25 @@ class CompetitiveASRBenchmarkTests(unittest.TestCase):
             self.assertNotIn("speaker_hmac", row)
             self.assertNotIn("audio_path", row)
             self.assertNotIn("reference", row)
+
+    def test_omniasr_adapter_runs_once_over_all_four_languages(self):
+        output = self.root / "omniasr-output"
+        fake_model = (object(), object())
+        route = {"backend": "omniasr_ctc", "decoder": "greedy", "language": "multilingual"}
+        revision = bench.OMNIASR_REVISION
+        with patch.object(bench, "load_benchmark_model",
+                          return_value=(fake_model, route, revision)) as loader, \\
+             patch.object(bench, "read_audio", return_value=([0.0] * 16000, 1.0, {})), \\
+             patch.object(bench, "transcribe_candidate", return_value=("hello world", 0.1, None)):
+            summary = bench.run_benchmark(
+                self.rows, self.root, self.train_speakers, output,
+                ["omniasr_ctc_300m_v2"], bootstrap_replicates=20
+            )
+        self.assertEqual(loader.call_count, 1)
+        self.assertTrue(summary["metrics"]["omniasr_ctc_300m_v2"]["coverage_complete"])
+        self.assertEqual(summary["metrics"]["omniasr_ctc_300m_v2"]["macro_WER"], 0.0)
+        self.assertEqual(summary["model_revisions"]["omniasr_ctc_300m_v2"], revision)
+        self.assertEqual(len((output / "hypotheses.jsonl").read_text(encoding="utf-8").splitlines()), 8)
 
     def test_partial_coverage_is_not_misreported_as_four_language_macro(self):
         rows = []
