@@ -156,3 +156,28 @@ Pravega's micro WER was 20.59%, micro CER 6.73%, macro CER 6.81%, and average in
 ### Next challenger: Whisper large-v3-turbo
 
 The runner now includes `openai/whisper-large-v3-turbo` at immutable revision `41f01f3fe87f28c78e2fbf8b568835947dd65ed9` (MIT). It is an approximately 809M-parameter multilingual encoder-decoder and runs on the same four-language FLEURS validation reservoir, but only on Assamese, Bengali and Hindi because the upstream Whisper tokenizer does not include Odia/Oriya. Its partial-coverage output must be compared only on those three shared languages; no four-language macro is reported. The model adapter explicitly supplies Whisper's language and transcription-task prompt.
+
+### Third-party Indic challenger: Vakya / Hima-ASR — implemented, terms-gated
+
+The FLEURS runner includes an ASR-only adapter for `ashishkblink/vakya-asr` at immutable revision `3841cd6e8b38a7f1866a4be6bb5e5baa6ccbf2e0`. It declares Assamese, Bengali, Hindi and Odia support and accepts 16 kHz audio arrays with explicit language codes `as`, `bn`, `hi`, `or`, native-script output and batch size 1. The optional speech-decision head is not used. The model card describes a 0.46B ASR model and reports its own 12-language FLEURS TEST average WER of 12.7%; that is publisher self-evaluation, not a SOVEREIGN reproduction and not directly comparable to our validation metrics.
+
+**License gate:** Hugging Face identifies the repository licence as `apache-2.0-and-gemma`. The model combines Apache-2.0 Hima components and Qwen3-ASR audio encoder with a Gemma 3 270M-derived text decoder. The latter is subject to Google Gemma Terms, NOTICE and prohibited-use restrictions. Public availability does not remove those terms. The runner therefore:
+- excludes `vakya_hima_asr` from its default model list;
+- refuses to load it unless the operator explicitly passes `--allow-gemma-derived-vakya`;
+- records the operator's terms-review attestation in the output summary;
+- keeps this adapter benchmark-only until the account holder has reviewed the current Gemma Terms and model NOTICE.
+
+The adapter loads pinned custom remote code via `trust_remote_code=True`; the ASR model/config source was inspected at the exact pinned revision. Do not redistribute its weights, fine-tune for release or deploy commercially until the full Gemma conditions are reviewed. The FLEURS workflow does not include Vakya automatically.
+
+After the account holder reviews the current Gemma Terms and NOTICE for this intended evaluation, run:
+
+    python experiments/run_fleurs_validation_four_language.py \
+      --out-dir runs/fleurs-validation-vakya \
+      --models pravega_beam vakya_hima_asr \
+      --sample-count-per-language 30 \
+      --seed 20261229 \
+      --threads 4 \
+      --bootstrap-replicates 2000 \
+      --allow-gemma-derived-vakya
+
+The gate flag is an operator attestation; it does not accept terms on the account holder's behalf. Until that review is complete, do not run this command or download/use the checkpoint.
