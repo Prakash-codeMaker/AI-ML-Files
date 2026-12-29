@@ -67,8 +67,9 @@ All model revisions and runtime commits must be copied from the competitive regi
 - Runner: `experiments/indic_diarbench_preflight.py`.
 - Tests: `experiments/test_indic_diarbench_preflight.py`.
 - Workflow: `.github/workflows/sovereign-indic-diarbench-preflight.yml`.
-- Preflight inspects up to three rows per language config using streaming and undecoded audio. It verifies the row and nested transcript field contract, timestamp shape, source-condition labels and recording-group field. It never stores audio or transcript values.
-- The preflight must pass before an evaluator is written or any model inference begins. If the real row schema differs from the documented card, update the protocol and tests first; do not patch around malformed rows or switch revisions.
+- Preflight inspects only the immutable repository/config metadata and Parquet feature metadata via the dataset builder. It verifies all 22 language configuration names, the four target configurations, that the only declared split is `test`, the required top-level features, the nested speaker-attributed transcript fields and the audio feature metadata. It does **not** iterate the test split, read test rows, decode audio, or materialize transcript values.
+- The preflight must pass before an evaluator is written or any model inference begins. The public card declares a test-only split; do not invent or fall back to a `train` split. If the pinned feature metadata differs from the documented card, update the protocol and tests first; do not read rows to patch around the mismatch or switch revisions.
+- Unit tests use synthetic feature metadata and verify that no row values or identifiers are emitted. The GitHub artifact stores only configuration names, feature names/types, declared split names and metadata-level counts/bytes.
 
 ## Decision rule
 
