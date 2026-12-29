@@ -31,10 +31,14 @@ def read_language_manifests(
     *,
     expected_split: str,
     require_audio: bool,
+    audio_root: Path | None = None,
 ) -> tuple[list[str], dict[str, int], set[str]]:
     if expected_split not in {"train", "validation"}:
         raise ValueError("Only train and validation manifests are permitted.")
     manifest_dir = manifest_dir.expanduser().resolve()
+    if require_audio and audio_root is None:
+        raise ValueError("audio_root is required when require_audio=True.")
+    resolved_audio_root = audio_root.expanduser().resolve() if audio_root is not None else None
     paths: list[str] = []
     counts: dict[str, int] = {}
     audio_hashes: set[str] = set()
@@ -72,17 +76,33 @@ def read_language_manifests(
                 if isinstance(duration, bool) or not isinstance(duration, (int, float)) or duration <= 0:
                     raise ValueError(f"Invalid duration in {path}:{line_number}")
 
-                audio_path = Path(str(row.get("audio_filepath", "")))
-                if not str(row.get("audio_filepath", "")):
+                audio_path_value = str(row.get("audio_filepath", ""))
+                if not audio_path_value:
                     raise ValueError(f"Missing audio_filepath in {path}:{line_number}")
-                if require_audio and not audio_path.is_file():
-                    raise FileNotFoundError(f"Missing staged audio file in {path}:{line_number}")
+                audio_path = Path(audio_path_value).expanduser().resolve()
 
                 digest = row.get("audio_sha256")
                 if not isinstance(digest, str) or not SHA_RE.fullmatch(digest):
                     raise ValueError(f"Invalid audio SHA-256 in {path}:{line_number}")
                 if digest in audio_hashes:
                     raise ValueError(f"Duplicate audio SHA-256 within {expected_split}: {digest}")
+
+                if require_audio:
+                    if not audio_path.is_file():
+                        raise FileNotFoundError(f"Missing staged audio file in {path}:{line_number}")
+                    try:
+                        audio_path.relative_to(resolved_audio_root)
+                    except ValueError as exc:
+                        raise ValueError(
+                            f"Audio path escapes staged audio root in {path}:{line_number}"
+                        ) from exc
+                    actual_digest = hashlib.sha256(audio_path.read_bytes()).hexdigest()
+                    if actual_digest != digest:
+                        raise ValueError(
+                            f"Audio SHA-256 mismatch in {path}:{line_number}: "
+                            f"manifest={digest}, actual={actual_digest}"
+                        )
+
                 audio_hashes.add(digest)
                 count += 1
 
@@ -99,12 +119,13 @@ def validate_pilot_manifests(
     validation_dir: Path,
     *,
     require_audio: bool,
+    audio_root: Path | None = None,
 ) -> dict:
     train_paths, train_counts, train_hashes = read_language_manifests(
-        train_dir, expected_split="train", require_audio=require_audio
+        train_dir, expected_split="train", require_audio=require_audio, audio_root=audio_root
     )
     validation_paths, validation_counts, validation_hashes = read_language_manifests(
-        validation_dir, expected_split="validation", require_audio=require_audio
+        validation_dir, expected_split="validation", require_audio=require_audio, audio_root=audio_root
     )
     overlap = train_hashes.intersection(validation_hashes)
     if overlap:
@@ -275,6 +296,7 @@ def main() -> None:
     parser.add_argument("--train-manifest-dir", type=Path, required=True)
     parser.add_argument("--validation-manifest-dir", type=Path, required=True)
     parser.add_argument("--checkpoint", type=Path)
+    parser.add_argument("--audio-root", type=Path, required=True)
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--execute", action="store_true")
@@ -295,6 +317,7 @@ def main() -> None:
         args.train_manifest_dir,
         args.validation_manifest_dir,
         require_audio=True,
+        audio_root=args.audio_root,
     )
     print(json.dumps({
         "preflight_status": "passed",
