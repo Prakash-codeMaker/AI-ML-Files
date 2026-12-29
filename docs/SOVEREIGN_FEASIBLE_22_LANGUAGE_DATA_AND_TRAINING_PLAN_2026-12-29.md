@@ -299,3 +299,10 @@ FLEURS is the first permitted multi-language supervised track to stage while gat
 - Before actual fine-tuning, build a larger streaming manifest from the full publisher `train` split and a bounded speaker-disjoint `validation` manifest. Keep all official `test` examples untouched. Apply FLEURS attribution and preserve the exact dataset revision.
 
 Implementation files: `experiments/fleurs14_manifest_contract.py`, `experiments/prepare_fleurs14_manifest.py`, `experiments/test_fleurs14_manifest_contract.py`; CI: `.github/workflows/sovereign-fleurs14-data-smoke.yml`.
+## FLEURS14 data plumbing — verified smoke result (29 December 2026)
+
+Actions run [52558363069](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52558363069) passed on the pinned FLEURS revision. It streamed and decoded 2 TRAIN utterances per each of the 14 supported languages (28 examples total; 0.092216 audio hours) and created ephemeral 16 kHz WAVs plus NeMo-format language-specific manifests.
+
+The workflow's final verification passed: all 14 languages present, exactly two examples each, each manifest row uses the expected short `lang` key and pinned source revision, each referenced WAV exists, and every row is labelled `source_split=train`. The publisher `test` split was not accessed; no audio, transcripts, manifests or dataset rows were uploaded. This is a data plumbing smoke test—not a full 140-hour ingest, not model training and not an ASR quality result.
+
+Next: complete the stricter preflight checks (recompute audio SHA-256 and confine every file path to the staged audio root), then build a bounded larger train/validation sample for a real CUDA training experiment. Do not use FLEURS publisher `test` for tuning or selection.
