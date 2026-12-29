@@ -86,10 +86,17 @@ jobs:
               "/tmp/sovereign-diarbench-model-preflight/model-preflight.json"
           ).read_text())
           assert summary["status"] == "passed"
-          assert summary["dataset_rows_read"] == 0
+          assert summary["dataset_split_rows_read"] == 0
           assert summary["dataset_audio_downloaded"] is False
           assert summary["dataset_transcripts_read"] is False
-          print("Synthetic-silence model preflight passed; publisher TEST remains unopened.")
+          assert summary["torch_cuda_built"] is False
+          assert summary["torch_cuda_available"] is False
+          assert summary["onnx_session_providers"], "No ONNX sessions were recorded."
+          assert all(
+              providers == ["CPUExecutionProvider"]
+              for providers in summary["onnx_session_providers"].values()
+          ), summary["onnx_session_providers"]
+          print("Synthetic-silence model preflight passed; all ONNX sessions used CPUExecutionProvider; publisher TEST remains unopened.")
           PY
       - name: Upload model-cache manifest only
         if: always()
