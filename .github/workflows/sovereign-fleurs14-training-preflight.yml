@@ -6,6 +6,8 @@ on:
       - sovereign-frontier-research-2026-12-29
     paths:
       - "experiments/train_fleurs14_hybrid_pilot.py"
+      - "experiments/prepare_fleurs14_manifest.py"
+      - "experiments/test_fleurs14_manifest_contract.py"
       - "experiments/test_train_fleurs14_hybrid_pilot.py"
       - "experiments/kaggle_free_gpu_fleurs14_600m_smoke.ipynb"
       - "experiments/portable_gpu_fleurs14_600m_smoke.ipynb"
