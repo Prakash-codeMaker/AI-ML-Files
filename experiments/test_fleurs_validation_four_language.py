@@ -383,13 +383,13 @@ class FleursValidationBenchmarkTests(unittest.TestCase):
         self.assertNotIn("gemini_transcribe_1", bench.DEFAULT_MODEL_NAMES)
 
     def test_gemini_api_requires_explicit_paid_api_opt_in(self):
-        with tempfile.TemporaryDirectory() as tmp, \\
-             patch.dict("os.environ", {"GEMINI_API_KEY": "test-key"}):
-            with self.assertRaisesRegex(ValueError, "paid external API"):
-                bench.run_benchmark(
-                    {}, {}, Path(tmp) / "out", ["gemini_transcribe_1"],
-                    sample_count=1, seed=1,
-                )
+        with tempfile.TemporaryDirectory() as tmp:
+            with patch.dict("os.environ", {"GEMINI_API_KEY": "test-key"}):
+                with self.assertRaisesRegex(ValueError, "paid external API"):
+                    bench.run_benchmark(
+                        {}, {}, Path(tmp) / "out", ["gemini_transcribe_1"],
+                        sample_count=1, seed=1,
+                    )
 
     def test_gemini_transcribe_uses_verbatim_mode_and_indic_language_hint(self):
         class FakeSoundFile:
