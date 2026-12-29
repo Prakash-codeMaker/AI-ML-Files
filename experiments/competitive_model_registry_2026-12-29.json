@@ -280,7 +280,55 @@
       "source_urls": [
         "https://huggingface.co/blackorbs/sravaani-1.5-sherpa-onnx"
       ],
-      "next_action": "Keep as fast CPU baseline; do not infer quality on its eight-language subset as all-22 coverage."
+      "next_action": "Retain as an eight-language latency baseline only, not as the accuracy teacher. Official SraVaani 1.5 checkpoint must be evaluated as a distinct artifact after the account holder reviews the current access gate.",
+      "observed_dev_screen_100_clip": {
+        "run_id": 52519216815,
+        "dataset": "google/fleurs",
+        "dataset_revision": "70bb2e84b976b7e960aa89f1c648e09c59f894dd",
+        "split": "validation",
+        "clips_per_language": 100,
+        "pravega_total_clips": 400,
+        "sravaani_matched_clips": 200,
+        "uncertainty": "5000 paired sentence-group bootstrap; FLEURS ids are not speakers; not speaker-disjoint",
+        "per_language_WER_percent": {
+          "bengali": {
+            "pravega": 18.77,
+            "sravaani_sherpa_int8": 23.62
+          },
+          "hindi": {
+            "pravega": 16.64,
+            "sravaani_sherpa_int8": 19.56
+          }
+        },
+        "per_language_CER_percent": {
+          "bengali": {
+            "pravega": 5.75,
+            "sravaani_sherpa_int8": 10.39
+          },
+          "hindi": {
+            "pravega": 7.7,
+            "sravaani_sherpa_int8": 16.41
+          }
+        },
+        "shared_language_macro_WER_percent": {
+          "pravega": 17.705,
+          "sravaani_sherpa_int8": 21.59
+        },
+        "paired_pravega_minus_sravaani_improvement_pp": -3.8825,
+        "paired_sentence_group_bootstrap_95_ci_pp": [
+          -6.0278,
+          -1.9293
+        ],
+        "mean_RTF": {
+          "pravega": 0.2493,
+          "sravaani_sherpa_int8": 0.1172
+        },
+        "mean_latency_seconds": {
+          "pravega": 2.9284,
+          "sravaani_sherpa_int8": 1.4062
+        },
+        "interpretation": "The third-party Sherpa INT8 conversion is ~2.13x faster but 3.88 WER pp worse on the matched Bengali/Hindi subset; CI excludes zero in the direction favouring Pravega. Do not conflate with official SraVaani 1.5 TorchScript/ONNX distributions or Q8 GGUF conversion."
+      }
     },
     {
       "id": "pravega-streaming",
@@ -1020,7 +1068,7 @@
         },
         "interpretation": "Both heads have better four-language macro WER point estimates than Pravega with 1.9-2.9x lower mean RTF on this sample, but paired intervals cross zero. CTC has lower CER than Pravega; RNNT has slightly higher macro CER. Odia is a CTC weak spot; RNNT improves it. Not a statistically decisive universal winner."
       },
-      "next_action": "Complete the main-branch regression CI, then use the explicit CTC/RNNT modes on real laptop CPUs. Keep the existing fast/streaming/balanced/accuracy default route unchanged. Test peak RAM, cold-start, p95 latency and long-form conversational/code-switched speech before promoting.",
+      "next_action": "Expand to many recording sessions/speakers with verified transcripts and word-level code-switch labels. Use CTC as leading CPU challenger for data collection/error analysis, but do not tune or route based on the 41-segment smoke test.",
       "implemented_adapter": {
         "benchmark_runner": "experiments/run_fleurs_validation_four_language.py",
         "local_cpu_cli": "sovereign_fast/transcribe.py",
@@ -1042,6 +1090,96 @@
         "pinned_revision": "9c590ef62f537c30de47df62e525539938549f13",
         "defaults_changed": false,
         "cache_only_flag": "--offline"
+      },
+      "observed_natural_speech_smoke": {
+        "run_id": 52521591730,
+        "dataset": "eQOURSE/multilingual-speech",
+        "metadata_revision": "68de945ebf85bf150419a895a3ee9653d9372020",
+        "audio_revision": "ce601c80f7061172080ebebe4713697c563cf2d1",
+        "license": "CC-BY-4.0",
+        "source_recordings_per_language": 1,
+        "segments_per_language": {
+          "assamese": 9,
+          "bengali": 11,
+          "hindi": 12,
+          "odia": 9
+        },
+        "total_segments": 41,
+        "total_audio_seconds": 270,
+        "split": "no publisher train/dev/test split; one conversation recording per language",
+        "uncertainty": "descriptive only; no speaker-cluster CI; not speaker-disjoint",
+        "metrics": {
+          "pravega_beam": {
+            "macro_WER_percent": 63.4423,
+            "macro_CER_percent": 51.9811,
+            "micro_WER_percent": 64.4991,
+            "micro_CER_percent": 52.2523,
+            "mean_RTF": 0.25294,
+            "per_language_WER_percent": {
+              "assamese": 41.8,
+              "bengali": 87.39,
+              "hindi": 76.04,
+              "odia": 48.53
+            }
+          },
+          "indicconformer_ctc": {
+            "macro_WER_percent": 55.7972,
+            "macro_CER_percent": 40.5184,
+            "micro_WER_percent": 56.942,
+            "micro_CER_percent": 40.8177,
+            "mean_RTF": 0.15369,
+            "per_language_WER_percent": {
+              "assamese": 32.79,
+              "bengali": 73.95,
+              "hindi": 67.19,
+              "odia": 49.26
+            }
+          },
+          "indicconformer_rnnt": {
+            "macro_WER_percent": 56.6677,
+            "macro_CER_percent": 42.9793,
+            "micro_WER_percent": 57.1178,
+            "micro_CER_percent": 43.2086,
+            "mean_RTF": 0.21793,
+            "per_language_WER_percent": {
+              "assamese": 34.43,
+              "bengali": 72.27,
+              "hindi": 60.42,
+              "odia": 59.56
+            }
+          },
+          "sravaani15_gguf_q8": {
+            "macro_WER_percent": 69.7455,
+            "macro_CER_percent": 64.9029,
+            "micro_WER_percent": 69.9473,
+            "micro_CER_percent": 64.9342,
+            "mean_RTF": 0.11323,
+            "per_language_WER_percent": {
+              "assamese": 67.21,
+              "bengali": 80.67,
+              "hindi": 74.48,
+              "odia": 56.62
+            }
+          }
+        },
+        "code_switch_proxy": {
+          "heuristic": "reference segment contains at least one Latin-script character; not token-level language identification",
+          "segments": 13,
+          "total_segments": 41,
+          "per_model_WER_percent": {
+            "pravega_beam": 92.47,
+            "indicconformer_ctc": 82.01,
+            "indicconformer_rnnt": 74.9,
+            "sravaani15_gguf_q8": 92.47
+          },
+          "per_model_CER_percent": {
+            "pravega_beam": 87.76,
+            "indicconformer_ctc": 69.48,
+            "indicconformer_rnnt": 63.45,
+            "sravaani15_gguf_q8": 91.64
+          }
+        },
+        "interpretation": "IndicConformer CTC is descriptively strongest overall on this tiny natural-speech smoke test and faster than Pravega; RNNT is stronger WER on Bengali/Hindi point estimates. The sample has only one recording per language and no independent speaker/recording partition, so do not treat the ranking as reliable or claim code-switch superiority. All systems struggle badly, especially on Latin-script-present segments."
       }
     },
     {
@@ -1178,7 +1316,64 @@
         "status": "matched four-language FLEURS CPU benchmark completed; local CLI integration remains optional follow-up",
         "default_routing_changed": false
       },
-      "next_action": "Retain as compact fast CPU alternative. Before CLI promotion, package transcribe.cpp as an optional local C++ build, verify Windows CPU build, measure peak RAM/cold-start and long-form limitations, and run conversational/code-switch tests. Keep separate from official SraVaani 1.5 checkpoints and from the eight-language Sherpa conversion."
+      "next_action": "Retain as compact fast CPU alternative. Before CLI promotion, package transcribe.cpp as an optional local C++ build, verify Windows CPU build, measure peak RAM/cold-start and long-form limitations, and run conversational/code-switch tests. Keep separate from official SraVaani 1.5 checkpoints and from the eight-language Sherpa conversion.",
+      "observed_natural_speech_smoke": {
+        "run_id": 52521591730,
+        "dataset": "eQOURSE/multilingual-speech",
+        "recordings_per_language": 1,
+        "total_segments": 41,
+        "macro_WER_percent": 69.7455,
+        "macro_CER_percent": 64.9029,
+        "mean_RTF": 0.11323,
+        "uncertainty": "descriptive, one conversation recording per language; no speaker-disjoint inference",
+        "interpretation": "Fastest option but highest macro WER/CER among tested systems in this small conversational smoke test. Do not present the Q8 GGUF conversion as accurate conversation ASR."
+      }
+    },
+    {
+      "id": "pravega-beam-lm",
+      "model_ids": [
+        "dheeyantra/pravega-streaming-asr-v1"
+      ],
+      "family": "Pravega v1 language-conditioned beam+LM",
+      "role": [
+        "matched_accuracy_baseline",
+        "indic_conversational_cpu_baseline"
+      ],
+      "architecture": "Language-conditioned ASR runtime with beam decoder and associated language model.",
+      "parameters": null,
+      "coverage": {
+        "languages": 12,
+        "detail": "SOVEREIGN CLI currently maps 12 Indic languages; this four-language study measures Assamese, Bengali, Hindi and Odia."
+      },
+      "outputs": [
+        "native_script_transcription"
+      ],
+      "capabilities": [
+        "offline_cpu",
+        "language_conditioned",
+        "beam_decoder",
+        "language_model"
+      ],
+      "license": {
+        "declared": "verify per model and LM component before redistribution",
+        "category": "review_required",
+        "access": "Public model assets via Hugging Face",
+        "project_decision": "retain as research baseline; verify model/LM provenance and redistribution rights before bundled release"
+      },
+      "source_urls": [
+        "https://huggingface.co/dheeyantra/pravega-streaming-asr-v1"
+      ],
+      "observed_natural_speech_smoke": {
+        "run_id": 52521591730,
+        "dataset": "eQOURSE/multilingual-speech",
+        "recordings_per_language": 1,
+        "total_segments": 41,
+        "macro_WER_percent": 63.4423,
+        "macro_CER_percent": 51.9811,
+        "mean_RTF": 0.25294,
+        "uncertainty": "descriptive, one recording per language; not speaker-disjoint"
+      },
+      "next_action": "Retain as current local CPU baseline while expanding recording-disjoint conversational data; do not infer streaming performance from this beam+LM batch result."
     }
   ],
   "required_protocol": [
