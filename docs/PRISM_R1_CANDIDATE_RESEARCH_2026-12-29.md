@@ -12,7 +12,7 @@ The historical PRISM design notes describe language-conditioned grapheme residua
 
 1. \`grapheme_residuals.py\` accepts DEV predictions only. It requires one \`dataset_id\`, immutable 40-character \`dataset_revision\`, verified \`speaker_scope\` (\`global\` or \`language\`), and HMAC-SHA256 speaker pseudonyms. Text is NFC-normalized, segmented into Unicode extended grapheme clusters, and deterministically aligned.
 2. The residual profile contains only the pseudonymized DEV speaker inventory, not raw speaker IDs, paths or audio.
-3. \`residual_sampler.py\` accepts TRAIN rows only and requires the exact same dataset ID/revision. It rejects any TRAIN speaker HMAC that appears in DEV, as well as a revision mismatch.
+3. \`residual_sampler.py\` accepts TRAIN rows only and requires the exact same dataset ID/revision and speaker scope. It rejects any TRAIN speaker HMAC that appears in DEV, as well as a revision mismatch.
 4. Base language mass is proportional to square-root licensed TRAIN hours. A bounded per-example boost uses DEV grapheme residual risk. Within each language, speaker and repeated-exact-phrase group-mass caps are applied iteratively.
 5. The final output reports both concentration constraints, cap iteration counts, effective sample size and realized language mass. A trainer must reject the weights when \`all_concentration_caps_satisfied\` is false.
 
