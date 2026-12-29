@@ -25,6 +25,10 @@ from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any, Mapping
 
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
 from experiments.indic_diarbench_contract import (
     crop_bounds as contract_crop_bounds,
     classify_segments as contract_classify_segments,
@@ -32,10 +36,6 @@ from experiments.indic_diarbench_contract import (
     validate_row as contract_validate_row,
     validate_segments as contract_validate_segments,
 )
-
-ROOT = Path(__file__).resolve().parents[1]
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
 
 DATASET_ID = "sarvamai/indic-diarbench"
 DATASET_REVISION = "2edac741ebf5aa3b669dfef9a584ddb344d210e4"
