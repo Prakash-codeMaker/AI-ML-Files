@@ -85,20 +85,21 @@ def _load_exclusion_ledger(path: Path) -> tuple[dict, dict[str, set[str]], dict[
             groups[language] = checked
         return groups
 
-    validation = load_groups("validation_exposed_audio_sha256_by_language")
+    validation = load_groups("validation_exposed_audio_hashes_by_language")
     publisher_test = load_groups("publisher_test_exposed_audio_sha256_by_language")
     return ledger, validation, publisher_test
 
 
 def is_excluded_source_audio(
     source_hash: str,
+    waveform_hash: str,
     previous_validation_hashes: set[str],
     publisher_test_hashes: set[str],
 ) -> str | None:
-    """Return the exposure class to exclude, or None when a row is eligible."""
-    if source_hash in publisher_test_hashes:
+    """Match either original-file hashes or legacy decoded-waveform hashes."""
+    if source_hash in publisher_test_hashes or waveform_hash in publisher_test_hashes:
         return "publisher_test"
-    if source_hash in previous_validation_hashes:
+    if source_hash in previous_validation_hashes or waveform_hash in previous_validation_hashes:
         return "previous_validation"
     return None
 
@@ -176,6 +177,7 @@ def materialize(
         count = 0
         seconds = 0.0
         seen_source_hashes: set[str] = set()
+        seen_waveform_hashes: set[str] = set()
         seen_wav_hashes: set[str] = set()
         excluded_previous_validation = 0
         excluded_publisher_test = 0
@@ -186,8 +188,15 @@ def materialize(
             for row in dataset:
                 checked = validate_row(row, config_name, split)
                 source_hash = source_audio_sha256(row["audio"])
+                waveform = _audio_16k(row["audio"])
+                waveform_hash = hashlib.sha256(
+                    np.ascontiguousarray(waveform, dtype=np.float32).tobytes()
+                ).hexdigest()
                 exposure_class = is_excluded_source_audio(
-                    source_hash, previous_validation_hashes, publisher_test_hashes
+                    source_hash,
+                    waveform_hash,
+                    previous_validation_hashes,
+                    publisher_test_hashes,
                 )
                 if exposure_class == "publisher_test":
                     excluded_publisher_test += 1
@@ -195,9 +204,8 @@ def materialize(
                 if exposure_class == "previous_validation":
                     excluded_previous_validation += 1
                     continue
-                if source_hash in seen_source_hashes:
+                if source_hash in seen_source_hashes or waveform_hash in seen_waveform_hashes:
                     continue
-                waveform = _audio_16k(row["audio"])
                 duration = len(waveform) / 16000.0
                 if not (0.2 <= duration <= 30.0):
                     continue
@@ -208,6 +216,7 @@ def materialize(
                     wav_path.unlink(missing_ok=True)
                     continue
                 seen_source_hashes.add(source_hash)
+                seen_waveform_hashes.add(waveform_hash)
                 seen_wav_hashes.add(audio_sha)
                 item = {
                     "audio_filepath": str(wav_path),
@@ -217,6 +226,7 @@ def materialize(
                     "id": checked["sample_id"],
                     "audio_sha256": audio_sha,
                     "source_audio_sha256": source_hash,
+                    "source_waveform_sha256": waveform_hash,
                     "exclusion_ledger_sha256": ledger_sha256,
                     "dataset": DATASET_ID,
                     "dataset_revision": DATASET_REVISION,
@@ -238,6 +248,7 @@ def materialize(
             "manifest": str(manifest_path),
             "unique_audio_hashes": len(seen_wav_hashes),
             "unique_source_audio_hashes": len(seen_source_hashes),
+            "unique_source_waveform_hashes": len(seen_waveform_hashes),
             "excluded_previous_validation_rows": excluded_previous_validation,
             "excluded_publisher_test_rows": excluded_publisher_test,
             "nemo_language_key": language_key(config_name),
@@ -254,7 +265,7 @@ def materialize(
         x["excluded_publisher_test_rows"] for x in report["languages"].values()
     )
     report["nemo_manifest_contract"] = (
-        "audio_filepath,duration,text,lang,audio_sha256,source_audio_sha256,exclusion_ledger_sha256"
+        "audio_filepath,duration,text,lang,audio_sha256,source_audio_sha256,source_waveform_sha256,exclusion_ledger_sha256"
     )
     return report
 
