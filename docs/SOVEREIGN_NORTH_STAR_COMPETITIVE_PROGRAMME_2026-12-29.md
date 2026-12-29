@@ -179,3 +179,24 @@ First benchmark frozen pretrained candidates. Then choose the best legally usabl
 - Open ASR Leaderboard: https://huggingface.co/datasets/hf-audio/open-asr-leaderboard
 
 **North-star decision:** SOVEREIGN is now an Indian multilingual, real-world speech frontier programme first — not a Tamil-only CTC project. We will earn the word "best" with direct, fair, speaker-disjoint, multi-domain results, then extend the strongest verified system to broader multilingual speech.
+
+
+## 10. First empirical four-language development screen — 29 December 2026
+
+The first completed same-audio FLEURS validation screen is GitHub Actions run [52466906772](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52466906772). It used the pinned FLEURS validation revision `70bb2e84b976b7e960aa89f1c648e09c59f894dd`, 30 recordings per language (120 total), and pinned Pravega, SraVaani INT8 and OmniASR CTC-300M v2 checkpoints.
+
+| Model | Assamese WER | Bengali WER | Hindi WER | Odia WER | Macro WER |
+|---|---:|---:|---:|---:|---:|
+| Pravega beam+LM | 21.79% | 21.50% | 15.93% | 23.79% | **20.75%** |
+| OmniASR CTC-300M v2 | 44.51% | 40.50% | 28.39% | 58.92% | 43.08% |
+| SraVaani INT8 | unsupported | 23.83% | 16.88% | unsupported | not reported |
+
+Pravega's micro-WER was 20.59%, micro-CER 6.73%, macro-CER 6.81%, and mean CPU RTF about 0.112. SraVaani was 1.64 absolute WER points worse than Pravega on the same Bengali/Hindi subset; its paired sentence-group interval crossed zero (−3.99 to +0.64 points for Pravega minus SraVaani). OmniASR was 22.33 WER points worse in four-language macro score; its paired sentence-group interval was −25.48 to −19.52 points.
+
+**Decision for this screen:** Pravega beam+LM is the best measured model on this small FLEURS validation sample. SraVaani remains a partial-coverage teacher/efficiency comparator. OmniASR remains a broad-coverage baseline, but this particular checkpoint/inference configuration is not currently competitive for accuracy on these four languages. This does not establish universal ranking or generalisation to natural conversational speech.
+
+### Next general multilingual challenger
+
+The next implementation adds `openai/whisper-large-v3-turbo` at pinned revision `41f01f3fe87f28c78e2fbf8b568835947dd65ed9` (MIT). Upstream Whisper tokenizer support includes Assamese, Bengali and Hindi but not Odia/Oriya. It will therefore be evaluated on the same 90 clips in those three languages, with explicit language prompts and partial-coverage reporting. No Odia score or four-language macro will be fabricated. The model is approximately 809M parameters and is a useful speed/quality challenger, not yet an assumed improvement.
+
+FLEURS does not provide reliable speaker IDs in this project representation. Its uncertainty uses sentence-group bootstrap, not speaker-cluster bootstrap. This is read-speech development evidence only; the speaker-safe Common Voice internal split and future natural-speech benchmark remain necessary before a SOVEREIGN release-quality claim.
