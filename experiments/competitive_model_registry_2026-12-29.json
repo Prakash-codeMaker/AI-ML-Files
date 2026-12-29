@@ -1594,22 +1594,28 @@
         "outputs": "float32 CTC logits [B,T,V+1]"
       },
       "implementation": {
-        "status": "research adapter to be added next; not yet benchmarked",
-        "cli_mode": "indicconformer-120m",
-        "required_optional_packages": [
-          "librosa",
-          "onnxruntime",
-          "huggingface_hub"
-        ],
-        "languages": [
-          "as",
-          "bn",
-          "hi",
-          "or"
-        ],
-        "model_loading": "lazy per-language ONNX session, release previous session on language switch to cap resident memory"
+        "status": "implemented_in_cpu_cli_and_matched_fleurs_runner; CI regression and real benchmark pending",
+        "cli_file": "sovereign_fast/transcribe.py",
+        "runtime_file": "sovereign_fast/indicconformer_120m_onnx.py",
+        "optional_requirements": "sovereign_fast/requirements-indicconformer-120m.txt",
+        "cli_mode": "--mode indicconformer-120m",
+        "runner_model": "indicconformer_120m_ctc",
+        "device": "CPUExecutionProvider only",
+        "preprocessing": "NeMo-compatible pre-emphasis and 80-bin log-mel, 16kHz mono",
+        "decoder": "Greedy CTC, blank ID = vocabulary length, BPE ▁ token space",
+        "loading": "Lazy per-language model + vocabulary, release previous session on language switch; one model resident at a time",
+        "default_routing_changed": false,
+        "tests": [
+          "pinned repository revision",
+          "12 language aliases",
+          "preprocessing parameters",
+          "CTC blank/repeat decoding",
+          "CPU provider enforcement",
+          "language-session lazy loading",
+          "same-audio FLEURS runner dispatch"
+        ]
       },
-      "next_action": "Implement a pinned lazy-loading CPU adapter and exact NeMo preprocessor, then evaluate against Pravega and IndicConformer-600M on the same audio hashes. Measure RSS, cold-start, model download size, RTF and latency. Do not assume 120M has better accuracy or lower resident memory until measured."
+      "next_action": "Complete 120M runtime CI, then run the separate optional matched FLEURS CPU comparison on the same deterministic 30 clips/language as Pravega and 600M. Report actual model-file sizes, per-language cold load, RSS/peak memory, RTF, WER and CER. Keep this mode opt-in until evidence is complete."
     }
   ],
   "required_protocol": [
