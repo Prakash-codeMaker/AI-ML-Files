@@ -172,3 +172,18 @@ Before a first training job:
 7. only then scale the data or consider GPU training.
 
 The goal is not to start training quickly at any cost. It is to make the first training run scientifically useful and prevent a large run on leaky or unsuitable pseudo-labels.
+
+
+## DEV reliability export
+
+Use `experiments/export_teacher_reliability.py` to compute the reliability JSON from canonical speaker-disjoint DEV rows and exact matched DEV predictions. The exporter verifies that each HMAC speaker pseudonym appears in only one of train/dev/test, requires one immutable dataset revision, reads transcript references only from DEV rows, and rejects any prediction associated with a TEST audio hash.
+
+```bash
+python experiments/export_teacher_reliability.py \
+  --manifest /data/canonical_manifest.jsonl \
+  --predictions /data/dev_teacher_predictions.jsonl \
+  --out /data/dev_teacher_reliability.json \
+  --min-dev-clips 20
+```
+
+The exporter requires at least two calibrated teacher systems for every emitted language. It writes WER, CER, clip count and unique-speaker count without exporting raw speaker identifiers. Do not set `speaker_disjoint=true` by hand or reuse Run 10's FLEURS clip-level validation results as if they were speaker-disjoint.
