@@ -404,11 +404,17 @@ def _transcribe_whisper(model_pack, audio, language: str):
 
 
 def _load_gemini():
-    """Create an explicitly opted-in Google Cloud GenAI client; this is not an open model."""
+    """Create an explicitly opted-in Google Cloud GenAI client; this is not an open model.
+
+    For testing, a Google Cloud API key is the simplest path. For production-style
+    local execution, Application Default Credentials (ADC) with a project works.
+    """
+    api_key = os.environ.get("GOOGLE_API_KEY") or os.environ.get("GEMINI_API_KEY")
     project = os.environ.get("GOOGLE_CLOUD_PROJECT")
-    if not project:
+    if not api_key and not project:
         raise RuntimeError(
-            "Set GOOGLE_CLOUD_PROJECT and configure Google Cloud Application Default Credentials."
+            "Set GOOGLE_API_KEY (or GEMINI_API_KEY), or set GOOGLE_CLOUD_PROJECT "
+            "and configure Google Cloud Application Default Credentials."
         )
     try:
         from google import genai
@@ -416,9 +422,16 @@ def _load_gemini():
         raise RuntimeError(
             "Install the optional dependency with: pip install -r experiments/requirements-gemini-api.txt"
         ) from exc
-    # This follows Google's documented enterprise client for Gemini Transcribe models.
-    location = os.environ.get("GOOGLE_CLOUD_LOCATION", "global")
-    return genai.Client(enterprise=True, project=project, location=location)
+
+    # Google documents enterprise=True with either a project-bound API key or ADC.
+    # Express-mode API keys can use generateContent without a project.
+    client_args = {"enterprise": True}
+    if api_key:
+        client_args["api_key"] = api_key
+    if project:
+        client_args["project"] = project
+        client_args["location"] = os.environ.get("GOOGLE_CLOUD_LOCATION", "global")
+    return genai.Client(**client_args)
 
 
 def _gemini_transcription_config(types, language: str):
@@ -518,10 +531,16 @@ def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, 
             "Gemini transcription is an external hosted API, not an open/downloadable model. "
             "Review API billing and data-handling terms, then pass --allow-gemini-api explicitly."
         )
-    if ({"gemini_transcribe_1", "gemini_35_transcribe"} & set(models)) and not os.environ.get("GOOGLE_CLOUD_PROJECT"):
+    has_google_api_key = bool(
+        os.environ.get("GOOGLE_API_KEY") or os.environ.get("GEMINI_API_KEY")
+    )
+    has_google_project = bool(os.environ.get("GOOGLE_CLOUD_PROJECT"))
+    if ({"gemini_transcribe_1", "gemini_35_transcribe"} & set(models)) and not (
+        has_google_api_key or has_google_project
+    ):
         raise ValueError(
-            "Set GOOGLE_CLOUD_PROJECT and configure Google Cloud Application Default Credentials "
-            "before invoking the external Gemini transcription benchmark."
+            "Set GOOGLE_API_KEY (or GEMINI_API_KEY), or set GOOGLE_CLOUD_PROJECT "
+            "and configure Google Cloud Application Default Credentials."
         )
     if "vakya_hima_asr" in models and not allow_gemma_derived_vakya:
         raise ValueError(
@@ -695,10 +714,10 @@ def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, 
                 "selected": "gemini_transcribe_1" in models,
                 "model_id": MODEL_GEMINI_ID,
                 "may_incur_charges": True,
-                "requires_google_cloud_project_and_adc": True,
+                "requires_api_key_or_google_cloud_project_adc": True,
                 "open_weights": False,
                 "mode": "VERBATIM",
-                "api": "Google GenAI GenerateContent API (Vertex AI enterprise client)",
+                "api": "Google GenAI GenerateContent API (enterprise client)",
                 "audio_sent_to_google": "only when explicitly selected and --allow-gemini-api is passed",
             } if "gemini_transcribe_1" in models else None,
             "gemini_35_transcribe": {
@@ -706,7 +725,7 @@ def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, 
                 "model_id": MODEL_GEMINI_35_ID,
                 "external_hosted_api": True,
                 "may_incur_charges": True,
-                "requires_google_cloud_project_and_adc": True,
+                "requires_api_key_or_google_cloud_project_adc": True,
                 "open_weights": False,
                 "mode": "VERBATIM",
                 "api": "Google GenAI GenerateContent API (Vertex AI enterprise client)",
@@ -764,7 +783,7 @@ def main() -> int:
     )
     parser.add_argument(
         "--allow-gemini-api", action="store_true",
-        help="Explicitly authorizes external Google Cloud GenAI requests for public FLEURS clips; may incur charges and requires GOOGLE_CLOUD_PROJECT plus Application Default Credentials.",
+        help="Explicitly authorizes external Google GenAI requests for public FLEURS clips; may incur charges and requires GOOGLE_API_KEY or GOOGLE_CLOUD_PROJECT plus ADC.",
     )
     parser.add_argument("--sample-count-per-language", type=int, default=30)
     parser.add_argument("--seed", type=int, default=20261229)
