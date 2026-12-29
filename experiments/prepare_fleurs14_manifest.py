@@ -189,6 +189,9 @@ def materialize(
         "split": split,
         "max_examples_per_language": max_examples_per_language,
         "publisher_test_split_accessed": False,
+        "publisher_test_split_materialized_or_audio_read": False,
+        "historical_publisher_test_exclusion_hash_metadata_loaded": True,
+        "historical_publisher_test_audio_or_text_read": False,
         "exclusion_ledger_sha256": ledger_sha256,
         "exclusion_ledger_counts": ledger.get("counts", {}),
         "global_validation_exposure_hash_count": len(validation_exposure_hashes_global),
@@ -342,6 +345,9 @@ def main() -> None:
         "total_excluded_publisher_test_rows": report["total_excluded_publisher_test_rows"],
         "exclusion_ledger_sha256": report["exclusion_ledger_sha256"],
         "publisher_test_split_accessed": False,
+        "publisher_test_split_materialized_or_audio_read": False,
+        "historical_publisher_test_exclusion_hash_metadata_loaded": True,
+        "historical_publisher_test_audio_or_text_read": False,
     }, indent=2, sort_keys=True))
 
 
