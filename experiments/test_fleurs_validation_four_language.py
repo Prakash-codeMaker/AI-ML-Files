@@ -711,8 +711,9 @@ class FleursValidationBenchmarkTests(unittest.TestCase):
                     return False
 
         class FakeConfig:
-            def __init__(self, ts_folder):
+            def __init__(self, ts_folder, onnx_intra_op_threads=1):
                 self.ts_folder = ts_folder
+                self.onnx_intra_op_threads = onnx_intra_op_threads
 
         class FakeModel:
             def __init__(self, config):
@@ -754,6 +755,7 @@ class FleursValidationBenchmarkTests(unittest.TestCase):
                 loaded = bench._load_indicconformer_int8(offline=False)
 
         self.assertTrue(loaded.evaluated)
+        self.assertEqual(loaded.config.onnx_intra_op_threads, 1)
         self.assertEqual(calls["repo_id"], bench.MODEL_INDICCONFORMER_ID)
         self.assertEqual(calls["revision"], bench.MODEL_INDICCONFORMER_REVISION)
         self.assertEqual(calls["repo_type"], "model")
@@ -898,6 +900,10 @@ class FleursValidationBenchmarkTests(unittest.TestCase):
         fake_transformers.AutoModel = object()
         fake_transformers.AutoConfig = object()
         fake_ort = types.ModuleType("onnxruntime")
+        fake_ort.SessionOptions = FakeOrt.SessionOptions
+        fake_ort.ExecutionMode = FakeOrt.ExecutionMode
+        fake_ort.GraphOptimizationLevel = FakeOrt.GraphOptimizationLevel
+        fake_ort.get_available_providers = FakeOrt.get_available_providers
         fake_ort.InferenceSession = FakeOrt.InferenceSession
         fake_hub = types.ModuleType("huggingface_hub")
         fake_hub.snapshot_download = lambda **_kwargs: None
