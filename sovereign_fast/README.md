@@ -52,6 +52,21 @@ The CLI reads WAV/FLAC, converts stereo to mono, resamples to 16 kHz, reports pr
 
 Use --offline after the models have been cached. Use --threads 2 or --threads 4 to tune CPU use for the target machine.
 
+## Optional low-parameter IndicConformer-120M CPU model
+
+An independent ~120M CTC ONNX checkpoint is available for twelve Indic languages. It is one ~470 MB ONNX file per language, with one language model loaded at a time. It runs on CPU and is licensed CC BY 4.0; preserve attribution.
+
+Install the optional dependencies:
+
+    python -m pip install -r sovereign_fast/requirements-base.txt
+    python -m pip install -r sovereign_fast/requirements-indicconformer-120m.txt
+
+Example:
+
+    python sovereign_fast/transcribe.py recording.wav --language Hindi --mode indicconformer-120m
+
+Supports Assamese, Bengali, Gujarati, Hindi, Kannada, Malayalam, Marathi, Odia, Punjabi, Tamil, Telugu and Urdu. The model is pinned to revision `16f1697d0631c9bb88e371fca24577efe0aa8617` and loads only the requested language. Its matched FLEURS accuracy/latency comparison is still running; do not treat its smaller size as evidence of better quality. See [120M CPU candidate report](../docs/SOVEREIGN_INDICCONFORMER_120M_CPU_CANDIDATE_2026-12-29.md).
+
 ## Evidence-based IndicContextEval preview route
 
 For an explicit preview based on the speaker-clustered IndicContextEval evaluation, run:
