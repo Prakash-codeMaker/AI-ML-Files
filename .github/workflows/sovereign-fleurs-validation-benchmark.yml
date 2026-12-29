@@ -238,6 +238,9 @@ jobs:
           retention-days: 30
 
 
+  # One-time opt-in CPU screen of the 12-language, per-language 120M CTC candidate.
+  # Triggered only by the exact commit message below or manual workflow_dispatch.
+
   indicconformer-120m-comparison:
     needs: validation-benchmark
     if: ${{ (github.event_name == 'workflow_dispatch' && inputs.run_indicconformer_120m_cpu == true) || (github.event_name == 'push' && github.event.head_commit.message == 'RUN SOVEREIGN INDICCONFORMER 120M CPU BENCHMARK') }}
