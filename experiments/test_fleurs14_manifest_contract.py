@@ -89,14 +89,18 @@ class Fleurs14ContractTests(unittest.TestCase):
             "dataset_revision": DATASET_REVISION,
             "validation_exposed_audio_hashes_by_language": {"as": [digest]},
             "publisher_test_exposed_audio_sha256_by_language": {"or": ["b" * 64]},
+            "validation_exposed_audio_hashes_global": [digest],
+            "publisher_test_exposed_audio_sha256_global": ["b" * 64],
         }
         with tempfile.TemporaryDirectory() as tmp:
             ledger_path = Path(tmp) / "ledger.json"
             ledger_path.write_text(json.dumps(document), encoding="utf-8")
-            ledger, validation, publisher_test = _load_exclusion_ledger(ledger_path)
+            ledger, validation, publisher_test, validation_global, publisher_test_global = _load_exclusion_ledger(ledger_path)
         self.assertEqual(ledger["schema_version"], "1.0")
         self.assertEqual(validation["as"], {digest})
         self.assertEqual(publisher_test["or"], {"b" * 64})
+        self.assertEqual(validation_global, {digest})
+        self.assertEqual(publisher_test_global, {"b" * 64})
 
     def test_legacy_waveform_hash_is_also_excluded(self):
         waveform_hash = "9" * 64
@@ -105,6 +109,27 @@ class Fleurs14ContractTests(unittest.TestCase):
                 "8" * 64, waveform_hash, {waveform_hash}, set()
             ),
             "previous_validation",
+        )
+
+    def test_cross_language_global_hashes_are_excluded(self):
+        validation_hash = "a" * 64
+        publisher_test_hash = "b" * 64
+        self.assertEqual(
+            is_excluded_source_audio(
+                "c" * 64, "d" * 64, set(), set(),
+                {validation_hash}, {publisher_test_hash}
+            ) if False else is_excluded_source_audio(
+                validation_hash, "e" * 64, set(), set(),
+                {validation_hash}, {publisher_test_hash}
+            ),
+            "previous_validation",
+        )
+        self.assertEqual(
+            is_excluded_source_audio(
+                "f" * 64, publisher_test_hash, set(), set(),
+                {validation_hash}, {publisher_test_hash}
+            ),
+            "publisher_test",
         )
 
     def test_validation_and_publisher_test_hashes_are_both_excluded(self):
