@@ -648,16 +648,21 @@ class FleursValidationBenchmarkTests(unittest.TestCase):
             for info in bench.LANGUAGES.values()
         }
         calls = []
-        with tempfile.TemporaryDirectory() as tmp, \\
-             patch.dict("sys.modules", {"torch": FakeTorch, "soundfile": SimpleNamespace()}), \\
-             patch.object(bench, "audio_to_array", return_value=np.zeros(16000, dtype=np.float32)), \\
-             patch.object(bench, "load_pravega", return_value=(object(), "local")) as load_pravega, \\
-             patch.object(bench, "transcribe_one", return_value=("sample transcript", 0.1, None)), \\
-             patch.object(bench, "_load_indicconformer_int8", return_value=object()) as load_indic, \\
-             patch.object(bench, "_transcribe_indicconformer_int8",
-                          side_effect=lambda _model, _audio, lang, dec: (
-                              calls.append((lang, dec)) or ("sample transcript", 0.1)
-                          )):
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.dict("sys.modules", {"torch": FakeTorch, "soundfile": SimpleNamespace()}),
+            patch.object(bench, "audio_to_array", return_value=np.zeros(16000, dtype=np.float32)),
+            patch.object(bench, "load_pravega", return_value=(object(), "local")) as load_pravega,
+            patch.object(bench, "transcribe_one", return_value=("sample transcript", 0.1, None)),
+            patch.object(bench, "_load_indicconformer_int8", return_value=object()) as load_indic,
+            patch.object(
+                bench,
+                "_transcribe_indicconformer_int8",
+                side_effect=lambda _model, _audio, lang, dec: (
+                    calls.append((lang, dec)) or ("sample transcript", 0.1)
+                ),
+            ),
+        ):
             result = bench.run_benchmark(
                 samples,
                 {language: 2 for language in samples},
