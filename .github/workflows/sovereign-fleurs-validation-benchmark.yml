@@ -74,7 +74,7 @@ jobs:
         run: |
           python experiments/run_fleurs_validation_four_language.py \
             --out-dir /tmp/sovereign-fleurs-validation \
-            --models pravega_beam sravaani_int8 omniasr_ctc_300m_v2 \
+            --models pravega_beam sravaani_int8 omniasr_ctc_300m_v2 whisper_large_v3_turbo \
             --sample-count-per-language "$SAMPLE_COUNT" \
             --seed 20261229 \
             --threads 4 \
