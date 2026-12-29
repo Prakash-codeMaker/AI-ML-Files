@@ -214,3 +214,63 @@ Upstream source files inspected:
 | IndicST | 10,800 hours, nine languages | Gated; non-standard licence review required |
 
 Priority remains: gain a legitimate 22-language natural-speech training path. Until then, train only on sources with clearly documented permitted use, keep the all-22 base checkpoint as the protected fallback, and do not claim all-22 improvement based on a 8–12-language fine-tune.
+## New immediate training-data path: public FLEURS training split (14/22 languages)
+
+The Hugging Face FLEURS dataset card and API metadata confirm that it is public, ungated and CC BY 4.0, has approximately 10 hours of supervision per language, and that TRAIN speakers differ from DEV/TEST speakers. The exact immutable dataset revision pinned by SOVEREIGN is:
+
+- Dataset: google/fleurs
+- Revision: 70bb2e84b976b7e960aa89f1c648e09c59f894dd
+- Licence: CC BY 4.0
+- Official dataset card: https://huggingface.co/datasets/google/fleurs
+- Dataset API metadata: https://huggingface.co/api/datasets/google/fleurs
+
+The 14 language configurations used by the materializer are:
+
+| FLEURS config | NeMo language key | Language |
+|---|---|---|
+| as_in | as | Assamese |
+| bn_in | bn | Bengali |
+| gu_in | gu | Gujarati |
+| hi_in | hi | Hindi |
+| kn_in | kn | Kannada |
+| ml_in | ml | Malayalam |
+| mr_in | mr | Marathi |
+| ne_np | ne | Nepali |
+| or_in | or | Odia |
+| pa_in | pa | Punjabi |
+| sd_in | sd | Sindhi |
+| ta_in | ta | Tamil |
+| te_in | te | Telugu |
+| ur_pk | ur | Urdu |
+
+Missing from the FLEURS scheduled-language coverage are Bodo (brx), Dogri (doi), Kashmiri (ks), Konkani (kok), Maithili (mai), Manipuri (mni), Sanskrit (sa), and Santali (sat). Thus FLEURS is a legitimate 14/22 starter path, not a complete all-22 training solution.
+
+### Data and manifest implementation
+
+- `experiments/fleurs14_manifest_contract.py` pins the dataset/revision, maps the 14 configs to exact NeMo language keys, and only allows `train` or `validation`.
+- `experiments/prepare_fleurs14_manifest.py` streams selected configs at the immutable revision, materializes audio as 16 kHz mono PCM, computes audio hashes, and writes per-language JSONL manifests with `audio_filepath`, `duration`, `text`, and `lang` plus lineage metadata.
+- `experiments/test_fleurs14_manifest_contract.py` tests the language allowlist, native-script transcript/audio schema and hard rejection of the publisher TEST split.
+- `.github/workflows/sovereign-fleurs14-data-smoke.yml` stages two TRAIN examples for each language in ephemeral runner storage, validates 28 rows and uploads no data or transcripts.
+
+### Training/evaluation split contract
+
+1. TRAIN can be used for supervised fine-tuning. Keep FLEURS validation separate as DEV for model selection/calibration; never train on validation.
+2. The FLEURS dataset card says train speakers differ from dev/test speakers, but its exposed row schema does not provide a stable speaker ID. Preserve the publisher's split boundary and do not claim we independently verified speaker identity.
+3. The existing SOVEREIGN FLEURS validation results are DEV evidence and must remain DEV; do not reuse them as a held-out release TEST.
+4. Keep the publisher TEST split sealed until the chosen release candidate is frozen; do not stage, inspect, tune on, pseudo-label or train with it.
+5. This is clean/read speech. A FLEURS14-only fine-tune must be labelled a controlled read-speech adaptation. It cannot establish conversational, dialectal or full-22 superiority.
+
+### First feasible training experiment after restore/GPU gates
+
+Use the pinned official 600M hybrid checkpoint, and first preserve a frozen checkpoint fallback. Compare:
+
+- F0: untouched frozen 600M baseline.
+- F1: train only allowed output/decoder/adaptation parameters if architecture permits, with conservative learning rate.
+- F2: partial encoder unfreeze with low learning rate.
+- F3: full fine-tune only if the smaller update arms show a positive signal and GPU memory permits.
+
+Train on a balanced 14-language mixture with NeMo's manifest `lang` values matching the model's multisoftmax tokenizer keys. Start with a bounded pilot and three seeds. Do not overwrite the base checkpoint: export a separate FLEURS14 adapter/checkpoint and route the remaining eight languages to the frozen multilingual baseline until corresponding legal training data are available.
+
+### What this enables and what it does not
+
+FLEURS supplies a no-gate supervised starting point and clean TRAIN/DEV separation. It makes a first 14-language SOVEREIGN fine-tune feasible from a data perspective. Training is still blocked on a successful NeMo restore/forward test and a suitable GPU environment. No GPU is currently verified, and no paid compute has been launched.
