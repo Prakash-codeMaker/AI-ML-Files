@@ -446,3 +446,24 @@ A ~540 MB public GGUF Q8_0 conversion of SraVaani 1.5 was evaluated on the same 
 - The Q8 conversion is ~2.14× faster by mean RTF and ~2.18× faster by p50 latency, but CER is ~3.96 points worse, worse in all four languages.
 
 The candidate is a useful low-latency compact CPU option, not the default accuracy choice. Its conversion is separate from the official gated SraVaani checkpoint and from the third-party Sherpa INT8 export. The conversion card warns that punctuation/capitalization are omitted and long audio, Urdu and Kashmiri have limitations. Full report: `docs/SOVEREIGN_SRAVAANI15_GGUF_Q8_CPU_RESULTS_2026-12-29.md`.
+
+## 29 December 2026 — results beyond the 30-clip FLEURS screen
+
+### 100-clip-per-language SraVaani Sherpa INT8 replication
+
+Run [52519216815](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52519216815) increased the FLEURS validation sample to 100 clips per language and used 5,000 sentence-group bootstrap replicates. On the exact 100 Bengali and 100 Hindi clips supported by the third-party Sherpa conversion, Pravega beam+LM scored 17.71% shared-language macro WER, against 21.59% for SraVaani Sherpa INT8. The paired Pravega-minus-SraVaani improvement was -3.88 pp (95% CI [-6.03,-1.93]). SraVaani was ~2.13× faster by mean RTF, but its CER was also substantially worse. This rejects the third-party Sherpa INT8 conversion as an accuracy teacher on this read-speech subset; it does not evaluate the official gated checkpoint or Q8 GGUF. Keep it as a fast reference only.
+
+### Natural conversational-speech pilot
+
+Run [52521591730](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52521591730) tested four CPU systems on 41 short segments from `eQOURSE/multilingual-speech` (CC BY 4.0): 9 Assamese, 11 Bengali, 12 Hindi and 9 Odia, from one source recording per language. No train/dev/test split is declared and no independent speaker split exists. Descriptive macro results:
+
+| System | Macro WER | Macro CER | Mean RTF |
+|---|---:|---:|---:|
+| Pravega beam+LM | 63.44% | 51.98% | 0.253 |
+| IndicConformer INT8 CTC | 55.80% | 40.52% | 0.154 |
+| IndicConformer INT8 RNNT | 56.67% | 42.98% | 0.218 |
+| SraVaani 1.5 GGUF Q8_0 | 69.75% | 64.90% | 0.113 |
+
+CTC is strongest overall on this very small smoke sample; RNNT has stronger WER point estimates in Bengali/Hindi, while Pravega is marginally best on Odia. A coarse Latin-script-reference heuristic (13 segments) reports 82.0% WER CTC, 74.9% RNNT, 92.5% Pravega and 92.5% Q8_0; it is not token-level code-switch evaluation. All systems struggle badly on this sample.
+
+**Decision:** use CTC as the leading CPU model for deeper conversational error analysis, but do not implement an automatic router based on a single recording per language. Prioritize licensed multi-recording, multi-speaker conversational data and annotated language spans. Do not pool these figures with FLEURS read-speech scores. See `docs/SOVEREIGN_NATURAL_INDIC_CONVERSATIONAL_PILOT_2026-12-29.md`.
