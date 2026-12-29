@@ -1,0 +1,10 @@
+{"text":"Yes, please confirm tomorrow","language":"en","intent":"confirm","appliance":null,"problem":null,"landmark":null,"preferred_slot":null}
+{"text":"हाँ, कल आ जाइए","language":"hi","intent":"confirm","appliance":null,"problem":null,"landmark":null,"preferred_slot":null}
+{"text":"Cancel the visit please","language":"en","intent":"cancel","appliance":null,"problem":null,"landmark":null,"preferred_slot":null}
+{"text":"मुझे कल नहीं आना, रद्द कर दीजिए","language":"hi","intent":"cancel","appliance":null,"problem":null,"landmark":null,"preferred_slot":null}
+{"text":"Please reschedule to morning","language":"en","intent":"reschedule","appliance":null,"problem":null,"landmark":null,"preferred_slot":"morning"}
+{"text":"दोपहर के बाद आना","language":"hi","intent":"reschedule","appliance":null,"problem":null,"landmark":null,"preferred_slot":"after_lunch"}
+{"text":"My fridge is not cooling, near City Mall","language":"en","intent":"details","appliance":"fridge","problem":"customer_reported_issue","landmark":"City Mall","preferred_slot":null}
+{"text":"एसी से जलने की गंध आ रही है","language":"hi","intent":"urgent","appliance":"एसी","problem":"possible_burning_or_smoke","landmark":null,"preferred_slot":null}
+{"text":"No answer","language":"en","intent":"no_answer","appliance":null,"problem":null,"landmark":null,"preferred_slot":null}
+{"text":"मुझे दोबारा फोन मत करना","language":"hi","intent":"do_not_call","appliance":null,"problem":null,"landmark":null,"preferred_slot":null}
