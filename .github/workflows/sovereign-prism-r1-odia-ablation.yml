@@ -1,0 +1,98 @@
+name: SOVEREIGN PRISM-R1 Odia four-arm CPU pilot
+
+on:
+  push:
+    branches:
+      - sovereign-prism-r1-odia-ablation-2026-12-29
+    paths:
+      - "research/prism_r1_odia_source_bundle.zip.b64.part*"
+      - ".github/workflows/sovereign-prism-r1-odia-ablation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sovereign-prism-r1-odia-ablation-${gh} github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  odia-four-arm-pilot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      HF_HOME: ${gh} github.workspace }}/.hf-home
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      HF_HUB_DISABLE_IMPLICIT_TOKEN: "1"
+      TOKENIZERS_PARALLELISM: "false"
+      OMP_NUM_THREADS: "4"
+      MKL_NUM_THREADS: "4"
+      OPENBLAS_NUM_THREADS: "1"
+      PYTHONHASHSEED: "13"
+    steps:
+      - name: Checkout isolated research branch
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install pinned CPU research dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.16.0
+          python -m pip install transformers==5.27.1 datasets==5.2.0 soundfile==0.14.0 regex==2024.11.6 numpy
+
+      - name: Reconstruct and verify the pinned source bundle
+        run: |
+          mkdir -p research
+          cat research/prism_r1_odia_source_bundle.zip.b64.part* | base64 --decode > research/prism_r1_odia_source_bundle.zip
+          unzip -t research/prism_r1_odia_source_bundle.zip
+          python - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          archive = Path("research/prism_r1_odia_source_bundle.zip")
+          with ZipFile(archive) as bundle:
+              expected = {
+                  "scripts/omniasr_odia_prism_r1_ablation.py",
+                  "tests/test_omniasr_odia_prism_r1_ablation.py",
+                  "docs/PRISM_R1_ODIA_FLEURS_FOUR_ARM_PILOT_2026-12-29.md",
+              }
+              names = set(bundle.namelist())
+              if names != expected:
+                  raise SystemExit(f"Unexpected bundle members: {sorted(names)}")
+              for name in names:
+                  bundle.extract(name, ".")
+          print(f"Verified {archive.stat().st_size} bytes and {len(expected)} expected files.")
+          PY
+
+      - name: Compile and run regression suite
+        run: |
+          python -m py_compile scripts/omniasr_odia_prism_r1_ablation.py tests/test_omniasr_odia_prism_r1_ablation.py
+          python -m unittest discover -s tests -p 'test_omniasr_odia_prism_r1_ablation.py' -v
+
+      - name: Verify CPU-only runtime
+        run: |
+          python - <<'PY'
+          import torch
+          if torch.cuda.is_available():
+              raise SystemExit("This pilot is CPU-only; CUDA must be unavailable.")
+          print("torch:", torch.__version__)
+          print("cuda_available:", torch.cuda.is_available())
+          print("threads:", torch.get_num_threads())
+          PY
+
+      - name: Run matched S0/S1/S2/S3 Odia pilot
+        run: |
+          python scripts/omniasr_odia_prism_r1_ablation.py --learning-rate 2e-5 --seed 13
+
+      - name: Upload aggregate metrics and adapter-only checkpoints
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sovereign-prism-r1-odia-four-arm-evidence-${gh} github.run_id }}
+          path: reports/omniasr_odia_prism_r1_ablation/
+          if-no-files-found: warn
+          retention-days: 7
