@@ -530,12 +530,17 @@ def _transcribe_vakya(model, audio, language: str):
 
 def _load_indicconformer_int8(offline: bool):
     """Load a pinned public export with explicit CPU-only Torch and ONNX providers."""
+    # Fail fast before importing Hub or model assets on hosts without ONNX CPU.
+    try:
+        import onnxruntime as ort
+    except ImportError as exc:
+        raise RuntimeError("IndicConformer mode requires onnxruntime CPU dependencies") from exc
+    if "CPUExecutionProvider" not in ort.get_available_providers():
+        raise RuntimeError("ONNX Runtime CPUExecutionProvider is unavailable")
+
     import torch
     from huggingface_hub import snapshot_download
     from sovereign_fast.indicconformer_model_onnx import IndicASRConfig, IndicASRModel
-
-    if "CPUExecutionProvider" not in __import__("onnxruntime").get_available_providers():
-        raise RuntimeError("ONNX Runtime CPUExecutionProvider is unavailable")
     model_dir = Path(snapshot_download(
         repo_id=MODEL_INDICCONFORMER_ID,
         revision=MODEL_INDICCONFORMER_REVISION,
