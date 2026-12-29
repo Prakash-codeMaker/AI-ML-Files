@@ -63,3 +63,10 @@ The upstream AI4Bharat training source at the pinned revision:
 6. Run at least three matched seeds before scaling.
 
 No model training is claimed. The 600M checkpoint is now a verified archive/config candidate, not yet a verified runnable training environment or a SOVEREIGN model improvement.
+## Actual NeMo restore and encoder/prediction smoke — partial pass
+
+Workflow [52559564993](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52559564993) used the pinned AI4Bharat NeMo fork and CPU PyTorch 2.2.2. The official checkpoint restored successfully as `EncDecHybridRNNTCTCBPEModel`; the runtime constructed all **22 tokenizer/language routes**, encoded a synthetic two-second zero waveform through the Conformer encoder, tokenized a synthetic Hindi target, and ran the RNNT prediction network.
+
+The smoke then failed in the harness when calling the joint with the checkpoint's configured fused loss/WER mode but without the transcript-length/loss inputs that mode requires. This is an invocation-mode error, not a checkpoint restore, shape or weight-loading error. The CTC head and ordinary joint logits were not yet reached/verified in that attempt. No dataset audio or model training was used.
+
+A corrected rerun ([workflow 52561403954](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52561403954)) temporarily switches only the in-memory joint module to NeMo's documented non-fused inference path for the synthetic logits smoke and restores the original fused-mode flag in a `finally` block. The model checkpoint/config on disk is unchanged. This rerun is currently queued.
