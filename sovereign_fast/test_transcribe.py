@@ -312,7 +312,7 @@ class IndicConformer120MTests(unittest.TestCase):
             def melspectrogram(self, **kwargs):
                 self.kwargs = kwargs
                 self.audio = kwargs["y"].copy()
-                values = np.tile(np.linspace(0.1, 1.0, 12, dtype=np.float32), (80, 1))
+                values = np.tile(np.linspace(0.1, 1.0, 16, dtype=np.float32), (80, 1))
                 return values
 
         features = FakeFeatures()
