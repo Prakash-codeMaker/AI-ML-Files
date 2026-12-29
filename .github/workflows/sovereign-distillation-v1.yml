@@ -24,6 +24,10 @@ on:
       - "experiments/run_teacher_inference_manifest.py"
       - "experiments/test_teacher_inference_manifest.py"
       - "sovereign_fast/transcribe.py"
+      - "sovereign_fast/indicconformer_model_onnx.py"
+      - "sovereign_fast/test_transcribe.py"
+      - "sovereign_fast/requirements-indicconformer.txt"
+      - "third_party/indicconformer/**"
       - "sovereign_fast/requirements-base.txt"
       - "requirements.txt"
       - "experiments/test_prepare_common_voice28.py"
@@ -77,7 +81,7 @@ jobs:
           python -m py_compile experiments/run_fleurs_validation_four_language.py experiments/test_fleurs_validation_four_language.py
           python -m py_compile sovereign_speech_lab/stage_common_voice_v28.py sovereign_speech_lab/test_indicvoices_common_voice.py
           python -m py_compile experiments/run_teacher_inference_manifest.py experiments/test_teacher_inference_manifest.py
-          python -m py_compile sovereign_fast/transcribe.py
+          python -m py_compile sovereign_fast/transcribe.py sovereign_fast/test_transcribe.py sovereign_fast/indicconformer_model_onnx.py
           python -m py_compile experiments/export_teacher_reliability.py experiments/test_export_teacher_reliability.py
       - name: Run competitive model registry tests
         run: python -m unittest discover -s experiments -p "test_competitive_model_registry.py" -v
@@ -101,3 +105,5 @@ jobs:
         run: python -m unittest discover -s experiments -p "test_distillation_v1.py" -v
       - name: Re-run teacher complementarity regression tests
         run: python -m unittest discover -s experiments -p "test_teacher_complementarity.py" -v
+      - name: Run SOVEREIGN fast CPU CLI and IndicConformer mode tests
+        run: python -m unittest discover -s sovereign_fast -p "test_transcribe.py" -v
