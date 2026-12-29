@@ -148,7 +148,7 @@ The evaluator is designed for two distinct ASR-only tracks:
 - The model-cache preflight uses synthetic silence only and pins the dataset/model revisions, source commit and evaluator-script SHA. The actual evaluation requires that manifest and runs model loading offline.
 - The only evaluation artifact is the aggregate `summary.json`; it does not export row-level predictions, audio, text, sample IDs, recording IDs or speaker IDs.
 
-**Current status:** synthetic-only evaluator CI passed in [run 52573243547](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52573243547): 19 tests, compilation and the no-network/no-dataset guard. The separate model-cache workflow is implemented but has not been run. The publisher TEST rows remain unopened. The locked evaluation workflow is manual-only and requires the explicit `RUN_ONCE` input; do not dispatch it until the model-cache preflight is green and its manifest has been reviewed.
+**Current status:** synthetic-only evaluator CI passed in [run 52575114432](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52575114432): 20 tests, including Unicode grapheme-CER, disk-spool and recording-bootstrap fixtures; compilation and the no-network/no-dataset guard also passed. The CPU-only synthetic-silence model-cache workflow is running in [run 52575295100](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52575295100). The publisher TEST rows remain unopened. The locked evaluation workflow is manual-only and requires the explicit `RUN_ONCE` input; do not dispatch it until the model-cache preflight is green and its manifest has been reviewed.
 
 ## Sources
 
