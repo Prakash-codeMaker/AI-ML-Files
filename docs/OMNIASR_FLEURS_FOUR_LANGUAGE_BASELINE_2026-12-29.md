@@ -132,3 +132,40 @@ Both counts are calculated over the 144 transformer-block linears only; the CTC 
 - No paid GPU, model API or gated dataset access was used.
 
 Next: finish source-audio uniqueness and loaded-module budget verification; test one exact SumRA SVD on a loaded OmniASR projection; then run a strictly matched LoRA-versus-SumRA adaptation pilot on training data with this test sample held out.
+
+
+## Additional provenance and adapter verification — 29 December 2026
+
+### Source recording uniqueness and full module inventory
+
+A follow-up run (52453723151) repeated the same 200-clip sample and passed with a compact metadata/prediction artifact. It verified:
+- 200 unique SHA-256 hashes of the actual selected source audio bytes.
+- 200 unique hashed publisher audio paths.
+- No audio bytes or original paths were written to the artifact.
+- Full publisher TEST stream counts observed: Assamese 984, Bengali 920, Hindi 418, Odia 883.
+- The model module tree contains 24 transformer blocks, exactly six target linears per block (144 block projections), one audio subsampling projection and one CTC head.
+- Exact matched schedule calculations from actual loaded module dimensions: 3,244,032 parameters for the uniform SumRA-16/LoRA-8 control and 3,170,304 for the U-schedule SumRA-16/8 and LoRA-8/4 control.
+
+Verification run: https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52453723151
+
+The inference results matched the original 50-per-language pilot. The second run had a different CPU-time profile (median 3.302 s/clip; model-only RTF 0.279) while calculating the inventory and provenance hashes; treat timing variation as runner/runtime variability, not an ASR quality difference. The initial run's latency figures remain the quoted reference measurement in the main table.
+
+### Real pretrained-weight SumRA/LoRA integration
+
+A separate CPU-only smoke test (52454916339) loaded the pinned 325,982,768-parameter OmniASR checkpoint and tested copied wrappers against the real pretrained projection: model.audio_tower.layers.0.attention.q_proj, shape 1024×1024.
+
+| Check | SumRA | LoRA |
+|---|---:|---:|
+| Rank | 16 | 8 |
+| Trainable parameters | 16,384 | 16,384 |
+| Zero-init preserves original layer output | PASS | PASS |
+| Base layer remains frozen | PASS | PASS |
+| Trainable factor receives nonzero gradient | B: PASS | B: PASS |
+| Basis/parameter constraints | frozen A; row orthogonality max off-diagonal 5.84e-6 | A and B trainable |
+
+The exact SumRA SVD took 0.1443 seconds on this single 1024×1024 projection using the free CPU runner. The report also records the source weight SHA-256. The original loaded model was not modified.
+
+Verification run: https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52454916339
+
+**Boundary:** this is a single copied projection wrapper check, not a full block/model adapter injection, no optimizer training, no audio inference with adapters, and no WER/CER improvement. A subsequent test is expanding this same integration check to all six linears in one actual transformer block, including the 4096×1024 and 1024×4096 feed-forward projections.
+
