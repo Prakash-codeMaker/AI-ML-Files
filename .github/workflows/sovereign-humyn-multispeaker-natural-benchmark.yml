@@ -8,6 +8,7 @@ on:
       - ".github/workflows/sovereign-humyn-multispeaker-natural-benchmark.yml"
       - "experiments/run_humyn_multispeaker_natural_benchmark.py"
       - "experiments/test_humyn_multispeaker_natural_benchmark.py"
+      - "docs/SOVEREIGN_HUMYN_MULTISPEAKER_NATURAL_PROTOCOL_2026-12-29.md"
       - "experiments/run_fleurs_validation_four_language.py"
       - "sovereign_fast/transcribe.py"
       - "sovereign_fast/indicconformer_model_onnx.py"
