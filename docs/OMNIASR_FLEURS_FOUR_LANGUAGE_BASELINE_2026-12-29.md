@@ -169,3 +169,26 @@ Verification run: https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/
 
 **Boundary:** this is a single copied projection wrapper check, not a full block/model adapter injection, no optimizer training, no audio inference with adapters, and no WER/CER improvement. A subsequent test is expanding this same integration check to all six linears in one actual transformer block, including the 4096×1024 and 1024×4096 feed-forward projections.
 
+
+
+## All six real transformer-block projections: matched control verification
+
+The next test (run 52455898621) expanded the single-q_proj check to all six actual pretrained linear modules in OmniASR transformer block 0:
+
+| Projection | Shape (out × in) | SumRA rank 16 params | LoRA rank 8 params | Individually matched? |
+|---|---:|---:|---:|---|
+| q_proj | 1024×1024 | 16,384 | 16,384 | Yes |
+| k_proj | 1024×1024 | 16,384 | 16,384 | Yes |
+| v_proj | 1024×1024 | 16,384 | 16,384 | Yes |
+| out_proj | 1024×1024 | 16,384 | 16,384 | Yes |
+| intermediate_dense | 4096×1024 | 65,536 | 40,960 | No — FFN pair balances |
+| output_dense | 1024×4096 | 16,384 | 40,960 | No — FFN pair balances |
+| **Block 0 aggregate** | — | **147,456** | **147,456** | **Yes** |
+
+This corrects the matched-budget interpretation: on rectangular feed-forward layers, SumRA rank 16 and LoRA rank 8 do not match individually. They match exactly over the paired FFN up/down projections and the whole transformer block. Attention projections match individually.
+
+All six modules passed zero-initialization output equivalence, base-weight freezing, trainable-factor gradient checks and SumRA row-basis orthogonality. The maximum off-diagonal Gram value across the six SumRA bases was 2.51e-5, below the 1e-4 test threshold. The exact SVDs completed in about 2.47 seconds total on this block's six copied matrices.
+
+Verification run: https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52455898621
+
+The original model was not modified. No optimizer step, fine-tuning, full-model injection, audio loading or ASR quality evaluation was performed in this six-projection test. The next job checks full 22-layer uniform adapter injection and the unchanged-logit guarantee for both controls.
