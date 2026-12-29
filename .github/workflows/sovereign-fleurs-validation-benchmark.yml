@@ -1,6 +1,12 @@
 name: SOVEREIGN FLEURS four-language validation benchmark (CPU)
 
 on:
+  push:
+    branches:
+      - sovereign-frontier-research-2026-12-29
+    paths:
+      - ".github/workflows/sovereign-fleurs-validation-benchmark.yml"
+      - "experiments/run_fleurs_validation_four_language.py"
   workflow_dispatch:
     inputs:
       sample_count_per_language:
@@ -13,7 +19,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: sovereign-fleurs-validation-\${{ github.ref }}
+  group: sovereign-fleurs-validation-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -52,7 +58,7 @@ jobs:
             "sherpa-onnx==1.13.0"
       - name: Validate requested sample size
         env:
-          SAMPLE_COUNT: \${{ inputs.sample_count_per_language }}
+          SAMPLE_COUNT: ${{ inputs.sample_count_per_language }}
         run: |
           python - <<'PY'
           import os
@@ -63,7 +69,7 @@ jobs:
           PY
       - name: Run pinned FLEURS validation comparison
         env:
-          SAMPLE_COUNT: \${{ inputs.sample_count_per_language }}
+          SAMPLE_COUNT: ${{ inputs.sample_count_per_language }}
         run: |
           python experiments/run_fleurs_validation_four_language.py \
             --out-dir /tmp/sovereign-fleurs-validation \
