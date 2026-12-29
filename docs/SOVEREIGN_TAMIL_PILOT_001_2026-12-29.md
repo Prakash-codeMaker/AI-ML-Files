@@ -1,10 +1,10 @@
 # SOVEREIGN Tamil Pilot 001 — Common Voice 28
 
-**Status:** Intake code and safeguards are implemented and CI-tested. The real corpus has not been downloaded, and model training has not started. The account holder must accept the dataset's terms and retrieve the archive/API credentials before the local preparation command can run.
+**Status:** Controlled Tamil read-speech smoke track only. It is not the main SOVEREIGN data or model strategy; see [SOVEREIGN North Star](SOVEREIGN_NORTH_STAR_COMPETITIVE_PROGRAMME_2026-12-29.md). Intake code and safeguards are implemented and CI-tested. The real corpus has not been downloaded and training has not started. The account holder must review and accept the current dataset terms before downloading.
 
-## Why Tamil first
+## Why retain Tamil as a controlled smoke track
 
-We need one language pilot to validate the full path before attempting a 12- or 22-language student. Mozilla Common Voice Scripted Speech 28.0 Tamil currently lists 247,748 clips, 425.48 total hours, 233.98 validated hours and 989 contributors. It is intended for ASR and published under CC0-1.0. This is a useful first controlled read-speech experiment, not a substitute for spontaneous, noisy or code-switched evaluation.
+Tamil is retained because it gives us a reproducible, well-defined read-speech track to test audio ingestion, transcript validation, teacher inference and CTC training. It is not sufficient as the main foundation for a model intended to lead across Indian languages and spontaneous speech. The main data strategy now prioritizes a licensed, balanced, speaker-disjoint IndicVoices mixture after access and schema review. Mozilla Common Voice Scripted Speech 28.0 Tamil lists 247,748 clips, 425.48 total hours, 233.98 validated hours and 989 contributors. It is useful complementary evidence, not the central training source.
 
 Dataset page: https://mozilladatacollective.com/datasets/cmxnvx9ma00cr06mnmt6qopxz
 
@@ -120,9 +120,9 @@ The existing teacher complementarity run on FLEURS is not a substitute for Commo
 
 There are two separate engineering paths, and they must not be conflated:
 
-### Compact CTC candidate for the Tamil pilot
+### Compact CTC candidate for the Tamil smoke track only
 
-`0xanto/eg2-tamil` is an open Apache-2.0 Tamil CTC model with about 70.6M trainable parameters. Its published model card reports 31.6% WER / 13.8% CER on FLEURS Tamil with its 4-gram language model, and 21.7% WER / 3.8% CER on IISc-MILE with that LM. The author reports 11–16× real-time CPU inference on an 8-core laptop. These are publisher-reported results, not results independently reproduced by SOVEREIGN.
+`0xanto/eg2-tamil` is an Apache-2.0 Tamil CTC model with about 70.6M trainable parameters. It is a Tamil-specialist reference, not the leading candidate for the full multilingual SOVEREIGN programme. Its published model card reports 31.6% WER / 13.8% CER on FLEURS Tamil with its 4-gram language model, and 21.7% WER / 3.8% CER on IISc-MILE with that LM. The author reports 11–16× real-time CPU inference on an 8-core laptop. These are publisher-reported results, not results independently reproduced by SOVEREIGN.
 
 Model: https://huggingface.co/0xanto/eg2-tamil  
 Training/inference code: https://github.com/0xAnto/eg2-tamil\n\nThe current model repository revision is pinned to `14c6f023d69ef33134993ff6b5a75b9cfffb6eb0`. The separate `google/embeddinggemma-2` base encoder revision must also be pinned and its compatibility checked before training.
@@ -139,14 +139,7 @@ A strong additional candidate is AI4Bharat's 120M IndicConformer Tamil hybrid CT
 
 ## Execution order
 
-1. Account holder downloads the licensed Common Voice 28 Tamil archive and provides an extracted local path; do not share the private API key.
-2. Run the manifest preparation script and inspect `inventory.json`.
-3. Benchmark available teachers on that exact local corpus.
-4. Export the speaker-disjoint DEV reliability JSON.
-5. Build the target manifest and review the disagreement queue.
-6. Pin the exact student model and processor revisions and verify runtime compatibility.
-7. Run a small 20-update smoke experiment, then matched S0/S1/S2 runs with multiple seeds.
-8. Open a sealed independent TEST set only after model selection is frozen.
+This Tamil-specific sequence is subordinate to the competitive programme. Run it as a narrow data-pipeline smoke when the account holder has accepted the current dataset conditions and downloaded the corpus. The main programme first compares the strongest Indian-language ASR candidates on matched speaker-disjoint audio, then prioritizes IndicVoices for licensed multi-domain training. Do not launch a long Tamil-only run ahead of the broader competitor and data audit.
 
 ## CI and current status
 
@@ -158,3 +151,8 @@ No Common Voice audio has been downloaded by this work, no terms have been accep
 ## Audio decoding note
 
 Common Voice uses MP3 files. `sovereign_fast/transcribe.py` now checks that the active libsndfile version is at least 1.1.0 before decoding MP3 and gives an actionable error if it is older. The repository now requires `soundfile>=0.13.1` in its shared requirements. MP3 support depends on the libsndfile actually loaded by python-soundfile, so verify the installed version on the execution machine before starting a large teacher run. See the official python-soundfile documentation for its bundled-library behaviour and MP3 support.
+
+
+## Relationship to the SOVEREIGN north star
+
+This document now defines only a controlled Tamil benchmark and pipeline smoke track. The main model-quality objective, competitor list, IndicVoices-first data strategy, multi-domain evaluation and release gates are defined in [SOVEREIGN North Star — Competitive Speech Model Programme](SOVEREIGN_NORTH_STAR_COMPETITIVE_PROGRAMME_2026-12-29.md). The Tamil CTC candidate and existing generic trainer must not constrain the final SOVEREIGN architecture.
