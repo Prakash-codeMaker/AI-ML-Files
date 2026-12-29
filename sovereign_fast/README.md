@@ -13,6 +13,8 @@ A low-dependency local command-line interface for the 12 target languages. It lo
 
 The fast policy uses the lower-latency recognizer on languages supported by the public INT8 conversion. This is a speed/character-accuracy trade-off, not a claim of better transcription. In the 240-recording CPU pilot, SraVaani's median inference latency was 1.324 s versus 1.676 s for Pravega greedy. Pooled micro-WER was 24.47% for both, while SraVaani CER was 16.27% versus 10.37% for Pravega. These are small-sample development measurements on FLEURS read speech, not a guarantee on other devices or real-world code-mixed audio.
 
+The 100-clip-per-language matched FLEURS replication gives a clearer accuracy warning for the third-party SraVaani INT8 conversion: on 100 Bengali plus 100 Hindi clips, Pravega beam+LM achieved 17.71% shared macro WER versus 21.59% for SraVaani, with a paired sentence-group 95% interval of 1.93–6.03 pp in Pravega's favour. SraVaani remains a speed-first option only; the result does not evaluate the official gated SraVaani 1.5 checkpoint. See the [replication report](../docs/SOVEREIGN_SRAVAANI_INT8_100_CLIP_REPLICATION_2026-12-29.md).
+
 The streaming mode uses Pravega's incremental API, accepting 320 ms chunks and displaying partial transcripts as they become available. The model card reports a pooled test CER of 13.9% for streaming greedy versus 11.4% for full-context greedy, so streaming prioritizes responsiveness over the best final transcription score. This is the appropriate mode to try for interactive, live-style use; it is not a faster batch-accuracy guarantee.
 
 ### Measured CPU trade-offs (FLEURS validation development runs)
