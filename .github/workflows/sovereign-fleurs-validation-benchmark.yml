@@ -273,6 +273,7 @@ jobs:
             "onnxruntime>=1.20,<2" \
             "librosa>=0.10.2,<1" \
             "lhotse>=1.30,<2" \
+            "safetensors>=0.4,<1" \
             "sherpa-onnx==1.13.0"
       - name: Run matched Pravega vs IndicConformer-120M CTC CPU comparison
         run: |
