@@ -1,0 +1,75 @@
+name: SOVEREIGN PRISM-R1 — CPU research validation
+
+on:
+  push:
+    branches:
+      - sovereign-prism-r1-candidate-2026-12-29
+    paths:
+      - "experiments/prism_r1/**"
+      - "experiments/test_prism_r1.py"
+      - "experiments/fixtures/prism_r1/**"
+      - "docs/PRISM_R1_CANDIDATE_RESEARCH_2026-12-29.md"
+      - ".github/workflows/sovereign-prism-r1.yml"
+  pull_request:
+    branches:
+      - sovereign-frontier-research-2026-12-29
+    paths:
+      - "experiments/prism_r1/**"
+      - "experiments/test_prism_r1.py"
+      - "experiments/fixtures/prism_r1/**"
+      - "docs/PRISM_R1_CANDIDATE_RESEARCH_2026-12-29.md"
+      - ".github/workflows/sovereign-prism-r1.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sovereign-prism-r1-\${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  cpu-validation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PYTHONUNBUFFERED: "1"
+      HF_HUB_DISABLE_TELEMETRY: "1"
+    steps:
+      - name: Checkout research branch
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install test dependency
+        run: python -m pip install "regex>=2024.11"
+      - name: Compile PRISM-R1 modules and tests
+        run: python -m compileall -q experiments/prism_r1 experiments/test_prism_r1.py
+      - name: Run PRISM-R1 tests
+        run: python -m unittest discover -s experiments -p "test_prism_r1.py" -v
+      - name: Run synthetic DEV residual smoke test
+        run: >-
+          python experiments/prism_r1/grapheme_residuals.py
+          --predictions experiments/fixtures/prism_r1/dev_predictions.synthetic.jsonl
+          --output /tmp/prism_r1_dev.json
+      - name: Run synthetic TRAIN weighting smoke test
+        run: >-
+          python experiments/prism_r1/residual_sampler.py
+          --train-manifest experiments/fixtures/prism_r1/train_manifest.synthetic.jsonl
+          --dev-residual-profile /tmp/prism_r1_dev.json
+          --output /tmp/prism_r1_weights.json
+      - name: Assert provenance, split safety and cap diagnostics
+        run: |
+          python - <<'PY'
+          import json
+          profile = json.load(open('/tmp/prism_r1_dev.json', encoding='utf-8'))
+          weights = json.load(open('/tmp/prism_r1_weights.json', encoding='utf-8'))
+          assert profile['source_split'] == 'dev'
+          assert profile['test_accessed'] is False
+          assert weights['source_train_only'] is True
+          assert weights['train_dev_speaker_overlap'] == 0
+          assert abs(weights['weight_sum'] - 1.0) < 1e-10
+          assert weights['all_concentration_caps_satisfied'] is True
+          print('PRISM-R1 synthetic end-to-end checks passed')
+          PY
