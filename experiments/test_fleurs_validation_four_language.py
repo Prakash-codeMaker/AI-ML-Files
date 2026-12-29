@@ -194,6 +194,114 @@ class FleursValidationBenchmarkTests(unittest.TestCase):
         self.assertEqual(comparison["shared_languages"], ["assamese", "bengali", "hindi"])
         self.assertIsNone(comparison["macro_improvement_percentage_points"])
 
+    def test_vakya_revision_language_codes_and_terms_guard_are_explicit(self):
+        self.assertEqual(bench.MODEL_VAKYA_ID, "ashishkblink/vakya-asr")
+        self.assertEqual(len(bench.MODEL_VAKYA_REVISION), 40)
+        self.assertEqual(bench.VAKYA_LANGUAGE_CODES, {
+            "assamese": "as",
+            "bengali": "bn",
+            "hindi": "hi",
+            "odia": "or",
+        })
+        self.assertIn("Gemma Terms", bench.VAKYA_LICENSE_NOTICE)
+        self.assertIn("vakya_hima_asr", bench.MODEL_NAMES)
+        self.assertNotIn("vakya_hima_asr", bench.DEFAULT_MODEL_NAMES)
+
+    def test_vakya_inference_uses_native_script_and_explicit_language(self):
+        import numpy as np
+
+        class FakeModel:
+            def __init__(self):
+                self.kwargs = None
+                self.audio = None
+
+            def transcribe(self, audio, **kwargs):
+                self.audio = audio
+                self.kwargs = kwargs
+                return "ନମସ୍କାର"
+
+        model = FakeModel()
+        hypothesis, elapsed = bench._transcribe_vakya(
+            model, np.zeros(16000, dtype=np.float32), "odia"
+        )
+        self.assertEqual(hypothesis, "ନମସ୍କାର")
+        self.assertEqual(model.kwargs, {
+            "language": "or",
+            "style": "native",
+            "batch_size": 1,
+            "sampling_rate": 16000,
+        })
+        self.assertEqual(model.audio.dtype, np.float32)
+        self.assertGreaterEqual(elapsed, 0.0)
+
+    def test_vakya_runner_requires_explicit_gemma_terms_attestation(self):
+        with tempfile.TemporaryDirectory() as tmp, \\
+             patch.object(bench, "_load_vakya") as loader:
+            with self.assertRaisesRegex(ValueError, "Gemma Terms"):
+                bench.run_benchmark(
+                    {}, {}, Path(tmp) / "out", ["vakya_hima_asr"],
+                    sample_count=1, seed=1,
+                )
+            loader.assert_not_called()
+
+    def test_vakya_runner_loads_once_and_covers_all_four_languages(self):
+        import numpy as np
+
+        class FakeTorch:
+            @staticmethod
+            def set_num_threads(_value):
+                return None
+
+            @staticmethod
+            def set_num_interop_threads(_value):
+                return None
+
+        samples = {
+            info["name"]: [
+                {
+                    "id": i,
+                    "transcription": "sample transcript",
+                    "audio": {"bytes": f"{info['name']}-{i}".encode()},
+                }
+                for i in range(2)
+            ]
+            for info in bench.LANGUAGES.values()
+        }
+        calls = []
+        with tempfile.TemporaryDirectory() as tmp, \\
+             patch.dict("sys.modules", {"torch": FakeTorch, "soundfile": SimpleNamespace()}), \\
+             patch.object(bench, "audio_to_array", return_value=np.zeros(16000, dtype=np.float32)), \\
+             patch.object(bench, "load_pravega", return_value=(object(), "local")) as load_pravega, \\
+             patch.object(bench, "transcribe_one", return_value=("sample transcript", 0.1, None)), \\
+             patch.object(bench, "_load_vakya", return_value=object()) as load_vakya, \\
+             patch.object(bench, "_transcribe_vakya",
+                          side_effect=lambda _model, _audio, lang: (
+                              calls.append(lang) or ("sample transcript", 0.1)
+                          )):
+            result = bench.run_benchmark(
+                samples,
+                {language: 2 for language in samples},
+                Path(tmp) / "out",
+                ["pravega_beam", "vakya_hima_asr"],
+                sample_count=2,
+                seed=20261229,
+                threads=2,
+                bootstrap_replicates=100,
+                allow_gemma_derived_vakya=True,
+            )
+        self.assertEqual(load_vakya.call_count, 1)
+        self.assertEqual(load_pravega.call_count, 4)
+        self.assertEqual(sorted(calls), ["assamese", "assamese", "bengali", "bengali",
+                                         "hindi", "hindi", "odia", "odia"])
+        metrics = result["metrics"]["vakya_hima_asr"]
+        self.assertTrue(metrics["coverage_complete"])
+        self.assertEqual(metrics["coverage_languages"], [
+            "assamese", "bengali", "hindi", "odia"
+        ])
+        self.assertEqual(metrics["macro_WER"], 0.0)
+        self.assertTrue(result["terms_review"]["operator_attested_gemma_terms_review"])
+        self.assertTrue(result["model_language_coverage"]["vakya_hima_asr"]["decision_head_used"] is False)
+
     def test_partial_coverage_has_only_shared_language_comparison(self):
         baseline, candidate = [], []
         for language in bench.LANGUAGES.values():
