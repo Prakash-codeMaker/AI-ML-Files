@@ -439,7 +439,17 @@ Actions run [52559475927](https://github.com/Prakash-codeMaker/AI-ML-Files/actio
 
 The actual FLEURS14 training launcher ran against the ephemeral 28+28 WAV and JSONL manifests, recomputed file hashes, constrained paths to the staged audio root, verified all 14 language keys and rejected cross-split duplicates. It did not load the 600M model, create an optimizer, run a forward pass, take a gradient step, or launch training. Audio/transcripts/manifests were not uploaded.
 
-This is a complete data-to-launcher plumbing validation at smoke scale. It establishes that the first 14-language read-speech source can feed the guarded NeMo training interface; it is not a benchmark result or evidence of a model-quality improvement. A real training attempt remains blocked on successful NeMo checkpoint restore/forward and suitable no-cost GPU compute.
+This is a complete data-to-launcher plumbing validation at smoke scale. It establishes that the first 14-language read-speech source can feed the guarded NeMo training interface; it is not a benchmark result or evidence of a model-quality improvement. The official 600M checkpoint has since restored successfully and both synthetic RNNT and CTC forward paths passed. Actual fine-tuning still requires a completed strict TRAIN/DEV materialization, an available no-cost GPU slot, and a first bounded optimizer run.
+## Official IndicConformer 600M restore and synthetic forward — passed
+
+Workflow [52579206741](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52579206741) successfully restored the pinned official 2,519,951,360-byte `.nemo` checkpoint under the pinned AI4Bharat NeMo fork and CPU PyTorch 2.2.2. It confirmed 628,382,359 parameters, all 22 tokenizer/language routes, finite RNNT logits `[1, 26, 4, 257]` and finite CTC logits `[1, 26, 257]`. Restore took 18.601 seconds, the two-second synthetic forward took 0.383 seconds, and peak RSS was 5,689.7 MB. The result artifact is [18169703413](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52579206741/artifacts/18169703413).
+
+This was synthetic-only: no dataset, real audio, transcript or test row was accessed; no optimizer step or training occurred. The 600M checkpoint is now a verified restore/forward foundation, not yet a trained SOVEREIGN model.
+
+The guarded FLEURS trainer was also corrected for bounded runs: validation now occurs every `min(500, max_steps)` batches, checkpoints are saved on validation end rather than waiting for step 500, and warmup scales with the requested update budget. The updated manifest/notebook guard CI passed in [run 52579798416](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52579798416). The strict data-materialization rerun is [run 52579798366](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52579798366).
+
+The next model milestone is the already prepared, free-Kaggle-GPU FLEURS14 smoke: 100 optimizer updates, frozen encoder, one T4 GPU, no paid service and no publisher TEST access. It is an engineering smoke only. A separate same-DEV base-versus-candidate comparison must follow before any model promotion.
+
 ## Leakage-ledger audit refinement
 
 Before each FLEURS14 smoke materialization, the workflow downloads prior SOVEREIGN metric artifacts and extracts only historical clip SHA-256 metadata. It also replays the exact deterministic selection for 30 previously used Odia validation clips and four first-row CLI integration clips, streaming only those selected historical validation audio records to derive hashes. No historical transcripts, waveforms, speaker IDs or demographics are retained or uploaded.
