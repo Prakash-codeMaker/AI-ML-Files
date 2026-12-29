@@ -463,4 +463,19 @@ The earlier 28 TRAIN + 28 VALIDATION end-to-end dry run (Actions run 52559475927
 
 The ledger contains both source-file and normalized 16-kHz waveform hashes, per-language and global across the 14 configurations. The materializer excludes them from TRAIN and DEV. The training launcher then verifies the ledger file's content SHA, the pinned dataset ID/revision, the row's staged-WAV/source-file/waveform hashes, and rejects any manifest that reintroduces prior validation or publisher-test hashes. It also rejects train/dev overlap across all three hash identities and requires one exact ledger file for both splits.
 
-Current strict CI validation is queued: FLEURS data smoke run [52563581709](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52563581709) and training-guard tests [52563581726](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52563581726). Do not claim the leakage-safe run has passed until these complete successfully.
+## Strict leakage-safe FLEURS14 preflight — passed
+
+The current strict pipeline completed successfully in [Actions run 52579798366](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52579798366), on the pinned FLEURS revision.
+
+- 14 languages; 28 TRAIN rows and 28 DEV rows (two per language).
+- Ten previously exposed validation rows were excluded from the selected DEV sample.
+- TRAIN/DEV WAV hash, source-file hash and normalized-waveform hash overlaps: zero.
+- The checked-in hash-only exclusion ledger was generated from prior artifacts and verified by the guarded trainer.
+- The guarded `--dry-run` training preflight returned `preflight_status=passed`.
+- Publisher TEST audio/transcripts were not read. The workflow used only historical publisher-TEST hash metadata for exclusion.
+- No audio, transcript, private manifest or model checkpoint was uploaded.
+- No model was loaded for training, no optimizer was created and no gradient step occurred.
+
+The earlier strict training-guard unit/notebook CI also passed in [run 52579798416](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52579798416). The old queued references [52563581709](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52563581709) and [52563581726](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52563581726) are superseded by these completed runs.
+
+**The remaining blocker is no longer data plumbing or checkpoint restore. It is execution of the first bounded GPU optimizer run on the prepared Kaggle free-GPU notebook, followed by a same-DEV comparison of the adapted candidate against the frozen 600M base.**
