@@ -148,8 +148,8 @@ def score_pair(reference: str, hypothesis: str) -> dict[str, int]:
             "The regex package is required for Unicode extended-grapheme CER."
         ) from exc
     ref_words, hyp_words = ref.split(), hyp.split()
-    ref_graphemes = regex.findall(r"\\X", ref)
-    hyp_graphemes = regex.findall(r"\\X", hyp)
+    ref_graphemes = regex.findall(r"\X", ref)
+    hyp_graphemes = regex.findall(r"\X", hyp)
     return {
         "wer_errors": edit_distance(ref_words, hyp_words),
         "wer_units": len(ref_words),
