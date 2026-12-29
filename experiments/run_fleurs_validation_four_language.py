@@ -510,7 +510,7 @@ def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, 
         raise ValueError("models must be a unique non-empty subset of MODEL_NAMES")
     if "gemini_transcribe_1" in models and not allow_gemini_api:
         raise ValueError(
-            "Gemini Transcribe 1 is a paid external API, not an open/downloadable model. "
+            "Gemini Transcribe 1 is an external hosted API, not an open/downloadable model. "
             "Review API billing and data-handling terms, then pass --allow-gemini-api explicitly."
         )
     if "gemini_transcribe_1" in models and not os.environ.get("GEMINI_API_KEY"):
@@ -737,7 +737,7 @@ def main() -> int:
     )
     parser.add_argument(
         "--allow-gemini-api", action="store_true",
-        help="Explicitly authorizes paid Google API requests for the public FLEURS clips; requires GEMINI_API_KEY.",
+        help="Explicitly authorizes external Google API requests for public FLEURS clips; may incur charges and requires GEMINI_API_KEY.",
     )
     parser.add_argument("--sample-count-per-language", type=int, default=30)
     parser.add_argument("--seed", type=int, default=20261229)
