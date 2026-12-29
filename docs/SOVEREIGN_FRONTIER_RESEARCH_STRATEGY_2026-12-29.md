@@ -347,3 +347,30 @@ Latest branch CI [52455324015](https://github.com/Prakash-codeMaker/AI-ML-Files/
 ### Current execution gate
 
 No student training has launched. The next valid action is still to create the canonical rights-checked TRAIN/DEV export with immutable revision, row-level licence source, audio hashes and HMAC speaker pseudonyms; generate the DEV-only teacher reliability table; then select and pin a compatible multilingual CTC student checkpoint. The current FLEURS benchmark cannot supply speaker-disjoint reliability because speaker IDs were not available. Do not use its references to construct TRAIN pseudo-labels or treat clip folds as speaker folds.
+
+
+## North Star reset — competitive frontier programme (29 December 2026)
+
+The project goal has been strengthened: SOVEREIGN is not a Tamil-only student or a Pravega/SraVaani router. It is an Indian multilingual, real-world ASR frontier programme, with broader multilingual extension after the Indian-language benchmark is won.
+
+The full current directive is [SOVEREIGN North Star — Competitive Speech Model Programme](SOVEREIGN_NORTH_STAR_COMPETITIVE_PROGRAMME_2026-12-29.md). The pinned candidate inventory is [competitive_model_registry_2026-12-29.json](../experiments/competitive_model_registry_2026-12-29.json).
+
+### New priority findings
+
+- Indic-Transcribe Core/Flex is now a primary challenger. Its publisher describes 1.2B-parameter FastConformer + Transformer models covering 25/27 Indian language and dialect variants, code-mixing and multiple script modes. Its publisher-reported Voice of India OIWER table reports 8.7 average for Core, 11.3 for Flex, 10.7 for Saaras V3 and 17.8 for IndicConformer. This is not an independent SOVEREIGN reproduction. The model's separate Indic Open Model License has share-alike, attribution and hosted-service conditions; do not treat it as a permissive open-source base.
+- IndicVoices is the new primary data candidate: its current Hugging Face card reports 23.7K hours total, 11.2K hours transcribed, 51K speakers, 400+ districts and 22 languages. It is CC BY 4.0 but access-gated. The account holder must review and accept the current conditions. Exact revision, schema, speaker-ID semantics and audio mapping must be verified before a training manifest is created.
+- The Common Voice 28 Tamil pilot remains useful as a controlled read-speech smoke dataset. It is not the central foundation for a model intended to lead on real-world multilingual speech.
+- Nirantar is a high-priority natural-speech candidate: 3,240 hours of transcribed extempore/conversational speech, 22 languages and 208 districts, with speaker IDs and episodic train/valid/replay manifests. The inspected public repository did not declare a dataset licence; do not train on it before rights-holder confirmation.
+- Add the AACL 2026 speaker-disjoint IndicVoices comparison and Spashta Audio-Bench to the independent benchmark protocol. Their results show why a single corpus cannot define a universal winner.
+- The generic HF CTC student trainer is now only a baseline harness. The main architecture search must include hybrid CTC+RNNT/TDT Conformer systems and encoder-decoder FastConformer systems with code-switch and script control.
+
+### Superseding immediate priority order
+
+1. Build the common-audio competitive benchmark, beginning with Assamese, Bengali, Hindi and Odia to align with the recent independent IndicVoices study, then expand to every supported scheduled language.
+2. Add Indic-Transcribe Core/Flex, IndicConformer-600M, official SraVaani, Pravega, Whisper/BuzzASR, OmniASR, Qwen3-ASR where supported, Phi-4-MM and authorized commercial challengers to the candidate matrix.
+3. Review and accept IndicVoices access terms through the account holder; verify speaker semantics and exact data revision. Keep Nirantar blocked until its licence is explicit.
+4. Reproduce headline publisher claims on identical recordings and references, recording per-language scores and full runtime cost.
+5. Choose the best legally usable checkpoint/backbone only after the competitive sweep. Then compare fine-tuning, sequence distillation and hybrid student training.
+6. Keep Common Voice Tamil as a small regression track; do not launch a long Tamil-only model run as the main SOVEREIGN experiment.
+
+The release gates and benchmark definitions in the new North Star directive supersede earlier narrower interpretations of the Tamil-only pilot. No new model superiority claim or actual training run is asserted by this update.
