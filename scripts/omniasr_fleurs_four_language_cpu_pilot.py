@@ -144,6 +144,66 @@ def run_sumra_component_selfcheck(torch) -> dict[str, Any]:
     }
 
 
+def inspect_linear_targets(model, torch) -> dict[str, Any]:
+    """Inventory actual checkpoint linear modules; no modules are modified."""
+    ranks = (2, 4, 8, 16, 32, 64, 128)
+    inventory = []
+    trainable_B_budget = {str(rank): 0 for rank in ranks}
+    total_linear_parameters = 0
+    for name, module in model.named_modules():
+        if not isinstance(module, torch.nn.Linear):
+            continue
+        out_features = int(module.out_features)
+        in_features = int(module.in_features)
+        parameter_count = int(module.weight.numel())
+        if module.bias is not None:
+            parameter_count += int(module.bias.numel())
+        total_linear_parameters += parameter_count
+        svd_components = min(out_features, in_features)
+        compatible_ranks = [
+            rank for rank in ranks
+            if rank <= svd_components and svd_components % rank == 0
+        ]
+        for rank in compatible_ranks:
+            # SumRA B is the trainable factor of shape (out_features, rank).
+            trainable_B_budget[str(rank)] += out_features * rank
+        inventory.append({
+            "name": name,
+            "in_features": in_features,
+            "out_features": out_features,
+            "weight_shape": list(module.weight.shape),
+            "parameter_count_including_bias": parameter_count,
+            "svd_components": svd_components,
+            "divisible_candidate_ranks": compatible_ranks,
+            "sumra_B_trainable_params": {
+                str(rank): out_features * rank for rank in compatible_ranks
+            },
+        })
+
+    config = model.config.to_dict()
+    depth_keys = (
+        "num_hidden_layers", "num_layers", "encoder_layers",
+        "num_encoder_layers", "num_transformer_layers",
+    )
+    depth_fields = {
+        key: config[key] for key in depth_keys if key in config
+    }
+    return {
+        "model_class": model.__class__.__name__,
+        "model_type": getattr(model.config, "model_type", None),
+        "depth_fields": depth_fields,
+        "linear_module_count": len(inventory),
+        "total_linear_parameters": total_linear_parameters,
+        "candidate_ranks": list(ranks),
+        "sumra_trainable_B_parameters_if_applied_to_every_linear": trainable_B_budget,
+        "linear_modules": inventory,
+        "note": (
+            "Inventory only. No SumRA modules were inserted into OmniASR, "
+            "no SVD was computed for its weight tensors, and no model parameters changed."
+        ),
+    }
+
+
 def audio_to_array(audio: dict[str, Any], soundfile):
     raw = audio.get("bytes")
     path = audio.get("path")
@@ -245,6 +305,7 @@ def main() -> int:
     )
     model.to("cpu")
     model.eval()
+    adapter_inventory = inspect_linear_targets(model, torch)
 
     warmup_audio = audio_to_array(all_samples[0][2]["audio"], soundfile)
     warmup_inputs = processor(warmup_audio, sampling_rate=SAMPLE_RATE, return_tensors="pt")
@@ -382,6 +443,7 @@ def main() -> int:
         },
         "environment": environment,
         "sumra_component_synthetic_selfcheck": sumra_selfcheck,
+        "backbone_adapter_inventory": adapter_inventory,
         "metrics": {
             "corpus_micro_wer": total_word_errors / max(1, total_reference_words),
             "macro_language_wer": macro_wer,
