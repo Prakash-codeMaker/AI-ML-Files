@@ -75,10 +75,28 @@ def inspect_checkpoint(checkpoint: Path) -> dict[str, Any]:
         model = config
     encoder = model.get("encoder", {}) if isinstance(model.get("encoder", {}), dict) else {}
     decoder = model.get("decoder", {}) if isinstance(model.get("decoder", {}), dict) else {}
+    prednet = decoder.get("prednet", {}) if isinstance(decoder.get("prednet", {}), dict) else {}
     joint = model.get("joint", {}) if isinstance(model.get("joint", {}), dict) else {}
+    jointnet = joint.get("jointnet", {}) if isinstance(joint.get("jointnet", {}), dict) else {}
     ctc = model.get("aux_ctc", {}) if isinstance(model.get("aux_ctc", {}), dict) else {}
-    tokenizer = model.get("tokenizer", {}) if isinstance(model.get("tokenizer", {}), dict) else {}
     ctc_decoder = ctc.get("decoder", {}) if isinstance(ctc.get("decoder", {}), dict) else {}
+    tokenizer = model.get("tokenizer", {}) if isinstance(model.get("tokenizer", {}), dict) else {}
+    tokenizer_langs = tokenizer.get("langs", {}) if isinstance(tokenizer.get("langs", {}), dict) else {}
+    tokenizer_details = {}
+    for language, details in sorted(tokenizer_langs.items()):
+        details = details if isinstance(details, dict) else {}
+        configured_dir = details.get("dir")
+        tokenizer_details[str(language)] = {
+            "type": details.get("type"),
+            "asset_dir_name": Path(str(configured_dir)).name if configured_dir else None,
+        }
+    preprocessor = model.get("preprocessor", {}) if isinstance(model.get("preprocessor", {}), dict) else {}
+    optim = model.get("optim", {}) if isinstance(model.get("optim", {}), dict) else {}
+    labels = model.get("labels")
+    if isinstance(labels, (list, tuple, dict)):
+        label_count = len(labels)
+    else:
+        label_count = None
     return {
         "checkpoint_file": checkpoint.name,
         "checkpoint_bytes": checkpoint.stat().st_size,
@@ -86,19 +104,45 @@ def inspect_checkpoint(checkpoint: Path) -> dict[str, Any]:
         "archive_members": len(members),
         "model_config_member": config_member.name,
         "weight_members": [{"name": m.name, "bytes": m.size} for m in weights],
+        "archive_assets": [
+            {"name": m.name, "bytes": m.size}
+            for m in members if m is not config_member and m not in weights
+        ],
         "model_target": _find_first(config, {"target", "_target_"}),
-        "model_name": _find_first(config, {"name"}),
+        "model_name": config.get("name"),
         "encoder": {
             "target": encoder.get("_target_"), "layers": encoder.get("n_layers"),
             "dimension": encoder.get("d_model"), "subsampling": encoder.get("subsampling"),
+            "subsampling_factor": encoder.get("subsampling_factor"), "heads": encoder.get("n_heads"),
         },
-        "decoder": {"target": decoder.get("_target_"), "multisoftmax": decoder.get("multisoftmax")},
+        "preprocessor": {
+            "target": preprocessor.get("_target_"), "sample_rate": preprocessor.get("sample_rate"),
+            "features": preprocessor.get("features"), "n_fft": preprocessor.get("n_fft"),
+            "window_size": preprocessor.get("window_size"), "window_stride": preprocessor.get("window_stride"),
+            "normalize": preprocessor.get("normalize"), "dither": preprocessor.get("dither"),
+        },
+        "decoder": {
+            "target": decoder.get("_target_"), "multisoftmax": decoder.get("multisoftmax"),
+            "prednet": {
+                "hidden": prednet.get("pred_hidden"),
+                "layers": prednet.get("pred_rnn_layers"),
+            },
+        },
         "joint": {
             "target": joint.get("_target_"), "multilingual": joint.get("multilingual"),
             "language_keys": joint.get("language_keys"),
+            "jointnet": {"hidden": jointnet.get("joint_hidden"), "activation": jointnet.get("activation")},
         },
-        "aux_ctc": {"loss_weight": ctc.get("ctc_loss_weight"), "decoder_target": ctc_decoder.get("_target_")},
-        "tokenizer_type": tokenizer.get("type"),
+        "aux_ctc": {
+            "loss_weight": ctc.get("ctc_loss_weight"), "decoder_target": ctc_decoder.get("_target_"),
+            "multisoftmax": ctc_decoder.get("multisoftmax"), "vocabulary_count": label_count,
+        },
+        "tokenizer": {
+            "type": tokenizer.get("type"),
+            "languages": sorted(str(lang) for lang in tokenizer_langs),
+            "language_tokenizers": tokenizer_details,
+        },
+        "optimizer": {"name": optim.get("name")},
         "top_level_config_keys": sorted(str(k) for k in config.keys()),
         "inspection_scope": "container metadata only; no model weights loaded, no inference, no training, no audio",
     }
