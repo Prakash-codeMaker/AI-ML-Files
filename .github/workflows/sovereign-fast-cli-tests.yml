@@ -4,9 +4,9 @@ on:
   push:
     branches:
       - sovereign-cpu-real-speech-pilot-2026-12-28
+      - sovereign-frontier-research-2026-12-29
     paths:
       - "sovereign_fast/**"
-      - ".github/workflows/sovereign-fast-cli-tests.yml"
       - ".github/workflows/sovereign-fast-cli-tests.yml"
   workflow_dispatch:
 
