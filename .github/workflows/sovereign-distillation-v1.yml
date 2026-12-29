@@ -14,6 +14,10 @@ on:
       - "experiments/test_competitive_model_registry.py"
       - "experiments/run_competitive_asr_benchmark.py"
       - "experiments/test_competitive_asr_benchmark.py"
+      - "experiments/prepare_common_voice28_benchmark.py"
+      - "experiments/test_prepare_common_voice28_benchmark.py"
+      - "sovereign_speech_lab/stage_common_voice_v28.py"
+      - "sovereign_speech_lab/test_indicvoices_common_voice.py"
       - "experiments/run_teacher_inference_manifest.py"
       - "experiments/test_teacher_inference_manifest.py"
       - "sovereign_fast/transcribe.py"
@@ -66,6 +70,8 @@ jobs:
           python -m py_compile experiments/prepare_common_voice28.py experiments/test_prepare_common_voice28.py
           python -m py_compile experiments/test_competitive_model_registry.py
           python -m py_compile experiments/run_competitive_asr_benchmark.py experiments/test_competitive_asr_benchmark.py
+          python -m py_compile experiments/prepare_common_voice28_benchmark.py experiments/test_prepare_common_voice28_benchmark.py
+          python -m py_compile sovereign_speech_lab/stage_common_voice_v28.py sovereign_speech_lab/test_indicvoices_common_voice.py
           python -m py_compile experiments/run_teacher_inference_manifest.py experiments/test_teacher_inference_manifest.py
           python -m py_compile sovereign_fast/transcribe.py
           python -m py_compile experiments/export_teacher_reliability.py experiments/test_export_teacher_reliability.py
@@ -73,6 +79,10 @@ jobs:
         run: python -m unittest discover -s experiments -p "test_competitive_model_registry.py" -v
       - name: Run four-language competitive ASR benchmark tests
         run: python -m unittest discover -s experiments -p "test_competitive_asr_benchmark.py" -v
+      - name: Run Common Voice 28 four-language benchmark conversion tests
+        run: python -m unittest discover -s experiments -p "test_prepare_common_voice28_benchmark.py" -v
+      - name: Run publisher-TRAIN-only Common Voice staging tests
+        run: python -m unittest discover -s sovereign_speech_lab -p "test_indicvoices_common_voice.py" -v
       - name: Run split-safe teacher inference tests
         run: python -m unittest discover -s experiments -p "test_teacher_inference_manifest.py" -v
       - name: Run Common Voice 28 manifest preparation tests
