@@ -76,7 +76,7 @@ jobs:
             -DTRANSCRIBE_CUDA=OFF \
             -DTRANSCRIBE_HIP=OFF
           cmake --build /tmp/transcribe.cpp/build-shared --target transcribe --parallel 4
-          LIBRARY_PATH="$(find /tmp/transcribe.cpp/build-shared -type f -name 'libtranscribe.so' -print -quit)"
+          LIBRARY_PATH="$(find /tmp/transcribe.cpp/build-shared -name 'libtranscribe.so' -print -quit)"
           if [ -z "$LIBRARY_PATH" ]; then
             echo "Could not locate the CPU libtranscribe shared library"
             exit 1
