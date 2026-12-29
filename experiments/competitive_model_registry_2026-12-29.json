@@ -2421,6 +2421,84 @@
         ],
         "interpretation": "data path smoke only; not full dataset ingestion, training, or model-quality evidence"
       }
+    },
+    {
+      "id": "ldcil-bodo-raw",
+      "dataset_id": "LDC-IL Bodo Raw Speech Corpus",
+      "catalogue_id": "LDCIL-187",
+      "language": "brx",
+      "hours": "176:53:28",
+      "segments": 77443,
+      "speakers": 456,
+      "license": "LDC-IL commercial/non-commercial undertaking; not CC BY",
+      "access": "institutional request and physical media; no data acquired",
+      "url": "https://data.ldcil.org/bodo-raw-speech-corpus",
+      "decision": "potential 22-language training source; alignment and rights review required"
+    },
+    {
+      "id": "ldcil-dogri-sentence",
+      "dataset_id": "LDC-IL Dogri Sentence Aligned Speech Corpus",
+      "catalogue_id": "LDCIL-249",
+      "language": "doi",
+      "hours": "08:32:54",
+      "segments": 5039,
+      "speakers": 61,
+      "license": "LDC-IL commercial/non-commercial undertaking; not CC BY",
+      "access": "institutional request and physical media; no data acquired",
+      "url": "https://data.ldcil.org/dogri-sentence-aligned-speech-corpus",
+      "decision": "sentence-aligned pilot candidate; rights review required"
+    },
+    {
+      "id": "ldcil-kashmiri-raw",
+      "dataset_id": "LDC-IL Kashmiri Raw Speech Corpus",
+      "catalogue_id": "LDCIL-224",
+      "language": "ks",
+      "hours": "28:10:07",
+      "segments": 16380,
+      "speakers": 150,
+      "license": "LDC-IL commercial/non-commercial undertaking; not CC BY",
+      "access": "institutional request and physical media; no data acquired",
+      "url": "https://data.ldcil.org/kashmiri-raw-speech-corpus",
+      "decision": "potential 22-language training source; annotation alignment inspection required"
+    },
+    {
+      "id": "ldcil-konkani-sentence",
+      "dataset_id": "LDC-IL Konkani Sentence Aligned Speech Corpus",
+      "catalogue_id": "LDCIL-237",
+      "language": "kok",
+      "hours": "83:19:42",
+      "segments": 34091,
+      "speakers": 487,
+      "license": "LDC-IL commercial/non-commercial undertaking; not CC BY",
+      "access": "institutional request and physical media; no data acquired",
+      "url": "https://oap.ciil.org/konkani-sentence-aligned-speech-corpus",
+      "decision": "sentence-aligned multilingual script/variant pilot; rights review required"
+    },
+    {
+      "id": "ldcil-manipuri-sentence",
+      "dataset_id": "LDC-IL Manipuri Sentence Aligned Speech Corpus (Meetei Mayek)",
+      "catalogue_id": "LDCIL-260",
+      "language": "mni",
+      "hours": "116:34:24",
+      "segments": 60819,
+      "speakers": 589,
+      "license": "LDC-IL commercial/non-commercial undertaking; not CC BY",
+      "access": "institutional request and physical media; no data acquired",
+      "url": "https://data.ldcil.org/manipuri-sentence-aligned-speech-corpus-meetei-mayek",
+      "decision": "sentence-aligned Meetei Mayek pilot candidate; rights review required"
+    },
+    {
+      "id": "ldcil-santali-raw",
+      "dataset_id": "LDC-IL Santali Raw Speech Corpus",
+      "catalogue_id": "LDCIL-419",
+      "language": "sat",
+      "hours": "50:58:13",
+      "segments": 11844,
+      "speakers": 60,
+      "license": "LDC-IL commercial/non-commercial undertaking; not CC BY",
+      "access": "institutional request and physical media; no data acquired",
+      "url": "https://data.ldcil.org/santali-raw-speech-corpus",
+      "decision": "2026 corpus; verify transcript/timestamp alignment and rights before use"
     }
   ]
 }
