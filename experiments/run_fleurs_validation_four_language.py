@@ -403,56 +403,71 @@ def _transcribe_whisper(model_pack, audio, language: str):
 
 def _load_gemini():
     """Create an explicitly opted-in Gemini API client; this is not an open model."""
-    api_key = os.environ.get("GEMINI_API_KEY")
-    if not api_key:
+    if not os.environ.get("GEMINI_API_KEY"):
         raise RuntimeError("Set GEMINI_API_KEY after enabling the paid external API benchmark.")
     try:
         from google import genai
-        from google.genai import types
     except ImportError as exc:
         raise RuntimeError(
             "Install the optional dependency with: pip install -r experiments/requirements-gemini-api.txt"
         ) from exc
-    return genai.Client(api_key=api_key), types
+    # Gemini Transcribe 1 is exposed through the v1beta Interactions API.
+    return genai.Client(http_options={"api_version": "v1beta"})
 
 
-def _transcribe_gemini(model_pack, audio, language: str):
-    """Run verbatim, language-hinted batch transcription on one public FLEURS clip."""
+def _transcribe_gemini(client, audio, language: str):
+    """Upload one selected public FLEURS clip and request verbatim Interactions transcription."""
     if language not in GEMINI_LANGUAGE_CODES:
         raise ValueError(f"Gemini Transcribe 1 does not list support for {language}")
     import soundfile
-    client, types = model_pack
-    wav_buffer = io.BytesIO()
-    soundfile.write(wav_buffer, audio, SAMPLE_RATE, format="WAV", subtype="PCM_16")
-    config = types.GenerateContentConfig(
-        audio_transcription_config=types.AudioTranscriptionConfig(
-            mode="VERBATIM",
-            language_codes=[GEMINI_LANGUAGE_CODES[language]],
-        ),
-    )
+    import tempfile
+
     started = time.perf_counter()
-    response = client.models.generate_content(
-        model=MODEL_GEMINI_ID,
-        contents=[types.Part.from_bytes(data=wav_buffer.getvalue(), mime_type="audio/wav")],
-        config=config,
-    )
-    hypothesis = str(getattr(response, "text", "") or "").strip()
-    if not hypothesis:
-        parts = getattr(response, "parts", []) or []
-        recovered = []
-        for part in parts:
-            text = getattr(part, "text", None)
-            if text:
-                recovered.append(str(text))
-                continue
-            audio_transcription = getattr(part, "audio_transcription", None)
-            text = getattr(audio_transcription, "text", None) if audio_transcription else None
-            if text:
-                recovered.append(str(text))
-        hypothesis = " ".join(recovered).strip()
-    if not hypothesis:
-        raise RuntimeError("Gemini Transcribe 1 returned an empty transcript")
-    return hypothesis, time.perf_counter() - started
+    uploaded = None
+    try:
+        # The Files API accepts a local path; the file is explicitly removed after use.
+        with tempfile.NamedTemporaryFile(suffix=".wav") as wav_file:
+            soundfile.write(
+                wav_file.name, audio, SAMPLE_RATE, format="WAV", subtype="PCM_16",
+            )
+            uploaded = client.files.upload(file=wav_file.name)
+        interaction = client.interactions.create(
+            model=MODEL_GEMINI_ID,
+            store=False,
+            background=False,
+            input=[{
+                "type": "audio",
+                "uri": uploaded.uri,
+                "mime_type": getattr(uploaded, "mime_type", None) or "audio/wav",
+            }],
+            generation_config={
+                "transcription_config": {
+                    "language_codes": [GEMINI_LANGUAGE_CODES[language]],
+                    "mode": {"type": "verbatim"},
+                },
+            },
+        )
+        hypothesis = str(getattr(interaction, "output_text", "") or "").strip()
+        if not hypothesis:
+            recovered = []
+            for step in getattr(interaction, "steps", []) or []:
+                for block in getattr(step, "content", []) or []:
+                    text = getattr(block, "text", None)
+                    if text:
+                        recovered.append(str(text))
+            hypothesis = " ".join(recovered).strip()
+        if not hypothesis:
+            raise RuntimeError("Gemini Transcribe 1 returned an empty transcript")
+        return hypothesis, time.perf_counter() - started
+    finally:
+        # Minimize provider-side retention of each audio clip where deletion is supported.
+        uploaded_name = getattr(uploaded, "name", None) if uploaded is not None else None
+        if uploaded_name:
+            try:
+                client.files.delete(name=uploaded_name)
+            except Exception:
+                # The uploaded File resource has provider-managed expiry as a fallback.
+                pass
 
 
 def _load_vakya(offline: bool):
