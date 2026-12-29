@@ -56,6 +56,13 @@ SRAVAANI_REPO = "blackorbs/sravaani-1.5-sherpa-onnx"
 SRAVAANI_REV = "be1c9942037af4589e4355af90bb525ac609e483"
 INDICCONFORMER_REPO = "yashwork-byte/indic-conformer-600m-int8-onnx"
 INDICCONFORMER_REV = "9c590ef62f537c30de47df62e525539938549f13"
+INDICCONFORMER_120M_REPO = "sulabhkatiyar/indicconformer-120m-onnx"
+INDICCONFORMER_120M_REV = "16f1697d0631c9bb88e371fca24577efe0aa8617"
+INDICCONFORMER_120M_LANGUAGES = {
+    "assamese": "as", "bengali": "bn", "gujarati": "gu", "hindi": "hi",
+    "kannada": "kn", "malayalam": "ml", "marathi": "mr", "odia": "or",
+    "punjabi": "pa", "tamil": "ta", "telugu": "te", "urdu": "ur",
+}
 INDICCONFORMER_LANGUAGES = {
     "assamese": "as", "bengali": "bn", "hindi": "hi", "odia": "or",
 }
@@ -94,8 +101,18 @@ def resolve_engine(language: str, mode: str = "fast") -> dict[str, str]:
     """Resolve a transparent, deterministic backend policy."""
     language = normalize_language(language)
     mode = mode.lower()
-    if mode not in {"fast", "streaming", "balanced", "accuracy", "indicconformer-ctc", "indicconformer-rnnt"}:
-        raise ValueError("mode must be one of: fast, streaming, balanced, accuracy, indicconformer-ctc, indicconformer-rnnt")
+    if mode not in {"fast", "streaming", "balanced", "accuracy", "indicconformer-ctc", "indicconformer-rnnt", "indicconformer-120m"}:
+        raise ValueError("mode must be one of: fast, streaming, balanced, accuracy, indicconformer-ctc, indicconformer-rnnt, indicconformer-120m")
+
+    if mode == "indicconformer-120m":
+        if language not in INDICCONFORMER_120M_LANGUAGES:
+            raise ValueError(f"IndicConformer-120M does not declare support for {language.title()}")
+        return {
+            "backend": "indicconformer_120m_ctc",
+            "decoder": "ctc",
+            "language": language,
+            "reason": "explicit per-language 120M CTC ONNX model; one CPU session loaded lazily and no automatic routing",
+        }
 
     if mode in {"indicconformer-ctc", "indicconformer-rnnt"}:
         if language not in INDICCONFORMER_LANGUAGES:
@@ -359,13 +376,30 @@ def load_indicconformer_int8(decoder: str, threads: int, offline: bool = False):
 
 
 
+
+def load_indicconformer_120m(language: str, threads: int, offline: bool = False):
+    """Load the explicit language-specific 120M CTC ONNX model on CPU."""
+    try:
+        from indicconformer_120m_onnx import IndicConformer120MCPU
+    except ImportError as exc:
+        raise RuntimeError(
+            "IndicConformer-120M requires optional dependencies: "
+            "pip install -r sovereign_fast/requirements-indicconformer-120m.txt"
+        ) from exc
+    model = IndicConformer120MCPU(threads=threads, offline=offline)
+    model_path = model.load_language(language)
+    return model, model_path
+
+
 def transcribe_one(
     model: Any, route: dict[str, str], audio: Any, duration: float,
     on_partial=None,
 ) -> tuple[str, float, float | None]:
     started = time.perf_counter()
     first_partial_ms = None
-    if route["backend"] == "indicconformer_int8":
+    if route["backend"] == "indicconformer_120m_ctc":
+        text = str(model.transcribe(audio, route["language"]))
+    elif route["backend"] == "indicconformer_int8":
         import numpy as np
         import torch
         audio_array = np.ascontiguousarray(np.asarray(audio, dtype=np.float32))
@@ -425,10 +459,10 @@ def build_parser() -> argparse.ArgumentParser:
         help="Language name or code: as, bn, gu, hi, kn, ml, mr, or, pa, ta, te, ur.",
     )
     parser.add_argument(
-        "--mode", choices=("fast", "streaming", "balanced", "accuracy", "indicconformer-ctc", "indicconformer-rnnt"), default="fast",
-        help="fast: latency-first SraVaani/Pravega routing; streaming: incremental Pravega; "
-             "balanced: Pravega greedy; accuracy: Pravega beam+LM; indicconformer-ctc/rnnt: "
-             "explicit four-language INT8 ONNX CPU models (install optional requirements). Default: fast.",
+        "--mode", choices=("fast", "streaming", "balanced", "accuracy", "indicconformer-ctc", "indicconformer-rnnt", "indicconformer-120m"), default="fast",
+        help="fast: latency-first routing; streaming: incremental Pravega; balanced: Pravega greedy; "
+             "accuracy: Pravega beam+LM; indicconformer-ctc/rnnt: four-language 600M INT8 ONNX CPU; "
+             "indicconformer-120m: per-language 120M CTC ONNX CPU (install optional requirements). Default: fast.",
     )
     parser.add_argument(
         "--threads", type=int, default=min(4, os.cpu_count() or 1),
@@ -457,6 +491,11 @@ def main(argv: list[str] | None = None) -> int:
         if route["backend"] == "sravaani_int8":
             model, model_path = load_sravaani(args.threads, args.offline)
             model_name = "SraVaani 1.5 INT8 (Sherpa-ONNX CPU)"
+        elif route["backend"] == "indicconformer_120m_ctc":
+            model, model_path = load_indicconformer_120m(
+                language, args.threads, args.offline
+            )
+            model_name = "IndicConformer-120M per-language CTC ONNX (CPU)"
         elif route["backend"] == "indicconformer_int8":
             model, model_path = load_indicconformer_int8(
                 route["decoder"], args.threads, args.offline
