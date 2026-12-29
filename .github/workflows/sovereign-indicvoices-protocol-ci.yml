@@ -40,6 +40,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+      - name: Install pinned Unicode grapheme segmenter for baseline uncertainty tests
+        run: python -m pip install regex==2026.12.31
       - name: Compile protocol code
         run: |
           python -m py_compile \
