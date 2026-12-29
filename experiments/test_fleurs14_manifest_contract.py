@@ -2,12 +2,15 @@ import hashlib
 import json
 import tempfile
 import unittest
+
+import numpy as np
 from pathlib import Path
 
 from prepare_fleurs14_manifest import (
     _load_exclusion_ledger,
     is_excluded_source_audio,
     source_audio_sha256,
+    source_audio_identity,
 )
 from fleurs14_manifest_contract import (
     ALLOWED_SPLITS,
@@ -76,6 +79,22 @@ class Fleurs14ContractTests(unittest.TestCase):
                 source_audio_sha256({"path": str(path)}),
                 hashlib.sha256(b"original-file-bytes").hexdigest(),
             )
+
+    def test_source_identity_uses_labelled_waveform_fallback_for_unreadable_archive_path(self):
+        waveform = np.asarray([0.0, 0.1, -0.1], dtype=np.float32)
+        digest, kind = source_audio_identity(
+            {
+                "path": "relative-archive-audio.wav",
+                "array": waveform,
+                "sampling_rate": 16000,
+            },
+            fallback_waveform=waveform,
+        )
+        expected = hashlib.sha256(
+            np.ascontiguousarray(waveform, dtype=np.float32).tobytes()
+        ).hexdigest()
+        self.assertEqual(digest, expected)
+        self.assertEqual(kind, "normalized_16khz_waveform")
 
     def test_source_hash_fails_closed_without_original_bytes_or_path(self):
         with self.assertRaisesRegex(ValueError, "neither original bytes nor a source path"):
