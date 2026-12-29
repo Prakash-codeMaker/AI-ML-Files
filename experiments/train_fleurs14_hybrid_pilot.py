@@ -316,7 +316,7 @@ def run_training(args: argparse.Namespace, preflight: dict) -> dict:
     })
 
     model.cfg.optim.lr = float(args.learning_rate)
-    model.cfg.optim.sched.warmup_steps = min(500, max(50, args.max_steps // 10))
+    model.cfg.optim.sched.warmup_steps = min(500, max(1, args.max_steps // 10))
     model.cfg.compute_eval_loss = False
     model.cfg.log_prediction = False
     model.setup_training_data(train_data_config=train_cfg)
@@ -333,8 +333,8 @@ def run_training(args: argparse.Namespace, preflight: dict) -> dict:
         monitor="val_wer",
         mode="min",
         save_top_k=2,
-        every_n_train_steps=500,
         save_last=True,
+        save_on_train_epoch_end=False,
     )
     trainer = pl.Trainer(
         accelerator="gpu",
@@ -344,7 +344,8 @@ def run_training(args: argparse.Namespace, preflight: dict) -> dict:
         accumulate_grad_batches=args.accumulate_grad_batches,
         gradient_clip_val=1.0,
         log_every_n_steps=25,
-        check_val_every_n_epoch=1,
+        check_val_every_n_epoch=None,
+        val_check_interval=min(500, args.max_steps),
         enable_checkpointing=True,
         logger=False,
         callbacks=[checkpoint_callback],
