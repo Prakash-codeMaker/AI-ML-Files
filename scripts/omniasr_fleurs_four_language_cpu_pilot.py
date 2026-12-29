@@ -35,7 +35,7 @@ LANGUAGES = {
     "hi_in": {"name": "Hindi", "model_language_code": "hin"},
     "or_in": {"name": "Odia", "model_language_code": "ory"},
 }
-SAMPLE_COUNT_PER_LANGUAGE = 12
+SAMPLE_COUNT_PER_LANGUAGE = 50
 SAMPLE_SEED = 20261229
 SAMPLE_RATE = 16_000
 REPORT_PATH = Path("reports/omniasr_fleurs_four_language_cpu_pilot.json")
@@ -466,7 +466,7 @@ def main() -> int:
         },
         "results": results,
         "limitations": [
-            "Twelve-utterance-per-language smoke pilot only; not a publication-quality benchmark.",
+            "Fifty-utterance-per-language pilot only; still not a publication-quality benchmark.",
             "Frozen base inference only; no training, fine-tuning or adapter was applied to OmniASR.",
             "The SumRA component self-check used synthetic 8x8 Linear layers only; no OmniASR module was modified.",
             "FLEURS is read speech, not conversational or spontaneous speech.",
