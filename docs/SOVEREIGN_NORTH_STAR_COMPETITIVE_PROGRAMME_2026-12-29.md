@@ -229,6 +229,28 @@ The 100-clip/language matched comparison [run 52519216815](https://github.com/Pr
 
 **Decision:** remove this conversion from accuracy-oriented routing. Keep it as a speed-only comparator. Do not transfer the conclusion to the official gated SraVaani 1.5 FP16/TorchScript or official INT8 ONNX distribution; those remain untested. Full details: [100-clip replication report](SOVEREIGN_SRAVAANI_INT8_100_CLIP_REPLICATION_2026-12-29.md).
 
+
+
+## Strict multi-speaker conversational result changes the head preference (29 December 2026)
+
+The authoritative Humyn two-speaker recording-balanced run [52527909740](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52527909740) has completed. It contains 20 segments/language from two source recordings each in Assamese, Bengali and Hindi. The release has no Odia rows and only one publisher `train` split, so this is a three-language diagnostic evaluation—not a speaker-disjoint or publisher-held-out test.
+
+| System | 3-language macro WER | Macro CER | Mean RTF | p50 latency |
+|---|---:|---:|---:|---:|
+| Pravega beam+LM | 37.34% | 30.07% | 0.180 | 0.997 s |
+| IndicConformer INT8 CTC | 37.04% | **29.69%** | **0.110** | **0.677 s** |
+| IndicConformer INT8 RNNT | **35.96%** | 30.10% | 0.129 | 0.746 s |
+
+Recording-cluster paired bootstrap (5,000 replicates) versus Pravega:
+- CTC macro-WER improvement +0.30 pp, 95% CI [-0.70, +1.79] pp.
+- RNNT macro-WER improvement +1.38 pp, 95% CI [+0.07, +3.35] pp.
+
+The RNNT interval is just above zero, but only two recording clusters per language make it extremely coarse. This is a promising diagnostic signal, not a production-level significance claim. CTC is fastest and best CER; RNNT is the quality-first WER point estimate. **Keep both heads** as distinct CPU choices; do not implement automatic language routing from this small sample. Full per-language metrics and recording-cluster diagnostics are in [the Humyn results report](SOVEREIGN_HUMYN_MULTISPEAKER_NATURAL_RESULTS_2026-12-29.md).
+
+## Smaller 120M IndicConformer per-language CPU challenger discovered
+
+The public `sulabhkatiyar/indicconformer-120m-onnx` repository contains CTC-only ONNX exports of AI4Bharat's per-language IndicConformer models: approximately 120M parameters and 470MB per language, with Assamese, Bengali, Hindi and Odia among 12 supported languages. Its model card specifies NeMo-compatible mel preprocessing, native-script BPE CTC output and CC BY 4.0 attribution. This may offer a smaller per-language offline footprint than the shared 600M model, but it is **not yet integrated or benchmarked**. The exact model repository revision is pinned in the registry. Next: implement lazy one-language-at-a-time CPU loading and compare it on the same audio hashes, measuring peak RAM, model size, cold-start, RTF and WER before any release choice.
+
 ## Natural conversational speech screen — evidence now favours IndicConformer CTC (29 December 2026)
 
 The first natural-speech pilot is complete: [eQOURSE CPU run 52521591730](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52521591730). It covered 41 segments across Assamese (9), Bengali (11), Hindi (12) and Odia (9), drawn from **only one recording per language**. There is no declared train/DEV/TEST split. Therefore this is descriptive evidence only—not 41 independent speakers, not a speaker-disjoint result, and not a confidence-interval benchmark.
