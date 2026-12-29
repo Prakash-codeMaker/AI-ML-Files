@@ -88,7 +88,9 @@ def validate_manifest(rows: list[dict[str, Any]]) -> dict[str, list[dict[str, An
             raise ValueError(f"manifest row {i}: unsupported SOVEREIGN language {language}")
         if split == "dev" and not str(row.get("transcript") or "").strip():
             raise ValueError(f"DEV manifest row {i} must include a reference transcript")
-        splits[split].append(dict(row, language=language, split=split,
+        # Preserve the exact canonical label for exporter/target joins; keep a
+        # normalized key only for selecting the backend model.
+        splits[split].append(dict(row, _normalized_language=language, split=split,
                                   audio_sha256=digest, speaker_hmac=speaker))
     overlap = {speaker for speaker, assigned in speaker_splits.items() if len(assigned) > 1}
     if overlap:
@@ -169,7 +171,7 @@ def generate_predictions(
     by_language: dict[str, dict[str, list[dict[str, Any]]]] = {}
     for split, rows in selected.items():
         for row in rows:
-            by_language.setdefault(row["language"], {}).setdefault(split, []).append(row)
+            by_language.setdefault(row["_normalized_language"], {}).setdefault(split, []).append(row)
 
     temp_paths = {split: path.with_suffix(path.suffix + ".tmp") for split, path in out_paths.items()}
     counts: dict[str, dict[str, int]] = defaultdict(dict)
@@ -193,7 +195,7 @@ def generate_predictions(
                             )
                             output = {
                                 "audio_sha256": row["audio_sha256"],
-                                "language": language,
+                                "language": row["language"],
                                 "split": split,
                                 "model": teacher,
                                 "hypothesis": hypothesis,
