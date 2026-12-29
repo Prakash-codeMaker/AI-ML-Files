@@ -49,9 +49,25 @@ jobs:
       - name: Install pinned CPU ASR model dependencies
         run: |
           python -m pip install --upgrade pip
+          cat > /tmp/torch-cpu-constraints.txt <<'EOF'
+          torch==2.6.0+cpu
+          EOF
           python -m pip install \
+            --extra-index-url https://download.pytorch.org/whl/cpu \
+            --constraint /tmp/torch-cpu-constraints.txt \
             -r sovereign_fast/requirements-pravega.txt \
-            -r sovereign_fast/requirements-indicconformer.txt
+            -r sovereign_fast/requirements-indicconformer.txt \
+            "urllib3>=2,<3" \
+            "regex>=2023.0.0"
+      - name: Assert CPU-only PyTorch runtime
+        run: |
+          python - <<'PY'
+          import torch
+          print("torch:", torch.__version__)
+          print("torch.version.cuda:", torch.version.cuda)
+          if torch.version.cuda is not None:
+              raise SystemExit("CUDA-enabled PyTorch wheel detected on CPU-only runner.")
+          PY
       - name: Compile frozen evaluator
         run: python -m py_compile experiments/indic_diarbench_evaluator.py
       - name: Download and smoke-test pinned models using synthetic silence only
