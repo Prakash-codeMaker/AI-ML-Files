@@ -61,6 +61,13 @@ jobs:
         run: |
           python experiments/build_fleurs14_exclusion_ledger.py \
             --output "$RUNNER_TEMP/fleurs14-exclusion-ledger.json"
+      - name: Publish hash-only historical exposure ledger (no audio or text)
+        uses: actions/upload-artifact@v4
+        with:
+          name: sovereign-fleurs14-exclusion-ledger
+          path: ${{ runner.temp }}/fleurs14-exclusion-ledger.json
+          if-no-files-found: error
+          retention-days: 90
       - name: Materialize two TRAIN examples per supported language (ephemeral only)
         run: |
           python experiments/prepare_fleurs14_manifest.py \
