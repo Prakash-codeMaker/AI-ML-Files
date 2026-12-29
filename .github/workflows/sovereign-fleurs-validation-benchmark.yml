@@ -8,6 +8,8 @@ on:
       - ".github/workflows/sovereign-fleurs-validation-benchmark.yml"
       - "experiments/run_fleurs_validation_four_language.py"
       - "experiments/requirements-competitive-asr.txt"
+      - "sovereign_fast/indicconformer_model_onnx.py"
+      - "third_party/indicconformer/**"
   workflow_dispatch:
     inputs:
       sample_count_per_language:
@@ -17,6 +19,11 @@ on:
         type: string
       run_gemini_external_api:
         description: "Run Gemini 3.5 Transcribe against the same public FLEURS clips. Requires the GOOGLE_API_KEY repository secret; sends audio to Google; estimated pilot cost about US$0.12."
+        required: false
+        default: false
+        type: boolean
+      run_indicconformer_cpu_models:
+        description: "Run the public IndicConformer CTC and RNNT INT8 ONNX heads on the same FLEURS clips using CPU only. No cloud/API cost."
         required: false
         default: false
         type: boolean
@@ -159,6 +166,63 @@ jobs:
           path: |
             /tmp/sovereign-gemini-35-validation/summary.json
             /tmp/sovereign-gemini-35-validation/prediction_metrics.jsonl
+          if-no-files-found: ignore
+          retention-days: 30
+
+  indicconformer-cpu-comparison:
+    if: ${{ (github.event_name == 'workflow_dispatch' && inputs.run_indicconformer_cpu_models == true) || (github.event_name == 'push' && github.event.head_commit.message == 'RUN SOVEREIGN INDICCONFORMER CPU BENCHMARK') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      OMP_NUM_THREADS: "4"
+      MKL_NUM_THREADS: "4"
+      CUDA_VISIBLE_DEVICES: ""
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      TOKENIZERS_PARALLELISM: "false"
+      SAMPLE_COUNT: ${{ inputs.sample_count_per_language || '30' }}
+    steps:
+      - name: Checkout isolated research branch
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+      - name: Install CPU-only PyTorch compatible with the pinned TorchScript preprocessor
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.6,<2.16"
+      - name: Install benchmark and ONNX Runtime CPU dependencies
+        run: |
+          python -m pip install \
+            "numpy>=2" \
+            "soundfile>=0.13.1" \
+            "datasets>=3.0,<5" \
+            "transformers==5.27.1" \
+            "accelerate>=1.2,<2" \
+            "safetensors>=0.4,<1" \
+            "huggingface_hub>=2.4,<3" \
+            "sentencepiece>=0.2" \
+            "lhotse>=1.30,<2" \
+            "sherpa-onnx==1.13.0" \
+            "onnxruntime>=1.20,<2"
+      - name: Run matched four-language IndicConformer CTC/RNNT CPU comparison
+        run: |
+          python experiments/run_fleurs_validation_four_language.py \
+            --out-dir /tmp/sovereign-indicconformer-validation \
+            --models pravega_beam indicconformer_int8_ctc indicconformer_int8_rnnt \
+            --sample-count-per-language "$SAMPLE_COUNT" \
+            --seed 20261229 \
+            --threads 4 \
+            --bootstrap-replicates 5000
+      - name: Upload metrics and transcript audit (no source audio)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sovereign-indicconformer-cpu-validation
+          path: |
+            /tmp/sovereign-indicconformer-validation/summary.json
+            /tmp/sovereign-indicconformer-validation/prediction_metrics.jsonl
           if-no-files-found: ignore
           retention-days: 30
 
