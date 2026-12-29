@@ -62,7 +62,18 @@ jobs:
           assert data["total_examples"] == 28
           for lang, record in data["languages"].items():
               assert record["examples"] == 2, (lang, record)
-          print({"languages": len(data["languages"]), "examples": data["total_examples"], "test_accessed": False})
+              manifest = Path(record["manifest"])
+              rows = [json.loads(line) for line in manifest.read_text(encoding="utf-8").splitlines() if line]
+              assert len(rows) == 2, (lang, len(rows))
+              for row in rows:
+                  assert {"audio_filepath", "duration", "text", "lang"}.issubset(row)
+                  assert row["lang"] == lang, (lang, row["lang"])
+                  assert row["source_split"] == "train"
+                  assert row["dataset_revision"] == data["revision"]
+                  assert Path(row["audio_filepath"]).is_file()
+                  assert row["audio_filepath"].endswith(".wav")
+                  assert row["duration"] > 0 and row["text"]
+          print({"languages": len(data["languages"]), "examples": data["total_examples"], "test_accessed": False, "manifest_audio_verified": True})
           PY
       - name: Confirm ephemeral dataset/audio is not uploaded
         run: echo "Training data smoke complete; no audio, transcripts, manifests, or dataset rows uploaded."
