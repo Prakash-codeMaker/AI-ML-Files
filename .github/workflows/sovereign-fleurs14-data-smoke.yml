@@ -16,7 +16,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
   actions: read
 
 jobs:
@@ -68,6 +68,20 @@ jobs:
           path: ${{ runner.temp }}/fleurs14-exclusion-ledger.json
           if-no-files-found: error
           retention-days: 90
+      - name: Commit hash-only historical exposure ledger to isolated research branch
+        run: |
+          set -euo pipefail
+          target="experiments/fleurs14_exclusion_ledger_2026-12-29.json"
+          cp "$RUNNER_TEMP/fleurs14-exclusion-ledger.json" "$target"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "$target"
+          if git diff --cached --quiet; then
+            echo "Historical exposure ledger is unchanged."
+          else
+            git commit -m "Add hash-only historical FLEURS exposure ledger"
+            git push origin "HEAD:$GITHUB_REF_NAME"
+          fi
       - name: Materialize two TRAIN examples per supported language (ephemeral only)
         run: |
           python experiments/prepare_fleurs14_manifest.py \
