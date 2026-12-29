@@ -626,7 +626,18 @@ class FleursValidationBenchmarkTests(unittest.TestCase):
 
         fake_ort = types.ModuleType("onnxruntime")
         fake_ort.get_available_providers = lambda: ["CUDAExecutionProvider"]
-        with fake_imports({"onnxruntime": fake_ort}):
+        fake_hub = types.ModuleType("huggingface_hub")
+        fake_hub.snapshot_download = lambda **_kwargs: self.fail(
+            "Model download must not be reached when CPUExecutionProvider is unavailable"
+        )
+        fake_vendor = types.ModuleType("sovereign_fast.indicconformer_model_onnx")
+        fake_vendor.IndicASRConfig = object
+        fake_vendor.IndicASRModel = object
+        with fake_imports({
+            "onnxruntime": fake_ort,
+            "huggingface_hub": fake_hub,
+            "sovereign_fast.indicconformer_model_onnx": fake_vendor,
+        }):
             with self.assertRaisesRegex(RuntimeError, "CPUExecutionProvider"):
                 bench._load_indicconformer_int8(offline=True)
 
