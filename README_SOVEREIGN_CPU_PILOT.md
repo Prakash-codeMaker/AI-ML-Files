@@ -32,6 +32,12 @@ A 100-clip-per-language matched FLEURS validation replication compared Pravega b
 
 A first eQOURSE natural-speech screen compared Pravega, both IndicConformer heads and a SraVaani Q8 GGUF conversion on 41 segments. IndicConformer CTC led the aggregate point estimates (55.80% macro WER / 40.52% macro CER) and had mean RTF 0.154; Pravega beam+LM was 63.44% / 51.98% and mean RTF 0.253. This is preliminary: there was only one source recording per language, and the collection declares no train/dev/test split. No speaker-generalisation or confidence-interval claim is made. See [natural conversational pilot report](docs/SOVEREIGN_NATURAL_CONVERSATIONAL_SPEECH_PILOT_2026-12-29.md).
 
+## Multi-speaker code-mixed IndicContextEval result
+
+A speaker-balanced CPU evaluation covered 30 Bengali speakers, 30 Hindi speakers and 19 Odia speakers (228 segments). IndicConformer RNNT achieved 17.06% native-script macro WER versus Pravega beam+LM at 18.30%; its paired speaker-cluster 95% improvement interval was +0.42 to +2.08 WER points. The improvement was positive for Bengali and Hindi; Odia did not improve. CTC reached 17.78% macro WER but its aggregate interval crossed zero. The SraVaani Q8 GGUF conversion reached 24.02% and was significantly worse.
+
+The opt-in `indiccontext-preview` CLI mode now routes Bengali/Hindi to RNNT and uses Pravega beam for Odia/Assamese. This preview is not the default route and does not claim Assamese evidence from IndicContextEval. See [full speaker-clustered results](docs/SOVEREIGN_INDICCONTEXTEVAL_SPEAKER_CLUSTERED_RESULTS_2026-12-29.md).
+
 ## Four-language INT8 CPU challenger — IndicConformer-600M
 
 A public INT8 ONNX export of IndicConformer-600M was evaluated on the same 120 FLEURS validation clips as Pravega (30 each Assamese/Bengali/Hindi/Odia). The encoder is dynamic INT8; decoder heads remain FP32. Results:
