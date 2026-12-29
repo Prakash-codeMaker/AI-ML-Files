@@ -79,7 +79,7 @@ jobs:
             --seed 20261229 \
             --threads 4 \
             --bootstrap-replicates 2000
-      - name: Upload metrics-only artifacts
+      - name: Upload metrics and transcript-audit artifacts (no audio)
         if: always()
         uses: actions/upload-artifact@v4
         with:
