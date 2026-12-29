@@ -8,6 +8,7 @@ from pathlib import Path
 
 from prepare_fleurs14_manifest import (
     _load_exclusion_ledger,
+    _audio_filename,
     is_excluded_source_audio,
     source_audio_sha256,
     source_audio_identity,
@@ -32,6 +33,11 @@ def row():
 
 
 class Fleurs14ContractTests(unittest.TestCase):
+    def test_staged_wav_filename_avoids_sanitization_collisions(self):
+        self.assertEqual(_audio_filename(0, "clip/1"), "00000_clip_1.wav")
+        self.assertEqual(_audio_filename(1, "clip?1"), "00001_clip_1.wav")
+        self.assertNotEqual(_audio_filename(0, "clip/1"), _audio_filename(1, "clip?1"))
+
     def test_pinned_dataset_and_fourteen_language_allowlist(self):
         self.assertEqual(DATASET_ID, "google/fleurs")
         self.assertEqual(DATASET_REVISION, "70bb2e84b976b7e960aa89f1c648e09c59f894dd")
