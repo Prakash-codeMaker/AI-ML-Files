@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   inspect-public-checkpoint:
-    if: contains(github.event.head_commit.message, '[RUN SOVEREIGN 600M checkpoint inspection]')
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
