@@ -295,3 +295,20 @@ Do not average raw logits from Pravega, SraVaani, IndicConformer and OmniASR mer
 ### Acceptance gate
 
 The student must beat a matched supervised baseline and the best single teacher on a predeclared objective in held-out speaker-disjoint DEV/TEST, with paired uncertainty, per-language disclosure and no severe regression. A higher oracle ceiling alone does not justify fusion. Freeze teacher selection, thresholds, normalization and checkpoint selection before TEST. No training run begins until legal data access, immutable revisions, speaker isolation and target reproducibility are verified.
+
+
+## Phase 4 implementation update — Multi-Teacher Distillation v1 (29 December 2026)
+
+The isolated research branch now contains an executable data preparation and CTC student baseline:
+
+- `experiments/distillation_data.py`: ground-truth-first target generation; otherwise language-specific teacher weighting from a separate speaker-disjoint DEV reliability table; weighted sequence-level consensus; abstention/review queue; exact audio hash pairing; HMAC speaker split, row-level licence and immutable revision validation.
+- `experiments/train_ctc_student.py`: a configurable Hugging Face CTC student training baseline with confidence-weighted per-example CTC, mandatory separate DEV evaluation, language-level metrics, best-DEV checkpoint selection, supervised-only and uniform-weight ablations, and CPU default.
+- `experiments/ctc_distillation.py`: weighted CTC plus optional factorized blank/nonblank posterior KL. Posterior KD itself requires both tokenizer SHA-256 hashes and exact time-frame count inside the loss function; no implicit cross-tokenizer averaging or frame interpolation is allowed.
+- `experiments/test_distillation_v1.py`: nine synthetic tests covering pseudo-label reference isolation, ground-truth priority, disagreement abstention, speaker leakage, audio path traversal, speaker-disjoint DEV reliability, CTC gradients, posterior-KD identity and compatibility, and objective combination.
+- `.github/workflows/sovereign-distillation-v1.yml`: CPU-only static/unit validation; it downloads no speech data or model weights.
+
+The target score is a heuristic training weight, **not a calibrated probability**. Teacher reliability is estimated separately on speaker-disjoint DEV and never from TRAIN or TEST. The training loop uses hard sequence-level CTC targets; posterior KD is a separate optional primitive and is not yet integrated because current teacher token inventories and temporal strides are incompatible.
+
+**Validation:** the first clean GitHub Actions run (ID 52448658589) completed successfully: dependency install, static compilation, all nine distillation tests and the seven teacher-complementarity regression tests passed. A newer run after hardening the posterior-KD API is queued (ID 52448767356).
+
+**Not done yet:** no student checkpoint was chosen, no audio manifest was available with verified licensing/speaker HMAC provenance, and no model training was launched. The official IndicVoices/SraVaani/IndicConformer gates remain unaccepted. The next valid action is to materialize the lawful canonical dataset export and speaker-disjoint DEV reliability table, then run a short CPU smoke experiment against a pinned compatible CTC checkpoint before scaling.
