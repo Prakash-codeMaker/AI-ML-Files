@@ -1690,7 +1690,7 @@
         "outputs": "float32 CTC logits [B,T,V+1]"
       },
       "implementation": {
-        "status": "implemented_in_cpu_cli_and_matched_fleurs_runner; CI regression and real benchmark pending",
+        "status": "implemented_in_CPU_CLI_and_matched_FLEURS_runner; main-branch unit CI passed; same-audio CPU benchmark in progress",
         "cli_file": "sovereign_fast/transcribe.py",
         "runtime_file": "sovereign_fast/indicconformer_120m_onnx.py",
         "optional_requirements": "sovereign_fast/requirements-indicconformer-120m.txt",
@@ -1709,9 +1709,10 @@
           "CPU provider enforcement",
           "language-session lazy loading",
           "same-audio FLEURS runner dispatch"
-        ]
+        ],
+        "validation_run": 52553847185
       },
-      "next_action": "Complete 120M runtime CI, then run the separate optional matched FLEURS CPU comparison on the same deterministic 30 clips/language as Pravega and 600M. Report actual model-file sizes, per-language cold load, RSS/peak memory, RTF, WER and CER. Keep this mode opt-in until evidence is complete."
+      "next_action": "Complete the 120-clip matched FLEURS CPU comparison against Pravega, then measure peak RSS and long-form CPU latency on a normal Windows laptop. Keep opt-in until all four pilot languages have acceptable WER/CER and CI artifacts include exact metrics."
     }
   ],
   "required_protocol": [
