@@ -15,6 +15,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   smoke-train-splits-only:
@@ -40,23 +41,36 @@ jobs:
             "scipy>=1.10,<2"
       - name: Run pure contract tests
         run: |
-          python -m py_compile experiments/fleurs14_manifest_contract.py experiments/prepare_fleurs14_manifest.py
+          python -m py_compile \
+            experiments/fleurs14_manifest_contract.py \
+            experiments/prepare_fleurs14_manifest.py \
+            experiments/build_fleurs14_exclusion_ledger.py
           cd experiments
-          python -m unittest -v test_fleurs14_manifest_contract
+          python -m unittest -v \
+            test_fleurs14_manifest_contract \
+            test_build_fleurs14_exclusion_ledger
+      - name: Build hash-only exclusions from previous FLEURS exposure
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          python experiments/build_fleurs14_exclusion_ledger.py \
+            --output "$RUNNER_TEMP/fleurs14-exclusion-ledger.json"
       - name: Materialize two TRAIN examples per supported language (ephemeral only)
         run: |
           python experiments/prepare_fleurs14_manifest.py \
             --split train \
             --max-examples-per-language 2 \
             --output-root "$RUNNER_TEMP/sovereign-fleurs14" \
-            --summary-json "$RUNNER_TEMP/fleurs14-train-smoke.json"
+            --summary-json "$RUNNER_TEMP/fleurs14-train-smoke.json" \
+            --exclusion-ledger "$RUNNER_TEMP/fleurs14-exclusion-ledger.json"
       - name: Materialize two VALIDATION examples per supported language (ephemeral only)
         run: |
           python experiments/prepare_fleurs14_manifest.py \
             --split validation \
             --max-examples-per-language 2 \
             --output-root "$RUNNER_TEMP/sovereign-fleurs14" \
-            --summary-json "$RUNNER_TEMP/fleurs14-validation-smoke.json"
+            --summary-json "$RUNNER_TEMP/fleurs14-validation-smoke.json" \
+            --exclusion-ledger "$RUNNER_TEMP/fleurs14-exclusion-ledger.json"
       - name: Verify TRAIN and DEV manifests and no TEST source
         env:
           TRAIN_SUMMARY_PATH: ${{ runner.temp }}/fleurs14-train-smoke.json
@@ -77,14 +91,33 @@ jobs:
                   rows = [json.loads(line) for line in manifest.read_text(encoding="utf-8").splitlines() if line]
                   assert len(rows) == 2, (split, lang, len(rows))
                   for row in rows:
-                      assert {"audio_filepath", "duration", "text", "lang", "audio_sha256"}.issubset(row)
+                      assert {"audio_filepath", "duration", "text", "lang", "audio_sha256", "source_audio_sha256", "exclusion_ledger_sha256"}.issubset(row)
                       assert row["lang"] == lang, (split, lang, row["lang"])
                       assert row["source_split"] == split
                       assert row["dataset_revision"] == data["revision"]
                       assert Path(row["audio_filepath"]).is_file()
                       assert row["audio_filepath"].endswith(".wav")
                       assert row["duration"] > 0 and row["text"]
-              print({"split": split, "languages": len(data["languages"]), "examples": data["total_examples"], "test_accessed": False})
+              print({
+                  "split": split,
+                  "languages": len(data["languages"]),
+                  "examples": data["total_examples"],
+                  "excluded_validation_rows": data["total_excluded_previous_validation_rows"],
+                  "excluded_publisher_test_rows": data["total_excluded_publisher_test_rows"],
+                  "test_accessed": False,
+              })
+          train_summary = json.loads(Path(os.environ["TRAIN_SUMMARY_PATH"]).read_text())
+          dev_summary = json.loads(Path(os.environ["VALIDATION_SUMMARY_PATH"]).read_text())
+          for lang in train_summary["languages"]:
+              train_rows = [
+                  json.loads(line) for line in Path(train_summary["languages"][lang]["manifest"]).read_text(encoding="utf-8").splitlines() if line
+              ]
+              dev_rows = [
+                  json.loads(line) for line in Path(dev_summary["languages"][lang]["manifest"]).read_text(encoding="utf-8").splitlines() if line
+              ]
+              train_hashes = {row["source_audio_sha256"] for row in train_rows}
+              dev_hashes = {row["source_audio_sha256"] for row in dev_rows}
+              assert train_hashes.isdisjoint(dev_hashes), (lang, "TRAIN/DEV source-hash overlap")
           PY
       - name: Run guarded FLEURS14 NeMo training preflight only
         run: |
