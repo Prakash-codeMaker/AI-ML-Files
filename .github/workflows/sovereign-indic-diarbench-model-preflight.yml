@@ -1,0 +1,75 @@
+name: SOVEREIGN Indic DiarBench synthetic-silence model-cache preflight
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_model_cache:
+        description: "Download and smoke-test the frozen CPU model assets using synthetic silence only. This does not open the publisher TEST split."
+        required: true
+        type: choice
+        options:
+          - "NO"
+          - "RUN_MODEL_PREFLIGHT"
+        default: "NO"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sovereign-indic-diarbench-model-preflight-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  model-preflight:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.confirm_model_cache == 'RUN_MODEL_PREFLIGHT' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    env:
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      HF_HUB_DISABLE_IMPLICIT_TOKEN: "1"
+      TOKENIZERS_PARALLELISM: "false"
+    steps:
+      - name: Checkout the exact frozen evaluator commit
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+      - name: Install pinned CPU ASR model dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install \
+            -r sovereign_fast/requirements-pravega.txt \
+            -r sovereign_fast/requirements-indicconformer.txt
+      - name: Compile frozen evaluator
+        run: python -m py_compile experiments/indic_diarbench_evaluator.py
+      - name: Download and smoke-test pinned models using synthetic silence only
+        run: |
+          python experiments/indic_diarbench_evaluator.py \
+            --model-preflight-only \
+            --out-dir /tmp/sovereign-diarbench-model-preflight \
+            --source-commit "$GITHUB_SHA" \
+            --threads 4
+      - name: Assert model preflight did not access the publisher TEST split
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          summary = json.loads(Path(
+              "/tmp/sovereign-diarbench-model-preflight/model-preflight.json"
+          ).read_text())
+          assert summary["status"] == "passed"
+          assert summary["dataset_rows_read"] == 0
+          assert summary["dataset_audio_downloaded"] is False
+          assert summary["dataset_transcripts_read"] is False
+          print("Synthetic-silence model preflight passed; publisher TEST remains unopened.")
+          PY
+      - name: Upload model-cache manifest only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sovereign-indic-diarbench-model-preflight
+          path: /tmp/sovereign-diarbench-model-preflight/model-preflight.json
+          if-no-files-found: ignore
+          retention-days: 30
