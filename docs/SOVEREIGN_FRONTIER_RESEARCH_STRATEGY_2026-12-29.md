@@ -251,3 +251,17 @@ A release candidate must improve the chosen objective with paired uncertainty su
 ---
 
 **Current conclusion:** SOVEREIGN has already demonstrated that a language-specialist INT8 model can beat the general baseline on matched validation clips while running substantially faster. The next leap is not another arbitrary router or a huge training run. It is a speaker-disjoint, multi-domain teacher benchmark, followed by carefully controlled data-efficient distillation into a compact multilingual streaming model.
+
+
+## Phase 3 update — teacher complementarity (29 December 2026)
+
+A transcript-level analysis was completed on GitHub Actions Run 10 (960 predictions, 360 unique FLEURS validation recordings; pinned revision 70bb2e84b976b7e960aa89f1c648e09c59f894dd). It compared Pravega greedy, Pravega beam+LM and SraVaani INT8.
+
+- Pravega beam+LM: 22.07% micro-WER / 8.77% micro-CER.
+- Pravega greedy: 25.45% / 9.94%.
+- SraVaani INT8: 27.16% / 18.13% on its eight-language overlap.
+- Pravega beam+LM and SraVaani had only 6.7% exact normalized transcript agreement on 240 matched clips. Each uniquely produced a zero-word-error transcript on some recordings (13 clips only Pravega; 10 only SraVaani).
+- A reference-informed per-clip oracle reached 19.36% WER / 7.55% CER, but is not deployable.
+- Five-fold within-language cross-fitted word/grapheme ROVER did not show a statistically decisive improvement over a fold-selected best-single baseline; its paired clip-bootstrap intervals crossed zero.
+
+**Decision:** model diversity is real, but naïve text voting is not justified as a production router. The next higher-value experiment is multi-teacher distillation with abstention and disagreement-aware sample selection, using posterior/logit targets where available. Preserve exact per-clip predictions for the INT8 IndicConformer Assamese/Gujarati/Urdu candidate and the Odia specialist so those teachers can be included in the same analysis. All current confidence intervals are clip-level because the pinned FLEURS sample did not expose speaker IDs; the test split remains sealed.
