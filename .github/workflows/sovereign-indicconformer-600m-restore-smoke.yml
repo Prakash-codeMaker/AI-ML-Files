@@ -28,6 +28,7 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install --index-url https://download.pytorch.org/whl/cpu \
             "torch==2.2.2" "torchaudio==2.2.2"
+          python -m pip install "numpy==1.26.4" "neptune>=1.8,<2"
       - name: Install native audio libraries
         run: |
           sudo apt-get update
