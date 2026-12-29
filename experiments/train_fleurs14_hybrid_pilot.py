@@ -26,6 +26,15 @@ EXPECTED_LANGS = set(FLEURS14_CONFIGS.values())
 SHA_RE = re.compile(r"^[0-9a-f]{64}$")
 
 
+def sha256_file(path: Path) -> str:
+    """Hash large checkpoint/audio files without loading them fully into RAM."""
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def read_language_manifests(
     manifest_dir: Path,
     *,
@@ -166,7 +175,7 @@ def run_training(args: argparse.Namespace, preflight: dict) -> dict:
     checkpoint = args.checkpoint.expanduser().resolve()
     if not checkpoint.is_file():
         raise FileNotFoundError(checkpoint)
-    digest = hashlib.sha256(checkpoint.read_bytes()).hexdigest()
+    digest = sha256_file(checkpoint)
     expected = "5d33cd4c21b5ec60c51e292b9d8af065b67ad1e80135266a0546ec5c60148426"
     if digest != expected:
         raise ValueError(f"600M base checkpoint checksum mismatch: {digest}")
