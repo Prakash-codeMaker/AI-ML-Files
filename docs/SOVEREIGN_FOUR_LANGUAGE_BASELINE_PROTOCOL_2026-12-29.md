@@ -15,7 +15,8 @@
 
 OmniASR's processor/model are imported lazily and loaded once for the full four-language pass. The first run downloads the pinned model snapshot unless `--offline` is supplied. Install its extra runtime dependencies with:
 
-    python -m pip install -r experiments/requirements-competitive-asr.txt
+    python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.6,<3"
+python -m pip install -r experiments/requirements-competitive-asr.txt
 
 Indic-Transcribe Core/Flex, IndicConformer, Qwen3-ASR, BuzzASR and commercial systems are not approximated by these adapters. They require separately reviewed adapters, exact model revisions, supported-language intersections and licence/access records before joining the common-audio matrix.
 
@@ -69,7 +70,7 @@ Then run the full DEV comparison:
       --train-speaker-manifest /data/sovereign-cv28/benchmark-input/train_speakers.jsonl \
       --audio-root /data/sovereign-cv28 \
       --out-dir /data/sovereign-cv28/results/full-four-language \
-      --models pravega_beam pravega_greedy sravaani_int8 omniaasr_ctc_300m_v2 \
+      --models pravega_beam pravega_greedy sravaani_int8 omniasr_ctc_300m_v2 \
       --threads 4
 
 For a pipeline-only smoke run, add `--limit-per-language 8 --bootstrap-replicates 200`. The output marks this as `smoke_limited`; never cite it as model evidence. A full run uses all eligible DEV clips and 1,000 speaker-cluster bootstrap replicates by default. `--offline` prevents model downloads and requires all pinned model files to be cached.
