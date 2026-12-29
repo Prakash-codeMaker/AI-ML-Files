@@ -395,7 +395,8 @@ class FleursValidationBenchmarkTests(unittest.TestCase):
         class FakeSoundFile:
             @staticmethod
             def write(buffer, audio, samplerate, format, subtype):
-                self.assertions = (len(audio), samplerate, format, subtype)
+                if samplerate != 16000 or format != "WAV" or subtype != "PCM_16":
+                    raise AssertionError("unexpected WAV encoding")
                 buffer.write(b"fake-wav-bytes")
 
         class FakeAudioConfig:
