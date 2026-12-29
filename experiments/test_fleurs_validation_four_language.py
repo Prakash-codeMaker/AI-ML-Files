@@ -365,5 +365,82 @@ class FleursValidationBenchmarkTests(unittest.TestCase):
         )
 
 
+    def test_gemini_transcribe_1_is_external_and_all_four_languages_are_explicit(self):
+        self.assertEqual(bench.MODEL_GEMINI_ID, "gemini-transcribe-1")
+        self.assertEqual(bench.GEMINI_LANGUAGE_CODES, {
+            "assamese": "as-IN",
+            "bengali": "bn-IN",
+            "hindi": "hi-IN",
+            "odia": "or-IN",
+        })
+        self.assertEqual(bench.GEMINI_LANGUAGE_READINESS, {
+            "assamese": "experimental",
+            "bengali": "experimental",
+            "hindi": "supported",
+            "odia": "experimental",
+        })
+        self.assertIn("gemini_transcribe_1", bench.MODEL_NAMES)
+        self.assertNotIn("gemini_transcribe_1", bench.DEFAULT_MODEL_NAMES)
+
+    def test_gemini_api_requires_explicit_paid_api_opt_in(self):
+        with tempfile.TemporaryDirectory() as tmp, \\
+             patch.dict("os.environ", {"GEMINI_API_KEY": "test-key"}):
+            with self.assertRaisesRegex(ValueError, "paid external API"):
+                bench.run_benchmark(
+                    {}, {}, Path(tmp) / "out", ["gemini_transcribe_1"],
+                    sample_count=1, seed=1,
+                )
+
+    def test_gemini_transcribe_uses_verbatim_mode_and_indic_language_hint(self):
+        class FakeSoundFile:
+            @staticmethod
+            def write(buffer, audio, samplerate, format, subtype):
+                self.assertions = (len(audio), samplerate, format, subtype)
+                buffer.write(b"fake-wav-bytes")
+
+        class FakeAudioConfig:
+            def __init__(self, **kwargs):
+                self.kwargs = kwargs
+
+        class FakeGenerateConfig:
+            def __init__(self, **kwargs):
+                self.kwargs = kwargs
+
+        class FakePart:
+            @staticmethod
+            def from_bytes(data, mime_type):
+                return {"data": data, "mime_type": mime_type}
+
+        class FakeTypes:
+            AudioTranscriptionConfig = FakeAudioConfig
+            GenerateContentConfig = FakeGenerateConfig
+            Part = FakePart
+
+        class FakeModels:
+            def __init__(self):
+                self.args = None
+
+            def generate_content(self, **kwargs):
+                self.args = kwargs
+                return SimpleNamespace(text="অসমীয়া বাক্য")
+
+        client = SimpleNamespace(models=FakeModels())
+        with patch.dict("sys.modules", {"soundfile": FakeSoundFile}):
+            hypothesis, elapsed = bench._transcribe_gemini(
+                (client, FakeTypes), [0.0] * 16000, "assamese"
+            )
+        self.assertEqual(hypothesis, "অসমীয়া বাক্য")
+        self.assertGreaterEqual(elapsed, 0.0)
+        self.assertEqual(client.models.args["model"], "gemini-transcribe-1")
+        config = client.models.args["config"]
+        transcription = config.kwargs["audio_transcription_config"]
+        self.assertEqual(transcription.kwargs, {
+            "mode": "VERBATIM",
+            "language_codes": ["as-IN"],
+        })
+        self.assertEqual(client.models.args["contents"][0]["mime_type"], "audio/wav")
+        self.assertEqual(client.models.args["contents"][0]["data"], b"fake-wav-bytes")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
