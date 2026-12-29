@@ -459,5 +459,74 @@ class IndicConformer120MTests(unittest.TestCase):
 
 
 
+
+class IndicConformer120MCLITests(unittest.TestCase):
+    def test_120m_mode_route_is_explicit_for_all_twelve_languages(self):
+        expected = {
+            "Assamese": "as", "Bengali": "bn", "Gujarati": "gu", "Hindi": "hi",
+            "Kannada": "kn", "Malayalam": "ml", "Marathi": "mr", "Odia": "or",
+            "Punjabi": "pa", "Tamil": "ta", "Telugu": "te", "Urdu": "ur",
+        }
+        for name, code in expected.items():
+            route = resolve_engine(name, "indicconformer-120m")
+            self.assertEqual(route["backend"], "indicconformer_120m_ctc")
+            self.assertEqual(route["decoder"], "ctc")
+            self.assertEqual(route["language"], name.lower())
+            self.assertEqual(cli.INDICCONFORMER_120M_LANGUAGES[route["language"]], code)
+        with self.assertRaises(ValueError):
+            resolve_engine("English", "indicconformer-120m")
+
+    def test_120m_loader_pins_revision_and_selects_cpu_session(self):
+        class FakeRuntime:
+            def __init__(self, threads, offline):
+                self.threads = threads
+                self.offline = offline
+                self.loaded = None
+
+            def load_language(self, language):
+                self.loaded = language
+                return f"/cache/{language}/model.onnx"
+
+        fake_module = types.SimpleNamespace(IndicConformer120MCPU=FakeRuntime)
+        with fake_imports({"indicconformer_120m_onnx": fake_module}):
+            model, model_path = load_indicconformer_120m("Odia", threads=2, offline=True)
+
+        self.assertEqual(model.threads, 2)
+        self.assertTrue(model.offline)
+        self.assertEqual(model.loaded, "odia")
+        self.assertEqual(model_path, "/cache/odia/model.onnx")
+        self.assertEqual(cli.INDICCONFORMER_120M_REPO, "sulabhkatiyar/indicconformer-120m-onnx")
+        self.assertEqual(cli.INDICCONFORMER_120M_REV, "16f1697d0631c9bb88e371fca24577efe0aa8617")
+
+    def test_transcribe_one_dispatches_to_120m_native_script_backend(self):
+        import numpy as np
+
+        class FakeModel:
+            def __init__(self):
+                self.args = None
+
+            def transcribe(self, audio, language):
+                self.args = (audio.shape, language)
+                return "ଓଡ଼ିଆ"
+
+        model = FakeModel()
+        route = resolve_engine("Odia", "indicconformer-120m")
+        text, elapsed, partial = transcribe_one(
+            model, route, np.zeros(16000, dtype=np.float32), duration=1.0,
+        )
+        self.assertEqual(text, "ଓଡ଼ିଆ")
+        self.assertEqual(model.args, ((16000,), "odia"))
+        self.assertIsNone(partial)
+        self.assertGreaterEqual(elapsed, 0.0)
+
+    def test_existing_fast_route_is_not_changed_by_120m_mode(self):
+        for language in ("Bengali", "Hindi", "Kannada", "Malayalam",
+                         "Marathi", "Punjabi", "Tamil", "Telugu"):
+            self.assertEqual(resolve_engine(language, "fast")["backend"], "sravaani_int8")
+        for language in ("Assamese", "Gujarati", "Odia", "Urdu"):
+            self.assertEqual(resolve_engine(language, "fast")["backend"], "pravega")
+
+
+
 if __name__ == "__main__":
     unittest.main()
