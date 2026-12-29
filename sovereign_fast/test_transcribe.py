@@ -1,8 +1,25 @@
+import builtins
 import unittest
+from contextlib import contextmanager
 from pathlib import Path
+from unittest.mock import patch
 
 import transcribe as cli
 from transcribe import normalize_language, resolve_engine, transcribe_one, load_indicconformer_int8
+
+
+@contextmanager
+def fake_imports(replacements):
+    """Intercept test-only dependencies without mutating process-wide sys.modules."""
+    original_import = builtins.__import__
+
+    def intercepted(name, globals=None, locals=None, fromlist=(), level=0):
+        if level == 0 and name in replacements:
+            return replacements[name]
+        return original_import(name, globals, locals, fromlist, level)
+
+    with patch("builtins.__import__", side_effect=intercepted):
+        yield
 
 
 class LanguageResolutionTests(unittest.TestCase):
@@ -183,7 +200,7 @@ class IndicConformerRoutingTests(unittest.TestCase):
 
         model = FakeModel()
         route = resolve_engine("Hindi", "indicconformer-ctc")
-        with patch.dict("sys.modules", {"torch": FakeTorch}):
+        with fake_imports({"torch": FakeTorch}):
             text, elapsed, first_partial = transcribe_one(
                 model, route, np.zeros(1000, dtype=np.float32), duration=0.1,
             )
@@ -239,7 +256,7 @@ class IndicConformerRoutingTests(unittest.TestCase):
             fake_hub.snapshot_download = snapshot_download
             fake_ort = types.ModuleType("onnxruntime")
             fake_ort.get_available_providers = lambda: ["CPUExecutionProvider"]
-            with patch.dict("sys.modules", {
+            with fake_imports({
                 "torch": FakeTorch,
                 "huggingface_hub": fake_hub,
                 "onnxruntime": fake_ort,
