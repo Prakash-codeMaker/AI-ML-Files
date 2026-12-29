@@ -2350,7 +2350,18 @@
       "target_hours": 27.9,
       "cluster_unit": "recording_id",
       "protocol_doc": "docs/SOVEREIGN_INDIC_DIARBENCH_LOCKED_TEST_PROTOCOL_2026-12-29.md",
-      "preflight": "experiments/indic_diarbench_preflight.py"
+      "preflight": "experiments/indic_diarbench_preflight.py",
+      "preflight_status": "passed",
+      "preflight_run": 52566974313,
+      "preflight_artifact": 18163564528,
+      "target_test_samples_from_footer": 273,
+      "target_test_rows_by_language": {
+        "as": 27,
+        "bn": 104,
+        "hi": 94,
+        "or": 48
+      },
+      "test_rows_opened": false
     },
     {
       "id": "ai4bharat-vistaar-12-language-training",
@@ -2862,28 +2873,63 @@
     "cluster_policy": "recording_id; clips from one source recording are correlated. In-the-wild speaker labels are not a cross-recording identity key.",
     "planned_metric": "ASR-only oracle-turn crop native-script WER/CER on temporally non-overlapping annotated turns; recording-cluster paired bootstrap within language and acoustic condition",
     "out_of_scope": "DER/cpWER/WDER until a diarization/speaker-attribution output exists; do not claim full joint speaker-attributed ASR from text-only SOVEREIGN decoders.",
-    "evaluator_status": "metadata_only_preflight_implemented_not_yet_run",
+    "evaluator_status": "metadata_footer_preflight_passed_asr_evaluation_not_run",
     "preflight": {
       "script": "experiments/indic_diarbench_preflight.py",
       "tests": "experiments/test_indic_diarbench_preflight.py",
       "workflow": ".github/workflows/sovereign-indic-diarbench-preflight.yml",
-      "inspect_scope": "dataset config names, split metadata and Parquet feature metadata only",
+      "workflow_run": 52566974313,
+      "workflow_artifact_id": 18163564528,
+      "workflow_status": "success",
+      "synthetic_unit_tests": 12,
       "all_22_configs_verified": true,
-      "target_configs": [
-        "Assamese",
-        "Bengali",
-        "Hindi",
-        "Odia"
+      "all_22_configs_have_only_test_split": true,
+      "inspection": "Parquet footer via HTTP range read; config and split metadata; no row-batch access",
+      "target_test_shards": {
+        "Assamese": {
+          "parquet_files": 1,
+          "rows_from_footer": 27,
+          "row_groups": 4
+        },
+        "Bengali": {
+          "parquet_files": 1,
+          "rows_from_footer": 104,
+          "row_groups": 11
+        },
+        "Hindi": {
+          "parquet_files": 1,
+          "rows_from_footer": 94,
+          "row_groups": 10
+        },
+        "Odia": {
+          "parquet_files": 1,
+          "rows_from_footer": 48,
+          "row_groups": 7
+        }
+      },
+      "total_target_test_rows_from_footer": 273,
+      "total_target_parquet_files": 4,
+      "total_target_row_groups": 32,
+      "row_schema": [
+        "audio",
+        "recording_id",
+        "language",
+        "annotated_transcript",
+        "dataset_type",
+        "sample_id",
+        "num_speakers",
+        "num_segments",
+        "duration_seconds"
       ],
-      "expected_split": [
-        "test"
-      ],
+      "audio_arrow_type": "struct<bytes: binary, path: string>",
+      "transcript_arrow_type": "list<element: struct<speaker_id: string, transcript: string, start_time: double, end_time: double>>",
       "test_rows_read": 0,
-      "audio_payloads_read": 0,
+      "audio_payloads_downloaded_or_decoded": 0,
       "transcript_values_read": 0,
-      "artifact_policy": "configuration names, field names, feature types and split metadata only; no row IDs, audio, transcript strings, speakers or demographics"
+      "artifact_policy": "Only config names, Parquet footer field names/types, split names and row-group/count metadata; no row values, audio, transcript strings, sample IDs, recording IDs, speaker IDs or demographics"
     },
     "protocol_doc": "docs/SOVEREIGN_INDIC_DIARBENCH_LOCKED_TEST_PROTOCOL_2026-12-29.md",
-    "project_decision": "top_priority_locked_external_four_language_natural_multi_speaker_test; metadata-only preflight first; publisher TEST remains unopened until complete evaluator and models are frozen"
+    "project_decision": "metadata/footer preflight passed. Freeze model/runtime revisions, evaluator/crop logic, overlap exclusions, normalization and recording-cluster bootstrap before the one-time locked TEST inference. Do not tune on TEST.",
+    "asr_evaluation_status": "not_run"
   }
 }
