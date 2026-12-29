@@ -39,6 +39,14 @@ MODEL_OMNI_ID = "hf-audio/omniasr-ctc-300m-v2"
 MODEL_OMNI_REVISION = "fb9c4942543c9f3dbfa09df7d448618dd47cd1b5"
 MODEL_WHISPER_ID = "openai/whisper-large-v3-turbo"
 MODEL_WHISPER_REVISION = "41f01f3fe87f28c78e2fbf8b568835947dd65ed9"
+# Public, non-gated INT8 export of AI4Bharat IndicConformer-600M.
+# Immutable Hugging Face commit.
+MODEL_INDICCONFORMER_ID = "yashwork-byte/indic-conformer-600m-int8-onnx"
+MODEL_INDICCONFORMER_REVISION = "9c590ef62f537c30de47df62e525539938549f13"
+INDICCONFORMER_LANGUAGE_CODES = {
+    "assamese": "as", "bengali": "bn", "hindi": "hi", "odia": "or",
+}
+INDICCONFORMER_REQUIRED_LANGUAGE_CODES = tuple(INDICCONFORMER_LANGUAGE_CODES.values())
 MODEL_GEMINI_ID = "gemini-transcribe-1"
 GEMINI_LANGUAGE_CODES = {
     "assamese": "as-IN",
@@ -79,6 +87,7 @@ LANGUAGES = {
 MODEL_NAMES = (
     "pravega_beam", "sravaani_int8", "omniasr_ctc_300m_v2",
     "whisper_large_v3_turbo", "vakya_hima_asr", "gemini_transcribe_1",
+    "indicconformer_int8_ctc", "indicconformer_int8_rnnt",
 )
 DEFAULT_MODEL_NAMES = (
     "pravega_beam", "sravaani_int8", "omniasr_ctc_300m_v2",
@@ -503,6 +512,62 @@ def _transcribe_vakya(model, audio, language: str):
     return str(hypothesis), time.perf_counter() - started
 
 
+def _load_indicconformer_int8(offline: bool):
+    """Load the pinned public INT8 IndicConformer export with CPU-only execution."""
+    import torch
+    if torch.cuda.is_available():
+        raise RuntimeError("IndicConformer CPU pilot must run with CUDA unavailable")
+    from huggingface_hub import snapshot_download
+    from sovereign_fast.indicconformer_model_onnx import IndicASRConfig, IndicASRModel
+
+    model_dir = Path(snapshot_download(
+        repo_id=MODEL_INDICCONFORMER_ID,
+        revision=MODEL_INDICCONFORMER_REVISION,
+        repo_type="model",
+        local_files_only=offline,
+        allow_patterns=["assets/**"],
+    ))
+    assets = model_dir / "assets"
+    required_assets = [
+        "preprocessor.ts", "vocab.json", "language_masks.json", "encoder.onnx",
+        "ctc_decoder.onnx", "rnnt_decoder.onnx", "joint_enc.onnx",
+        "joint_pred.onnx", "joint_pre_net.onnx",
+        *[f"joint_post_net_{code}.onnx" for code in INDICCONFORMER_REQUIRED_LANGUAGE_CODES],
+    ]
+    missing = [name for name in required_assets if not (assets / name).is_file()]
+    if missing:
+        raise FileNotFoundError(
+            f"Pinned IndicConformer checkpoint is incomplete; missing assets: {missing}"
+        )
+    model = IndicASRModel(IndicASRConfig(ts_folder=str(model_dir)))
+    model.eval()
+    if str(model.d) != "cpu":
+        raise RuntimeError(f"Expected CPU-only IndicConformer model, got {model.d}")
+    return model
+
+
+def _transcribe_indicconformer_int8(model, audio, language: str, decoding: str):
+    """Run the pinned CTC or RNNT head and return native-script transcription."""
+    import numpy as np
+    import torch
+    if language not in INDICCONFORMER_LANGUAGE_CODES:
+        raise ValueError(f"IndicConformer does not declare support for {language}")
+    if decoding not in {"ctc", "rnnt"}:
+        raise ValueError(f"Unsupported IndicConformer decoding mode: {decoding}")
+    audio_array = np.ascontiguousarray(np.asarray(audio, dtype=np.float32))
+    if audio_array.ndim != 1:
+        raise ValueError("IndicConformer expects mono one-dimensional audio")
+    if audio_array.size < 1600:
+        audio_array = np.pad(audio_array, (0, 1600 - audio_array.size))
+    if not np.isfinite(audio_array).all():
+        raise ValueError("IndicConformer audio contains non-finite samples")
+    wav = torch.from_numpy(audio_array).float().unsqueeze(0)
+    started = time.perf_counter()
+    with torch.inference_mode():
+        hypothesis = model(wav, INDICCONFORMER_LANGUAGE_CODES[language], decoding=decoding)
+    return str(hypothesis), time.perf_counter() - started
+
+
 def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, *, sample_count, seed,
                   threads=4, offline=False, bootstrap_replicates=2000,
                   allow_gemma_derived_vakya=False, allow_gemini_api=False):
@@ -564,7 +629,8 @@ def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, 
     handle = prediction_path.open("w", encoding="utf-8")
     try:
         for name in models:
-            if name in {"omniasr_ctc_300m_v2", "whisper_large_v3_turbo", "vakya_hima_asr", "gemini_transcribe_1"}:
+            if name in {"omniasr_ctc_300m_v2", "whisper_large_v3_turbo", "vakya_hima_asr", "gemini_transcribe_1",
+                        "indicconformer_int8_ctc", "indicconformer_int8_rnnt"}:
                 started = time.perf_counter()
                 if name == "omniasr_ctc_300m_v2":
                     model_pack = _load_omniasr(offline)
@@ -572,6 +638,8 @@ def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, 
                     model_pack = _load_whisper(offline)
                 elif name == "vakya_hima_asr":
                     model_pack = _load_vakya(offline)
+                elif name in {"indicconformer_int8_ctc", "indicconformer_int8_rnnt"}:
+                    model_pack = _load_indicconformer_int8(offline)
                 else:
                     model_pack = _load_gemini()
                 model_load_seconds[name]["all_languages"] = time.perf_counter() - started
@@ -588,6 +656,11 @@ def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, 
                         elif name == "vakya_hima_asr":
                             hypothesis, elapsed = _transcribe_vakya(
                                 model_pack, item["audio"], language,
+                            )
+                        elif name in {"indicconformer_int8_ctc", "indicconformer_int8_rnnt"}:
+                            decoding = "ctc" if name.endswith("_ctc") else "rnnt"
+                            hypothesis, elapsed = _transcribe_indicconformer_int8(
+                                model_pack, item["audio"], language, decoding,
                             )
                         else:
                             hypothesis, elapsed = _transcribe_gemini(
@@ -671,8 +744,20 @@ def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, 
             "whisper_large_v3_turbo": MODEL_WHISPER_REVISION,
             "vakya_hima_asr": MODEL_VAKYA_REVISION,
             "gemini_transcribe_1": MODEL_GEMINI_ID + " (provider-managed API alias; no downloadable revision)",
+            "indicconformer_int8_ctc": MODEL_INDICCONFORMER_REVISION,
+            "indicconformer_int8_rnnt": MODEL_INDICCONFORMER_REVISION,
         },
         "models": models, "metrics": metrics,
+        "model_source_details": {
+            "indicconformer_int8": {
+                "repo_id": MODEL_INDICCONFORMER_ID,
+                "revision": MODEL_INDICCONFORMER_REVISION,
+                "base_model": "ai4bharat/indic-conformer-600m-multilingual",
+                "quantization": "ONNX Runtime dynamic INT8 encoder; decoder heads remain FP32 per publisher report",
+                "license_metadata": "MIT on export and upstream model metadata; retain AI4Bharat attribution",
+                "execution_provider": "CPUExecutionProvider only",
+            } if any(name.startswith("indicconformer_int8_") for name in models) else None,
+        },
         "terms_review": {
             "vakya_gemma_derived_model_selected": "vakya_hima_asr" in models,
             "operator_attested_gemma_terms_review": bool(
@@ -706,6 +791,16 @@ def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, 
                 "output_style": "native",
                 "decision_head_used": False,
             } if "vakya_hima_asr" in models else None,
+            "indicconformer_int8_ctc": {
+                "supported_languages": sorted(INDICCONFORMER_LANGUAGE_CODES),
+                "language_codes": INDICCONFORMER_LANGUAGE_CODES,
+                "decoder": "CTC", "output_style": "native",
+            } if "indicconformer_int8_ctc" in models else None,
+            "indicconformer_int8_rnnt": {
+                "supported_languages": sorted(INDICCONFORMER_LANGUAGE_CODES),
+                "language_codes": INDICCONFORMER_LANGUAGE_CODES,
+                "decoder": "RNNT", "output_style": "native",
+            } if "indicconformer_int8_rnnt" in models else None,
         },
         "model_load_seconds": dict(model_load_seconds),
         "paired_sentence_group_bootstrap": bootstrap,
