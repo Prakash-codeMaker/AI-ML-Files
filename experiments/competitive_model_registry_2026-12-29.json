@@ -1435,15 +1435,76 @@
       "observed_speaker_grouped_context_evaluation": {
         "workflow_run": 52551984895,
         "dataset": "ai4bharat/IndicContextEval",
-        "sample_segments": 228,
-        "sample_speakers": 79,
+        "segments": 228,
+        "speakers": 79,
         "languages": [
           "Bengali",
           "Hindi",
           "Odia"
         ],
+        "ctc": {
+          "macro_native_wer_percent": 17.7814791,
+          "micro_native_wer_percent": 17.1856287,
+          "macro_native_cer_percent": 5.0084026,
+          "micro_native_cer_percent": 5.0006378,
+          "mean_rtf": 0.0754751,
+          "mean_latency_seconds": 0.8843898,
+          "p50_latency_seconds": 0.8694174,
+          "per_language_wer_percent": {
+            "bengali": 16.77632,
+            "hindi": 15.17682,
+            "odia": 21.3913
+          },
+          "improvement_over_pravega_pp": 0.5023561,
+          "ci95_pp": [
+            -0.4492246,
+            1.403122
+          ]
+        },
+        "rnnt": {
+          "macro_native_wer_percent": 17.2177575,
+          "micro_native_wer_percent": 16.4870259,
+          "macro_native_cer_percent": 5.0814084,
+          "micro_native_cer_percent": 5.0548539,
+          "mean_rtf": 0.107291,
+          "mean_latency_seconds": 1.2451212,
+          "p50_latency_seconds": 1.2164558,
+          "per_language_wer_percent": {
+            "bengali": 15.95395,
+            "hindi": 14.04715,
+            "odia": 21.65217
+          },
+          "improvement_over_pravega_pp": 1.0954496,
+          "ci95_pp": [
+            0.2510151,
+            1.9182849
+          ],
+          "per_language_improvement_pp": {
+            "bengali": {
+              "mean": 1.5947116,
+              "ci95": [
+                0.3211991,
+                2.9080119
+              ]
+            },
+            "hindi": {
+              "mean": 2.298146,
+              "ci95": [
+                1.1122881,
+                3.4563288
+              ]
+            },
+            "odia": {
+              "mean": -0.6065089,
+              "ci95": [
+                -2.371134,
+                1.2039127
+              ]
+            }
+          }
+        },
         "status": "clean_rerun_success",
-        "note": "See top-level speaker_grouped_context_evaluation for complete protocol, recording/speaker counts, paired bootstrap and caveats."
+        "decision": "RNNT is the quality-first head on this three-language sample with a speaker-cluster interval excluding zero overall; CTC is fastest/lowest-CER with a macro WER interval crossing zero. Odia remains a weakness."
       }
     },
     {
