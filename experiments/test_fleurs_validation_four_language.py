@@ -240,7 +240,7 @@ class FleursValidationBenchmarkTests(unittest.TestCase):
         }):
             loaded = bench._load_vakya(offline=True)
 
-        self.assertIs(loaded, FakeModel.model)
+        self.assertIs(loaded, FakeAutoModel.model)
         self.assertEqual(loaded.to_device, "cpu")
         self.assertTrue(loaded.evaluated)
         model_id, kwargs = FakeAutoModel.called
