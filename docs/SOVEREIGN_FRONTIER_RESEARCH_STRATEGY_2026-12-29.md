@@ -400,6 +400,16 @@ Add Google's `gemini-3.5-transcribe` as the primary external hosted comparator, 
 The Whisper Turbo FLEURS screen has completed but failed badly on the chosen sample: 126.74% Assamese WER, 90.50% Bengali WER and 34.54% Hindi WER over 30 clips/language; Odia is unsupported by this tokenizer path. Its mechanism is unresolved because the previous artifact retained metrics without transcript strings. The benchmark runner now exports reference and hypothesis text for future transcript-level diagnosis. Keep Whisper as a diagnostic challenger only until rerun and prompt/tokenizer review are complete.
 
 
+
+
+## Natural conversational speech pilot — preliminary preference for IndicConformer CTC
+
+Completed workflow [52521591730](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52521591730) evaluated 41 eQOURSE segments across four target languages. Only one recording per language exists; no train/DEV/TEST split is declared. The results are descriptive and cannot support inferential or speaker-disjoint claims.
+
+Macro WER/CER: Pravega beam+LM 63.44%/51.98%; IndicConformer CTC 55.80%/40.52%; IndicConformer RNNT 56.67%/42.98%; SraVaani 1.5 Q8 GGUF 69.75%/64.90%. Mean RTF was 0.253, 0.154, 0.218 and 0.113 respectively. The Q8 GGUF conversion is fastest but has clearly unacceptable accuracy in this tiny sample. IndicConformer CTC leads the aggregate point estimates and is faster than Pravega; this aligns with, but does not prove, the FLEURS CPU result.
+
+Per-language results are in [the natural conversational pilot report](SOVEREIGN_NATURAL_CONVERSATIONAL_SPEECH_PILOT_2026-12-29.md). Priorities: scale to multiple independent recordings/speakers per language; evaluate code-switch and mixed-script references explicitly; verify on IndicContextEval and another conversational dataset before model selection. Do not tune a router or student on 41 segments.
+
 ## Priority revision — official SraVaani 1.5 is the strongest open Indic reference (29 December 2026)
 
 The official Project Vaani/IISc December 2026 evaluation reports SraVaani 1.5 at 20.1% average WER over 18 Indic languages, versus 35.7% for Gemini 3.5 Transcribe on the same nine public/research test sets. It reports the same direction on all four SOVEREIGN pilot languages: Assamese 13.70% vs 20.90%, Bengali 14.49% vs 17.09%, Hindi 11.73% vs 12.14%, and Odia 22.33% vs 28.74%. This is publisher-reported evidence, not a SOVEREIGN matched test; differences under one point are within the publisher's noise note. See https://vaani.iisc.ac.in/models/sravaani-1.5 and https://huggingface.co/ARTPARK-IISc/SraVaani-1.5.
