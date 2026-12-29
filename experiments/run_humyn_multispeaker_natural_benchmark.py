@@ -177,12 +177,13 @@ def balanced_recording_sample(
                 f"{lang} requires at least two distinct source recordings; found {len(recordings)}"
             )
         record_ids = sorted(recordings)
-        rng = random.Random(seed + len(lang) * 1009)
-        shuffled = {}
-        for recording_id in record_ids:
-            items = list(recordings[recording_id])
-            rng.shuffle(items)
-            shuffled[recording_id] = items
+        # _select_recording_segments already randomizes and round-robins over
+        # local speaker labels within each recording. Preserve that order here;
+        # shuffling again could accidentally keep only one speaker in a small sample.
+        shuffled = {
+            recording_id: list(recordings[recording_id])
+            for recording_id in record_ids
+        }
         picks = []
         positions = {recording_id: 0 for recording_id in record_ids}
         while len(picks) < sample_count:
