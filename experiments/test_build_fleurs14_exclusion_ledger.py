@@ -40,6 +40,28 @@ class Fleurs14ExclusionLedgerTests(unittest.TestCase):
         self.assertIn(valid_sha256(__import__("hashlib").sha256(raw).hexdigest()), hashes)
         self.assertEqual(len(hashes), 2)
 
+    def test_waveform_hash_fallback_for_missing_relative_path(self):
+        waveform = np.asarray([0.0, 0.25, -0.25, 0.5], dtype=np.float32)
+        expected = hashlib.sha256(
+            np.ascontiguousarray(waveform.reshape(-1), dtype=np.float32).tobytes()
+        ).hexdigest()
+        hashes = hashes_from_undecoded_audio(
+            {
+                "path": "relative-archive-audio.wav",
+                "array": waveform,
+                "sampling_rate": 16000,
+            },
+            allow_resample=False,
+        )
+        self.assertEqual(hashes, {expected})
+
+    def test_missing_path_without_bytes_or_array_fails_closed(self):
+        with self.assertRaisesRegex(RuntimeError, "no readable source bytes/path or decoded array"):
+            hashes_from_undecoded_audio(
+                {"path": "relative-archive-audio.wav"},
+                allow_resample=False,
+            )
+
     def test_hash_format_is_strict(self):
         digest = "a" * 64
         self.assertEqual(valid_sha256(digest), digest)
