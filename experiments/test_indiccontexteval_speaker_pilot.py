@@ -9,6 +9,7 @@ from unittest.mock import patch
 import numpy as np
 
 import run_indiccontexteval_speaker_pilot as pilot
+from experiments import run_fleurs_validation_four_language as fleurs
 
 
 class FakeStream:
