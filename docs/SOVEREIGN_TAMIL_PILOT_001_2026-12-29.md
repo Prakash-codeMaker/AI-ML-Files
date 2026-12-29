@@ -143,7 +143,7 @@ This Tamil-specific sequence is subordinate to the competitive programme. Run it
 
 ## CI and current status
 
-GitHub Actions run [52459163143](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52459163143) passed: six teacher-inference tests, four Common Voice intake tests, ten student-ablation tests, three DEV reliability exporter tests, nine distillation/CTC tests and seven teacher-complementarity tests (39 total), plus syntax compilation. A regression test now confirms that the canonical language label (for example, `Tamil`) survives inference and is accepted by the DEV calibration exporter. CI downloads no real corpus audio or model weights.
+GitHub Actions run [52460437958](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52460437958) passed: five competitive-registry tests, six teacher-inference tests, four Common Voice intake tests, ten student-ablation tests, three DEV reliability exporter tests, nine distillation/CTC tests and seven teacher-complementarity tests (**44 total**), plus syntax compilation. The CI validates code and research safeguards only; it downloads no real corpus audio or model weights and establishes no ASR quality claim.
 
 No Common Voice audio has been downloaded by this work, no terms have been accepted, and no student model has been trained. The next required action is the account-holder download/terms step above.
 
