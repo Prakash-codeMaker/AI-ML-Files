@@ -154,38 +154,99 @@
       "model_ids": [
         "ARTPARK-IISc/SraVaani-1.5"
       ],
-      "family": "SraVaani",
+      "family": "SraVaani 1.5",
       "role": [
-        "primary_indic_challenger",
-        "teacher_candidate"
+        "top_priority_indic_open_teacher",
+        "primary_four_language_challenger",
+        "cpu_deployment_reference"
       ],
-      "architecture": "TDT transducer",
-      "parameters": null,
+      "architecture": "458M-parameter FastConformer encoder with hybrid TDT/RNNT and CTC decoder; FP16 TorchScript export ~940 MB; official INT8 ONNX export reported ~590 MB.",
+      "parameters": "~458M",
       "coverage": {
-        "languages": 22,
-        "detail": "Official checkpoint coverage must be rechecked against exact pinned release"
+        "languages": 67,
+        "detail": "Includes all 22 scheduled Indian languages and 45 additional languages/dialects. The four SOVEREIGN pilot languages Assamese, Bengali, Hindi and Odia are all listed."
       },
       "outputs": [
         "native_script"
       ],
       "capabilities": [
         "multilingual",
-        "transducer"
+        "code_switching",
+        "automatic_language_identification",
+        "native_scripts",
+        "word_timestamps",
+        "cpu_inference",
+        "mobile_inference",
+        "torchscript",
+        "onnx_fp32",
+        "onnx_int8"
       ],
       "publisher_claims": {
-        "status": "prior_model_card_claims_reproduce_with_same_protocol"
+        "status": "publisher_evaluation_not_independently_reproduced_by_SOVEREIGN",
+        "evaluated": "December 2026; same nine public/research test sets for all compared systems; 18 languages counted equally; per-language scores average only datasets available for the compared systems.",
+        "average_WER_percent": {
+          "sravaani_1_5": 20.1,
+          "gemini_3_5_transcribe": 35.7,
+          "sarvam_saaras_v4": 20.9,
+          "sravaani_1_0": 22.3,
+          "bodhan_ai_core": 22.4,
+          "bodhan_ai_flex_cs": 27
+        },
+        "pilot_language_WER_percent": {
+          "assamese": {
+            "sravaani_1_5": 13.7,
+            "gemini_3_5_transcribe": 20.9
+          },
+          "bengali": {
+            "sravaani_1_5": 14.49,
+            "gemini_3_5_transcribe": 17.09
+          },
+          "hindi": {
+            "sravaani_1_5": 11.73,
+            "gemini_3_5_transcribe": 12.14
+          },
+          "odia": {
+            "sravaani_1_5": 22.33,
+            "gemini_3_5_transcribe": 28.74
+          }
+        },
+        "claimed_relative_comparison": "SraVaani 1.5 had lower published WER than Gemini 3.5 in all four SOVEREIGN pilot languages and 15.6 percentage points lower on the published 18-language equally-weighted average.",
+        "training_audio_hours_transcribed": 39000,
+        "cpu_mobile": "publisher says model runs on CPUs/mobile; provides FP16 TorchScript and INT8 ONNX releases.",
+        "caveat": "These are publisher-reported cross-dataset averages, not SOVEREIGN's matched FLEURS validation scores; use as a priority challenger, not as our own benchmark result."
       },
       "license": {
-        "declared": "MIT (verify exact current model card)",
+        "declared": "MIT",
         "category": "permissive_if_confirmed",
-        "access": "Gated; account holder review required",
-        "project_decision": "benchmark_after_access_and_terms_review"
+        "access": "Hugging Face repo is gated for agreement to share user information; account holder must review/accept current access conditions before downloading. Additional official ONNX exports are distributed through access-controlled Google Drive.",
+        "project_decision": "prioritize for benchmark after gate review; no official checkpoint weights accessed in this project."
       },
       "source_urls": [
         "https://vaani.iisc.ac.in/models/sravaani-1.5",
         "https://huggingface.co/ARTPARK-IISc/SraVaani-1.5"
       ],
-      "next_action": "Compare official checkpoint with currently pinned eight-language Sherpa-ONNX INT8 conversion."
+      "next_action": "Highest-priority next teacher. After account-holder review of the Hugging Face gate, download the exact official 458M checkpoint, pin revision and hashes, evaluate it on the exact same FLEURS audio hashes, then compare with its official INT8 ONNX export and the already-tested third-party Sherpa INT8 conversion. Investigate the discrepancy between official FLEURS per-language numbers and SOVEREIGN's small DEV sample.",
+      "observed_dev_screen": {
+        "dataset": "google/fleurs",
+        "revision": "70bb2e84b976b7e960aa89f1c648e09c59f894dd",
+        "split": "validation",
+        "sample_clips_per_language": 30,
+        "evaluated_representation": "third-party Sherpa-ONNX INT8 conversion blackorbs/sravaani-1.5-sherpa-onnx, not the official gated checkpoint",
+        "coverage": [
+          "Bengali",
+          "Hindi"
+        ],
+        "per_language_WER_percent": {
+          "bengali": 23.8318,
+          "hindi": 16.877
+        },
+        "matched_pravega_result_percent": {
+          "bengali": 21.4953,
+          "hindi": 15.9306
+        },
+        "shared_language_macro_delta_pravega_minus_sravaani_pp": -1.6414,
+        "interpretation": "This third-party INT8 validation result is 1.64 pp worse than Pravega on the small two-language matched subset; paired interval crosses zero. It must not be conflated with the official FP16 TorchScript checkpoint or publisher's multi-dataset evaluation."
+      }
     },
     {
       "id": "sravaani-1.5-sherpa-int8",
@@ -789,6 +850,81 @@
         "https://deepmind.google/models/model-cards/gemini-3-5-transcribe/"
       ],
       "next_action": "The runner accepts GOOGLE_API_KEY/GEMINI_API_KEY (key-based test) or GOOGLE_CLOUD_PROJECT plus ADC. A manual GitHub Actions job is prepared to use GOOGLE_API_KEY repository secret after explicit run_gemini_external_api=true opt-in; compare identical FLEURS clips and record actual billing/metrics."
+    },
+    {
+      "id": "qwen3-asr-indic-22lang-lora-interim",
+      "model_ids": [
+        "inspiredclone101/qwen3-asr-indic-22lang-lora-v1",
+        "Qwen/Qwen3-ASR-1.7B-hf"
+      ],
+      "family": "Community Qwen3-ASR Indic 22-language LoRA",
+      "role": [
+        "secondary_open_multilingual_teacher_candidate",
+        "indic_coverage_research_candidate"
+      ],
+      "architecture": "Single shared rank-16 LoRA adapter on Qwen3-ASR-1.7B base; adapter targets q_proj/v_proj; base ~1.7B, adapter ~19 MB.",
+      "parameters": "1.7B base + ~19 MB adapter",
+      "coverage": {
+        "languages": 22,
+        "detail": "Claims 22 Indic languages including Assamese, Bengali, Hindi and Odia."
+      },
+      "outputs": [
+        "native_script_transcription"
+      ],
+      "capabilities": [
+        "multilingual",
+        "forced_language_prompt",
+        "offline_inference",
+        "Apache_2_license"
+      ],
+      "publisher_claims": {
+        "status": "community_publisher_interim_checkpoint_not_independently_reproduced",
+        "checkpoint": "step 60,000 of planned 142,137 (approximately 42% of training run)",
+        "training_claim": "Approximately 35,200 hours of multi-source speech across 22 Indic languages.",
+        "per_language_heldout_WER_CER": {
+          "hindi": {
+            "n": 40,
+            "wer": 20.3,
+            "cer": 8.8
+          },
+          "bengali": {
+            "n": 40,
+            "wer": 24,
+            "cer": 7.9
+          },
+          "assamese": {
+            "n": 40,
+            "wer": 35.7,
+            "cer": 21
+          },
+          "odia": {
+            "n": 40,
+            "wer": 41.5,
+            "cer": 17.8
+          }
+        },
+        "average_22_language_WER_percent": 38.7,
+        "claimed_base_average_22_language_WER_percent": 92.4,
+        "caveats": [
+          "Interim checkpoint, not final.",
+          "Only 38–40 held-out clips per language, small evaluation.",
+          "Training-data source composition and per-source licensing require audit before reuse/redistribution.",
+          "Hugging Face page currently shows a PEFT configuration parsing warning (peft.task_type must be a string); run a reproducibility/loader test before using it.",
+          "Requires the 1.7B Qwen base; not a normal 8 GB CPU target unless memory and quantization are separately validated."
+        ]
+      },
+      "license": {
+        "declared": "Apache-2.0 (publisher metadata)",
+        "category": "permissive_if_base_model_and_training_data_rights_confirmed",
+        "access": "Public Hugging Face adapter; requires Qwen3-ASR 1.7B base weights.",
+        "project_decision": "secondary candidate only; verify adapter config, exact base revision, tokenizer, training-data provenance and redistribution rights before production use."
+      },
+      "source_urls": [
+        "https://huggingface.co/inspiredclone101/qwen3-asr-indic-22lang-lora-v1",
+        "https://huggingface.co/Qwen/Qwen3-ASR-1.7B-hf",
+        "https://github.com/QwenLM/Qwen3-ASR"
+      ],
+      "next_action": "Add a loader smoke test and evaluate on exact same FLEURS audio hashes after SraVaani official challenger. Require pinned base and adapter commits; record RAM, cold-start, per-language latency and CPU RTF. Do not promote based on its small publisher test set."
     }
   ],
   "required_protocol": [
