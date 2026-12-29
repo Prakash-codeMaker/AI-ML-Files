@@ -1,0 +1,84 @@
+name: SOVEREIGN FLEURS four-language validation benchmark (CPU)
+
+on:
+  workflow_dispatch:
+    inputs:
+      sample_count_per_language:
+        description: "Deterministic FLEURS validation clips per language"
+        required: true
+        default: "30"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sovereign-fleurs-validation-\${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validation-benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      OMP_NUM_THREADS: "4"
+      MKL_NUM_THREADS: "4"
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      TOKENIZERS_PARALLELISM: "false"
+    steps:
+      - name: Checkout isolated research branch
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+      - name: Install CPU-only PyTorch
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.6,<3"
+      - name: Install benchmark dependencies
+        run: |
+          python -m pip install \
+            "numpy>=2" \
+            "soundfile>=0.13.1" \
+            "datasets>=3.0,<5" \
+            "transformers==5.27.1" \
+            "accelerate>=1.2,<2" \
+            "safetensors>=0.4,<1" \
+            "huggingface_hub>=0.27,<2" \
+            "sentencepiece>=0.2" \
+            "lhotse>=1.30,<2" \
+            "sherpa-onnx==1.13.0"
+      - name: Validate requested sample size
+        env:
+          SAMPLE_COUNT: \${{ inputs.sample_count_per_language }}
+        run: |
+          python - <<'PY'
+          import os
+          value = int(os.environ["SAMPLE_COUNT"])
+          if value < 10 or value > 100:
+              raise SystemExit("sample_count_per_language must be between 10 and 100")
+          print(f"Using {value} clips per language")
+          PY
+      - name: Run pinned FLEURS validation comparison
+        env:
+          SAMPLE_COUNT: \${{ inputs.sample_count_per_language }}
+        run: |
+          python experiments/run_fleurs_validation_four_language.py \
+            --out-dir /tmp/sovereign-fleurs-validation \
+            --models pravega_beam sravaani_int8 omniasr_ctc_300m_v2 \
+            --sample-count-per-language "$SAMPLE_COUNT" \
+            --seed 20261229 \
+            --threads 4 \
+            --bootstrap-replicates 2000
+      - name: Upload metrics-only artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sovereign-fleurs-validation-metrics
+          path: |
+            /tmp/sovereign-fleurs-validation/summary.json
+            /tmp/sovereign-fleurs-validation/prediction_metrics.jsonl
+          if-no-files-found: ignore
+          retention-days: 30
