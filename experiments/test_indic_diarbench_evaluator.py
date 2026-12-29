@@ -1,5 +1,7 @@
 import hashlib
+import tempfile
 import unittest
+from pathlib import Path
 
 import numpy as np
 
@@ -106,11 +108,14 @@ class IndicDiarBenchEvaluatorTests(unittest.TestCase):
         self.assertEqual(info["overlap_excluded_turns"], 2)
         self.assertEqual(info["track_a_non_overlap_turns"], 1)
         self.assertEqual(info["track_b_overlap_turns"], 2)
-        serialized = str({
-            k:v for k,v in crops[evaluator.TRACK_A][0].items() if k not in {"audio"}
-        })
-        self.assertNotIn("private-recording", serialized)
-        self.assertNotIn("private-sample", serialized)
+        # The raw recording ID is required in memory for cluster bootstrap,
+        # but it must never appear in the aggregate artifact.
+        self.assertEqual(crops[evaluator.TRACK_A][0]["recording_id"], "private-recording")
+        scored = make_row("hindi", "private-recording", 0)
+        aggregate = evaluator.aggregate_model([scored])
+        serialized_aggregate = str(aggregate)
+        self.assertNotIn("private-recording", serialized_aggregate)
+        self.assertNotIn(crops[evaluator.TRACK_A][0]["crop_key"], serialized_aggregate)
 
     def test_track_crop_uses_fixed_150ms_context_and_clips_at_audio_edges(self):
         waveform = np.arange(2 * evaluator.SAMPLE_RATE, dtype=np.float32)
@@ -172,6 +177,32 @@ class IndicDiarBenchEvaluatorTests(unittest.TestCase):
         self.assertNotIn("in_the_wild", result["per_condition"])
         self.assertNotIn("odia", result["per_language"])
         self.assertIsNone(result["overall_micro"].get("recording_id"))
+
+    def test_spooled_audio_reader_loads_only_requested_crop(self):
+        crop = np.array([0.1, -0.2, 0.3, 0.4], dtype=np.float32)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "track.f32"
+            prefix = np.array([9.0, 8.0], dtype=np.float32)
+            path.write_bytes(prefix.astype("<f4").tobytes() + crop.astype("<f4").tobytes())
+            item = {
+                "audio_spool_path": str(path),
+                "audio_offset_bytes": int(prefix.size * 4),
+                "audio_samples": int(crop.size),
+            }
+            actual = evaluator._load_spooled_audio(item)
+            self.assertTrue(np.array_equal(actual, crop))
+            self.assertFalse(isinstance(actual, np.memmap))
+
+    def test_spooled_audio_reader_fails_closed_on_truncated_data(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "broken.f32"
+            path.write_bytes(np.array([1.0], dtype="<f4").tobytes())
+            with self.assertRaisesRegex(ValueError, "missing or truncated"):
+                evaluator._load_spooled_audio({
+                    "audio_spool_path": str(path),
+                    "audio_offset_bytes": 0,
+                    "audio_samples": 2,
+                })
 
     def test_recording_cluster_bootstrap_is_deterministic_and_positive_when_candidate_better(self):
         baseline, candidate = [], []
