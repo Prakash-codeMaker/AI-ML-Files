@@ -187,3 +187,17 @@ python experiments/export_teacher_reliability.py \
 ```
 
 The exporter requires at least two calibrated teacher systems for every emitted language. It writes WER, CER, clip count and unique-speaker count without exporting raw speaker identifiers. Do not set `speaker_disjoint=true` by hand or reuse Run 10's FLEURS clip-level validation results as if they were speaker-disjoint.
+
+
+## Matched Student Experiment 001
+
+The reproducible three-arm runner is now available at `experiments/run_student_ablation.py`. The full protocol, run commands, controls and decision criteria are documented in [SOVEREIGN Student Experiment 001](SOVEREIGN_STUDENT_EXPERIMENT_001_2026-12-29.md).
+
+It compares:
+- **S0:** ground-truth TRAIN rows only;
+- **S1:** ground truth plus accepted multi-teacher targets, with uniform example weights;
+- **S2:** the exact same rows as S1, with confidence-weighted pseudo-label loss.
+
+The runner uses the same pinned CTC student and processor revision, seed, batch size, optimizer settings and exact update count for all arms. It checks speaker and audio disjointness, dataset revision consistency, audio-root containment and actual audio SHA-256 before training. It writes per-seed and per-language DEV metrics and paired differences. TEST is not accepted or read.
+
+A 20-update, single-seed smoke comparison should precede the 100-update, three-seed comparison. **No model training has been launched:** the speaker-disjoint licensed manifest and pinned compatible student model are still required.
