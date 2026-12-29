@@ -51,3 +51,18 @@ jobs:
           PY
       - name: Confirm this workflow never trains
         run: echo "Preflight tests only. No checkpoint, dataset audio, GPU, or training job is accessed."
+
+  kaggle-api-credential-preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Check Kaggle API secret presence without revealing values
+        env:
+          KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
+          KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
+        run: |
+          if [ -n "$KAGGLE_USERNAME" ] && [ -n "$KAGGLE_KEY" ]; then
+            echo "kaggle_api_credentials=configured"
+          else
+            echo "kaggle_api_credentials=missing"
+          fi
