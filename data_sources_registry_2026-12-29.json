@@ -1,0 +1,287 @@
+{
+  "schema_version": 1,
+  "as_of": "2026-12-29",
+  "project": "SOVEREIGN",
+  "principles": [
+    "A permissive license displayed by a repackager does not automatically establish rights to underlying source recordings.",
+    "Never bypass a dataset or model access gate, and never rely on a public mirror to bypass upstream access conditions.",
+    "Keep training, development, validation and test sources independent; never train or tune on benchmark rows designated evaluation-only.",
+    "Preserve immutable revisions, source attribution, exact audio hashes, provenance and split groups in private manifests.",
+    "Do not upload source audio, raw speaker IDs, private HMAC keys, transcripts or gated assets to public GitHub artifacts."
+  ],
+  "sources": [
+    {
+      "id": "mozilla-common-voice-28",
+      "repo_id": "Mozilla Data Collective / Common Voice Scripted Speech 28.0",
+      "role": "primary_public_supervised_speech_after_MDC_access_review",
+      "languages": [
+        "Assamese",
+        "Bengali",
+        "Hindi",
+        "Odia"
+      ],
+      "license": "CC0-1.0",
+      "access_status": "MDC_account_and_terms_required; no authenticated download or acceptance performed",
+      "evidence": {
+        "current_distribution": "Since Common Voice 23.0, datasets are downloaded exclusively through Mozilla Data Collective.",
+        "legal_terms_effective": "2025-10-31",
+        "dataset_policy": "Language datasets are CC0. MDC terms require users not to attempt to determine speaker identities and ask that complete or partial dataset copies not be mirrored or redistributed on other platforms.",
+        "version28_assamese_size": "161.98 MB (public MDC listing)",
+        "version28_dataset_hours_in_project": "The existing SOVEREIGN inventory reports approximately 2.87 validated hours Assamese, 49.31 Bengali, 15.33 Hindi, 2.82 Odia; revalidate after official download."
+      },
+      "safe_use": {
+        "training": "After account holder reviews and accepts current MDC terms; stage only the publisher TRAIN portion and maintain a private, rights-aware manifest.",
+        "split": "Create internal speaker-grouped TRAIN/DEV/held-out TEST from publisher TRAIN only; never read publisher DEV/TEST/validated/other files as training data.",
+        "distribution": "Do not mirror or redistribute Common Voice dataset/audio; review terms separately for trained checkpoint distribution and release."
+      },
+      "project_decision": "highest_priority four-language read-speech source after current MDC terms/access review; not yet downloaded or staged",
+      "sources": [
+        "https://common-voice.github.io/common-voice-docs/en/datasets/",
+        "https://commonvoice.mozilla.org/ncx/terms",
+        "https://common-voice.github.io/common-voice-docs/en/datasets/data-rights/",
+        "https://commonvoice.mozilla.org/bas/datasets"
+      ]
+    },
+    {
+      "id": "shrutilipi-full",
+      "repo_id": "skesiraju/Shrutilipi",
+      "role": "bounded_auxiliary_broadcast_asr_training_candidate",
+      "languages": [
+        "Bengali",
+        "Hindi",
+        "Kannada",
+        "Malayalam",
+        "Marathi",
+        "Odia",
+        "Tamil",
+        "Telugu"
+      ],
+      "license": "CC-BY-4.0 (Hub metadata)",
+      "access_status": "public_repository; underlying broadcast/source rights still require review",
+      "evidence": {
+        "row_count": "approximately 5.03M",
+        "published_size": "approximately 983 GB",
+        "splits": "one train split per language; no publisher DEV or TEST split",
+        "fields": [
+          "utterance_id",
+          "audio",
+          "text",
+          "score",
+          "language"
+        ],
+        "audio_format": "16 kHz mono",
+        "alignment": "automatically mined/aligned All India Radio broadcast news; alignment score 0–100; card recommends score >=85",
+        "quality_warning": "unfiltered version includes empty audio and noisy/incorrect alignments",
+        "recording_group_rule": "utterance_id format {language}_{subdirectory}_{sent_index}; remove final _sent_<n> suffix to form source-recording group"
+      },
+      "safe_use": {
+        "training": "Only bounded streaming after project-level rights review. Filter empty/corrupt waveforms, score >=85, Unicode/script validity, duration and duplicates.",
+        "split": "Split by source-recording group, not utterance; source-group split is not speaker-disjoint.",
+        "domain": "broadcast/news only; never use it to claim natural conversational performance"
+      },
+      "project_decision": "best immediately inspectable public auxiliary source for Bengali/Hindi/Odia; no full dataset download; no data staged yet; Assamese absent",
+      "sources": [
+        "https://huggingface.co/datasets/skesiraju/Shrutilipi",
+        "https://arxiv.org/abs/2208.12666"
+      ]
+    },
+    {
+      "id": "indicvoices",
+      "repo_id": "ai4bharat/IndicVoices",
+      "role": "priority_natural_spontaneous_multispeaker_training_source",
+      "languages": [
+        "22 scheduled Indian languages"
+      ],
+      "license": "CC-BY-4.0 (Hub metadata)",
+      "access_status": "gated; no terms accepted and no download performed",
+      "evidence": {
+        "published_audio": "23.7K hours",
+        "published_transcribed": "11.2K hours (card update 2025-12-23)",
+        "speakers": "approximately 51K",
+        "coverage": "400+ Indian districts",
+        "domains": "read, extempore and conversational"
+      },
+      "safe_use": {
+        "training": "Only after account holder reviews and accepts the official access terms; use approved official downloads.",
+        "privacy": "follow source restrictions and data stewardship; keep identities and private demographic metadata out of public artifacts"
+      },
+      "project_decision": "highest-priority future natural-speech source; blocked pending account-holder access/terms review",
+      "sources": [
+        "https://huggingface.co/datasets/ai4bharat/IndicVoices"
+      ]
+    },
+    {
+      "id": "numo-indic-speech",
+      "repo_id": "psdn-ai/numo-indic-speech",
+      "role": "potential_secondary_scripted_asr_training_source",
+      "languages": [
+        "Bengali",
+        "Hindi",
+        "Tamil",
+        "Telugu"
+      ],
+      "license": "CC-BY-4.0 (Hub metadata)",
+      "access_status": "gated; no terms accepted and no download performed",
+      "evidence": {
+        "recordings": 353349,
+        "audio_hours": 3845.5,
+        "domain": "scripted single-speaker read speech",
+        "quality": "quality filtered, reference transcripts and per-recording validation metrics"
+      },
+      "project_decision": "potential source only after gate review; does not cover Assamese or Odia and is not conversational",
+      "sources": [
+        "https://huggingface.co/datasets/psdn-ai/numo-indic-speech"
+      ]
+    },
+    {
+      "id": "indic-dialect-asr-aggregator",
+      "repo_id": "grushaaaaa/indic-dialect-asr",
+      "role": "blocked_source_provenance_pending",
+      "languages": [
+        "Assamese",
+        "Odia",
+        "and 14 other Indic languages/dialects"
+      ],
+      "license": "CC-BY-4.0 (aggregator metadata)",
+      "access_status": "public aggregator, but source-level rights unverified",
+      "evidence": {
+        "published_rows": "approximately 3.1M total rows",
+        "fields": [
+          "audio",
+          "sentence",
+          "language",
+          "source"
+        ],
+        "specific_observation": "public Assamese preview rows explicitly list source ai4bharat/IndicVoices"
+      },
+      "project_decision": "do not download, train or use as an access workaround; require source-by-source lineage and confirmation that redistributed audio may be used under the aggregator's stated license",
+      "sources": [
+        "https://huggingface.co/datasets/grushaaaaa/indic-dialect-asr"
+      ]
+    },
+    {
+      "id": "northeastbench-speech",
+      "repo_id": "MWirelabs/northeastbench-speech",
+      "role": "evaluation_only_candidate_pending_source_provenance",
+      "languages": [
+        "Assamese",
+        "Khasi",
+        "Garo",
+        "Mizo/Lushai",
+        "Nagamese",
+        "Kokborok/Tripuri",
+        "Wancho",
+        "Chakma"
+      ],
+      "license": "CC-BY-4.0 (Hub metadata)",
+      "access_status": "public repository; source lineage is Vaani and requires confirmation",
+      "evidence": {
+        "utterances": 8099,
+        "splits": "only test split across eight subsets",
+        "preview_source": "Vaani",
+        "use": "ASR and speech-text retrieval evaluation"
+      },
+      "project_decision": "never use for training; retain as a possible locked evaluation set only after source Vaani redistribution/provenance is confirmed",
+      "sources": [
+        "https://huggingface.co/datasets/MWirelabs/northeastbench-speech",
+        "https://huggingface.co/datasets/ARTPARK-IISc/Vaani"
+      ]
+    },
+    {
+      "id": "assamese-single-fem",
+      "repo_id": "ananddey/assamese-single-fem-dataset",
+      "role": "not_for_general_multispeaker_asr_training",
+      "languages": [
+        "Assamese"
+      ],
+      "license": "CC-BY-4.0 (Hub metadata)",
+      "access_status": "gated; no terms accepted and no download performed",
+      "evidence": {
+        "hours": 20.53,
+        "train_samples": 11318,
+        "validation_samples": 231,
+        "speakers": "single female speaker",
+        "primary_design": "neutral single-speaker TTS corpus"
+      },
+      "project_decision": "not suitable as a general ASR backbone dataset; single-speaker bias and gated access make it low priority",
+      "sources": [
+        "https://huggingface.co/datasets/ananddey/assamese-single-fem-dataset"
+      ]
+    },
+    {
+      "id": "indicvoices-st",
+      "repo_id": "ai4bharat/IndicVoices-ST",
+      "role": "speech_translation_auxiliary_not_plain_asr",
+      "languages": [
+        "Assamese",
+        "Bengali",
+        "Gujarati",
+        "Hindi",
+        "Kannada",
+        "Malayalam",
+        "Marathi",
+        "Nepali",
+        "Odia",
+        "Punjabi",
+        "Tamil",
+        "Telugu",
+        "Urdu"
+      ],
+      "license": "CC-BY-4.0 (Hub metadata)",
+      "access_status": "gated; no terms accepted and no download performed",
+      "evidence": {
+        "task": "speech translation",
+        "publisher_claim": "BhasaAnuvaad spans 44,400 hours and 17M text segments across 13 Indian languages and English",
+        "caveat": "repository is a subset/synthetic speech-translation resource derived from IndicVoices/BhasaAnuvaad, not a clean supervised ASR corpus"
+      },
+      "project_decision": "not in initial ASR training pool; do not bypass source gate",
+      "sources": [
+        "https://huggingface.co/datasets/ai4bharat/IndicVoices-ST"
+      ]
+    },
+    {
+      "id": "indicvoices-r",
+      "repo_id": "ai4bharat/indicvoices_r",
+      "role": "tts_source_not_asr_transcript_source",
+      "languages": [
+        "Assamese",
+        "Bengali",
+        "Gujarati",
+        "Hindi",
+        "Kannada",
+        "Kashmiri",
+        "Malayalam",
+        "Marathi",
+        "Nepali",
+        "Odia",
+        "Punjabi",
+        "Sanskrit",
+        "Tamil",
+        "Telugu",
+        "Urdu"
+      ],
+      "license": "CC-BY-4.0 (Hub metadata)",
+      "access_status": "gated; no terms accepted and no download performed",
+      "evidence": {
+        "hours": 1704,
+        "speakers": 10496,
+        "task": "TTS",
+        "relation": "derived from an ASR dataset"
+      },
+      "project_decision": "not used for ASR training until the dataset's transcription labels and permitted reuse are specifically verified; gated"
+    }
+  ],
+  "do_not_use_as_training": [
+    "FLEURS validation or TEST rows used by current model comparisons",
+    "IndicContextEval selected evaluation rows",
+    "eQOURSE 41-segment natural speech pilot",
+    "Indic DiarBench locked/public test"
+  ],
+  "current_training_decision": {
+    "initial_open_pool": "Common Voice 28 after MDC access/terms review; Shrutilipi bounded broadcast auxiliary after rights review",
+    "natural_speech_target": "IndicVoices after gate review",
+    "no_gate_bypass": true,
+    "no_data_downloaded_by_this_registry_update": true,
+    "next_action": "prepare metadata-only source inventory and bounded-staging specifications; do not download or materialize gated sources"
+  }
+}
