@@ -1,0 +1,65 @@
+name: SOVEREIGN official IndicConformer 600M checkpoint inspection
+
+on:
+  push:
+    branches:
+      - sovereign-frontier-research-2026-12-29
+    paths:
+      - "experiments/inspect_nemo_checkpoint.py"
+      - "experiments/test_inspect_nemo_checkpoint.py"
+      - ".github/workflows/sovereign-indicconformer-600m-inspection.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect-public-checkpoint:
+    if: contains(github.event.head_commit.message, '[RUN SOVEREIGN 600M checkpoint inspection]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout isolated research branch
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install metadata inspection dependency
+        run: python -m pip install "pyyaml>=6,<7"
+      - name: Run synthetic archive tests (no checkpoint download)
+        run: |
+          python -m py_compile experiments/inspect_nemo_checkpoint.py experiments/test_inspect_nemo_checkpoint.py
+          cd experiments
+          python -m unittest -v test_inspect_nemo_checkpoint
+      - name: Check official public model endpoint
+        env:
+          CHECKPOINT_URL: https://objectstore.e2enetworks.net/indicconformer/models/indicconformer_stt_multi_hybrid_rnnt_600m.nemo
+        run: |
+          set -euo pipefail
+          headers="$(curl --silent --show-error --fail --location --head --retry 3 "$CHECKPOINT_URL")"
+          echo "$headers"
+          size="$(printf '%s\n' "$headers" | awk 'tolower($1)=="content-length:" {gsub("\r","",$2); value=$2} END {print value}')"
+          if [ -n "$size" ] && [ "$size" -gt 8589934592 ]; then
+            echo "Checkpoint exceeds 8 GiB safety limit; stopping before download."
+            exit 1
+          fi
+      - name: Download official checkpoint into ephemeral runner storage
+        env:
+          CHECKPOINT_URL: https://objectstore.e2enetworks.net/indicconformer/models/indicconformer_stt_multi_hybrid_rnnt_600m.nemo
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 --retry-delay 2 "$CHECKPOINT_URL" --output "$RUNNER_TEMP/indicconformer_600m.nemo"
+          test -s "$RUNNER_TEMP/indicconformer_600m.nemo"
+      - name: Inspect archive config and checksum only
+        run: |
+          python experiments/inspect_nemo_checkpoint.py \
+            --checkpoint "$RUNNER_TEMP/indicconformer_600m.nemo" \
+            --output "$RUNNER_TEMP/indicconformer_600m_inspection.json"
+      - name: Upload metadata-only inspection report
+        uses: actions/upload-artifact@v4
+        with:
+          name: sovereign-indicconformer-600m-metadata-inspection
+          path: \${{ runner.temp }}/indicconformer_600m_inspection.json
+          if-no-files-found: error
+          retention-days: 14
