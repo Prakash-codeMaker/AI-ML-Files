@@ -284,32 +284,48 @@ def bootstrap_ci(scored_by_model: dict[str, list[dict[str, Any]]],
     grouped = {name: _speaker_groups(rows) for name, rows in scored_by_model.items()}
     if baseline not in grouped:
         return {"note": "include pravega_beam for paired bootstrap intervals"}
+    baseline_hashes = {row["audio_sha256"] for row in scored_by_model[baseline]}
+    baseline_speaker_languages = defaultdict(set)
+    for row in scored_by_model[baseline]:
+        baseline_speaker_languages[row["speaker_hmac"]].add(row["language"])
+    # Resample globally by contributor-HMAC membership signature. This keeps a
+    # speaker who appears in multiple languages as one cluster, while preserving
+    # each language's cluster count in every replicate.
+    strata = defaultdict(list)
+    for speaker, languages in baseline_speaker_languages.items():
+        strata[tuple(sorted(languages))].append(speaker)
+
     rng = random.Random(seed)
     values = {name: [] for name in grouped}
     paired = {name: [] for name in grouped if name != baseline}
     for _ in range(replicates):
-        speakers_draw = {}
-        for lang in LANGUAGES:
-            speakers = sorted(grouped[baseline].get(lang, {}))
-            speakers_draw[lang] = [rng.choice(speakers) for _ in speakers] if speakers else []
+        multiplicity = defaultdict(int)
+        for speakers in strata.values():
+            for _slot in speakers:
+                multiplicity[rng.choice(speakers)] += 1
+
         draw = {}
         for name, groups in grouped.items():
-            if not all(speakers_draw.values()) or not set(LANGUAGES) <= set(groups):
+            model_hashes = {row["audio_sha256"] for row in scored_by_model[name]}
+            if (model_hashes != baseline_hashes
+                    or not set(LANGUAGES) <= set(groups)):
                 draw[name] = float("nan")
                 continue
             rates = []
+            valid = True
             for lang in LANGUAGES:
-                multiplicity = defaultdict(int)
-                for speaker in speakers_draw[lang]:
-                    multiplicity[speaker] += 1
                 errors = units = 0
                 for speaker, count in multiplicity.items():
-                    for row in groups[lang][speaker]:
+                    for row in groups[lang].get(speaker, []):
                         errors += row["wer_errors"] * count
                         units += row["wer_units"] * count
+                if units == 0:
+                    valid = False
+                    break
                 rates.append(errors / units)
-            draw[name] = statistics.mean(rates)
-            values[name].append(draw[name])
+            draw[name] = statistics.mean(rates) if valid else float("nan")
+            if valid:
+                values[name].append(draw[name])
         for name in paired:
             if draw[baseline] == draw[baseline] and draw[name] == draw[name]:
                 paired[name].append((draw[baseline] - draw[name]) * 100.0)
@@ -325,9 +341,8 @@ def bootstrap_ci(scored_by_model: dict[str, list[dict[str, Any]]],
         "replicates": replicates, "seed": seed,
         "macro_WER_CI": {name: interval(items) for name, items in values.items()},
         "paired_improvement_vs_pravega_beam_pp_CI": {name: interval(items) for name, items in paired.items()},
-        "method": "paired speaker-cluster percentile bootstrap using identical DEV speaker draws per model",
+        "method": "paired contributor-cluster percentile bootstrap, stratified by cross-language membership signature; identical draws across full-coverage models",
     }
-
 
 def run_benchmark(rows, audio_root, train_speakers, out_dir, models,
                   threads=4, offline=False, limit_per_language=None,
@@ -415,19 +430,54 @@ def run_benchmark(rows, audio_root, train_speakers, out_dir, models,
     intervals = bootstrap_ci(scored, "pravega_beam", bootstrap_replicates, bootstrap_seed) \
         if "pravega_beam" in scored else {"note": "paired intervals require pravega_beam"}
     paired = {}
-    baseline = metrics.get("pravega_beam")
-    if baseline and baseline["macro_WER"] is not None:
-        base_hashes = {x["audio_sha256"] for x in scored["pravega_beam"]}
-        for name, result in metrics.items():
-            if name == "pravega_beam" or result["macro_WER"] is None:
+    baseline_rows = scored.get("pravega_beam", [])
+    if baseline_rows:
+        baseline_by_hash = {row["audio_sha256"]: row for row in baseline_rows}
+        for name, candidate_rows in scored.items():
+            if name == "pravega_beam":
                 continue
-            common = base_hashes & {x["audio_sha256"] for x in scored[name]}
-            delta = baseline["macro_WER"] - result["macro_WER"]
-            paired[name] = {
-                "improvement_percentage_points": 100 * delta,
-                "relative_improvement_percent": None if baseline["macro_WER"] == 0 else 100 * delta / baseline["macro_WER"],
-                "paired_clips": len(common),
+            candidate_by_hash = {row["audio_sha256"]: row for row in candidate_rows}
+            common_hashes = set(baseline_by_hash) & set(candidate_by_hash)
+            per_language = {}
+            deltas = []
+            for lang in LANGUAGES:
+                common = [
+                    digest for digest in common_hashes
+                    if baseline_by_hash[digest]["language"] == lang
+                ]
+                if not common:
+                    continue
+                base_errors = sum(baseline_by_hash[h]["wer_errors"] for h in common)
+                base_units = sum(baseline_by_hash[h]["wer_units"] for h in common)
+                cand_errors = sum(candidate_by_hash[h]["wer_errors"] for h in common)
+                cand_units = sum(candidate_by_hash[h]["wer_units"] for h in common)
+                base_wer = base_errors / base_units
+                cand_wer = cand_errors / cand_units
+                delta_pp = 100.0 * (base_wer - cand_wer)
+                deltas.append(delta_pp)
+                per_language[lang] = {
+                    "paired_clips": len(common),
+                    "pravega_beam_WER": base_wer,
+                    "candidate_WER": cand_wer,
+                    "improvement_percentage_points": delta_pp,
+                }
+            item = {
+                "coverage_languages": sorted(per_language),
+                "per_language": per_language,
+                "paired_clips": len(common_hashes),
+                "shared_language_macro_WER_improvement_percentage_points": (
+                    statistics.mean(deltas) if deltas else None
+                ),
             }
+            if set(per_language) == set(LANGUAGES) and len(common_hashes) == len(baseline_by_hash) == len(candidate_by_hash):
+                baseline_macro = metrics["pravega_beam"]["macro_WER"]
+                candidate_macro = metrics[name]["macro_WER"]
+                delta = baseline_macro - candidate_macro
+                item["four_language_macro_WER_improvement_percentage_points"] = 100.0 * delta
+                item["four_language_relative_improvement_percent"] = (
+                    None if baseline_macro == 0 else 100.0 * delta / baseline_macro
+                )
+            paired[name] = item
 
     summary = {
         "status": "completed", "protocol": "SOVEREIGN four-language competitive baseline sweep v1",
