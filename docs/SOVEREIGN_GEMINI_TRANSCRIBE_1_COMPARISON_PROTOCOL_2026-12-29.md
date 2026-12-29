@@ -29,7 +29,7 @@ Language support is not a quality guarantee. Keep readiness labels with every re
 
 ## 3. Fair comparison settings
 
-The runner adds the opt-in model identifier `gemini_transcribe_1` to:
+The runner retains the opt-in model identifier `gemini_transcribe_1` as a previous-generation secondary comparator:
 `experiments/run_fleurs_validation_four_language.py`
 
 The synchronous comparison uses the GenerateContent API with model `gemini-transcribe-1`, `VERBATIM` mode and one explicit BCP-47 language hint per clip. It uses the same deterministic FLEURS selection and SOVEREIGN scorer as Pravega. It does not use custom vocabulary, source text, diarization or timestamps.
@@ -43,15 +43,14 @@ The API endpoint is provider-managed and does not expose an immutable downloadab
 This is an external hosted API comparator; requests may incur charges depending on the account tier and billing configuration. The adapter:
 - is excluded from the default local benchmark model list;
 - requires an explicit `--allow-gemini-api` command-line flag (the API may incur charges);
-- requires `GEMINI_API_KEY`;
-- uses `google-genai>=3.8.0,<4` and `client.interactions.create` on API version `v1beta`;
-- uploads each selected FLEURS clip via the Files API, requests `mode={"type":"verbatim"}` with its BCP-47 language code, and deletes the uploaded file resource after transcription where supported;
-- sets `store=False` and `background=False` for the interaction;
+- requires `GOOGLE_CLOUD_PROJECT` and Google Cloud Application Default Credentials;
+- uses `google-genai>=3.8.0,<4` and the documented synchronous GenerateContent API;
+- passes each selected FLEURS WAV clip inline as bytes with `VERBATIM` mode and an explicit BCP-47 language code;
 - sends selected FLEURS audio clips to Google's API only when explicitly selected;
 - does not make any request during ordinary CPU-only CI;
 - does not use Gemini outputs for training or pseudo-labelling.
 
-The Files API upload is still a transfer to Google's service and may be subject to provider-side file retention until deletion/expiry. The API adapter attempts to delete each uploaded file immediately after the transcription response; any failed deletion falls back to the provider's expiry policy. Review Google's current Files API retention and privacy terms before enabling this path.
+The inline audio is sent to Google's service as part of the GenerateContent request. Review the current API privacy and data-handling terms before running.
 
 Install the optional SDK separately:
 
@@ -62,7 +61,7 @@ pip install -r experiments/requirements-gemini-api.txt
 Set the API key through the local environment (do not commit it):
 
 ```bash
-export GEMINI_API_KEY="..."
+export GOOGLE_CLOUD_PROJECT="YOUR_GOOGLE_CLOUD_PROJECT"\ngcloud auth application-default login
 ```
 
 Run the paired comparison:
@@ -78,15 +77,13 @@ python experiments/run_fleurs_validation_four_language.py \
   --allow-gemini-api
 ```
 
-On PowerShell, set the environment variable with `$env:GEMINI_API_KEY="..."`.
+On PowerShell, set `$env:GOOGLE_CLOUD_PROJECT="YOUR_GOOGLE_CLOUD_PROJECT"` after configuring Application Default Credentials.
 
 The 120-call pilot sends the selected public FLEURS audio to Google and may incur API charges depending on the account tier. Each clip is uploaded through the Files API and the adapter attempts immediate deletion after transcription; review the provider's current retention policy before running. Review Google's current API terms, data handling and billing before running. SOVEREIGN does not accept terms, create a billing account, or use credentials on the account holder's behalf.
 
 ## 5. Reporting requirements
 
-The optional adapter follows the official Interactions API pattern: upload audio with `client.files.upload`, pass an audio URI and MIME type to `client.interactions.create`, put `language_codes` and the verbatim mode under `generation_config.transcription_config`, and read `interaction.output_text`. See Google's current model and API documentation:
-- https://docs.cloud.google.com/gemini/platform/models/gemini/transcribe-1
-- https://github.com/google-gemini/gemini-skills/blob/main/skills/gemini-api-dev/SKILL.md
+Gemini Transcribe 1 supports synchronous GenerateContent for short recorded clips and the Interactions API for long-form/asynchronous processing. SOVEREIGN uses the synchronous path for this short FLEURS comparison. See Google's current model documentation: https://docs.cloud.google.com/gemini/platform/models/gemini/transcribe-1
 
 Every run must preserve:
 - exact FLEURS revision, validation split, clip count, deterministic seed and audio SHA-256;
