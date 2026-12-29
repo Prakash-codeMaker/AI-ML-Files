@@ -249,7 +249,7 @@ jobs:
       CUDA_VISIBLE_DEVICES: ""
       HF_HUB_DISABLE_TELEMETRY: "1"
       TOKENIZERS_PARALLELISM: "false"
-      HF_TOKEN: \${{ secrets.HF_TOKEN }}
+      HF_TOKEN: ${{ secrets.HF_TOKEN }}
       SAMPLE_COUNT: \${{ inputs.sample_count_per_language || '30' }}
     steps:
       - name: Checkout isolated research branch
