@@ -277,11 +277,26 @@ def _aggregate_model(rows: list[dict[str, Any]]) -> dict[str, Any]:
         }
     return {
         "segments": len(rows),
-        "native_wer_clamped_2x": native["WER"],
-        "native_wer_raw": native_raw["WER"],
-        "native_cer": native_cer,
-        "surface_wer": surface["WER"],
-        "surface_cer": surface_cer,
+        "native_wer_clamped_2x_micro": native["WER"],
+        "native_wer_raw_micro": native_raw["WER"],
+        "native_cer_micro": native_cer,
+        "surface_wer_micro": surface["WER"],
+        "surface_cer_micro": surface_cer,
+        "native_wer_clamped_2x_macro": statistics.mean(
+            value["native_wer_clamped_2x"] for value in by_language.values()
+        ),
+        "native_wer_raw_macro": statistics.mean(
+            value["native_wer_raw"] for value in by_language.values()
+        ),
+        "native_cer_macro": statistics.mean(
+            value["native_cer"] for value in by_language.values()
+        ),
+        "surface_wer_macro": statistics.mean(
+            value["surface_wer"] for value in by_language.values()
+        ),
+        "surface_cer_macro": statistics.mean(
+            value["surface_cer"] for value in by_language.values()
+        ),
         "by_language": by_language,
         "by_code_mixing": {
             "true": _slice([row for row in rows if row["code_mixing"]]),
