@@ -9,7 +9,13 @@ from typing import Any, Mapping
 DATASET_ID = "sarvamai/indic-diarbench"
 DATASET_REVISION = "2edac741ebf5aa3b669dfef9a584ddb344d210e4"
 LICENSE = "CC-BY-4.0"
-LANGUAGES = ("Assamese", "Bengali", "Hindi", "Odia")
+LANGUAGES = (
+    "Assamese", "Bengali", "Bodo", "Dogri", "Gujarati", "Hindi",
+    "Kannada", "Kashmiri", "Konkani", "Maithili", "Malayalam", "Manipuri",
+    "Marathi", "Nepali", "Odia", "Punjabi", "Sanskrit", "Santali",
+    "Sindhi", "Tamil", "Telugu", "Urdu",
+)
+PREFLIGHT_SPLIT = "train"
 EXPECTED_ROW_FIELDS = {
     "audio", "recording_id", "language", "annotated_transcript",
     "dataset_type", "sample_id", "num_speakers", "num_segments", "duration_seconds",
@@ -107,7 +113,7 @@ def run_preflight(rows_per_language: int = 3) -> dict[str, Any]:
 
     results = {}
     for language in LANGUAGES:
-        stream = load_dataset(DATASET_ID, language, split="test",
+        stream = load_dataset(DATASET_ID, language, split=PREFLIGHT_SPLIT,
                               revision=DATASET_REVISION, streaming=True)
         stream = stream.cast_column("audio", Audio(decode=False))
         row_keys, segment_keys = set(), set()
@@ -164,7 +170,7 @@ def run_preflight(rows_per_language: int = 3) -> dict[str, Any]:
         "dataset_id": DATASET_ID,
         "dataset_revision": DATASET_REVISION,
         "license": LICENSE,
-        "split": "test (locked; evaluation only)",
+        "split": "train (metadata-only schema preflight; no model training)",
         "languages": results,
         "privacy": {
             "audio_exported": False, "transcripts_exported": False,
@@ -172,8 +178,8 @@ def run_preflight(rows_per_language: int = 3) -> dict[str, Any]:
             "speaker_ids_exported": False, "demographics_exported": False,
         },
         "limitations": [
-            "Only the first bounded rows per language are inspected.",
-            "This is a schema and stream-access preflight, not an ASR score.",
+            "Only the first bounded TRAIN rows per language are inspected for schema; no TEST rows are read.",
+            "This is a schema and stream-access preflight, not an ASR score; the publisher TEST split remains locked.",
             "Clips from one recording are not independent; recording_id is the bootstrap cluster.",
             "Speaker labels are never treated as globally unique across recordings.",
             "In-the-wild speaker identity is not a cross-recording cluster; recording_id remains the safe cluster.",
