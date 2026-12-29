@@ -340,3 +340,6 @@ Official policy pages: https://data.ldcil.org/faq and https://data.ldcil.org/acc
 6. Keep the FLEURS14 candidate and the multilingual 600M base as separate model assets until a lawful 22-language mixture has been assembled.
 
 Potential catalogue coverage is not the same as training coverage: the published counts must be verified from the delivered revision, annotation mapping and alignment documentation before use.
+## Model-promotion safeguard for FLEURS14
+
+The FLEURS14 experiment is explicitly a **14-language controlled read-speech specialist candidate**, not the replacement for the 22-language model. The existing 600M multilingual checkpoint remains protected and unchanged. The runner writes its candidate to a separate output directory and records `global_22_language_base_overwritten=false`. Promotion requires independent evaluation across all 22 scheduled languages, with no hidden regression on the eight languages absent from FLEURS. A FLEURS-only improvement is insufficient to change the default model.
