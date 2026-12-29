@@ -9,6 +9,8 @@ on:
       - "experiments/ctc_distillation.py"
       - "experiments/train_ctc_student.py"
       - "experiments/run_student_ablation.py"
+      - "experiments/prepare_common_voice28.py"
+      - "experiments/test_prepare_common_voice28.py"
       - "experiments/test_student_ablation.py"
       - "experiments/test_distillation_v1.py"
       - "experiments/export_teacher_reliability.py"
@@ -52,7 +54,10 @@ jobs:
           python -m py_compile experiments/distillation_data.py experiments/ctc_distillation.py
           python -m py_compile experiments/train_ctc_student.py experiments/test_distillation_v1.py
           python -m py_compile experiments/run_student_ablation.py experiments/test_student_ablation.py
+          python -m py_compile experiments/prepare_common_voice28.py experiments/test_prepare_common_voice28.py
           python -m py_compile experiments/export_teacher_reliability.py experiments/test_export_teacher_reliability.py
+      - name: Run Common Voice 28 manifest preparation tests
+        run: python -m unittest discover -s experiments -p "test_prepare_common_voice28.py" -v
       - name: Run matched student ablation orchestration tests
         run: python -m unittest discover -s experiments -p "test_student_ablation.py" -v
       - name: Run DEV reliability exporter tests
