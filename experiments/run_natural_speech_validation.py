@@ -202,6 +202,8 @@ def _prediction_row(model_name: str, language: str, sample: dict[str, Any], hypo
     return {
         "model": model_name,
         "language": language,
+        # Aggregator compatibility only; this remains a segment key, not a speaker cluster.
+        "sentence_group_id": sample["segment_id"],
         "segment_id": sample["segment_id"],
         "recording_id": sample["recording_id"],
         "audio_sha256": sample["audio_sha256"],
