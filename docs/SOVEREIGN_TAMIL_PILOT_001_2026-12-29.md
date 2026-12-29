@@ -150,7 +150,7 @@ A strong additional candidate is AI4Bharat's 120M IndicConformer Tamil hybrid CT
 
 ## CI and current status
 
-GitHub Actions run [52458430565](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52458430565) passed after fixing the initial speaker-assignment and JSONL line-ending issues. The latest CPU workflow with MP3 support and teacher-inference tests is being validated separately; no real corpus or model weights are downloaded by CI.
+GitHub Actions run [52458910779](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52458910779) passed: six teacher-inference tests, four Common Voice intake tests, ten student-ablation tests, three DEV reliability exporter tests, nine distillation/CTC tests and seven teacher-complementarity tests (39 total), plus syntax compilation of the MP3-aware reader and new runner. CI downloads no real corpus audio or model weights.
 
 No Common Voice audio has been downloaded by this work, no terms have been accepted, and no student model has been trained. The next required action is the account-holder download/terms step above.
 
