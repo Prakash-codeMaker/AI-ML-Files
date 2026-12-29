@@ -676,13 +676,15 @@
       "license": {
         "declared": "Google hosted API terms",
         "category": "proprietary_service",
-        "access": "Paid external API; user API key and billing required",
+        "access": "External hosted API; user API key required; requests may incur charges depending on account tier and billing configuration.",
         "project_decision": "comparison_only; not an open-weight base, offline runtime, or default distillation teacher"
       },
       "pinned_revision": null,
       "implemented_adapter": {
         "runner": "experiments/run_fleurs_validation_four_language.py",
-        "status": "implemented_unit_tested_external_api_execution_not_yet_run",
+        "status": "implemented_and_unit_tested; external API execution not yet run",
+        "api": "Gemini API v1beta Interactions API",
+        "sdk": "google-genai>=3.8.0,<4",
         "mode": "VERBATIM",
         "language_codes": {
           "Assamese": "as-IN",
@@ -690,6 +692,8 @@
           "Hindi": "hi-IN",
           "Odia": "or-IN"
         },
+        "file_handling": "Upload selected clip via Files API; attempt immediate deletion after transcription",
+        "storage": "store=false; background=false for interaction",
         "explicit_opt_in_flag": "--allow-gemini-api",
         "required_environment_variable": "GEMINI_API_KEY",
         "requests_send_audio_to_provider": true
@@ -699,7 +703,7 @@
         "https://deepmind.google/models/model-cards/gemini-transcribe-1/",
         "https://blog.google/innovation-and-ai/models-and-research/gemini-models/gemini-transcribe-1/"
       ],
-      "next_action": "After user reviews current API billing and data-handling terms and explicitly enables the paid API, compare on the exact same deterministic FLEURS clips as Pravega; report readiness labels, latency, paired sentence-group intervals and dated provider alias."
+      "next_action": "After the account holder reviews current API billing, privacy and file-retention terms and explicitly enables the external API, compare on the exact same deterministic FLEURS clips as Pravega; report readiness labels, latency, paired sentence-group intervals and dated provider alias."
     }
   ],
   "required_protocol": [
