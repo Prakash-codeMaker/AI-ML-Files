@@ -1,0 +1,67 @@
+name: SOVEREIGN FLEURS14 public training-data smoke
+
+on:
+  push:
+    branches:
+      - sovereign-frontier-research-2026-12-29
+    paths:
+      - "experiments/fleurs14_manifest_contract.py"
+      - "experiments/prepare_fleurs14_manifest.py"
+      - "experiments/test_fleurs14_manifest_contract.py"
+      - ".github/workflows/sovereign-fleurs14-data-smoke.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke-train-splits-only:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout isolated research branch
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - name: Install bounded public dataset dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install \
+            "numpy==1.26.4" \
+            "datasets==2.19.2" \
+            "pyarrow==15.0.2" \
+            "fsspec==2024.3.1" \
+            "soundfile>=0.12,<0.14" \
+            "scipy>=1.10,<2"
+      - name: Run pure contract tests
+        run: |
+          python -m py_compile experiments/fleurs14_manifest_contract.py experiments/prepare_fleurs14_manifest.py
+          cd experiments
+          python -m unittest -v test_fleurs14_manifest_contract
+      - name: Materialize two TRAIN examples per supported language (ephemeral only)
+        run: |
+          python experiments/prepare_fleurs14_manifest.py \
+            --split train \
+            --max-examples-per-language 2 \
+            --output-root "$RUNNER_TEMP/sovereign-fleurs14" \
+            --summary-json "$RUNNER_TEMP/fleurs14-train-smoke.json"
+      - name: Verify manifest language routing and no TEST source
+        env:
+          SUMMARY_PATH: ${{ runner.temp }}/fleurs14-train-smoke.json
+        run: |
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          data = json.loads(Path(os.environ["SUMMARY_PATH"]).read_text())
+          assert data["split"] == "train"
+          assert data["publisher_test_split_accessed"] is False
+          assert len(data["languages"]) == 14
+          assert data["total_examples"] == 28
+          for lang, record in data["languages"].items():
+              assert record["examples"] == 2, (lang, record)
+          print({"languages": len(data["languages"]), "examples": data["total_examples"], "test_accessed": False})
+          PY
+      - name: Confirm ephemeral dataset/audio is not uploaded
+        run: echo "Training data smoke complete; no audio, transcripts, manifests, or dataset rows uploaded."
