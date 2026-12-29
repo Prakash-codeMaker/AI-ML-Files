@@ -43,7 +43,8 @@ jobs:
             -r sovereign_fast/requirements-pravega.txt \
             -r sovereign_fast/requirements-indicconformer.txt \
             "datasets>=3.0,<5" \
-            "pyarrow>=18,<25"
+            "pyarrow>=18,<25" \
+            "regex>=2023.0.0"
       - name: Compile frozen evaluator
         run: python -m py_compile experiments/indic_diarbench_evaluator.py
       - name: Download and smoke-test exact model pins using synthetic silence only
