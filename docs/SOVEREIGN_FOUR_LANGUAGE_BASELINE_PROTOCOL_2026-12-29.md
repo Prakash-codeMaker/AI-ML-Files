@@ -118,3 +118,22 @@ Paired bootstrap resamples DEV speaker clusters and uses the same draws across m
 - Keep CC0 attribution and dataset restrictions in downstream model cards. Do not identify speakers, clone/imitate voices or re-host/re-share the dataset.
 - The first run is baseline selection only. It does not establish that SOVEREIGN beats the frontier.
 - IndicVoices remains the intended future natural-speech data candidate, but its gate/terms require separate account-holder review. No gated source is accessed by this protocol.
+
+
+## Supplementary fast validation track — FLEURS
+
+A separate CPU runner, `experiments/run_fleurs_validation_four_language.py`, samples 30 FLEURS **validation** clips per language (Assamese, Bengali, Hindi, Odia) using deterministic reservoir sampling at dataset revision `70bb2e84b976b7e960aa89f1c648e09c59f894dd`. It compares Pravega beam+LM, SraVaani INT8 on Bengali/Hindi only, and OmniASR CTC-300M v2 on all four languages. All supported systems receive the exact same audio hashes within each language.
+
+Run:
+
+    python experiments/run_fleurs_validation_four_language.py \
+      --out-dir runs/fleurs-validation-four-language \
+      --models pravega_beam sravaani_int8 omniasr_ctc_300m_v2 \
+      --sample-count-per-language 30 \
+      --seed 20261229 \
+      --threads 4 \
+      --bootstrap-replicates 2000
+
+This is a supplementary development smoke/benchmark track, not the primary speaker-safe data protocol. The converted FLEURS rows in this project do not expose reliable speaker IDs. Its paired bootstrap clusters by publisher sentence-group IDs, which are not speakers; report it as sentence-group uncertainty only. Do not describe it as speaker-disjoint. It is read speech and provides no conversational or noisy-speech evidence. The runner uses the publisher validation split only and never loads FLEURS TEST.
+
+The manually reproducible GitHub Actions CPU workflow is `.github/workflows/sovereign-fleurs-validation-benchmark.yml`. It stores only JSON score summaries and per-clip metric counts; no audio, reference transcripts, model weights or raw predictions are uploaded as workflow artifacts. The workflow pins model/data revisions and defaults to 30 clips per language.
