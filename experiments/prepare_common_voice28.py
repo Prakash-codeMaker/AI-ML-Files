@@ -140,7 +140,13 @@ def prepare(
                 "transcript": transcript, "source_bucket": source_name,
                 "source_line": line_no,
             }, source_name))
-    # Preserve every publisher DEV speaker as held out. Add a deterministic\n    # sample of additional publisher TRAIN speakers to strengthen DEV without\n    # ever moving publisher DEV clips into the training pool.\n    eligible_train_speakers = publisher_train_speakers - publisher_dev_speakers\n    additional_dev_speakers = _speaker_split(eligible_train_speakers, dev_percent, seed)\n    dev_speakers = publisher_dev_speakers | additional_dev_speakers\n
+    # Preserve every publisher DEV speaker as held out. Add a deterministic
+    # sample of additional publisher TRAIN speakers to strengthen DEV without
+    # ever moving publisher DEV clips into the training pool.
+    eligible_train_speakers = publisher_train_speakers - publisher_dev_speakers
+    additional_dev_speakers = _speaker_split(eligible_train_speakers, dev_percent, seed)
+    dev_speakers = publisher_dev_speakers | additional_dev_speakers
+
     # Other is an unlabeled audio pool: sentence/transcript text is intentionally
     # not copied into any record or used for target generation.
     other_rows = read_tsv(root / "other.tsv")
@@ -223,7 +229,8 @@ def prepare(
         "train_speakers": len(train_speakers_out), "dev_speakers": len(dev_speakers_out),
         "train_ground_truth_rows": sum("transcript" in row for row in train_rows),
         "train_unlabelled_rows_for_teacher_targets": sum("transcript" not in row for row in train_rows),
-        "train_dev_speaker_overlap": 0, "publisher_dev_speakers_heldout": len(publisher_dev_speakers),\n        "additional_train_speakers_heldout": len(additional_dev_speakers), "test_tsv_opened": False,
+        "train_dev_speaker_overlap": 0, "publisher_dev_speakers_heldout": len(publisher_dev_speakers),
+        "additional_train_speakers_heldout": len(additional_dev_speakers), "test_tsv_opened": False,
         "other_sentence_text_used": False, "raw_client_ids_exported": False,
         "source_counts_and_filters": dict(counts),
         "speaker_split": {"method": "stable SHA-256 ordering of private HMAC speaker keys",
@@ -239,7 +246,8 @@ def write_jsonl(path: Path, rows: list[dict[str, Any]]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", encoding="utf-8") as handle:
         for row in rows:
-            handle.write(json.dumps(row, ensure_ascii=False, sort_keys=True) + "\n")
+            handle.write(json.dumps(row, ensure_ascii=False, sort_keys=True) + "
+")
 
 
 def main() -> int:
