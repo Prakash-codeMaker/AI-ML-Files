@@ -1,5 +1,5 @@
 import unittest
-from indic_diarbench_preflight import inspect_row
+from indic_diarbench_preflight import LANGUAGES, PREFLIGHT_SPLIT, inspect_row
 
 def make_row(**overrides):
     item = {
@@ -20,6 +20,14 @@ def make_row(**overrides):
     return item
 
 class IndicDiarBenchPreflightTests(unittest.TestCase):
+    def test_preflight_covers_all_22_scheduled_languages_on_train_only(self):
+        self.assertEqual(len(LANGUAGES), 22)
+        self.assertEqual(PREFLIGHT_SPLIT, "train")
+        self.assertIn("Bodo", LANGUAGES)
+        self.assertIn("Dogri", LANGUAGES)
+        self.assertIn("Sanskrit", LANGUAGES)
+        self.assertIn("Santali", LANGUAGES)
+
     def test_inspector_returns_only_sanitized_diagnostics(self):
         result = inspect_row(make_row())
         for private in ("hindi_nf_003", "Speaker 1", "नमस्ते", "hindi_001"):
