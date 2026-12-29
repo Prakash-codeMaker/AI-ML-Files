@@ -381,7 +381,7 @@ def load_indicconformer_int8(decoder: str, threads: int, offline: bool = False):
         raise FileNotFoundError(
             f"Pinned IndicConformer export is incomplete; missing: {', '.join(missing)}"
         )
-    model = IndicASRModel(IndicASRConfig(ts_folder=str(directory), device="cpu"))
+    model = IndicASRModel(IndicASRConfig(ts_folder=str(directory), device="cpu", onnx_intra_op_threads=threads))
     model.eval()
     available = set(getattr(model, "available_languages", ()))
     missing_languages = set(INDICCONFORMER_LANGUAGES.values()) - available
