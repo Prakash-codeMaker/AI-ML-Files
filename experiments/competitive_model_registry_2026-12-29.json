@@ -1519,6 +1519,44 @@
         "status": "queued_after_current_research-branch-commit",
         "note": "rerun after two-speaker recording eligibility and per-recording minimum-two-segment constraints were added"
       }
-    ]
+    ],
+    "first_attempt": {
+      "run_id": 52526282888,
+      "status": "failed_before_ASR_inference",
+      "reason": "The pinned dataset release declares Assamese, Bengali and Hindi but has no usable Odia source recordings. No model scores were produced and no metrics artifact was uploaded."
+    },
+    "current_attempts": [
+      {
+        "run_id": 52527241826,
+        "status": "in_progress_at_last_check",
+        "scope": [
+          "Assamese",
+          "Bengali",
+          "Hindi"
+        ],
+        "note": "Three-language version before later speaker-eligibility sampler hardening; results will be treated as preliminary only if it completes."
+      },
+      {
+        "run_id": 52527909740,
+        "status": "in_progress",
+        "scope": [
+          "Assamese",
+          "Bengali",
+          "Hindi"
+        ],
+        "sample_clips_per_language": 20,
+        "seed": 20261229,
+        "bootstrap_replicates": 5000,
+        "sampler": "Requires two-speaker source recordings, selects <= floor(sample_count/2) groups and preserves speaker-interleaved segment order; recording-group bootstrap.",
+        "note": "Current strict-sampler retry; no score claimed until artifact is uploaded and inspected."
+      }
+    ],
+    "metrics_export_policy": {
+      "audio_exported": false,
+      "references_exported": false,
+      "hypotheses_exported": false,
+      "recording_ids": "sha256 pseudonyms only",
+      "speaker_labels": "used only as recording-local balancing metadata, not exported"
+    }
   }
 }
