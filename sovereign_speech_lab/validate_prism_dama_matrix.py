@@ -14,7 +14,7 @@ from pathlib import Path
 SHA40 = re.compile(r"^[0-9a-f]{40}$")
 REQUIRED_ARMS = {
     "frozen_base", "full_finetune", "lora_uniform",
-    "dama_paper_method", "prism_original",
+    "sumra_paper_method", "dama_paper_method", "prism_original",
 }
 
 
@@ -48,7 +48,7 @@ def validate_matrix(matrix: dict) -> dict:
     if not isinstance(tolerance, (int, float)) or not 0 <= tolerance <= 0.25:
         errors.append("adapter budget relative tolerance must be in [0,0.25]")
     if set(budget.get("applies_to", [])) != {
-        "lora_uniform", "dama_paper_method", "prism_original"
+        "lora_uniform", "sumra_paper_method", "dama_paper_method", "prism_original"
     }:
         errors.append("the matched adapter budget must cover LoRA, DAMA and PRISM")
 
@@ -100,6 +100,8 @@ def validate_matrix(matrix: dict) -> dict:
         blockers.append("common optimization exposure is incomplete")
 
     statuses = {a["id"]: a.get("status", "") for a in arms if isinstance(a, dict)}
+    if statuses.get("sumra_paper_method") != "ready":
+        blockers.append("SumRA component is not integrated/verified on the chosen backbone")
     if statuses.get("prism_original") != "ready":
         blockers.append("original PRISM implementation is unavailable or not verified")
     if statuses.get("dama_paper_method") != "ready":
