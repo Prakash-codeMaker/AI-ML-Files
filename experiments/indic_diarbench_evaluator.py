@@ -462,9 +462,6 @@ def iter_locked_samples(spool_dir: Path):
     for handle in spool_handles.values():
         handle.flush()
         handle.close()
-    diagnostics["_temporary_audio_spool_bytes"] = sum(
-        spool_path.stat().st_size for spool_path in spool_dir.glob("*.f32")
-    )
     return samples_by_track, diagnostics
 
 
@@ -1161,9 +1158,7 @@ def run_locked_evaluation(
         )
         temp_path.replace(final_path)
         return summary
-    
-    
-        finally:
+    finally:
         shutil.rmtree(spool_dir, ignore_errors=True)
 
 
