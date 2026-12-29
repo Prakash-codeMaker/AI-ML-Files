@@ -12,6 +12,8 @@ on:
       - "experiments/prepare_common_voice28.py"
       - "experiments/competitive_model_registry_2026-12-29.json"
       - "experiments/test_competitive_model_registry.py"
+      - "experiments/run_competitive_asr_benchmark.py"
+      - "experiments/test_competitive_asr_benchmark.py"
       - "experiments/run_teacher_inference_manifest.py"
       - "experiments/test_teacher_inference_manifest.py"
       - "sovereign_fast/transcribe.py"
@@ -55,7 +57,7 @@ jobs:
           python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.6,<3"
       - name: Install lightweight unit-test dependency
         run: python -m pip install "regex>=2024.11"
-      - name: Compile distillation modules
+      - name: Compile distillation and benchmark modules
         run: |
           python -m py_compile experiments/teacher_complementarity.py
           python -m py_compile experiments/distillation_data.py experiments/ctc_distillation.py
@@ -63,11 +65,14 @@ jobs:
           python -m py_compile experiments/run_student_ablation.py experiments/test_student_ablation.py
           python -m py_compile experiments/prepare_common_voice28.py experiments/test_prepare_common_voice28.py
           python -m py_compile experiments/test_competitive_model_registry.py
+          python -m py_compile experiments/run_competitive_asr_benchmark.py experiments/test_competitive_asr_benchmark.py
           python -m py_compile experiments/run_teacher_inference_manifest.py experiments/test_teacher_inference_manifest.py
           python -m py_compile sovereign_fast/transcribe.py
           python -m py_compile experiments/export_teacher_reliability.py experiments/test_export_teacher_reliability.py
       - name: Run competitive model registry tests
         run: python -m unittest discover -s experiments -p "test_competitive_model_registry.py" -v
+      - name: Run four-language competitive ASR benchmark tests
+        run: python -m unittest discover -s experiments -p "test_competitive_asr_benchmark.py" -v
       - name: Run split-safe teacher inference tests
         run: python -m unittest discover -s experiments -p "test_teacher_inference_manifest.py" -v
       - name: Run Common Voice 28 manifest preparation tests
