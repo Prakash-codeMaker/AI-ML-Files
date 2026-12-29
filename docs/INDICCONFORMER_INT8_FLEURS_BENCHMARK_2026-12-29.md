@@ -31,9 +31,10 @@ all 600M parameters are INT8.
 - Baseline: Pravega streaming ASR v1, beam decoder.
 - 2,000 paired sentence-ID-group bootstrap replicates; FLEURS rows in this
   pipeline do not expose reliable speaker IDs, so this is not speaker-disjoint.
-- FLEURS TEST is not accessed. No audio or raw hypotheses are uploaded as
-  workflow artifacts; only summary metrics and per-clip metric counts plus
-  audio hashes are retained.
+- FLEURS TEST is not accessed. The workflow artifact contains no audio, but
+  the per-clip JSONL intentionally includes public FLEURS reference text,
+  model hypotheses, audio hashes, metric counts and latency for auditability.
+  Restrict redistribution of those records to the same dataset terms.
 - CPU-only workflow. No API costs, paid compute or hosted inference endpoint.
 
 ## Claim boundaries
