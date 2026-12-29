@@ -278,3 +278,33 @@ A public community GGUF Q8_0 conversion of SraVaani 1.5 was evaluated on the sam
 The GGUF macro-WER point estimate is essentially tied with Pravega; paired sentence-group bootstrap improvement is +0.03 pp, 95% CI [-1.64,+1.83] pp. It is about 2.14× faster by mean RTF and 2.18× faster by median latency, but macro CER is 3.96 points worse, with higher CER on every target language. Per-language WER: Assamese 23.81%, Bengali 19.31%, Hindi 16.72%, Odia 23.05%. This is a useful 540 MB latency-first CPU candidate, not an accuracy winner. The community conversion also omits punctuation/capitalization and documents caveats for long audio, Urdu and Kashmiri.
 
 Evidence: [run 52518861536](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52518861536); [full report](docs/SOVEREIGN_SRAVAANI15_GGUF_Q8_CPU_RESULTS_2026-12-29.md). This artifact is a community conversion, distinct from the gated official TorchScript/ONNX SraVaani checkpoint and from the third-party Sherpa INT8 conversion.
+
+## Larger SraVaani INT8 replication and natural conversational pilot (29 December 2026)
+
+### 100-clip-per-language SraVaani Sherpa INT8 replication
+
+The separate 100-clip-per-language validation run [52519216815](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52519216815) compared Pravega beam+LM on all four languages and the third-party `blackorbs/sravaani-1.5-sherpa-onnx` INT8 conversion on its Bengali/Hindi overlap (200 exact matched clips). It used 5,000 paired sentence-group bootstrap replicates.
+
+| Language | Pravega WER | SraVaani Sherpa INT8 WER | Pravega CER | SraVaani CER |
+|---|---:|---:|---:|---:|
+| Bengali | 18.77% | 23.62% | 5.75% | 10.39% |
+| Hindi | 16.64% | 19.56% | 7.70% | 16.41% |
+
+Shared Bengali/Hindi macro-WER was 17.71% for Pravega versus 21.59% for SraVaani Sherpa INT8. Paired improvement (Pravega minus SraVaani) was **-3.88 pp**, 95% CI **[-6.03,-1.93]**: the third-party conversion is significantly worse on this sample, though ~2.13× faster (mean RTF 0.117 vs 0.249). This resolves the earlier 30-clip uncertainty for this specific conversion. Do not generalize to official gated SraVaani 1.5 TorchScript/ONNX weights or the Q8_0 GGUF conversion. Full report: [100-clip replication](docs/SOVEREIGN_SRAVAANI15_SHERPA_INT8_100_CLIP_REPLICATION_2026-12-29.md).
+
+### Natural conversational-speech CPU smoke test
+
+A separate public CC BY 4.0 dataset, `eQOURSE/multilingual-speech`, supplied 41 short conversational segments (9 Assamese, 11 Bengali, 12 Hindi, 9 Odia; 270 seconds total). It contained only **one source recording per language**, no declared train/dev/test split, and no independent speaker/recording test. These are descriptive smoke-test results only—not a representative or speaker-disjoint benchmark.
+
+| System | Macro WER | Macro CER | Mean RTF |
+|---|---:|---:|---:|
+| Pravega beam+LM | 63.44% | 51.98% | 0.253 |
+| IndicConformer INT8 CTC | **55.80%** | **40.52%** | 0.154 |
+| IndicConformer INT8 RNNT | 56.67% | 42.98% | 0.218 |
+| SraVaani 1.5 GGUF Q8_0 | 69.75% | 64.90% | 0.113 |
+
+IndicConformer CTC is the strongest descriptive overall result on this tiny conversational sample, with RNNT leading WER point estimates in Bengali/Hindi per language and Pravega marginally best in Odia. The Q8_0 conversion is fastest but has the worst WER/CER.
+
+A coarse reference-text heuristic found Latin characters in 13 of 41 segments. On that slice, WER was 92.47% Pravega, 82.01% CTC, 74.90% RNNT, 92.47% Q8_0. This is **not a verified code-switch score**; Latin-script presence does not identify language spans. All results remain very poor in this slice.
+
+**Strategic decision:** promote IndicConformer CTC as the first CPU candidate for expanded natural-speech error analysis, not as the product-wide default. The next high-value dataset investment is consented conversational audio across many independent recordings/speakers, with verified token-level language-switch labels, regional/dialect coverage, noise and disfluencies. Full report: [Natural Indic conversational pilot](docs/SOVEREIGN_NATURAL_INDIC_CONVERSATIONAL_PILOT_2026-12-29.md).
