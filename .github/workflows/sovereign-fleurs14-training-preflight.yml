@@ -14,6 +14,8 @@ on:
 permissions:
   contents: read
 
+# Validation-only CI: no model weights, speech datasets, or GPU training are accessed.
+
 jobs:
   test-training-guards:
     runs-on: ubuntu-latest
