@@ -1,5 +1,14 @@
+import hashlib
+import json
+import tempfile
 import unittest
+from pathlib import Path
 
+from prepare_fleurs14_manifest import (
+    _load_exclusion_ledger,
+    is_excluded_source_audio,
+    source_audio_sha256,
+)
 from fleurs14_manifest_contract import (
     ALLOWED_SPLITS,
     DATASET_ID,
@@ -14,7 +23,7 @@ from fleurs14_manifest_contract import (
 def row():
     return {
         "id": 17,
-        "audio": {"array": [0.0, 0.1, -0.1], "sampling_rate": 16000},
+        "audio": {"array": [0.0, 0.1, -0.1], "sampling_rate": 16000, "bytes": b"source-audio"},
         "transcription": "नमस्ते",
     }
 
@@ -54,6 +63,53 @@ class Fleurs14ContractTests(unittest.TestCase):
     def test_unknown_configs_are_rejected(self):
         with self.assertRaisesRegex(ValueError, "not in the 14-language allowlist"):
             language_key("en_us")
+
+    def test_source_hash_uses_original_bytes_not_resampled_waveform(self):
+        audio = {"bytes": b"original-source", "array": [0.0, 0.1], "sampling_rate": 16000}
+        self.assertEqual(source_audio_sha256(audio), hashlib.sha256(b"original-source").hexdigest())
+
+    def test_source_hash_can_use_pinned_local_audio_path(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "source.flac"
+            path.write_bytes(b"original-file-bytes")
+            self.assertEqual(
+                source_audio_sha256({"path": str(path)}),
+                hashlib.sha256(b"original-file-bytes").hexdigest(),
+            )
+
+    def test_source_hash_fails_closed_without_original_bytes_or_path(self):
+        with self.assertRaisesRegex(ValueError, "no original bytes or a source path"):
+            source_audio_sha256({"array": [0.0, 0.1], "sampling_rate": 16000})
+
+    def test_exclusion_ledger_checks_pinned_dataset_and_normalizes_hashes(self):
+        digest = "a" * 64
+        document = {
+            "schema_version": "1.0",
+            "dataset_id": DATASET_ID,
+            "dataset_revision": DATASET_REVISION,
+            "validation_exposed_audio_sha256_by_language": {"as": [digest]},
+            "publisher_test_exposed_audio_sha256_by_language": {"or": ["b" * 64]},
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            ledger_path = Path(tmp) / "ledger.json"
+            ledger_path.write_text(json.dumps(document), encoding="utf-8")
+            ledger, validation, publisher_test = _load_exclusion_ledger(ledger_path)
+        self.assertEqual(ledger["schema_version"], "1.0")
+        self.assertEqual(validation["as"], {digest})
+        self.assertEqual(publisher_test["or"], {"b" * 64})
+
+    def test_validation_and_publisher_test_hashes_are_both_excluded(self):
+        validation_hash = "c" * 64
+        test_hash = "d" * 64
+        self.assertEqual(
+            is_excluded_source_audio(validation_hash, {validation_hash}, {test_hash}),
+            "previous_validation",
+        )
+        self.assertEqual(
+            is_excluded_source_audio(test_hash, {validation_hash}, {test_hash}),
+            "publisher_test",
+        )
+        self.assertIsNone(is_excluded_source_audio("e" * 64, {validation_hash}, {test_hash}))
 
 
 if __name__ == "__main__":
