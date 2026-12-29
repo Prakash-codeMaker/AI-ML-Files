@@ -197,3 +197,47 @@ The candidate common CTC backbone `hf-audio/omniasr-ctc-300m-v2` is listed only 
 ## What this milestone establishes
 
 The data split builder, independent split auditor, research matrix and matrix validator make the next experiment reproducible and fail closed on missing identity/access/source requirements. Their synthetic tests establish software behavior only. They do not establish speech accuracy or a PRISM/DAMA performance result.
+
+
+## Alternative data route: Common Voice 28.0 CC0 read-speech pilot
+
+IndicVoices remains the preferred natural/spontaneous-speech research target, but its current Hugging Face gate is still an external dependency. A separate local route is now prepared with the four official Mozilla Common Voice Scripted Speech 28.0 releases:
+
+| Locale | Release | Validated clips | Validated hours | Archive size |
+|---|---|---:|---:|---:|
+| Assamese (as) | [MDC release](https://mozilladatacollective.com/datasets/cmxnuhwcn006w07o0jhw371t0) | 1,766 | 2.87 | 161.98 MB |
+| Bengali (bn) | [MDC release](https://mozilladatacollective.com/datasets/cmxnx10l300fv07o00x3agpve) | 40,607 | 49.31 | 24.86 GB |
+| Hindi (hi) | [MDC release](https://mozilladatacollective.com/datasets/cmxnvf0jj00a107o0f9rcrwis) | 10,923 | 15.33 | 548.66 MB |
+| Odia (or) | [MDC release](https://mozilladatacollective.com/datasets/cmxnvg4oh00a707o0x782atby) | 1,838 | 2.82 | 794.50 MB |
+
+Publisher-reported total: 55,134 validated clips and 70.33 validated hours. This is **read speech**, not conversational/spontaneous speech. Bengali is a disproportionately large download; the recommended first smoke test is Hindi, followed by Assamese/Odia as smaller-language stress tests. These numbers describe the release datasheets, not data downloaded or staged by SOVEREIGN.
+
+The dataset pages list CC0-1.0 and explicitly prohibit speaker identification, voice cloning/imitation and re-hosting/re-sharing. Mozilla Data Collective documentation requires an API credential and acceptance of the exact dataset terms before downloads. The account holder must do those steps personally. The project must not re-host or share the corpus or staged audio.
+
+### Local staging
+
+The new tool is sovereign_speech_lab/stage_common_voice_v28.py. It accepts the local extracted release root containing validated.tsv and clips/; it does not download or authenticate to MDC. Example after you have accepted the exact release terms and extracted the Hindi archive locally:
+
+Windows PowerShell:
+
+\`\`\`powershell
+$rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+$bytes = New-Object byte[] 32
+$rng.GetBytes($bytes)
+$env:SOVEREIGN_SPEAKER_HMAC_KEY = [BitConverter]::ToString($bytes).Replace("-", "")
+$rng.Dispose()
+python sovereign_speech_lab/stage_common_voice_v28.py --language-root hi="D:\datasets\cv28\hi" --output-root "D:\SOVEREIGN-local-data\cv28-pilot" --max-clips-per-language 1000 --max-clips-per-speaker 10 --confirm-mcd-terms-reviewed
+\`\`\`
+
+For all four prepared releases, repeat --language-root for as, bn, hi and or. Use the same private HMAC key for the combined run and future reproducible splits. Do not commit the key, source archives, audio, manifests or reports to GitHub.
+
+The stager:
+- uses the pre-existing opaque Common Voice client_id only as a grouping token; it does not identify a person;
+- creates one global HMAC speaker pseudonym across locales so a shared opaque client token cannot leak between train/dev/test;
+- ranks pilot selection deterministically rather than taking the first N TSV lines;
+- converts local clips to mono 16 kHz PCM-16 WAV and hashes source and converted bytes;
+- writes local train/dev/test manifests with no raw client ID or source clip path;
+- requires explicit operator attestation of current terms and release restrictions.
+
+CI currently exercises only synthetic fixtures. It has **not** downloaded a Common Voice archive or measured ASR quality.
+
