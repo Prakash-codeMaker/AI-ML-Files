@@ -1,0 +1,65 @@
+# SOVEREIGN — official IndicConformer 600M checkpoint inspection
+
+**Date:** 29 December 2026  
+**Scope:** NeMo archive metadata inspection only. No tensors were loaded, no audio was read, no inference ran, and no training ran.
+
+## Source
+
+- Official AI4Bharat model repository: https://github.com/AI4Bharat/IndicConformerASR
+- Direct public checkpoint URL: https://objectstore.e2enetworks.net/indicconformer/models/indicconformer_stt_multi_hybrid_rnnt_600m.nemo
+- Upstream fine-tuning repository: https://github.com/AI4Bharat/indicConformer-finetuning
+- Upstream code revision inspected: 71e782a6baef6b1e63b7f617687b645984877ac3 (MIT).
+
+## Checkpoint integrity
+
+The checkpoint was downloaded to ephemeral GitHub Actions runner storage by workflow run [52554714253](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52554714253).
+
+| Property | Observed value |
+|---|---|
+| File | indicconformer_600m.nemo |
+| File size | 2,519,951,360 bytes |
+| SHA-256 | 5d33cd4c21b5ec60c51e292b9d8af065b67ad1e80135266a0546ec5c60148426 |
+| NeMo archive regular-file members | 68 |
+| Model config member | ./model_config.yaml |
+| Weight member | ./model_weights.ckpt (2,514,188,111 bytes) |
+
+## Embedded model configuration
+
+| Property | Observed value |
+|---|---|
+| NeMo class | nemo.collections.asr.models.hybrid_rnnt_ctc_bpe_models.EncDecHybridRNNTCTCBPEModel |
+| Encoder | nemo.collections.asr.modules.ConformerEncoder |
+| Encoder depth | 24 layers |
+| Encoder dimension | 1024 |
+| Subsampling | dw_striding |
+| Main decoder | nemo.collections.asr.modules.RNNTDecoder |
+| Multilingual decoder | multisoftmax: true |
+| Joint | nemo.collections.asr.modules.RNNTJoint, multilingual |
+| Auxiliary CTC | nemo.collections.asr.modules.ConvASRDecoder |
+| Auxiliary CTC loss weight | 0.3 |
+| Tokenizer | multilingual |
+| Language keys | as, bn, brx, doi, kok, gu, hi, kn, ks, mai, ml, mr, mni, ne, or, pa, sa, sat, sd, ta, te, ur |
+
+The 22 embedded language keys match the 22 scheduled Indian languages. This is a genuinely multilingual hybrid CTC/RNNT recogniser, not merely an encoder-only self-supervised model.
+
+## Training compatibility assessment
+
+The upstream AI4Bharat training source at the pinned revision:
+
+- Defines a 600M multilingual hybrid FastConformer RNNT+CTC training configuration.
+- Uses the same EncDecHybridRNNTCTCBPEModel model class.
+- Provides a training entry point that constructs the hybrid model, calls NeMo's pretrained-checkpoint initialization path, then invokes Lightning training.
+- Supplies multilingual 22-language tokenizer and language-key configs.
+
+**Assessment:** the official checkpoint's embedded class/configuration is consistent with the upstream hybrid training framework. This is strong compatibility evidence, but not proof that the checkpoint restores successfully under the exact pinned training environment. The first workflow's inspection step succeeded, but its artifact upload failed because the workflow path contained an unintended escape. The upload path has been corrected and a replacement inspection run has been triggered.
+
+## Next compatibility gate
+
+1. Pin the NeMo/PyTorch/CUDA dependency matrix from the upstream recipe and validate it in a clean GPU-capable environment.
+2. Attempt EncDecHybridRNNTCTCBPEModel.restore_from(..., map_location='cpu') or the exact supported initialization path; confirm tokenizer files and all 22 language mappings resolve.
+3. Run a single synthetic forward/loss batch with synthetic tensors only, then verify finite RNNT and CTC losses and gradients. Do not use any test benchmark audio.
+4. Load a rights-cleared TRAIN sample only after dataset terms and provenance are verified.
+5. Run a bounded smoke fine-tune on GPU with a logged cost ceiling; compare against the frozen checkpoint on the same speaker-disjoint DEV partition.
+6. Run at least three matched seeds before scaling.
+
+No model training is claimed. The 600M checkpoint is now a verified archive/config candidate, not yet a verified runnable training environment or a SOVEREIGN model improvement.
