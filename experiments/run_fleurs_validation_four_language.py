@@ -36,13 +36,21 @@ DATASET_SPLIT = "validation"
 DATASET_LICENSE = "CC-BY-4.0"
 MODEL_OMNI_ID = "hf-audio/omniasr-ctc-300m-v2"
 MODEL_OMNI_REVISION = "fb9c4942543c9f3dbfa09df7d448618dd47cd1b5"
+MODEL_WHISPER_ID = "openai/whisper-large-v3-turbo"
+MODEL_WHISPER_REVISION = "41f01f3fe87f28c78e2fbf8b568835947dd65ed9"
+WHISPER_LANGUAGE_PROMPTS = {
+    "assamese": "assamese",
+    "bengali": "bengali",
+    "hindi": "hindi",
+    "odia": "oriya",
+}
 LANGUAGES = {
     "as_in": {"name": "assamese", "display_name": "Assamese", "model_code": "asm"},
     "bn_in": {"name": "bengali", "display_name": "Bengali", "model_code": "ben"},
     "hi_in": {"name": "hindi", "display_name": "Hindi", "model_code": "hin"},
     "or_in": {"name": "odia", "display_name": "Odia", "model_code": "ory"},
 }
-MODEL_NAMES = ("pravega_beam", "sravaani_int8", "omniasr_ctc_300m_v2")
+MODEL_NAMES = ("pravega_beam", "sravaani_int8", "omniasr_ctc_300m_v2", "whisper_large_v3_turbo")
 SAMPLE_RATE = 16_000
 
 
@@ -324,6 +332,42 @@ def _transcribe_omniasr(model_pack, audio):
     return str(text), time.perf_counter() - started
 
 
+def _load_whisper(offline: bool):
+    import torch
+    from transformers import AutoModelForSpeechSeq2Seq, AutoProcessor
+    processor = AutoProcessor.from_pretrained(
+        MODEL_WHISPER_ID, revision=MODEL_WHISPER_REVISION,
+        local_files_only=offline,
+    )
+    model = AutoModelForSpeechSeq2Seq.from_pretrained(
+        MODEL_WHISPER_ID, revision=MODEL_WHISPER_REVISION,
+        torch_dtype=torch.float32, low_cpu_mem_usage=True,
+        local_files_only=offline,
+    ).to("cpu")
+    model.eval()
+    return model, processor
+
+
+def _transcribe_whisper(model_pack, audio, language: str):
+    import torch
+    model, processor = model_pack
+    prompt_language = WHISPER_LANGUAGE_PROMPTS[language]
+    forced_decoder_ids = processor.get_decoder_prompt_ids(
+        language=prompt_language, task="transcribe",
+    )
+    inputs = processor(audio, sampling_rate=SAMPLE_RATE, return_tensors="pt")
+    started = time.perf_counter()
+    with torch.inference_mode():
+        generated = model.generate(
+            inputs.input_features,
+            forced_decoder_ids=forced_decoder_ids,
+            max_new_tokens=256,
+            num_beams=1,
+        )
+        text = processor.batch_decode(generated, skip_special_tokens=True)[0]
+    return str(text), time.perf_counter() - started
+
+
 def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, *, sample_count, seed,
                   threads=4, offline=False, bootstrap_replicates=2000):
     if not models or len(set(models)) != len(models) or set(models) - set(MODEL_NAMES):
@@ -372,13 +416,21 @@ def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, 
     handle = prediction_path.open("w", encoding="utf-8")
     try:
         for name in models:
-            if name == "omniasr_ctc_300m_v2":
+            if name in {"omniasr_ctc_300m_v2", "whisper_large_v3_turbo"}:
                 started = time.perf_counter()
-                model_pack = _load_omniasr(offline)
+                model_pack = (
+                    _load_omniasr(offline) if name == "omniasr_ctc_300m_v2"
+                    else _load_whisper(offline)
+                )
                 model_load_seconds[name]["all_languages"] = time.perf_counter() - started
                 for language, items in samples.items():
                     for item in items:
-                        hypothesis, elapsed = _transcribe_omniasr(model_pack, item["audio"])
+                        if name == "omniasr_ctc_300m_v2":
+                            hypothesis, elapsed = _transcribe_omniasr(model_pack, item["audio"])
+                        else:
+                            hypothesis, elapsed = _transcribe_whisper(
+                                model_pack, item["audio"], language,
+                            )
                         counts = score_pair(item["reference"], hypothesis)
                         row = {
                             **counts, "language": language,
@@ -452,6 +504,7 @@ def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, 
             "pravega_beam": PRAVEGA_REV,
             "sravaani_int8": SRAVAANI_REV,
             "omniasr_ctc_300m_v2": MODEL_OMNI_REVISION,
+            "whisper_large_v3_turbo": MODEL_WHISPER_REVISION,
         },
         "models": models, "metrics": metrics,
         "model_load_seconds": dict(model_load_seconds),
