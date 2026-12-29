@@ -150,13 +150,13 @@
     {
       "id": "lora_uniform",
       "method": "uniform_lora",
-      "status": "full_model_uniform_injection_verified_training_pending",
+      "status": "full_model_uniform_and_u_injection_verified_training_pending",
       "trainable_parameter_budget": "matched_1_percent_target"
     },
     {
       "id": "sumra_paper_method",
       "method": "paper-aligned SumRA basis control",
-      "status": "full_model_uniform_injection_verified_training_pending",
+      "status": "full_model_uniform_and_u_injection_verified_training_pending",
       "trainable_parameter_budget": "matched_1_percent_target",
       "required_components": [
         "exact SVD of selected frozen backbone matrices",
@@ -171,7 +171,7 @@
     {
       "id": "dama_inspired_omniasr",
       "method": "DAMA-inspired U-shaped adaptation on the OmniASR CTC backbone",
-      "status": "uniform_full_model_injection_passed_u_schedule_full_model_injection_pending",
+      "status": "full_model_uniform_and_u_injection_verified_training_pending",
       "trainable_parameter_budget": "matched_approximately_1_percent_target",
       "required_components": [
         "24-block U-shaped rank schedule: SumRA 16 / LoRA 8 on outer 19 blocks",
@@ -284,7 +284,7 @@
     "caution": "Do not assume the companion harness completely specifies the original SVD-summed PRISM kernel. Restore original source or obtain its complete versioned mathematical spec before claiming implementation fidelity."
   },
   "omniasr_adapter_plan": {
-    "status": "uniform_full_model_injection_verified_dama_inspired_u_full_model_injection_pending",
+    "status": "full_model_uniform_and_u_injection_verified_training_pending",
     "model_id": "hf-audio/omniasr-ctc-300m-v2",
     "model_revision": "fb9c4942543c9f3dbfa09df7d448618dd47cd1b5",
     "loaded_parameter_count": 325982768,
@@ -445,6 +445,90 @@
       "training_performed": false,
       "real_audio_loaded": false,
       "note": "Full-model insertion and zero-init equivalence verified for the uniform controls. The DAMA-inspired U schedule has separate matched counts and is awaiting its own full-model injection check."
+    },
+    "dama_inspired_u_full_model_injection": {
+      "status": "PASS",
+      "run_url": "https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52456569389",
+      "artifact_id": 18117831311,
+      "schedule": "dama_inspired_u",
+      "selected_layers": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23
+      ],
+      "target_modules_per_method": 144,
+      "high_capacity_layers": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23
+      ],
+      "middle_layers": [
+        9,
+        10,
+        11,
+        12,
+        13
+      ],
+      "sumra_ranks": {
+        "outer_layers": 16,
+        "middle_layers": 8
+      },
+      "lora_ranks": {
+        "outer_layers": 8,
+        "middle_layers": 4
+      },
+      "sumra_trainable_parameters": 3170304,
+      "lora_trainable_parameters": 3170304,
+      "percentage_of_full_model": 0.9725372968180944,
+      "sumra_injection_seconds": 30.805804221000017,
+      "lora_injection_seconds": 0.017378250000007256,
+      "max_abs_full_model_logit_difference_sumra": 0,
+      "max_abs_full_model_logit_difference_lora": 0,
+      "ctc_head_frozen": true,
+      "subsampling_projection_frozen": true,
+      "all_non_adapter_parameters_frozen": true,
+      "unexpected_trainable_parameters": [],
+      "synthetic_forward_fixture_only": true,
+      "training_performed": false,
+      "real_audio_loaded": false,
+      "note": "A DAMA-inspired U-shaped OmniASR adaptation control; not a faithful reproduction of the Whisper-large-v2 DAMA paper."
     }
   },
   "secondary_read_speech_baseline": {
