@@ -78,7 +78,7 @@ class Fleurs14ContractTests(unittest.TestCase):
             )
 
     def test_source_hash_fails_closed_without_original_bytes_or_path(self):
-        with self.assertRaisesRegex(ValueError, "no original bytes or a source path"):
+        with self.assertRaisesRegex(ValueError, "neither original bytes nor a source path"):
             source_audio_sha256({"array": [0.0, 0.1], "sampling_rate": 16000})
 
     def test_exclusion_ledger_checks_pinned_dataset_and_normalizes_hashes(self):
