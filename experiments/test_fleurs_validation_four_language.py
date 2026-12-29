@@ -162,12 +162,12 @@ class FleursValidationBenchmarkTests(unittest.TestCase):
                 for i in range(2)
             ]
         calls = []
-        with tempfile.TemporaryDirectory() as tmp, \\
-             patch.dict("sys.modules", {"torch": FakeTorch, "soundfile": SimpleNamespace()}), \\
-             patch.object(bench, "audio_to_array", return_value=[0.0] * 16000), \\
-             patch.object(bench, "load_pravega", return_value=(object(), "local")) as load_pravega, \\
-             patch.object(bench, "transcribe_one", return_value=("sample transcript", 0.1, None)), \\
-             patch.object(bench, "_load_whisper", return_value=(object(), object())) as load_whisper, \\
+        with tempfile.TemporaryDirectory() as tmp, \
+             patch.dict("sys.modules", {"torch": FakeTorch, "soundfile": SimpleNamespace()}), \
+             patch.object(bench, "audio_to_array", return_value=[0.0] * 16000), \
+             patch.object(bench, "load_pravega", return_value=(object(), "local")) as load_pravega, \
+             patch.object(bench, "transcribe_one", return_value=("sample transcript", 0.1, None)), \
+             patch.object(bench, "_load_whisper", return_value=(object(), object())) as load_whisper, \
              patch.object(bench, "_transcribe_whisper",
                           side_effect=lambda _pack, _audio, lang: (
                               calls.append(lang) or ("sample transcript", 0.1)
