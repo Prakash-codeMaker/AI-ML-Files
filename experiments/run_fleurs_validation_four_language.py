@@ -757,8 +757,9 @@ def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, 
                                 model_pack, item["audio"], language, decoding,
                             )
                         elif name == "indicconformer_120m_ctc":
-                            model_pack.load_language(language)
-                            model_load_seconds[name][language] = model_pack.model_load_seconds.get(language, 0.0)
+                            if model_pack.loaded_language != language:
+                                model_pack.load_language(language)
+                                model_load_seconds[name][language] = model_pack.model_load_seconds.get(language, 0.0)
                             hypothesis, elapsed = _transcribe_indicconformer_120m_ctc(
                                 model_pack, item["audio"], language,
                             )
