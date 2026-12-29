@@ -1,0 +1,62 @@
+import json
+import unittest
+from collections import defaultdict
+
+from build_fleurs14_exclusion_ledger import (
+    normalize_language,
+    parse_validation_jsonl,
+    parse_publisher_test_json,
+    valid_sha256,
+)
+
+
+class Fleurs14ExclusionLedgerTests(unittest.TestCase):
+    def test_language_normalization_handles_model_and_config_codes(self):
+        for source, expected in (
+            ("Assamese", "as"), ("as_in", "as"), ("Bengali", "bn"),
+            ("bn_in", "bn"), ("Odia", "or"), ("or_in", "or"),
+            ("Gujarati", "gu"), ("ur_pk", "ur"),
+        ):
+            with self.subTest(source=source):
+                self.assertEqual(normalize_language(source), expected)
+
+    def test_unknown_language_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "Unsupported FLEURS"):
+            normalize_language("English")
+
+    def test_hash_format_is_strict(self):
+        digest = "a" * 64
+        self.assertEqual(valid_sha256(digest), digest)
+        with self.assertRaises(ValueError):
+            valid_sha256("not-a-hash")
+
+    def test_validation_jsonl_extracts_hashes_only_and_deduplicates(self):
+        rows = [
+            {"language": "Assamese", "audio_sha256": "a" * 64, "hypothesis": "secret text"},
+            {"code": "as", "audio_sha256": "a" * 64},
+            {"code": "bn", "audio_sha256": "b" * 64},
+        ]
+        payload = ("\n".join(json.dumps(row) for row in rows) + "\n").encode()
+        target = defaultdict(set)
+        count = parse_validation_jsonl(payload, target)
+        self.assertEqual(count, 3)
+        self.assertEqual(target["as"], {"a" * 64})
+        self.assertEqual(target["bn"], {"b" * 64})
+        self.assertNotIn("secret text", json.dumps({k: sorted(v) for k, v in target.items()}))
+
+    def test_publisher_test_json_extracts_source_hashes_by_config(self):
+        document = {
+            "results": [
+                {"language_config": "as_in", "source_audio_sha256": "c" * 64, "reference": "private"},
+                {"language_config": "bn_in", "source_audio_sha256": "d" * 64},
+            ]
+        }
+        target = defaultdict(set)
+        count = parse_publisher_test_json(json.dumps(document).encode(), target)
+        self.assertEqual(count, 2)
+        self.assertEqual(target["as"], {"c" * 64})
+        self.assertEqual(target["bn"], {"d" * 64})
+
+
+if __name__ == "__main__":
+    unittest.main()
