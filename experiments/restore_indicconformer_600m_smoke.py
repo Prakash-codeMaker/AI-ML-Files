@@ -105,6 +105,9 @@ def main() -> None:
             targets=targets,
             target_length=target_lengths,
         )
+        # Exercise the ordinary inference joint, not the fused training loss/WER path.
+        # The latter requires a transcript-length and loss/metric training context.
+        model.joint._fuse_loss_wer = False
         rnnt_logits = model.joint(
             encoder_outputs=encoded,
             decoder_outputs=decoder_output,
