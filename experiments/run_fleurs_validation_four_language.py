@@ -174,7 +174,7 @@ def aggregate(rows: list[dict[str, Any]]) -> dict[str, Any]:
             ),
         }
     langs = sorted(per_language)
-    full = set(langs) == set(LANGUAGES.values())
+    full = set(langs) == {entry["name"] for entry in LANGUAGES.values()}
     valid = [per_language[x] for x in langs if per_language[x]["WER"] is not None]
     latency = [x["latency_seconds"] for x in rows]
     rtf = [x["latency_seconds"] / x["audio_seconds"] for x in rows if x["audio_seconds"] > 0]
