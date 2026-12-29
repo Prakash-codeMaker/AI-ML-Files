@@ -8,6 +8,7 @@ on:
       - "experiments/train_fleurs14_hybrid_pilot.py"
       - "experiments/test_train_fleurs14_hybrid_pilot.py"
       - "experiments/kaggle_free_gpu_fleurs14_600m_smoke.ipynb"
+      - "experiments/portable_gpu_fleurs14_600m_smoke.ipynb"
       - ".github/workflows/sovereign-fleurs14-training-preflight.yml"
   workflow_dispatch:
 
