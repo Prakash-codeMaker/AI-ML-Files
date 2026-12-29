@@ -95,6 +95,8 @@ def inject_omniasr_adapters(
 
     wrapped_modules = []
     rank_by_layer: dict[str, int] = {}
+    expected_from_loaded_shapes = 0
+    module_shape_inventory = []
     for layer_index in range(24):
         rank = layer_rank(method, schedule, layer_index)
         if rank is None:
@@ -110,6 +112,20 @@ def inject_omniasr_adapters(
                 raise TypeError(
                     f"Expected nn.Linear at {module_path}; received {type(base_layer).__name__}"
                 )
+            if rank > min(base_layer.in_features, base_layer.out_features):
+                raise ValueError(f"rank {rank} exceeds dimensions at {module_path}")
+            if method == "sumra":
+                expected_from_loaded_shapes += int(base_layer.out_features * rank)
+            else:
+                expected_from_loaded_shapes += int(
+                    (base_layer.in_features + base_layer.out_features) * rank
+                )
+            module_shape_inventory.append({
+                "name": module_path,
+                "in_features": int(base_layer.in_features),
+                "out_features": int(base_layer.out_features),
+                "rank": rank,
+            })
             if method == "sumra":
                 wrapped = SumRALinear(
                     base_layer,
@@ -127,9 +143,31 @@ def inject_omniasr_adapters(
         if parameter.requires_grad
     )
     expected = expected_trainable_parameters(method, schedule)
-    if actual_trainable != expected:
+    if expected_from_loaded_shapes != expected:
         raise RuntimeError(
-            f"adapter parameter budget mismatch: expected {expected}, got {actual_trainable}"
+            f"loaded module shapes do not match the audited adapter budget: "
+            f"expected {expected}, calculated {expected_from_loaded_shapes}"
+        )
+    if actual_trainable != expected_from_loaded_shapes:
+        raise RuntimeError(
+            f"adapter parameter budget mismatch: expected {expected_from_loaded_shapes}, "
+            f"got {actual_trainable}"
+        )
+    trainable_names = [
+        name for name, parameter in model.named_parameters() if parameter.requires_grad
+    ]
+    unexpected_trainables = [
+        name for name in trainable_names
+        if method == "sumra" and not name.endswith(".B")
+    ]
+    if method == "lora":
+        unexpected_trainables = [
+            name for name in trainable_names
+            if not (name.endswith(".A") or name.endswith(".B"))
+        ]
+    if unexpected_trainables:
+        raise RuntimeError(
+            f"Unexpected trainable base/adapter parameters: {unexpected_trainables[:10]}"
         )
 
     if any(p.requires_grad for p in model.ctc_head.parameters()):
@@ -144,9 +182,12 @@ def inject_omniasr_adapters(
         "sumra_strategy": sumra_strategy if method == "sumra" else None,
         "target_module_count": len(wrapped_modules),
         "target_module_paths": wrapped_modules,
+        "module_shapes": module_shape_inventory,
         "rank_by_layer": rank_by_layer,
         "actual_trainable_parameters": actual_trainable,
-        "expected_trainable_parameters": expected,
+        "expected_trainable_parameters_from_plan": expected,
+        "expected_trainable_parameters_from_loaded_shapes": expected_from_loaded_shapes,
+        "unexpected_trainable_parameters": unexpected_trainables,
         "ctc_head_frozen": True,
         "subsampling_projection_frozen": True,
         "all_non_adapter_parameters_frozen": True,
