@@ -1,68 +1,117 @@
-# SOVEREIGN four-language ASR baseline protocol v1
+# SOVEREIGN four-language ASR baseline protocol v2
 
 **Target languages:** Assamese, Bengali, Hindi and Odia  
-**Evaluation boundary:** labelled DEV only; TEST is rejected.  
-**Purpose:** compare existing recognizers on the exact same audio and references before choosing a training backbone. This protocol does not itself establish model superiority.
+**Evaluation boundary:** internal labelled DEV only; TEST inputs are rejected and never read by the benchmark runner.  
+**Purpose:** compare recognizers on the exact same recordings and references before choosing a training backbone. This is a read-speech baseline, not evidence of conversational superiority.
 
-## Runner
+## Integrated model adapters
 
-experiments/run_competitive_asr_benchmark.py evaluates the currently integrated CPU baselines:
+`experiments/run_competitive_asr_benchmark.py` currently supports:
 
-- pravega_beam: Pravega beam search plus language-model fusion, all four target languages.
-- pravega_greedy: Pravega greedy decoding, all four target languages.
-- sravaani_int8: Sherpa-ONNX INT8 conversion, Bengali and Hindi only. Assamese and Odia are marked unsupported; no missing language score is imputed.
+- `pravega_beam`: Pravega beam search plus language-model fusion, all four target languages.
+- `pravega_greedy`: Pravega greedy decoding, all four target languages.
+- `sravaani_int8`: Sherpa-ONNX INT8 conversion, Bengali and Hindi only. Assamese and Odia are marked unsupported; no missing language score is imputed.
+- `omniasr_ctc_300m_v2`: `hf-audio/omniasr-ctc-300m-v2` at immutable revision `fb9c4942543c9f3dbfa09df7d448618dd47cd1b5`. Shared multilingual CTC inference across all four languages; no language hint is passed. Apache-2.0.
 
-Indic-Transcribe Core/Flex, IndicConformer, Qwen3-ASR, Omnilingual ASR and other challengers are not approximated by these adapters. They need a separately reviewed implementation, pinned checkpoint and licence/access record before being added to this matrix.
+OmniASR's processor/model are imported lazily and loaded once for the full four-language pass. The first run downloads the pinned model snapshot unless `--offline` is supplied. Install its extra runtime dependencies with:
 
-## Required local inputs
+    python -m pip install -r experiments/requirements-competitive-asr.txt
 
-The labelled DEV JSONL must contain one JSON object per recording with these fields:
+Indic-Transcribe Core/Flex, IndicConformer, Qwen3-ASR, BuzzASR and commercial systems are not approximated by these adapters. They require separately reviewed adapters, exact model revisions, supported-language intersections and licence/access records before joining the common-audio matrix.
+
+## Data source and partitioning
+
+The first executable data path is Mozilla Common Voice Scripted Speech 28.0 for Assamese, Bengali, Hindi and Odia. The repository now includes:
+
+- `sovereign_speech_lab/stage_common_voice_v28.py`: local MP3-to-WAV staging from each release's publisher `train.tsv` only.
+- `experiments/prepare_common_voice28_benchmark.py`: converts only the new internal TRAIN and DEV manifests into benchmark inputs.
+- `experiments/run_competitive_asr_benchmark.py`: scores the exact same DEV clips for every supported model.
+
+The stager never opens publisher `dev.tsv`, `test.tsv`, `validated.tsv` or `other.tsv`. It partitions the publisher TRAIN pool by opaque `client_id` grouping key into internal 80/10/10 TRAIN/DEV/held-out TEST speaker groups. It writes only HMAC pseudonyms, not raw IDs. The same HMAC secret is used across all four locales to catch any repeated contributor token across languages. This is a dataset-token grouping safeguard, not an attempt to identify a person.
+
+Before downloading, the account holder must personally review and accept the current Mozilla Data Collective release terms. The four 28.0 release pages identify CC0-1.0 but also prohibit speaker identification, voice cloning/imitating contributors, and dataset re-hosting/re-sharing:
+
+- Assamese: https://mozilladatacollective.com/datasets/cmxnuhwcn006w07o0jhw371t0
+- Bengali: https://mozilladatacollective.com/datasets/cmxnx10l300fv07o00x3agpve
+- Hindi: https://mozilladatacollective.com/datasets/cmxnvf0jj00a107o0f9rcrwis
+- Odia: https://mozilladatacollective.com/datasets/cmxnvg4oh00a707o0x782atby
+
+The cards report highly uneven validated read-speech volumes, especially for Assamese and Odia. The scorecard must therefore publish per-language clip/speaker counts and cannot treat this four-language pilot as a balanced estimate of all Indian speech. It does not support claims about spontaneous, conversational, dialect-diverse or noisy speech.
+
+### Local staging commands
+
+Extract each personally downloaded release into a separate directory. Set one private HMAC secret (at least 32 bytes) in the environment; never put it in a command line, file, GitHub secret for these local scripts, or repository:
+
+    export SOVEREIGN_SPEAKER_HMAC_KEY="<private-random-secret-of-at-least-32-bytes>"
+
+Run only after personally reviewing and accepting the current four release conditions:
+
+    python sovereign_speech_lab/stage_common_voice_v28.py \
+      --language-root as=/data/cv28/as \
+      --language-root bn=/data/cv28/bn \
+      --language-root hi=/data/cv28/hi \
+      --language-root or=/data/cv28/or \
+      --output-root /data/sovereign-cv28 \
+      --confirm-mcd-terms-reviewed
+
+The stager requires `ffmpeg` and leaves all source and converted audio local. Default clip caps of zero mean all publisher-TRAIN rows are processed. An optional `--max-clips-per-language` is for a pipeline smoke test only, not for model claims. Do not use `--overwrite` without checking the entire existing output first.
+
+Create the benchmark manifests (this reads only the internal TRAIN and DEV manifests and never opens internal `test.jsonl`):
+
+    python experiments/prepare_common_voice28_benchmark.py \
+      --staging-root /data/sovereign-cv28 \
+      --output-dir /data/sovereign-cv28/benchmark-input
+
+Then run the full DEV comparison:
+
+    python experiments/run_competitive_asr_benchmark.py \
+      --manifest /data/sovereign-cv28/benchmark-input/dev.jsonl \
+      --train-speaker-manifest /data/sovereign-cv28/benchmark-input/train_speakers.jsonl \
+      --audio-root /data/sovereign-cv28 \
+      --out-dir /data/sovereign-cv28/results/full-four-language \
+      --models pravega_beam pravega_greedy sravaani_int8 omniaasr_ctc_300m_v2 \
+      --threads 4
+
+For a pipeline-only smoke run, add `--limit-per-language 8 --bootstrap-replicates 200`. The output marks this as `smoke_limited`; never cite it as model evidence. A full run uses all eligible DEV clips and 1,000 speaker-cluster bootstrap replicates by default. `--offline` prevents model downloads and requires all pinned model files to be cached.
+
+## Benchmark input contract
+
+The DEV JSONL has one row per recording:
 
     {
       "audio_sha256": "64 lowercase hex characters",
-      "language": "Assamese | Bengali | Hindi | Odia",
-      "audio_path": "relative/path/to/audio.wav",
+      "language": "assamese | bengali | hindi | odia",
+      "audio_path": "/path/inside/audio-root/file.wav",
       "speaker_hmac": "64 lowercase hex characters",
       "transcript": "verified reference text",
-      "license": "dataset licence identifier",
-      "license_source": "URL or provenance record",
-      "dataset_id": "immutable corpus identifier",
-      "dataset_revision": "immutable release or commit identifier",
+      "license": "CC0-1.0",
+      "license_source": "release metadata URL",
+      "dataset_id": "language-specific Mozilla release ID",
+      "dataset_revision": "cv-corpus-28.0-2026-12-04",
       "split": "dev"
     }
 
-Every clip must be from one dataset revision, have a valid audio SHA-256, and resolve inside --audio-root. All four languages must be present, with at least two DEV speaker clusters per language. The runner checks DEV HMACs against a separate TRAIN-speaker JSONL containing only records like:
+Dataset IDs differ by locale, but all rows must use the same corpus revision. All four languages must be present, with at least two DEV speaker clusters per language. The separate TRAIN-speaker manifest contains only:
 
     {"speaker_hmac":"<64-hex-HMAC>","split":"train"}
 
-Use the same secret HMAC key and canonical speaker-ID procedure for both manifests. Keep the key and raw speaker IDs local; never commit either manifest if it contains personal data or licensed references.
-
-The TRAIN-speaker file is only a denylist for overlap checks. The benchmark runner does not load TRAIN audio or transcripts. It never accepts TEST rows or opens TEST audio.
-
-## Run
-
-    python experiments/run_competitive_asr_benchmark.py \
-      --manifest /data/sov-dev.jsonl \
-      --train-speaker-manifest /data/sov-train-speakers.jsonl \
-      --audio-root /data/audio \
-      --out-dir runs/indic-four-language-full \
-      --models pravega_beam pravega_greedy sravaani_int8 \
-      --threads 4
-
-For a pipeline-only smoke check, add --limit-per-language 8 --bootstrap-replicates 200. The output marks this as smoke_limited; do not cite such a run as model evidence or use it for release decisions. A full run uses all eligible DEV clips and 1,000 paired speaker-cluster bootstrap replicates by default.
-
-The first run downloads the pinned Pravega and SraVaani snapshots unless --offline is selected. CI downloads no model weights.
+The runner verifies audio hashes, path containment, duplicate recordings, speaker separation, corpus revision and language coverage. It rejects TEST rows and requires that TRAIN speaker denylist to check DEV HMACs. It does not load TRAIN audio or TRAIN transcripts.
 
 ## Outputs and scoring
 
-- hypotheses.jsonl: hypotheses keyed by audio hash, model/revision and language. It omits reference transcripts, speaker HMACs and source paths.
-- benchmark_summary.json: per-language and aggregate scores, model coverage, model revisions, paired deltas, bootstrap intervals and runtime metadata.
-- benchmark_report.md: human-readable scorecard.
+- `hypotheses.jsonl`: hypotheses keyed by audio hash, model/revision and language. It omits reference transcripts, speaker HMACs and source paths.
+- `benchmark_summary.json`: per-language and aggregate scores, model coverage, revisions, paired deltas, bootstrap intervals and runtime metadata.
+- `benchmark_report.md`: human-readable scorecard.
 
-Text normalization is fixed: Unicode NFC, casefold, Unicode punctuation/symbols converted to spaces, and whitespace collapsed. No transliteration, stemming or language-specific rewriting is performed. WER uses whitespace tokens; CER uses normalized Unicode code points including spaces. Both micro and language-macro metrics are reported. OIWER is not reported because this input format contains one reference per clip; OIWER requires a separately verified multi-reference variant protocol. Latency and real-time factor are reported separately.
+Text normalization is fixed: Unicode NFC, casefold, Unicode punctuation/symbols converted to spaces, and whitespace collapsed. No transliteration, stemming or language-specific rewriting is performed. WER uses whitespace tokens; CER uses normalized Unicode code points including spaces. Both micro and language-macro metrics are reported. Macro scores are null unless a model covers all four languages. Partial-coverage language macros are shown only as descriptive subsets and are not compared as a four-language result. OIWER is not reported because this input format contains one reference per clip; OIWER requires verified multi-reference variants. Latency and real-time factor are reported separately.
 
-Paired bootstrap resamples DEV speaker clusters and computes candidate-minus-baseline differences against Pravega beam+LM using the same speaker draws for each model. Confidence intervals describe DEV uncertainty only; they do not replace a locked independent TEST evaluation. The initial sweep is for baseline selection and does not establish the North Star win conditions.
+Paired bootstrap resamples DEV speaker clusters and uses the same draws across models. Full four-language confidence intervals are reported only for models covering all four languages on the same recordings. Partial models receive paired per-language point deltas on their exact shared clips. Confidence intervals describe DEV uncertainty only; they do not replace a locked independent held-out TEST evaluation.
 
-## Data and licensing gate
+## Scientific and legal boundaries
 
-Do not create this manifest from a gated or licensed corpus until the account holder has reviewed and accepted the current dataset terms. Pin the corpus revision, document consent and licence provenance, verify speaker metadata and permitted use, and confirm every recording may be evaluated and retained locally. IndicVoices remains the intended primary conversational-data candidate, but access and terms have not been accepted by this workflow. Do not infer a dataset licence from a model card.
+- Common Voice is read speech; it is not conversational evidence.
+- The internal held-out TEST partition remains unused by conversion, benchmark scoring, teacher calibration or model selection.
+- Do not upload audio, full manifests, references or HMAC keys to GitHub or workflow artifacts.
+- Keep CC0 attribution and dataset restrictions in downstream model cards. Do not identify speakers, clone/imitate voices or re-host/re-share the dataset.
+- The first run is baseline selection only. It does not establish that SOVEREIGN beats the frontier.
+- IndicVoices remains the intended future natural-speech data candidate, but its gate/terms require separate account-holder review. No gated source is accessed by this protocol.
