@@ -321,16 +321,6 @@ def build_ledger(token: str, *, reconstruct_odia: bool = True) -> dict:
             f"Incomplete historical exclusions: validation missing={missing_validation}, test missing={missing_test}"
         )
 
-    unresolved = [
-        {
-            "workflow_run": 52371717416,
-            "language_keys": ["as", "gu", "ur", "or"],
-            "split": "validation",
-            "clips": 4,
-            "note": "Four one-clip model-backed CLI integration samples had no audio-hash artifact. Their exact rows are not verifiably included in the hash ledger.",
-        }
-    ]
-
     return {
         "schema_version": "1.0",
         "dataset_id": DATASET_ID,
