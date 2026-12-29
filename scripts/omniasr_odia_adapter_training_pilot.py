@@ -271,6 +271,7 @@ def train_adapter(method: str, train_rows, dev_rows, processor, torch, regex):
     order = list(range(len(train_rows)))
     random.Random(TRAINING_SEED).shuffle(order)
     history: list[float] = []
+    preclip_gradient_norms: list[float] = []
     start = time.perf_counter()
     model.train()
     for step in range(TRAIN_STEPS):
@@ -290,6 +291,7 @@ def train_adapter(method: str, train_rows, dev_rows, processor, torch, regex):
             raise FloatingPointError(
                 f"{method} produced a non-finite gradient norm at update {step + 1}"
             )
+        preclip_gradient_norms.append(float(grad_norm.detach().cpu().item()))
         optimizer.step()
         history.append(float(loss.detach().cpu().item()))
         if (step + 1) % 10 == 0:
@@ -314,6 +316,15 @@ def train_adapter(method: str, train_rows, dev_rows, processor, torch, regex):
         "trainable_parameters": inject_report["actual_trainable_parameters"],
         "target_module_count": inject_report["target_module_count"],
         "train_losses": history,
+        "preclip_gradient_norms": preclip_gradient_norms,
+        "gradient_diagnostics": {
+            "mean_preclip_gradient_norm": statistics.mean(preclip_gradient_norms),
+            "median_preclip_gradient_norm": statistics.median(preclip_gradient_norms),
+            "max_preclip_gradient_norm": max(preclip_gradient_norms),
+            "clip_fraction": sum(x > MAX_GRAD_NORM for x in preclip_gradient_norms) / max(1, len(preclip_gradient_norms)),
+            "clip_threshold": MAX_GRAD_NORM,
+            "norm_semantics": "clip_grad_norm_ return value: total norm before clipping",
+        },
         "train_seconds": train_seconds,
         "dev_metrics": dev_result,
         "dev_predictions": dev_rows_report,
@@ -488,6 +499,8 @@ def main() -> int:
             "training_loss_first_5_mean": statistics.mean(outcome["train_losses"][:5]),
             "training_loss_last_5_mean": statistics.mean(outcome["train_losses"][-5:]),
             "training_loss_full_mean": statistics.mean(outcome["train_losses"]),
+            "gradient_diagnostics": outcome["gradient_diagnostics"],
+            "preclip_gradient_norms": outcome["preclip_gradient_norms"],
             "dev_metrics": outcome["dev_metrics"],
             "adapter_state_file": state_path.name,
             "adapter_state_bytes": state_path.stat().st_size,
