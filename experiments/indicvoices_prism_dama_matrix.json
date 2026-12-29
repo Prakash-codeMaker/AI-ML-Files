@@ -150,13 +150,13 @@
     {
       "id": "lora_uniform",
       "method": "uniform_lora",
-      "status": "implementation_required",
+      "status": "real_weight_block0_six_projection_smoke_passed_full_model_injection_pending",
       "trainable_parameter_budget": "matched_1_percent_target"
     },
     {
       "id": "sumra_paper_method",
       "method": "paper-aligned SumRA basis control",
-      "status": "component_available_synthetic_only_not_integrated",
+      "status": "real_weight_block0_six_projection_smoke_passed_full_model_injection_pending",
       "trainable_parameter_budget": "matched_1_percent_target",
       "required_components": [
         "exact SVD of selected frozen backbone matrices",
@@ -171,7 +171,7 @@
     {
       "id": "dama_inspired_omniasr",
       "method": "DAMA-inspired U-shaped adaptation on the OmniASR CTC backbone",
-      "status": "rank_schedule_and_injection_utility_added_full_injection_pending",
+      "status": "rank_schedule_and_injection_utility_added_full_model_injection_pending",
       "trainable_parameter_budget": "matched_approximately_1_percent_target",
       "required_components": [
         "24-block U-shaped rank schedule: SumRA 16 / LoRA 8 on outer 19 blocks",
@@ -284,7 +284,7 @@
     "caution": "Do not assume the companion harness completely specifies the original SVD-summed PRISM kernel. Restore original source or obtain its complete versioned mathematical spec before claiming implementation fidelity."
   },
   "omniasr_adapter_plan": {
-    "status": "module_inventory_verified_schedule_calculated_full_injection_not_yet_verified",
+    "status": "module_inventory_and_matched_budget_verified_real_block0_sumra_lora_smoke_passed_full_model_injection_pending",
     "model_id": "hf-audio/omniasr-ctc-300m-v2",
     "model_revision": "fb9c4942543c9f3dbfa09df7d448618dd47cd1b5",
     "loaded_parameter_count": 325982768,
@@ -370,7 +370,34 @@
       "percentage_of_full_model": 0.9725372968180944,
       "label": "DAMA-inspired OmniASR adaptation; not a faithful reproduction of the Whisper-large-v2 DAMA paper"
     },
-    "note": "Counts are calculated from the audited module dimensions and checked against runtime injection before any arm is marked ready. No complete model adapter has yet been trained."
+    "note": "Counts are calculated from the audited module dimensions and checked against runtime injection before any arm is marked ready. No complete model adapter has yet been trained.",
+    "real_weight_block0_adapter_smoke": {
+      "status": "PASS",
+      "run_url": "https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52455898621",
+      "artifact_id": 18117501956,
+      "model_revision": "fb9c4942543c9f3dbfa09df7d448618dd47cd1b5",
+      "target_block": 0,
+      "target_modules": [
+        "attention.q_proj",
+        "attention.k_proj",
+        "attention.v_proj",
+        "attention.out_proj",
+        "feed_forward.intermediate_dense",
+        "feed_forward.output_dense"
+      ],
+      "sumra_rank": 16,
+      "lora_rank": 8,
+      "sumra_trainable_parameters": 147456,
+      "lora_trainable_parameters": 147456,
+      "matched_at_transformer_block_aggregate": true,
+      "sumra_exact_svd_seconds_total": 2.472298,
+      "max_abs_off_diagonal_A_gram": 0.000025033950805664062,
+      "zero_init_full_module_checks": true,
+      "gradient_and_freeze_checks": true,
+      "full_model_injection_verified": false,
+      "training_performed": false,
+      "note": "For the two rectangular FFN projections, SumRA and LoRA do not match individually; their paired up/down projection count matches exactly. Attention projection counts match individually."
+    }
   },
   "secondary_read_speech_baseline": {
     "dataset_id": "google/fleurs",
