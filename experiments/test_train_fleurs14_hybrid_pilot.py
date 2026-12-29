@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 from fleurs14_manifest_contract import DATASET_ID, DATASET_LICENSE, DATASET_REVISION, FLEURS14_CONFIGS
-from train_fleurs14_hybrid_pilot import validate_pilot_manifests
+from train_fleurs14_hybrid_pilot import sha256_file, validate_pilot_manifests
 
 
 def write_manifest(root: Path, split: str, lang: str, digest: str) -> None:
@@ -26,6 +26,14 @@ def write_manifest(root: Path, split: str, lang: str, digest: str) -> None:
 
 
 class Fleurs14TrainingPreflightTests(unittest.TestCase):
+    def test_checkpoint_hash_helper_reads_large_files_in_chunks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "large-checkpoint.bin"
+            payload = b"SOVEREIGN" * (1024 * 1024)
+            path.write_bytes(payload)
+            expected = hashlib.sha256(payload).hexdigest()
+            self.assertEqual(sha256_file(path), expected)
+
     def _dirs(self, base: Path, same_hash: bool = False):
         train = base / "train"
         dev = base / "validation"
