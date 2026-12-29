@@ -317,15 +317,23 @@
         "zero_shot_or_few_shot_extension"
       ],
       "license": {
-        "declared": "verify exact checkpoint",
-        "category": "requires_revision_level_review",
+        "declared": "facebook/omnilingual-asr checkpoint terms vary; hf-audio/omniasr-ctc-300m-v2 is Apache-2.0",
+        "category": "checkpoint_revision_specific",
         "access": "public artifacts"
+      },
+      "implemented_adapter": {
+        "runner": "experiments/run_competitive_asr_benchmark.py",
+        "model_id": "hf-audio/omniasr-ctc-300m-v2",
+        "pinned_revision": "fb9c4942543c9f3dbfa09df7d448618dd47cd1b5",
+        "status": "adapter_implemented_ci_pending_real_data_evaluation",
+        "languages_in_initial_common_voice_sweep": ["Assamese", "Bengali", "Hindi", "Odia"]
       },
       "source_urls": [
         "https://github.com/facebookresearch/omnilingual-asr",
+        "https://huggingface.co/hf-audio/omniasr-ctc-300m-v2",
         "https://ai.meta.com/research/publications/omnilingual-asr-open-source-speech-recognition-for-1600-languages/"
       ],
-      "next_action": "Test 300M first on 22 Indic languages and low-resource gaps; separate LLM-ASR comparison."
+      "next_action": "Run the pinned CTC 300M adapter on the same speaker-disjoint four-language Common Voice DEV set; then expand to 22 scheduled languages."
     },
     {
       "id": "buzzasr-indic-specialists",
