@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Prewise LeadFlow</title>
+<style>
+:root{font-family:Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif;color:#172b2a;background:#f2f6f4}
+*{box-sizing:border-box}body{margin:0}.shell{max-width:1160px;margin:0 auto;padding:32px 22px}
+header{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:26px}
+.brand{font-size:25px;font-weight:800;letter-spacing:-.05em}.brand b{color:#147b70}.tag{border:1px solid #d3e1dc;background:#fff;border-radius:30px;padding:8px 12px;font-size:11px;color:#57716b}
+.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:18px}.metric,.panel{background:#fff;border:1px solid #dce7e2;border-radius:16px;padding:18px;box-shadow:0 8px 26px #172b2a0b}
+.metric strong{display:block;font-size:26px}.metric span,.muted{color:#60766f;font-size:12px}
+.grid{display:grid;grid-template-columns:1.1fr .9fr;gap:16px}.panel h2{font-size:17px;margin:0 0 4px}.form{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:15px}
+label{font-size:11px;color:#435a53}input,select,textarea{width:100%;margin-top:5px;padding:10px;border:1px solid #d4e0db;border-radius:9px;font:inherit;font-size:12px;background:white}textarea{min-height:70px}.wide{grid-column:1/-1}
+.check{display:flex;align-items:center;gap:8px}.check input{width:auto}
+button{border:0;border-radius:9px;padding:11px 14px;background:#147b70;color:white;font-weight:700;cursor:pointer}.secondary{background:#e7f0ed;color:#21443e}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}.notice{font-size:12px;color:#26705e;min-height:20px;margin-top:10px}
+.flow{display:flex;flex-wrap:wrap;gap:7px;margin:17px 0}.flow span{background:#eaf2ef;border:1px solid #d9e5e0;border-radius:8px;padding:8px;font-size:11px}
+table{width:100%;border-collapse:collapse;min-width:720px}th,td{text-align:left;border-bottom:1px solid #edf1ef;padding:11px 8px;font-size:11px}th{color:#62766f}td{vertical-align:top}.tablewrap{overflow:auto;margin-top:12px}
+.score{font-weight:800}.pill{border-radius:20px;background:#e4f1ec;color:#27644d;padding:4px 7px;font-size:10px}.medium{background:#fff3dc;color:#8a6019}.low{background:#eef1f1;color:#64736f}
+@media(max-width:780px){.grid{grid-template-columns:1fr}.form{grid-template-columns:1fr}.metrics{gap:8px}.shell{padding:20px 14px}header{align-items:flex-start;flex-direction:column}}
+</style></head>
+<body><main class="shell">
+<header><div><div class="brand">Prewise <b>LeadFlow</b></div><div class="muted">Lead capture · qualification · human-governed follow-up</div></div><div class="tag">DEMO MODE · SYNTHETIC RECORDS</div></header>
+<section class="metrics">
+<div class="metric"><strong id="total">0</strong><span>Total leads</span></div>
+<div class="metric"><strong id="pending">0</strong><span>Awaiting approval</span></div>
+<div class="metric"><strong id="high">0</strong><span>High-fit leads</span></div>
+</section>
+<div class="grid">
+<section class="panel"><h2>Capture a website enquiry</h2><p class="muted">Source 1: website form. Partner webhook and event/partner CSV are also supported.</p>
+<form id="leadForm" class="form">
+<label>Name<input name="name" required value="Aarav Mehta"></label>
+<label>Email<input name="email" type="email" required value="aarav@example.org"></label>
+<label>Company<input name="company" required value="Northstar Systems"></label>
+<label>Role<input name="role" value="Head of Operations"></label>
+<label>Industry<input name="industry" value="Professional services"></label>
+<label>Company size<select name="company_size"><option>1-10</option><option>11-50</option><option selected>51-200</option><option>201-1000</option></select></label>
+<label>Interest<input name="interest" value="AI workflow automation"></label>
+<label>Urgency<select name="urgency"><option>unknown</option><option>exploring</option><option>within_90_days</option><option selected>within_30_days</option><option>urgent</option></select></label>
+<label>Budget<select name="budget_status"><option>unknown</option><option>not_set</option><option>planned</option><option selected>confirmed</option></select></label>
+<label>Buying role<select name="decision_role"><option>unknown</option><option>user</option><option>champion</option><option selected>decision_maker</option></select></label>
+<label>Timeframe<select name="timeframe"><option>unknown</option><option>this_quarter</option><option selected>this_month</option><option>now</option></select></label>
+<label class="check"><input name="consent_to_contact" type="checkbox" checked> Contact permission confirmed</label>
+<label class="wide">Problem<textarea name="problem">We need to reduce manual lead routing and follow-up across inbound channels.</textarea></label>
+<div class="actions wide"><button type="submit">Capture & qualify</button><button class="secondary" type="button" id="refresh">Refresh pipeline</button></div>
+</form><div class="notice" id="notice"></div></section>
+<section class="panel"><h2>Decision workflow</h2><p class="muted">Transparent score; no automatic sending.</p>
+<div class="flow"><span>Capture</span><span>Validate</span><span>Score</span><span>Route</span></div>
+<p><b>70–100 · High</b><br><span class="muted">Create a follow-up draft for human approval.</span></p>
+<p><b>45–69 · Medium</b><br><span class="muted">Route to a person to clarify fit and buying authority.</span></p>
+<p><b>0–44 · Low</b><br><span class="muted">Review fit; no automatic sales outreach.</span></p>
+<p><b>No contact permission</b><br><span class="muted">Suppress outreach regardless of score.</span></p>
+<div class="actions"><button class="secondary" id="partnerDemo" type="button">Run partner-source CSV demo</button></div><div class="notice" id="partnerNotice"></div>
+</section></div>
+<section class="panel" style="margin-top:16px"><h2>Lead pipeline</h2><p class="muted">Follow-up drafts are not sent; a person must review and send outside this prototype.</p>
+<div class="tablewrap"><table><thead><tr><th>Lead / company</th><th>Source</th><th>Score</th><th>Band</th><th>Disposition</th><th>Next step</th></tr></thead><tbody id="rows"><tr><td colspan="6" class="muted">No leads captured yet.</td></tr></tbody></table></div></section>
+</main>
+<script>
+const $ = (selector) => document.querySelector(selector);
+function cell(text, cls) { const td = document.createElement("td"); td.textContent = text == null ? "" : String(text); if (cls) td.className = cls; return td; }
+async function refresh() {
+  const responses = await Promise.all([fetch("/api/leads"), fetch("/api/metrics")]);
+  if (!responses.every(r => r.ok)) throw new Error("API request failed");
+  const leads = await responses[0].json(), metrics = await responses[1].json();
+  $("#total").textContent = metrics.total; $("#pending").textContent = metrics.pending_human_approval;
+  $("#high").textContent = leads.filter(x => x.score_band === "high").length;
+  const rows = $("#rows"); rows.replaceChildren();
+  if (!leads.length) { const tr = document.createElement("tr"); const td = cell("No leads captured yet."); td.colSpan = 6; tr.append(td); rows.append(tr); return; }
+  leads.forEach(lead => {
+    const tr = document.createElement("tr");
+    tr.append(cell(lead.name + " / " + lead.company), cell(lead.source), cell(lead.score + "/100", "score"));
+    const band = cell(lead.score_band, "pill " + lead.score_band); tr.append(band, cell(lead.disposition), cell(lead.next_action)); rows.append(tr);
+  });
+}
+$("#leadForm").addEventListener("submit", async event => {
+  event.preventDefault(); const form = new FormData(event.currentTarget), obj = {};
+  for (const [key, value] of form.entries()) obj[key] = value;
+  obj.consent_to_contact = form.has("consent_to_contact");
+  const response = await fetch("/api/leads/webform", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(obj)});
+  const data = await response.json();
+  $("#notice").textContent = response.ok ? (data.duplicate ? "Duplicate detected; existing record retained." : "Lead captured. Score " + data.lead.score + "/100 · " + data.lead.disposition) : (data.detail || "Could not capture lead.");
+  await refresh();
+});
+$("#refresh").addEventListener("click", refresh);
+$("#partnerDemo").addEventListener("click", async () => {
+  const csv = "name,email,company,role,interest,problem,urgency,budget_status,decision_role,timeframe,consent_to_contact\nMeera Rao,meera@example.net,Acme Labs,COO,AI process automation,Manual operations slow onboarding,within_30_days,planned,decision_maker,this_quarter,true";
+  const response = await fetch("/api/leads/import-csv", {method:"POST", headers:{"Content-Type":"text/csv"}, body:csv});
+  const data = await response.json();
+  $("#partnerNotice").textContent = response.ok ? "Partner CSV import: " + data.created + " created, " + data.duplicates + " duplicate(s), " + data.errors.length + " error(s)." : (data.detail || "Import failed.");
+  await refresh();
+});
+refresh().catch(error => { $("#notice").textContent = "Start the FastAPI app to load the dashboard. " + error.message; });
+</script></body></html>
