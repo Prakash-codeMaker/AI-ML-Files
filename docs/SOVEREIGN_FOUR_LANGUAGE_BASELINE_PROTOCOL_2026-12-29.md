@@ -16,7 +16,7 @@
 OmniASR's processor/model are imported lazily and loaded once for the full four-language pass. The first run downloads the pinned model snapshot unless `--offline` is supplied. Install its extra runtime dependencies with:
 
     python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.6,<3"
-python -m pip install -r experiments/requirements-competitive-asr.txt
+    python -m pip install -r experiments/requirements-competitive-asr.txt
 
 Indic-Transcribe Core/Flex, IndicConformer, Qwen3-ASR, BuzzASR and commercial systems are not approximated by these adapters. They require separately reviewed adapters, exact model revisions, supported-language intersections and licence/access records before joining the common-audio matrix.
 
@@ -38,6 +38,8 @@ Before downloading, the account holder must personally review and accept the cur
 - Odia: https://mozilladatacollective.com/datasets/cmxnvg4oh00a707o0x782atby
 
 The cards report highly uneven validated read-speech volumes, especially for Assamese and Odia. The scorecard must therefore publish per-language clip/speaker counts and cannot treat this four-language pilot as a balanced estimate of all Indian speech. It does not support claims about spontaneous, conversational, dialect-diverse or noisy speech.
+
+The current MCD datasheets (release date 14 December 2026) list these publisher TRAIN split sizes and full archive sizes: Assamese 860 TRAIN clips / 2.87 validated hours / 161.98 MB archive; Bengali 18,927 / 49.31 hours / 24.86 GB; Hindi 4,907 / 15.33 hours / 548.66 MB; Odia 782 / 2.82 hours / 794.50 MB. These are release-card figures and must be rechecked against the downloaded manifest. The Bengali archive is disproportionately large because the release contains a very large unresolved/other pool; the stager processes only audio paths referenced by publisher `train.tsv`, but the compressed archive still needs to be downloaded and extracted locally.
 
 ### Local staging commands
 
