@@ -1316,15 +1316,8 @@
       "observed_speaker_grouped_code_mix": {
         "workflow_run": 52524831906,
         "workflow_artifact_id": 18149340941,
-        "workflow_outcome": "ASR inference and metrics artifact completed; workflow failed only in final console-summary serialization because it requested a stale aggregate metric key. The artifact status is completed. A corrected rerun is tracked separately.",
-        "corrected_rerun": {
-          "workflow_run": 52551984895,
-          "status": "in_progress_at_last_check"
-        },
         "dataset": "ai4bharat/IndicContextEval",
         "dataset_revision": "d9c03758652771b6ac9dc98d06a5ba6e15c6bd5a",
-        "github_readme_revision": "fe8f683740d6b3d814d8f671d9786ddc37da47c5",
-        "license": "CC-BY-4.0",
         "languages": [
           "Bengali",
           "Hindi",
@@ -1336,131 +1329,31 @@
           "odia": 19,
           "total": 79
         },
-        "segments": {
-          "bengali": 89,
-          "hindi": 81,
-          "odia": 58,
-          "total": 228
-        },
-        "sample_seed": 20261229,
+        "segments": 228,
         "sampling": "At most one clip per available code_mixing × speech_style stratum per speaker; evaluation-only, no tuning or training.",
-        "primary_metric": "Native-script WER on reference_text_no_tags with 2× per-segment error cap. SOVEREIGN NFC/casefold/punctuation normalization; not claimed to reproduce Indic NLP Library normalization exactly.",
         "uncertainty": "Paired speaker-cluster bootstrap, 2,000 replicates within each language. Positive improvement means candidate WER is lower than Pravega.",
-        "metrics": {
-          "pravega_beam": {
-            "macro_native_wer_percent": 18.29794,
-            "micro_native_wer_percent": 17.84431,
-            "macro_native_cer_percent": 5.47072,
-            "micro_native_cer_percent": 5.44075,
-            "mean_latency_seconds": 2.9957,
-            "mean_rtf": 0.25086,
-            "per_language_wer_percent": {
-              "bengali": 17.5439,
-              "hindi": 16.3065,
-              "odia": 21.0435
-            }
-          },
-          "indicconformer_int8_ctc": {
-            "macro_native_wer_percent": 17.77772,
-            "micro_native_wer_percent": 17.16567,
-            "macro_native_cer_percent": 5.01713,
-            "micro_native_cer_percent": 5.00064,
-            "mean_latency_seconds": 1.4022,
-            "mean_rtf": 0.1196,
-            "per_language_wer_percent": {
-              "bengali": 16.7763,
-              "hindi": 15.0786,
-              "odia": 21.4783
-            },
-            "improvement_vs_pravega_pp": 0.50355,
-            "ci95_pp": [
+        "macro_native_wer_percent": {
+          "pravega": 18.29794,
+          "ctc": 17.77772,
+          "rnnt": 17.06014
+        },
+        "paired_speaker_bootstrap_improvement_over_pravega_pp": {
+          "ctc": {
+            "mean": 0.50355,
+            "ci95": [
               -0.38966,
               1.37124
             ]
           },
-          "indicconformer_int8_rnnt": {
-            "macro_native_wer_percent": 17.06014,
-            "micro_native_wer_percent": 16.32735,
-            "macro_native_cer_percent": 5.11339,
-            "micro_native_cer_percent": 5.08675,
-            "mean_latency_seconds": 1.9728,
-            "mean_rtf": 0.17197,
-            "per_language_wer_percent": {
-              "bengali": 15.1864,
-              "hindi": 14.3418,
-              "odia": 21.6522
-            },
-            "improvement_vs_pravega_pp": 1.25547,
-            "ci95_pp": [
+          "rnnt": {
+            "mean": 1.25547,
+            "ci95": [
               0.41855,
               2.0783
-            ],
-            "per_language_improvement_vs_pravega_pp": {
-              "bengali": {
-                "mean": 2.37851,
-                "ci95": [
-                  1.02828,
-                  3.81526
-                ]
-              },
-              "hindi": {
-                "mean": 1.99729,
-                "ci95": [
-                  0.84388,
-                  3.17848
-                ]
-              },
-              "odia": {
-                "mean": -0.60941,
-                "ci95": [
-                  -2.42991,
-                  1.17302
-                ]
-              }
-            }
-          },
-          "sravaani15_gguf_q8": {
-            "macro_native_wer_percent": 24.01835,
-            "micro_native_wer_percent": 23.93214,
-            "macro_native_cer_percent": 17.06099,
-            "micro_native_cer_percent": 17.15142,
-            "mean_latency_seconds": 1.3813,
-            "mean_rtf": 0.11348,
-            "per_language_wer_percent": {
-              "bengali": 22.8618,
-              "hindi": 24.4106,
-              "odia": 24.7826
-            },
-            "improvement_vs_pravega_pp": -5.72849,
-            "ci95_pp": [
-              -7.4397,
-              -4.00124
             ]
           }
         },
-        "analysis": {
-          "code_mixed_segments": 127,
-          "not_code_mixed_segments": 101,
-          "read_segments": 145,
-          "extempore_segments": 83,
-          "rnnt_native_wer_percent_by_code_mixing": {
-            "mixed": 18.3049,
-            "not_mixed": 13.1096
-          },
-          "rnnt_native_wer_percent_by_speech_style": {
-            "read": 14.0362,
-            "extempore": 20.3991
-          },
-          "interpretation": "RNNT has the best macro native WER and a speaker-clustered interval excluding zero on this three-language sample. The improvement is concentrated in Bengali and Hindi; Odia remains a weakness. CTC's macro interval crosses zero. SraVaani Q8_0 is fastest but materially worse in native WER/CER."
-        },
-        "limitations": [
-          "No Assamese in IndicContextEval; this benchmark must not be pooled with four-language FLEURS or eQOURSE results.",
-          "The dataset has language-named public evaluation splits, not a publisher-defined train/dev/test partition; the selected rows were used only for evaluation.",
-          "Only a deterministic speaker-balanced subset was used; do not generalize to the full corpus without broader sampling.",
-          "SraVaani Q8_0 uses automatic language detection; Pravega and IndicConformer are language-conditioned.",
-          "WER normalization is SOVEREIGN-defined and not claimed to exactly match the benchmark paper's Indic NLP Library normalization.",
-          "No output transcripts, reference text, audio, speaker IDs or demographics are included in the artifact."
-        ]
+        "interpretation": "RNNT has a speaker-clustered improvement over Pravega on this three-language sample; Odia remains a weakness. CTC's aggregate interval crosses zero."
       }
     },
     {
@@ -1650,15 +1543,8 @@
       "observed_speaker_grouped_code_mix": {
         "workflow_run": 52524831906,
         "workflow_artifact_id": 18149340941,
-        "workflow_outcome": "ASR inference and metrics artifact completed; workflow failed only in final console-summary serialization because it requested a stale aggregate metric key. The artifact status is completed. A corrected rerun is tracked separately.",
-        "corrected_rerun": {
-          "workflow_run": 52551984895,
-          "status": "in_progress_at_last_check"
-        },
         "dataset": "ai4bharat/IndicContextEval",
         "dataset_revision": "d9c03758652771b6ac9dc98d06a5ba6e15c6bd5a",
-        "github_readme_revision": "fe8f683740d6b3d814d8f671d9786ddc37da47c5",
-        "license": "CC-BY-4.0",
         "languages": [
           "Bengali",
           "Hindi",
@@ -1670,60 +1556,18 @@
           "odia": 19,
           "total": 79
         },
-        "segments": {
-          "bengali": 89,
-          "hindi": 81,
-          "odia": 58,
-          "total": 228
-        },
-        "sample_seed": 20261229,
+        "segments": 228,
         "sampling": "At most one clip per available code_mixing × speech_style stratum per speaker; evaluation-only, no tuning or training.",
-        "primary_metric": "Native-script WER on reference_text_no_tags with 2× per-segment error cap. SOVEREIGN NFC/casefold/punctuation normalization; not claimed to reproduce Indic NLP Library normalization exactly.",
         "uncertainty": "Paired speaker-cluster bootstrap, 2,000 replicates within each language. Positive improvement means candidate WER is lower than Pravega.",
-        "metrics": {
-          "sravaani15_gguf_q8": {
-            "macro_native_wer_percent": 24.01835,
-            "micro_native_wer_percent": 23.93214,
-            "macro_native_cer_percent": 17.06099,
-            "micro_native_cer_percent": 17.15142,
-            "mean_latency_seconds": 1.3813,
-            "mean_rtf": 0.11348,
-            "per_language_wer_percent": {
-              "bengali": 22.8618,
-              "hindi": 24.4106,
-              "odia": 24.7826
-            },
-            "improvement_vs_pravega_pp": -5.72849,
-            "ci95_pp": [
-              -7.4397,
-              -4.00124
-            ]
-          }
-        },
-        "analysis": {
-          "code_mixed_segments": 127,
-          "not_code_mixed_segments": 101,
-          "read_segments": 145,
-          "extempore_segments": 83,
-          "rnnt_native_wer_percent_by_code_mixing": {
-            "mixed": 18.3049,
-            "not_mixed": 13.1096
-          },
-          "rnnt_native_wer_percent_by_speech_style": {
-            "read": 14.0362,
-            "extempore": 20.3991
-          },
-          "interpretation": "RNNT has the best macro native WER and a speaker-clustered interval excluding zero on this three-language sample. The improvement is concentrated in Bengali and Hindi; Odia remains a weakness. CTC's macro interval crosses zero. SraVaani Q8_0 is fastest but materially worse in native WER/CER."
-        },
-        "limitations": [
-          "No Assamese in IndicContextEval; this benchmark must not be pooled with four-language FLEURS or eQOURSE results.",
-          "The dataset has language-named public evaluation splits, not a publisher-defined train/dev/test partition; the selected rows were used only for evaluation.",
-          "Only a deterministic speaker-balanced subset was used; do not generalize to the full corpus without broader sampling.",
-          "SraVaani Q8_0 uses automatic language detection; Pravega and IndicConformer are language-conditioned.",
-          "WER normalization is SOVEREIGN-defined and not claimed to exactly match the benchmark paper's Indic NLP Library normalization.",
-          "No output transcripts, reference text, audio, speaker IDs or demographics are included in the artifact."
+        "macro_native_wer_percent": 24.01835,
+        "macro_native_cer_percent": 17.06099,
+        "paired_speaker_cluster_improvement_vs_pravega_pp": -5.72849,
+        "paired_speaker_cluster_ci95_pp": [
+          -7.4397,
+          -4.00124
         ],
-        "baseline": "pravega_beam"
+        "mean_rtf": 0.11348,
+        "interpretation": "Fastest of the tested candidates but materially worse in native WER/CER on this evaluation; not an accuracy-first route."
       }
     },
     {
@@ -1774,15 +1618,8 @@
       "observed_speaker_grouped_code_mix": {
         "workflow_run": 52524831906,
         "workflow_artifact_id": 18149340941,
-        "workflow_outcome": "ASR inference and metrics artifact completed; workflow failed only in final console-summary serialization because it requested a stale aggregate metric key. The artifact status is completed. A corrected rerun is tracked separately.",
-        "corrected_rerun": {
-          "workflow_run": 52551984895,
-          "status": "in_progress_at_last_check"
-        },
         "dataset": "ai4bharat/IndicContextEval",
         "dataset_revision": "d9c03758652771b6ac9dc98d06a5ba6e15c6bd5a",
-        "github_readme_revision": "fe8f683740d6b3d814d8f671d9786ddc37da47c5",
-        "license": "CC-BY-4.0",
         "languages": [
           "Bengali",
           "Hindi",
@@ -1794,55 +1631,14 @@
           "odia": 19,
           "total": 79
         },
-        "segments": {
-          "bengali": 89,
-          "hindi": 81,
-          "odia": 58,
-          "total": 228
-        },
-        "sample_seed": 20261229,
+        "segments": 228,
         "sampling": "At most one clip per available code_mixing × speech_style stratum per speaker; evaluation-only, no tuning or training.",
-        "primary_metric": "Native-script WER on reference_text_no_tags with 2× per-segment error cap. SOVEREIGN NFC/casefold/punctuation normalization; not claimed to reproduce Indic NLP Library normalization exactly.",
         "uncertainty": "Paired speaker-cluster bootstrap, 2,000 replicates within each language. Positive improvement means candidate WER is lower than Pravega.",
-        "metrics": {
-          "pravega_beam": {
-            "macro_native_wer_percent": 18.29794,
-            "micro_native_wer_percent": 17.84431,
-            "macro_native_cer_percent": 5.47072,
-            "micro_native_cer_percent": 5.44075,
-            "mean_latency_seconds": 2.9957,
-            "mean_rtf": 0.25086,
-            "per_language_wer_percent": {
-              "bengali": 17.5439,
-              "hindi": 16.3065,
-              "odia": 21.0435
-            }
-          }
-        },
-        "analysis": {
-          "code_mixed_segments": 127,
-          "not_code_mixed_segments": 101,
-          "read_segments": 145,
-          "extempore_segments": 83,
-          "rnnt_native_wer_percent_by_code_mixing": {
-            "mixed": 18.3049,
-            "not_mixed": 13.1096
-          },
-          "rnnt_native_wer_percent_by_speech_style": {
-            "read": 14.0362,
-            "extempore": 20.3991
-          },
-          "interpretation": "RNNT has the best macro native WER and a speaker-clustered interval excluding zero on this three-language sample. The improvement is concentrated in Bengali and Hindi; Odia remains a weakness. CTC's macro interval crosses zero. SraVaani Q8_0 is fastest but materially worse in native WER/CER."
-        },
-        "limitations": [
-          "No Assamese in IndicContextEval; this benchmark must not be pooled with four-language FLEURS or eQOURSE results.",
-          "The dataset has language-named public evaluation splits, not a publisher-defined train/dev/test partition; the selected rows were used only for evaluation.",
-          "Only a deterministic speaker-balanced subset was used; do not generalize to the full corpus without broader sampling.",
-          "SraVaani Q8_0 uses automatic language detection; Pravega and IndicConformer are language-conditioned.",
-          "WER normalization is SOVEREIGN-defined and not claimed to exactly match the benchmark paper's Indic NLP Library normalization.",
-          "No output transcripts, reference text, audio, speaker IDs or demographics are included in the artifact."
-        ],
-        "baseline_role": "matched baseline"
+        "role": "baseline",
+        "macro_native_wer_percent": 18.29794,
+        "micro_native_wer_percent": 17.84431,
+        "macro_native_cer_percent": 5.47072,
+        "mean_rtf": 0.25086
       }
     },
     {
@@ -2242,7 +2038,8 @@
         }
       },
       "interpretation": "The first inexpensive end-to-end CPU fine-tuning smoke test improved the tiny model substantially on 64 held-out-from-prior-screen DEV clips, but post-finetune WER remains about 99%. This is not a useful production recognizer, a frontier comparison, or evidence of Sarvam/Gemini superiority. Audit language/task tokenization, decoding and training scale before any larger run.",
-      "artifact_policy": "The workflow artifact contains model weights, attribution and numerical metrics only; no source audio or transcripts."
+      "artifact_policy": "The workflow artifact contains model weights, attribution and numerical metrics only; no source audio or transcripts.",
+      "report_path": "docs/SOVEREIGN_WHISPER_TINY_FOUR_LANGUAGE_CPU_PILOT_2026-12-29.md"
     }
   ]
 }
