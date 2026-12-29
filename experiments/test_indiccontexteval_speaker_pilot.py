@@ -180,7 +180,7 @@ class IndicContextEvalPilotTests(unittest.TestCase):
                     "reference_no_brackets": "hello",
                     "code_mixing": bool(speaker % 2),
                     "speech_style": "Read" if speaker % 2 else "Extempore",
-                    "domain_name": "domain",
+                    "domain": "domain",
                 })
 
         pack = {
