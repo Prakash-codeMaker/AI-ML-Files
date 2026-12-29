@@ -221,6 +221,14 @@ An external API call requires explicit `--allow-gemini-api` and either `GOOGLE_A
 
 
 
+
+
+## Expanded SraVaani third-party INT8 replication (29 December 2026)
+
+The 100-clip/language matched comparison [run 52519216815](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52519216815) confirms that the public *third-party Sherpa INT8 conversion* is not our accuracy model. On the 200 shared Bengali/Hindi clips, it scored 21.59% shared macro WER against Pravega beam+LM's 17.71%; Pravega's paired improvement is 3.88 pp (95% sentence-group bootstrap CI [-6.03, -1.93]). SraVaani is faster (mean RTF 0.117 vs 0.249) but its shared micro-CER is 13.23% vs 6.47%. This is a matched, 100-clip/language development replication—not speaker-disjoint—and it evaluates only the third-party conversion, not the official checkpoint.
+
+**Decision:** remove this conversion from accuracy-oriented routing. Keep it as a speed-only comparator. Do not transfer the conclusion to the official gated SraVaani 1.5 FP16/TorchScript or official INT8 ONNX distribution; those remain untested. Full details: [100-clip replication report](SOVEREIGN_SRAVAANI_INT8_100_CLIP_REPLICATION_2026-12-29.md).
+
 ## Natural conversational speech screen — evidence now favours IndicConformer CTC (29 December 2026)
 
 The first natural-speech pilot is complete: [eQOURSE CPU run 52521591730](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52521591730). It covered 41 segments across Assamese (9), Bengali (11), Hindi (12) and Odia (9), drawn from **only one recording per language**. There is no declared train/DEV/TEST split. Therefore this is descriptive evidence only—not 41 independent speakers, not a speaker-disjoint result, and not a confidence-interval benchmark.
