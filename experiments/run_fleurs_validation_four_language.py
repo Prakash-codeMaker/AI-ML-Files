@@ -580,6 +580,60 @@ def _transcribe_indicconformer_int8(model, audio, language: str, decoding: str):
     return str(hypothesis), time.perf_counter() - started
 
 
+def _load_sravaani15_gguf(offline: bool, threads: int):
+    """Load the pinned Q8_0 SraVaani GGUF using an explicitly selected CPU backend."""
+    from huggingface_hub import hf_hub_download
+    import transcribe_cpp
+
+    model_path = Path(hf_hub_download(
+        repo_id=MODEL_SRAVAANI15_GGUF_ID,
+        filename=MODEL_SRAVAANI15_GGUF_FILE,
+        revision=MODEL_SRAVAANI15_GGUF_REVISION,
+        repo_type="model",
+        local_files_only=offline,
+    ))
+    cpu_devices = [
+        device for device in transcribe_cpp.backends()
+        if getattr(device, "device_type", None) == "cpu"
+    ]
+    if not cpu_devices:
+        raise RuntimeError("transcribe.cpp did not expose an available CPU backend")
+    model = transcribe_cpp.Model(str(model_path), device=cpu_devices[0])
+    try:
+        session = model.session(n_threads=threads)
+    except Exception:
+        model.close()
+        raise
+
+    digest = hashlib.sha256()
+    with model_path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return {
+        "model": model,
+        "session": session,
+        "model_path": str(model_path),
+        "model_sha256": digest.hexdigest(),
+        "backend": str(cpu_devices[0].kind),
+        "library_version": str(transcribe_cpp.native_version()),
+        "library_commit": str(transcribe_cpp.native_commit()),
+    }
+
+
+def _transcribe_sravaani15_gguf(model_pack, audio):
+    """Transcribe mono 16 kHz PCM with SraVaani GGUF automatic language detection."""
+    import numpy as np
+
+    audio_array = np.ascontiguousarray(np.asarray(audio, dtype=np.float32))
+    if audio_array.ndim != 1:
+        raise ValueError("SraVaani GGUF expects mono one-dimensional audio")
+    if audio_array.size == 0 or not np.isfinite(audio_array).all():
+        raise ValueError("SraVaani GGUF audio must be non-empty and finite")
+    started = time.perf_counter()
+    result = model_pack["session"].run(audio_array)
+    return str(result.text).strip(), time.perf_counter() - started
+
+
 def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, *, sample_count, seed,
                   threads=4, offline=False, bootstrap_replicates=2000,
                   allow_gemma_derived_vakya=False, allow_gemini_api=False):
