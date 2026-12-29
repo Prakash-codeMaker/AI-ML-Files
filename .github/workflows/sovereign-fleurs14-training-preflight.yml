@@ -7,6 +7,7 @@ on:
     paths:
       - "experiments/train_fleurs14_hybrid_pilot.py"
       - "experiments/test_train_fleurs14_hybrid_pilot.py"
+      - "experiments/kaggle_free_gpu_fleurs14_600m_smoke.ipynb"
       - ".github/workflows/sovereign-fleurs14-training-preflight.yml"
   workflow_dispatch:
 
@@ -29,5 +30,21 @@ jobs:
           python -m py_compile experiments/train_fleurs14_hybrid_pilot.py experiments/test_train_fleurs14_hybrid_pilot.py
           cd experiments
           python -m unittest -v test_train_fleurs14_hybrid_pilot
+      - name: Validate Kaggle notebook JSON and Python cells
+        run: |
+          python - <<'PY'
+          import ast
+          import json
+          from pathlib import Path
+
+          path = Path("experiments/kaggle_free_gpu_fleurs14_600m_smoke.ipynb")
+          notebook = json.loads(path.read_text(encoding="utf-8"))
+          assert notebook["nbformat"] == 4
+          code_cells = [cell for cell in notebook["cells"] if cell.get("cell_type") == "code"]
+          for index, cell in enumerate(code_cells):
+              source = "".join(cell.get("source", []))
+              compile(source, f"{path}::cell-{index}", "exec")
+          print({"notebook": str(path), "code_cells_validated": len(code_cells), "json": "valid"})
+          PY
       - name: Confirm this workflow never trains
         run: echo "Preflight tests only. No checkpoint, dataset audio, GPU, or training job is accessed."
