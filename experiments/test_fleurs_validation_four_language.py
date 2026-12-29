@@ -459,5 +459,254 @@ class FleursValidationBenchmarkTests(unittest.TestCase):
         })
 
 
+    def test_indicconformer_checkpoint_is_pinned_and_declares_all_four_languages(self):
+        self.assertEqual(bench.MODEL_INDICCONFORMER_ID,
+                         "yashwork-byte/indic-conformer-600m-int8-onnx")
+        self.assertEqual(len(bench.MODEL_INDICCONFORMER_REVISION), 40)
+        self.assertEqual(set(bench.INDICCONFORMER_REQUIRED_LANGUAGE_CODES),
+                         {"as", "bn", "hi", "or"})
+        self.assertEqual(bench.INDICCONFORMER_LANGUAGE_CODES, {
+            "assamese": "as", "bengali": "bn", "hindi": "hi", "odia": "or",
+        })
+        self.assertIn("indicconformer_int8_ctc", bench.MODEL_NAMES)
+        self.assertIn("indicconformer_int8_rnnt", bench.MODEL_NAMES)
+        self.assertNotIn("indicconformer_int8_ctc", bench.DEFAULT_MODEL_NAMES)
+        self.assertNotIn("indicconformer_int8_rnnt", bench.DEFAULT_MODEL_NAMES)
+
+    def test_indicconformer_loader_pins_checkpoint_and_checks_required_language_assets(self):
+        import tempfile
+        import types
+
+        class FakeTorch:
+            class cuda:
+                @staticmethod
+                def is_available():
+                    return False
+
+        class FakeConfig:
+            def __init__(self, ts_folder):
+                self.ts_folder = ts_folder
+
+        class FakeModel:
+            def __init__(self, config):
+                self.config = config
+                self.d = "cpu"
+                self.evaluated = False
+
+            def eval(self):
+                self.evaluated = True
+                return self
+
+        calls = {}
+        def snapshot_download(**kwargs):
+            calls.update(kwargs)
+            return tmp
+
+        with tempfile.TemporaryDirectory() as tmp:
+            assets = Path(tmp) / "assets"
+            assets.mkdir()
+            required = [
+                "preprocessor.ts", "vocab.json", "language_masks.json", "encoder.onnx",
+                "ctc_decoder.onnx", "rnnt_decoder.onnx", "joint_enc.onnx",
+                "joint_pred.onnx", "joint_pre_net.onnx",
+                *[f"joint_post_net_{code}.onnx"
+                  for code in bench.INDICCONFORMER_REQUIRED_LANGUAGE_CODES],
+            ]
+            for name in required:
+                (assets / name).write_bytes(b"test")
+            fake_vendor = types.ModuleType("sovereign_fast.indicconformer_model_onnx")
+            fake_vendor.IndicASRConfig = FakeConfig
+            fake_vendor.IndicASRModel = FakeModel
+            fake_hub = types.ModuleType("huggingface_hub")
+            fake_hub.snapshot_download = snapshot_download
+            with patch.dict("sys.modules", {
+                "torch": FakeTorch,
+                "huggingface_hub": fake_hub,
+                "sovereign_fast.indicconformer_model_onnx": fake_vendor,
+            }):
+                loaded = bench._load_indicconformer_int8(offline=False)
+
+        self.assertTrue(loaded.evaluated)
+        self.assertEqual(calls["repo_id"], bench.MODEL_INDICCONFORMER_ID)
+        self.assertEqual(calls["revision"], bench.MODEL_INDICCONFORMER_REVISION)
+        self.assertEqual(calls["repo_type"], "model")
+        self.assertEqual(calls["allow_patterns"], ["assets/**"])
+        self.assertFalse(calls["local_files_only"])
+
+    def test_indicconformer_transcription_uses_language_code_and_decoder(self):
+        import numpy as np
+        import torch
+
+        class FakeModel:
+            def __init__(self):
+                self.args = None
+
+            def __call__(self, wav, lang_code, decoding):
+                self.args = (tuple(wav.shape), wav.dtype, lang_code, decoding)
+                return "ନମସ୍କାର"
+
+        model = FakeModel()
+        hypothesis, elapsed = bench._transcribe_indicconformer_int8(
+            model, np.zeros(1000, dtype=np.float32), "odia", "rnnt"
+        )
+        self.assertEqual(hypothesis, "ନମସ୍କାର")
+        self.assertEqual(model.args, ((1, 1600), torch.float32, "or", "rnnt"))
+        self.assertGreaterEqual(elapsed, 0.0)
+
+    def test_indicconformer_runner_uses_same_four_language_clips_and_both_heads(self):
+        import numpy as np
+
+        class FakeTorch:
+            @staticmethod
+            def set_num_threads(_value):
+                return None
+
+            @staticmethod
+            def set_num_interop_threads(_value):
+                return None
+
+        samples = {
+            info["name"]: [
+                {
+                    "id": i,
+                    "transcription": "sample transcript",
+                    "audio": {"bytes": f"{info['name']}-{i}".encode()},
+                }
+                for i in range(2)
+            ]
+            for info in bench.LANGUAGES.values()
+        }
+        calls = []
+        with tempfile.TemporaryDirectory() as tmp, \
+             patch.dict("sys.modules", {"torch": FakeTorch, "soundfile": SimpleNamespace()}), \
+             patch.object(bench, "audio_to_array", return_value=np.zeros(16000, dtype=np.float32)), \
+             patch.object(bench, "load_pravega", return_value=(object(), "local")) as load_pravega, \
+             patch.object(bench, "transcribe_one", return_value=("sample transcript", 0.1, None)), \
+             patch.object(bench, "_load_indicconformer_int8", return_value=object()) as load_indic, \
+             patch.object(bench, "_transcribe_indicconformer_int8",
+                          side_effect=lambda _model, _audio, lang, dec: (
+                              calls.append((lang, dec)) or ("sample transcript", 0.1)
+                          )):
+            result = bench.run_benchmark(
+                samples,
+                {language: 2 for language in samples},
+                Path(tmp) / "out",
+                ["pravega_beam", "indicconformer_int8_ctc", "indicconformer_int8_rnnt"],
+                sample_count=2,
+                seed=20261229,
+                threads=2,
+                bootstrap_replicates=100,
+            )
+        self.assertEqual(load_indic.call_count, 2)
+        self.assertEqual(load_pravega.call_count, 4)
+        self.assertEqual(len(calls), 16)
+        self.assertEqual({dec for _, dec in calls}, {"ctc", "rnnt"})
+        self.assertEqual({lang for lang, _ in calls}, {
+            "assamese", "bengali", "hindi", "odia"
+        })
+        for name in ("indicconformer_int8_ctc", "indicconformer_int8_rnnt"):
+            self.assertTrue(result["metrics"][name]["coverage_complete"])
+            self.assertEqual(result["metrics"][name]["macro_WER"], 0.0)
+            self.assertEqual(result["model_language_coverage"][name]["decoder"],
+                             "CTC" if name.endswith("_ctc") else "RNNT")
+        self.assertFalse(result["test_accessed"])
+        self.assertFalse(result["speaker_disjoint"])
+
+
+    def test_vendored_indicconformer_loader_discovers_only_present_language_heads(self):
+        import importlib.util
+        import json
+        import sys
+        import tempfile
+        import types
+
+        class FakePretrainedConfig:
+            def __init__(self, **kwargs):
+                pass
+
+        class FakePreTrainedModel:
+            def __init__(self, config):
+                self.config = config
+
+        class FakeTorch:
+            class cuda:
+                @staticmethod
+                def is_available():
+                    return False
+
+            class jit:
+                @staticmethod
+                def load(path, map_location):
+                    return ("preprocessor", path, map_location)
+
+            @staticmethod
+            def device(name):
+                return name
+
+        calls = []
+        class FakeOrt:
+            @staticmethod
+            def InferenceSession(path, providers):
+                calls.append((Path(path).name, providers))
+                return Path(path).name
+
+        fake_transformers = types.ModuleType("transformers")
+        fake_transformers.PretrainedConfig = FakePretrainedConfig
+        fake_transformers.PreTrainedModel = FakePreTrainedModel
+        fake_transformers.AutoModel = object()
+        fake_transformers.AutoConfig = object()
+        fake_ort = types.ModuleType("onnxruntime")
+        fake_ort.InferenceSession = FakeOrt.InferenceSession
+        fake_hub = types.ModuleType("huggingface_hub")
+        fake_hub.snapshot_download = lambda **_kwargs: None
+
+        with tempfile.TemporaryDirectory() as tmp:
+            assets = Path(tmp) / "assets"
+            assets.mkdir()
+            for name in (
+                "preprocessor.ts", "encoder.onnx", "ctc_decoder.onnx",
+                "rnnt_decoder.onnx", "joint_enc.onnx", "joint_pred.onnx",
+                "joint_pre_net.onnx",
+                "joint_post_net_as.onnx", "joint_post_net_bn.onnx",
+                "joint_post_net_hi.onnx", "joint_post_net_or.onnx",
+            ):
+                (assets / name).write_bytes(b"test")
+            (assets / "vocab.json").write_text(
+                json.dumps({"as": [], "bn": [], "hi": [], "or": []}),
+                encoding="utf-8",
+            )
+            (assets / "language_masks.json").write_text(
+                json.dumps({"as": [], "bn": [], "hi": [], "or": [], "sat": []}),
+                encoding="utf-8",
+            )
+
+            fake_package = types.ModuleType("sovereign_fast")
+            fake_package.__path__ = []
+            with patch.dict("sys.modules", {
+                "torch": FakeTorch,
+                "transformers": fake_transformers,
+                "onnxruntime": fake_ort,
+                "huggingface_hub": fake_hub,
+                "sovereign_fast": fake_package,
+            }):
+                spec = importlib.util.spec_from_file_location(
+                    "sovereign_test_indicconformer_model",
+                    Path(__file__).resolve().parents[1] /
+                    "sovereign_fast" / "indicconformer_model_onnx.py",
+                )
+                module = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(module)
+                config = module.IndicASRConfig(ts_folder=tmp)
+                model = module.IndicASRModel(config)
+
+        loaded_heads = {name for name, _providers in calls
+                        if name.startswith("joint_post_net_")}
+        self.assertEqual(loaded_heads, {
+            "joint_post_net_as.onnx", "joint_post_net_bn.onnx",
+            "joint_post_net_hi.onnx", "joint_post_net_or.onnx",
+        })
+        self.assertNotIn("joint_post_net_sat.onnx", loaded_heads)
+        self.assertEqual(set(model.available_languages), {"as", "bn", "hi", "or"})
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
