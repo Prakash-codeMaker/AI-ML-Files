@@ -101,14 +101,14 @@ class CTCLossTests(unittest.TestCase):
     def test_factorized_kd_zero_for_identical_posteriors(self):
         logits = torch.randn(2, 6, 5)
         teacher_log_probs = torch.log_softmax(logits, dim=-1)
-        loss = factorized_blank_nonblank_kd_loss(logits, teacher_log_probs, blank_id=0)
+        loss = factorized_blank_nonblank_kd_loss(logits, teacher_log_probs, blank_id=0, student_vocab_sha256="a"*64, teacher_vocab_sha256="a"*64)
         self.assertLess(float(loss), 1e-5)
 
     def test_factorized_kd_rejects_mismatched_vocab_alignment(self):
         with self.assertRaisesRegex(ValueError, "vocabulary SHA-256 mismatch"):
-            validate_ctc_compatibility("a", "b", 10, 10)
+            validate_ctc_compatibility("a"*64, "b"*64, 10, 10)
         with self.assertRaisesRegex(ValueError, "frame alignment"):
-            validate_ctc_compatibility("a", "a", 10, 9)
+            validate_ctc_compatibility("a"*64, "a"*64, 10, 9)
 
     def test_combined_objective_respects_weight(self):
         supervised, kd = torch.tensor(2.0), torch.tensor(4.0)
