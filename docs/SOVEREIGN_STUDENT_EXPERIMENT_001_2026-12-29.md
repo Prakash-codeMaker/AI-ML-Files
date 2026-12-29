@@ -1,6 +1,6 @@
 # SOVEREIGN Student Experiment 001 — Matched S0/S1/S2 Ablation
 
-**Status:** Generic Hugging Face CTC compatibility ablation only. It is not the final SOVEREIGN architecture or the main competitive model path. No training has launched because the speaker-disjoint data export and selected, legally usable checkpoint are not available. See the [North Star competitive programme](SOVEREIGN_NORTH_STAR_COMPETITIVE_PROGRAMME_2026-12-29.md).
+**Status:** This document specifies the generic Hugging Face CTC S0/S1/S2 multi-teacher ablation only. It is not the final SOVEREIGN architecture or the main competitive model path. The S0/S1/S2 ablation has not launched because its speaker-disjoint data export and selected, legally usable checkpoint are not available. A separate Whisper-Tiny CPU fine-tuning smoke test has completed; it does not satisfy this ablation's speaker-disjoint manifest or matched multi-teacher design. See the [Whisper-Tiny CPU pilot](SOVEREIGN_WHISPER_TINY_FOUR_LANGUAGE_CPU_PILOT_2026-12-29.md) and the [North Star competitive programme](SOVEREIGN_NORTH_STAR_COMPETITIVE_PROGRAMME_2026-12-29.md).
 
 ## Research question
 
