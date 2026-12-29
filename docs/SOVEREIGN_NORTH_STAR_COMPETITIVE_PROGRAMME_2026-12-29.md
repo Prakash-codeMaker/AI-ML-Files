@@ -243,3 +243,7 @@ The completed Whisper large-v3-turbo FLEURS DEV screen (30 clips each for Assame
 ### Gemini execution attempt (29 December 2026)
 
 The one-time opt-in GitHub Actions attempt [52518138479](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52518138479) stopped at credential preflight: the repository had neither `GOOGLE_API_KEY` nor `GEMINI_API_KEY` configured and no project/ADC environment was available. The check ran before dataset loading; no audio was sent to Google and no charge was incurred. The manual job and local API-key/ADC adapter remain ready for a configured credential.
+
+### Larger matched SraVaani INT8 replication launched (29 December 2026)
+
+A separate CPU-only workflow [run 52519216815](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52519216815) has been launched with 100 deterministic FLEURS validation clips per language, comparing Pravega beam+LM with the existing third-party SraVaani 1.5 Sherpa-ONNX INT8 conversion. It uses 5,000 paired sentence-group bootstrap replicates and retains transcript audit text but no source audio. This is intended to test whether the earlier 30-clip Bengali/Hindi result is stable and to quantify the same conversion's performance more precisely. It does not evaluate the official gated SraVaani checkpoint, and does not change the fact that the official model's publisher claims remain unverified by SOVEREIGN.
