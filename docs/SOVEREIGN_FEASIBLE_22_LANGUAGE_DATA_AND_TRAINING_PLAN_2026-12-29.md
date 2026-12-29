@@ -1,0 +1,129 @@
+# SOVEREIGN — feasible 22-language foundation and data programme
+
+**Date:** 29 December 2026  
+**Status:** research execution plan; no new student training has started  
+**Main branch:** unchanged; all work remains on the isolated frontier branch
+
+## Executive decision
+
+Do not train a 600M–1.2B model from scratch. The best feasible path is to begin from the official AI4Bharat IndicConformer 600M multilingual hybrid CTC/RNNT NeMo checkpoint, verify its exact model/config assets, and fine-tune controlled candidate variants. Keep the MahaDhwani 120M self-supervised encoder as a separate transfer-learning candidate: it produces acoustic embeddings, not transcripts, and its weights must not be assumed plug-compatible with the 600M recognizer.
+
+The first genuinely trainable candidate is therefore the public 600M NeMo hybrid model, subject to verifying the exact artifact hash, model class, tokenizer, decoder heads, configuration and MIT attribution. Its official repository publishes a 600M multilingual hybrid checkpoint and instructions to load/train/fine-tune with AI4Bharat NeMo:
+- https://github.com/AI4Bharat/IndicConformerASR
+- https://ai4bharat.iitm.ac.in/areas/model/ASR/IndicConformer/
+
+A CPU-only prototype is not a substitute for a proper GPU fine-tuning run. Do not start a large job until the execution environment can complete it reliably and its cost is known.
+
+## Foundation candidates
+
+### Candidate A — official IndicConformer 600M hybrid
+
+- Official AI4Bharat NeMo `.nemo` checkpoint, multilingual hybrid CTC/RNNT.
+- Published 22 scheduled-language coverage.
+- Repository code/documentation uses the MIT license; retain attribution and validate the exact checkpoint artifact and any included third-party assets.
+- Download URL from the official repository README: `https://objectstore.e2enetworks.net/indicconformer/models/indicconformer_stt_multi_hybrid_rnnt_600m.nemo`.
+- Before training: compute SHA-256; inspect NeMo model class, number of parameters, tokenizer and decoder vocabulary, supported language IDs, preprocessing, train/validation config, and checkpoint provenance.
+- Baseline the unchanged checkpoint before any fine-tuning.
+
+### Candidate B — MahaDhwani self-supervised Conformer encoder
+
+- HF model: `ai4bharat/MahaDhwani_pretrained_conformer`.
+- Published model card: MIT; self-supervised encoder trained on MahaDhwani audio from all 22 scheduled languages.
+- Published size: 120M parameters, 17 Conformer blocks, 512-dimensional model.
+- Output is encoder embeddings, not speech transcripts.
+- It may be useful for low-resource acoustic transfer, but it is not a drop-in ASR model. Inspect layer names/shapes and implement a controlled transfer path before using it. Do not copy weights into the 600M model just because both use Conformer blocks.
+
+Model card: https://huggingface.co/ai4bharat/MahaDhwani_pretrained_conformer  
+MahaDhwani corpus/project: https://github.com/AI4Bharat/MahaDhwani
+
+## Training data: lawful, feasible tiers
+
+### Tier 1 — Shrutilipi full public copy (auxiliary only)
+
+Dataset: `skesiraju/Shrutilipi`  
+Card: https://huggingface.co/datasets/skesiraju/Shrutilipi  
+Declared license: CC BY 4.0  
+Current published scope: eight languages — Bengali, Hindi, Kannada, Malayalam, Marathi, Odia, Tamil, Telugu; around 5.03M rows and 983 GB; one publisher `train` split.
+
+Important limits:
+- The corpus consists of automatically mined/aligned All India Radio broadcast/news audio, not natural conversational speech.
+- The card warns that some audio samples are empty and transcripts are not all perfectly accurate.
+- It exposes alignment quality `score` from 0–100 and recommends filtering at `score >= 85`.
+- It has no publisher DEV or TEST split and no speaker IDs.
+- `utterance_id` follows a source pattern like `bengali_Regional-Silchar-Bengali-0735-201873103357_sent_1`; group utterances by the stable prefix before the final `_sent_<n>` suffix to avoid splitting one source recording across internal splits.
+- A source-recording split is **not** speaker-disjoint. Do not fabricate speaker IDs or call it a speaker-safe benchmark.
+- The public card's CC BY 4.0 declaration must be preserved, but because audio/text were mined from broadcasts, verify underlying rights and the intended scope of use before redistribution or commercial deployment. Never claim the dataset has no rights risk simply because a card displays CC BY 4.0.
+
+Usage guidance: https://huggingface.co/datasets/skesiraju/Shrutilipi/blob/main/README.md
+
+Recommended use:
+1. Resolve and record the current immutable dataset commit using the Hub API at staging time; then load every config at that exact SHA.
+2. Stream, do not clone/download the full 983 GB repository.
+3. Start with a bounded data-quality pilot: score threshold >=85, inspect empty/corrupt audio, script validity, duration, duplicate hashes and transcript distributions.
+4. Split by source-recording group using a stable seed (80/10/10 TRAIN/DEV/internal-heldout), not by individual sentence.
+5. Cap segments per recording; balance all eight languages during training.
+6. Keep source, score, dataset SHA, row ID, recording-group hash, audio SHA, text normalization and preprocessing version in a private manifest.
+7. Never use the public Indic DiarBench test, FLEURS evaluation rows, IndicContextEval rows or the existing eQOURSE pilot as training/pseudo-label data.
+8. Treat this as broadcast-domain auxiliary supervision. It cannot substantiate conversational or all-22 claims.
+
+### Tier 2 — natural/spontaneous speech (priority access target)
+
+IndicVoices is the desired central source: the published card describes approximately 23.7K hours across 22 languages, 51K speakers and 400+ districts, with 11.2K hours transcribed. It is gated. No gate acceptance or download is performed by this programme until the account holder has reviewed the conditions.
+
+https://huggingface.co/datasets/ai4bharat/IndicVoices
+
+Vaani is another important target: its card describes 31,278 hours of spontaneous, image-prompted speech by 156K speakers across 105 languages and 2,122 transcribed hours. The data and transcription parts are gated. It must not be accessed by bypassing the gate.
+
+https://huggingface.co/datasets/ARTPARK-IISc/Vaani  
+https://huggingface.co/datasets/ARTPARK-IISc/Vaani-transcription-part
+
+Kathbath and official `ai4bharat/Shrutilipi` are also gated. Nirantar's rights could not be verified from the inspected public repository. Do not use these sources until their terms are resolved.
+
+## Evaluation system
+
+The sources serve different jobs and must remain independent:
+
+| Dataset | SOVEREIGN role | Limitation |
+|---|---|---|
+| FLEURS | controlled read-speech regression | no reliable speaker IDs in current sample |
+| IndicContextEval | speaker/attribute/code-mixing evaluation (8-language dataset; current run 3 languages) | do not train/tune on it |
+| Indic DiarBench | locked all-22 natural multi-speaker final breadth test | public test; not secret/uncontaminated, not train/dev |
+| Shrutilipi internal source-group DEV | tune broadcast/news specialist only | not speaker-disjoint |
+| eQOURSE current 41-clip pilot | exploratory diagnosis | one conversation per language; never use for tuning |
+
+Indic DiarBench protocol and contract:
+- `docs/SOVEREIGN_INDIC_DIARBENCH_LOCKED_TEST_PLAN_2026-12-29.md`
+- `experiments/indic_diarbench_contract.py`
+- `experiments/test_indic_diarbench_contract.py`
+
+## First training ablations after data and hardware gates
+
+Use the same audio manifest, model initialization, tokenizer, preprocessing, update budget and random seeds.
+
+| Arm | Method | Question |
+|---|---|---|
+| S0 | frozen 600M checkpoint | how strong is the untouched foundation? |
+| S1 | head/decoder-only adaptation | can output calibration improve without changing acoustic features? |
+| S2 | partial encoder unfreeze + low LR | can acoustic adaptation improve news/register coverage while preserving languages? |
+| S3 | full supervised fine-tuning, low LR | does the larger trainable capacity help? |
+| S4 | parameter-efficient adapters on selected layers | can we improve efficiency and avoid catastrophic forgetting? |
+| S5 | multi-teacher sequence distillation | only after teachers are calibrated on independent DEV; compare with supervised-only |
+
+Start with a small reproducible pilot and three seeds before any large run. Track macro and per-language WER/CER, worst-language loss, insertion/deletion/substitution, native-script fidelity, domain slice, model size, peak memory and latency.
+
+Because Tier 1 contains only eight broadcast-news languages, any model trained only on it must be labelled an eight-language broadcast-specialist experiment. Keep the untouched 22-language base model available; do not replace the global model or claim 22-language generalisation.
+
+## Compute and promotion gates
+
+Current connected research environment has CPU-based GitHub Actions and a Hugging Face account with no active Jobs. No verified free GPU quota or credit is available. Do not launch paid Jobs, cloud GPU, API comparisons or large downloads without knowing the cost and obtaining explicit authorization.
+
+Before first 600M training:
+1. Secure a suitable GPU environment and record the price/limit before job submission.
+2. Download official checkpoint to a private working store; verify checksum and model config.
+3. Build and validate a bounded audio subset and split manifest.
+4. Run baseline inference on the same internal DEV rows.
+5. Run a short smoke training and verify gradients, finite loss, checkpoint save/reload and DEV transcription.
+6. Compare S0–S4 using the same sample/compute budget.
+7. Stop if language regressions or catastrophic forgetting exceed predeclared thresholds.
+
+No model training is claimed by this plan. The current measurable evidence is limited to frozen-model benchmarks. A model is promoted only after independent, matched evaluation supports the gain.
