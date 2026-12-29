@@ -352,6 +352,14 @@ def run_training(args: argparse.Namespace, preflight: dict) -> dict:
         default_root_dir=str(args.output_dir),
         num_sanity_val_steps=0,
     )
+    # Evaluate the untouched foundation checkpoint on the exact same DEV set
+    # before changing any weights. This gives the adaptation run a matched
+    # baseline rather than relying on a post-training metric alone.
+    baseline_rows = trainer.validate(model, verbose=False)
+    if not baseline_rows or "val_wer" not in baseline_rows[0]:
+        raise RuntimeError("Baseline DEV validation did not return val_wer; refusing an unmeasured adaptation run.")
+    baseline_val_wer = float(baseline_rows[0]["val_wer"])
+
     trainer.fit(model)
 
     best_path = checkpoint_callback.best_model_path
@@ -387,8 +395,13 @@ def run_training(args: argparse.Namespace, preflight: dict) -> dict:
         "publisher_test_split_accessed": False,
         "wandb_or_external_logger_enabled": False,
         "best_checkpoint_path": best_path,
+        "baseline_val_wer": baseline_val_wer,
         "best_val_wer": float(checkpoint_callback.best_model_score.item())
         if checkpoint_callback.best_model_score is not None else None,
+        "best_minus_baseline_val_wer": (
+            float(checkpoint_callback.best_model_score.item()) - baseline_val_wer
+            if checkpoint_callback.best_model_score is not None else None
+        ),
     }
     (args.output_dir / "training_summary.json").write_text(
         json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8"
