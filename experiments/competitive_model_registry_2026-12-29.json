@@ -2362,7 +2362,7 @@
         "or": 48
       },
       "test_rows_opened": false,
-      "evaluator_status": "20_synthetic_tests_passed_model_preflight_running",
+      "evaluator_status": "20_synthetic_tests_and_cpu_model_preflight_passed",
       "evaluator": "experiments/indic_diarbench_evaluator.py",
       "evaluator_contract": "experiments/indic_diarbench_contract.py",
       "synthetic_tests": "experiments/test_indic_diarbench_evaluator.py",
@@ -2372,7 +2372,10 @@
       "synthetic_ci_run": 52575114432,
       "synthetic_ci_tests": 20,
       "model_cache_preflight_workflow": ".github/workflows/sovereign-indic-diarbench-model-preflight.yml",
-      "model_cache_preflight_run": 52575295100
+      "model_cache_preflight_run": 52575295100,
+      "model_cache_preflight_artifact": 18168230772,
+      "model_cache_preflight_status": "success",
+      "model_preflight_peak_rss_mb": 2812.7109375
     },
     {
       "id": "ai4bharat-vistaar-12-language-training",
@@ -2884,7 +2887,7 @@
     "cluster_policy": "recording_id; clips from one source recording are correlated. In-the-wild speaker labels are not a cross-recording identity key.",
     "planned_metric": "Track A primary non-overlapping ASR WER/CER with 150 ms context; Track B overlap stress WER/CER separately; recording-cluster paired bootstrap by language and condition",
     "out_of_scope": "Track C cpWER/WDER/DER until speaker-attributed model outputs and paper-compatible scoring are implemented.",
-    "evaluator_status": "grapheme_cer_synthetic_ci_passed_model_preflight_running_test_rows_unopened",
+    "evaluator_status": "synthetic_ci_and_cpu_model_preflight_passed_test_rows_unopened",
     "preflight": {
       "script": "experiments/indic_diarbench_preflight.py",
       "tests": "experiments/test_indic_diarbench_preflight.py",
@@ -2940,9 +2943,9 @@
       "artifact_policy": "Only config names, Parquet footer field names/types, split names and row-group/count metadata; no row values, audio, transcript strings, sample IDs, recording IDs, speaker IDs or demographics"
     },
     "protocol_doc": "docs/SOVEREIGN_INDIC_DIARBENCH_LOCKED_TEST_PROTOCOL_2026-12-29.md",
-    "project_decision": "Metadata/footer preflight passed; 20 synthetic evaluator tests now pass including Indic grapheme CER, matched crop hashing, disk spool and recording-cluster bootstrap. Synthetic-silence model-cache preflight is running; publisher TEST remains unopened.",
+    "project_decision": "Metadata/footer preflight passed, 20 synthetic evaluator tests passed, and CPU-only model-cache/synthetic-silence preflight passed. The pinned local model stacks are runnable. Publisher TEST rows remain unopened; next is a deliberate RUN_ONCE authorization only after review of the manifest, followed by a single locked evaluation.",
     "asr_evaluation_status": "not_run",
-    "model_cache_preflight_status": "running_synthetic_silence_only",
+    "model_cache_preflight_status": "success_synthetic_silence_only",
     "evaluator": {
       "contract": "experiments/indic_diarbench_contract.py",
       "script": "experiments/indic_diarbench_evaluator.py",
@@ -2952,7 +2955,7 @@
       "synthetic_ci_status": "success",
       "manual_locked_workflow": ".github/workflows/sovereign-indic-diarbench-locked-evaluation.yml",
       "manual_confirmation_input": "RUN_ONCE",
-      "latest_evaluator_code_commit": "0e884c9598fdbbcb68052779a24d50187cf69f4e",
+      "latest_evaluator_code_commit": "9262eab9c605a1ff4e602f844c59fdab7816d251",
       "latest_test_file_blob": "2c954fbfcde57242d6e2a2bd08fc945f5ad9134c",
       "first_pass_model_matrix": {
         "pravega_beam": {
@@ -3015,15 +3018,72 @@
       "publisher_test_rows_opened": false,
       "synthetic_unit_tests": 20,
       "synthetic_ci_commit": "0e884c9598fdbbcb68052779a24d50187cf69f4e",
-      "audio_memory_strategy": "Temporary per-track/per-language float32 crop spool on local disk; one crop loaded per inference; delete spool in finally.",
+      "audio_memory_strategy": "Temporary per-track/per-language float32 crop spool on local disk; one crop loaded per inference; spool removed in finally; no spool artifact.",
       "model_cache_preflight_workflow": ".github/workflows/sovereign-indic-diarbench-model-preflight.yml",
-      "latest_evaluator_script_blob": "b0c18b7806605fc5fc6671ff0cf9f69f937df5c9",
+      "latest_evaluator_script_blob": "36cb37b18d3b64cf1bb6ca22014d4df9da108860",
       "latest_test_file_commit": "16acaaef910ff67d89d4cd8e39a9ca0bf01b2178",
-      "model_cache_preflight_status": "in_progress",
+      "model_cache_preflight_status": "success",
       "model_cache_preflight_latest_run": 52575295100,
       "cer_unit": "Unicode extended grapheme clusters via regex \\\\X after NFC/casefold/punctuation normalization",
-      "cpu_runtime": "torch==2.6.0+cpu via https://download.pytorch.org/whl/cpu; validate torch.version.cuda is None; each ONNX session must report only CPUExecutionProvider"
+      "cpu_runtime": "torch==2.6.0+cpu, four threads; CUDA not built and not available; all 27 active ONNX sessions pinned to CPUExecutionProvider",
+      "model_cache_preflight_artifact": 18168230772
     },
-    "publisher_test_rows_opened": false
+    "publisher_test_rows_opened": false,
+    "model_cache_preflight": {
+      "workflow_run": 52575295100,
+      "workflow_artifact_id": 18168230772,
+      "workflow_status": "success",
+      "source_commit": "9262eab9c605a1ff4e602f844c59fdab7816d251",
+      "evaluator_script_sha256": "59e50dde87809ff3637527e0ae78ac9329817b092c18be4add9d24f7d46de9f2",
+      "dataset_id": "sarvamai/indic-diarbench",
+      "dataset_revision": "2edac741ebf5aa3b669dfef9a584ddb344d210e4",
+      "dataset_split_rows_read": 0,
+      "dataset_audio_downloaded": false,
+      "dataset_transcripts_read": false,
+      "torch_version": "2.6.0+cpu",
+      "torch_cuda_built": false,
+      "torch_cuda_available": false,
+      "torch_threads": 4,
+      "onnx_available_providers": [
+        "AzureExecutionProvider",
+        "CPUExecutionProvider"
+      ],
+      "onnx_active_session_providers": [
+        "CPUExecutionProvider"
+      ],
+      "onnx_session_count": 27,
+      "indicconformer_load_seconds": 8.983600658,
+      "pravega_load_seconds": {
+        "assamese": 14.077545876,
+        "bengali": 3.624765527,
+        "hindi": 4.050726839,
+        "odia": 3.511210896
+      },
+      "synthetic_smoke_inference_seconds": {
+        "assamese": {
+          "pravega": 0.408272045,
+          "ctc": 0.24533279,
+          "rnnt": 0.22413071
+        },
+        "bengali": {
+          "pravega": 0.42167546,
+          "ctc": 0.201606561,
+          "rnnt": 0.217117208
+        },
+        "hindi": {
+          "pravega": 0.421617846,
+          "ctc": 0.200495556,
+          "rnnt": 0.217294624
+        },
+        "odia": {
+          "pravega": 0.405004943,
+          "ctc": 0.200842075,
+          "rnnt": 0.216808092
+        }
+      },
+      "peak_rss_mb": 2812.7109375,
+      "cpu_provider_verification": "Every active ONNX session returned exactly [CPUExecutionProvider]. AzureExecutionProvider was available in the runtime installation but was not attached to any inference session.",
+      "interpretation": "All three pinned model paths loaded and returned synthetic-silence inference for Assamese, Bengali, Hindi and Odia. These timings are model-cache/synthetic smoke diagnostics only, not representative speech latency or transcription accuracy."
+    }
   }
 }
