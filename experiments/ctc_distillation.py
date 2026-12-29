@@ -32,7 +32,7 @@ def weighted_ctc_loss(
     target_lengths: torch.Tensor,
     blank_id: int,
     sample_weights: torch.Tensor | None = None,
-    zero_infinity: bool = True,
+    zero_infinity: bool = False,
 ) -> torch.Tensor:
     """Per-example CTC loss weighted by confidence, with safe target checks."""
     if student_logits.ndim != 3:
