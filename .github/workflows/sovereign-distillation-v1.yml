@@ -18,6 +18,7 @@ on:
       - "experiments/test_prepare_common_voice28_benchmark.py"
       - "experiments/run_fleurs_validation_four_language.py"
       - "experiments/test_fleurs_validation_four_language.py"
+      - ".github/workflows/sovereign-fleurs-validation-benchmark.yml"
       - "sovereign_speech_lab/stage_common_voice_v28.py"
       - "sovereign_speech_lab/test_indicvoices_common_voice.py"
       - "experiments/run_teacher_inference_manifest.py"
