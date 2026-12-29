@@ -96,15 +96,34 @@ class IndicDiarBenchEvaluatorTests(unittest.TestCase):
             recording_id="private-recording", sample_id="private-sample",
             duration_seconds=3.0,
         )
-        self.assertEqual(len(crops), 1)
-        self.assertEqual(crops[0]["audio_seconds"], 0.5)
-        self.assertTrue(np.array_equal(crops[0]["audio"], waveform[24000:32000]))
+        self.assertEqual(len(crops[evaluator.TRACK_A]), 1)
+        self.assertEqual(len(crops[evaluator.TRACK_B]), 2)
+        self.assertEqual(crops[evaluator.TRACK_A][0]["audio_seconds"], 0.8)
+        self.assertTrue(np.array_equal(
+            crops[evaluator.TRACK_A][0]["audio"], waveform[21600:34400]
+        ))
         self.assertEqual(info["annotated_turns"], 3)
         self.assertEqual(info["overlap_excluded_turns"], 2)
-        self.assertEqual(info["retained_turns"], 1)
-        serialized = str({k:v for k,v in crops[0].items() if k not in {"audio"}})
+        self.assertEqual(info["track_a_non_overlap_turns"], 1)
+        self.assertEqual(info["track_b_overlap_turns"], 2)
+        serialized = str({
+            k:v for k,v in crops[evaluator.TRACK_A][0].items() if k not in {"audio"}
+        })
         self.assertNotIn("private-recording", serialized)
         self.assertNotIn("private-sample", serialized)
+
+    def test_track_crop_uses_fixed_150ms_context_and_clips_at_audio_edges(self):
+        waveform = np.arange(2 * evaluator.SAMPLE_RATE, dtype=np.float32)
+        segments = [
+            {"speaker_id":"A", "transcript":"edge", "start_time":0.05, "end_time":0.5},
+        ]
+        crops, _ = evaluator.build_turn_crops(
+            waveform, segments, language="assamese", condition="near_field",
+            recording_id="rec", sample_id="sample", duration_seconds=2.0,
+        )
+        crop = crops[evaluator.TRACK_A][0]["audio"]
+        self.assertEqual(len(crop), int(round(0.65 * evaluator.SAMPLE_RATE)))
+        self.assertTrue(np.array_equal(crop, waveform[:len(crop)]))
 
     def test_audio_duration_disagreement_fails_closed(self):
         waveform = np.zeros(evaluator.SAMPLE_RATE, dtype=np.float32)
@@ -173,8 +192,8 @@ class IndicDiarBenchEvaluatorTests(unittest.TestCase):
         )
         self.assertEqual(first, second)
         comparison = first["comparisons"]["indicconformer_int8_rnnt"]
-        self.assertAlmostEqual(comparison["macro_improvement_pp_over_four_languages"], 10.0)
-        low, high = comparison["macro_ci95_pp_over_four_languages"]
+        self.assertAlmostEqual(comparison["macro_improvement_pp_over_covered_languages"], 10.0)
+        low, high = comparison["macro_ci95_pp_over_covered_languages"]
         self.assertAlmostEqual(low, 10.0)
         self.assertAlmostEqual(high, 10.0)
         self.assertEqual(comparison["per_language"]["hindi"]["recording_groups"], 3)
