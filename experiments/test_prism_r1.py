@@ -1,3 +1,4 @@
+import hashlib
 import json
 import sys
 import tempfile
@@ -14,7 +15,7 @@ REVISION="a"*40
 DEV_SPEAKERS=["f"*64,"e"*64,"d"*64]
 
 def train_row(record_id,language,speaker,text,seconds=60):
-    return {"record_id":record_id,"language":language,"speaker_hmac_sha256":speaker*64,
+    return {"record_id":record_id,"language":language,"speaker_hmac_sha256":hashlib.sha256(speaker.encode("utf-8")).hexdigest(),
             "reference":text,"duration_seconds":seconds,"split":"train","dataset_id":DATASET,
             "dataset_revision":REVISION,"speaker_scope":"global"}
 
