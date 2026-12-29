@@ -145,8 +145,8 @@ class CompetitiveASRBenchmarkTests(unittest.TestCase):
         route = {"backend": "omniasr_ctc", "decoder": "greedy", "language": "multilingual"}
         revision = bench.OMNIASR_REVISION
         with patch.object(bench, "load_benchmark_model",
-                          return_value=(fake_model, route, revision)) as loader, \\
-             patch.object(bench, "read_audio", return_value=([0.0] * 16000, 1.0, {})), \\
+                          return_value=(fake_model, route, revision)) as loader, \
+             patch.object(bench, "read_audio", return_value=([0.0] * 16000, 1.0, {})), \
              patch.object(bench, "transcribe_candidate", return_value=("hello world", 0.1, None)):
             summary = bench.run_benchmark(
                 self.rows, self.root, self.train_speakers, output,
