@@ -156,6 +156,7 @@ def validate_pilot_manifests(
     *,
     require_audio: bool,
     audio_root: Path | None = None,
+    exclusion_ledger_path: Path,
 ) -> dict:
     train_paths, train_counts, train_hashes, train_ledger_sha256 = read_language_manifests(
         train_dir, expected_split="train", require_audio=require_audio, audio_root=audio_root
@@ -165,6 +166,23 @@ def validate_pilot_manifests(
     )
     if train_ledger_sha256 != validation_ledger_sha256:
         raise ValueError("TRAIN and DEV manifests were built with different exclusion ledgers")
+
+    ledger_path = exclusion_ledger_path.expanduser().resolve()
+    if not ledger_path.is_file():
+        raise FileNotFoundError(f"FLEURS exclusion ledger not found: {ledger_path}")
+    actual_ledger_sha256 = sha256_file(ledger_path)
+    if actual_ledger_sha256 != train_ledger_sha256:
+        raise ValueError(
+            "Manifest exclusion-ledger SHA-256 does not match the supplied ledger file"
+        )
+    # Reuse the materializer's strict pinned-schema and hash validation rather
+    # than trusting an arbitrary JSON file merely because its digest is present.
+    from prepare_fleurs14_manifest import _load_exclusion_ledger
+    ledger, _, _, validation_global, publisher_test_global = _load_exclusion_ledger(ledger_path)
+    if not validation_global or not publisher_test_global:
+        raise ValueError("FLEURS exclusion ledger has empty historical validation or publisher-test hashes")
+    if ledger.get("dataset_id") != DATASET_ID or ledger.get("dataset_revision") != DATASET_REVISION:
+        raise ValueError("FLEURS exclusion ledger is not pinned to the training dataset revision")
 
     overlaps = {
         representation: train_hashes[representation].intersection(validation_hashes[representation])
@@ -188,6 +206,9 @@ def validate_pilot_manifests(
         "train_validation_source_hash_overlap": 0,
         "train_validation_waveform_hash_overlap": 0,
         "exclusion_ledger_sha256": train_ledger_sha256,
+        "exclusion_ledger_file_verified": True,
+        "historical_validation_exposure_hashes": len(validation_global),
+        "historical_publisher_test_exposure_hashes": len(publisher_test_global),
         "test_split_accessed": False,
         "source_split_boundary": "FLEURS publisher TRAIN vs publisher validation; publisher states train speakers differ from dev/test",
     }
@@ -347,6 +368,7 @@ def main() -> None:
     parser.add_argument("--validation-manifest-dir", type=Path, required=True)
     parser.add_argument("--checkpoint", type=Path)
     parser.add_argument("--audio-root", type=Path, required=True)
+    parser.add_argument("--exclusion-ledger", type=Path, required=True)
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--execute", action="store_true")
@@ -368,6 +390,7 @@ def main() -> None:
         args.validation_manifest_dir,
         require_audio=True,
         audio_root=args.audio_root,
+        exclusion_ledger_path=args.exclusion_ledger,
     )
     print(json.dumps({
         "preflight_status": "passed",
