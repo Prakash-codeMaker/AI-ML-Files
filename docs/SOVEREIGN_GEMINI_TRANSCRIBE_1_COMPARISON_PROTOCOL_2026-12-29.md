@@ -1,10 +1,14 @@
-# SOVEREIGN — Gemini Transcribe 1 matched-comparison protocol
+# SOVEREIGN — Gemini Transcribe 1 secondary matched-comparison protocol
 
 **Date:** 29 December 2026  
-**Status:** Adapter implemented; external API execution not yet authorized or run.  
+**Status:** Secondary previous-generation comparator; adapter retained and unit-tested; external API execution not yet run.  
 **Branch:** `sovereign-frontier-research-2026-12-29`
 
-## 1. Why this comparator
+## 1. Role in the current benchmark
+
+Gemini 3.5 Transcribe is now the primary Google comparator. See `docs/SOVEREIGN_GEMINI_35_TRANSCRIBE_COMPARISON_PROTOCOL_2026-12-29.md`. Gemini Transcribe 1 is retained as a previous-generation secondary baseline only. Do not present it as Google's latest transcription model.
+
+## 2. Gemini Transcribe 1 capability snapshot
 
 Google's current dedicated batch ASR API is `gemini-transcribe-1`. Google's documentation describes prerecorded synchronous transcription through `GenerateContent`, automatic language detection and code-switching, optional timestamps and diarization, and files up to eight hours for ordinary transcription. This is an external hosted service, not downloadable open weights.
 
@@ -23,24 +27,18 @@ Google's currently published language table lists the four SOVEREIGN pilot langu
 
 Language support is not a quality guarantee. Keep readiness labels with every result. Do not infer quality on the experimental languages from the general claim of 93-language coverage.
 
-## 2. Fair comparison settings
+## 3. Fair comparison settings
 
 The runner adds the opt-in model identifier `gemini_transcribe_1` to:
 `experiments/run_fleurs_validation_four_language.py`
 
-The request is configured as:
-- model: `gemini-transcribe-1`;
-- transcription mode: `VERBATIM`, not SMART;
-- one explicit BCP-47 language hint for each clip;
-- identical deterministic FLEURS validation audio selected by the same dataset revision, sample count and seed as Pravega;
-- no custom vocabulary, source text, diarization or word-timestamp options;
-- native output is scored with the same SOVEREIGN NFC/case-folding/tokenization path as local models.
+The synchronous comparison uses the GenerateContent API with model `gemini-transcribe-1`, `VERBATIM` mode and one explicit BCP-47 language hint per clip. It uses the same deterministic FLEURS selection and SOVEREIGN scorer as Pravega. It does not use custom vocabulary, source text, diarization or timestamps.
 
 VERBATIM is required for the first WER/CER comparison because SMART mode can remove fillers, repair disfluencies, normalize formatting and restructure speech. Those are useful product behaviours but are not directly comparable to a literal transcript reference. A separate SMART/formatting evaluation may be added later.
 
 The API endpoint is provider-managed and does not expose an immutable downloadable checkpoint revision. The summary therefore records the API model alias, mode and request settings rather than pretending the model weights are pinned.
 
-## 3. Deliberate cost, credentials and data-transfer gates
+## 4. Cost, credentials and data-transfer gates
 
 This is an external hosted API comparator; requests may incur charges depending on the account tier and billing configuration. The adapter:
 - is excluded from the default local benchmark model list;
@@ -84,7 +82,7 @@ On PowerShell, set the environment variable with `$env:GEMINI_API_KEY="..."`.
 
 The 120-call pilot sends the selected public FLEURS audio to Google and may incur API charges depending on the account tier. Each clip is uploaded through the Files API and the adapter attempts immediate deletion after transcription; review the provider's current retention policy before running. Review Google's current API terms, data handling and billing before running. SOVEREIGN does not accept terms, create a billing account, or use credentials on the account holder's behalf.
 
-## 4. Reporting requirements
+## 5. Reporting requirements
 
 The optional adapter follows the official Interactions API pattern: upload audio with `client.files.upload`, pass an audio URI and MIME type to `client.interactions.create`, put `language_codes` and the verbatim mode under `generation_config.transcription_config`, and read `interaction.output_text`. See Google's current model and API documentation:
 - https://docs.cloud.google.com/gemini/platform/models/gemini/transcribe-1
@@ -103,7 +101,7 @@ FLEURS rows in this adapter do not provide reliable speaker IDs. Confidence inte
 
 Because Google's hosted model can change behind a provider-managed model alias, a result is a dated snapshot. Repeat the same matched audio and protocol on later dates before making longitudinal claims.
 
-## 5. Relationship to the open SOVEREIGN objective
+## 6. Relationship to the open SOVEREIGN objective
 
 Gemini Transcribe 1 is a quality reference, not a deployable SOVEREIGN component:
 - it has no downloadable open model weights;
@@ -113,7 +111,7 @@ Gemini Transcribe 1 is a quality reference, not a deployable SOVEREIGN component
 
 The open-model objective remains independent: train and release SOVEREIGN-owned model weights and a reproducible pipeline under clearly compatible data and model licenses, with a genuinely offline CPU path.
 
-## 6. Whisper Turbo diagnostic status
+## 7. Whisper Turbo diagnostic status
 
 A completed four-language FLEURS run (GitHub Actions run 52482683380) found:
 | Language | Pravega beam+LM WER | Whisper large-v3-turbo WER |
@@ -127,7 +125,7 @@ Whisper was evaluated on the same 30 Assamese, 30 Bengali and 30 Hindi clips. Th
 
 This unexpectedly poor result is a diagnostic finding, not a general conclusion about Whisper. The completed artifact did not retain reference/hypothesis text, so it does not yet establish whether the failure arose from prompt/tokenizer behaviour, decoding, output script or language normalization. The runner now records reference and hypothesis text alongside metrics (without audio) so the next opt-in benchmark can expose the failure mode. Do not promote this Whisper run as a teacher until the diagnostics are reviewed.
 
-## 7. Current decision
+## 8. Current decision
 
 1. Run the new Gemini comparison only after the account holder explicitly enables the paid API request and supplies a key.
 2. Inspect Whisper's per-clip text on a repeat run before changing prompts or rejecting the model family.
