@@ -1,0 +1,27 @@
+Environment: Python 3.13.5, pytest 9.0.2
+
+$ python -m py_compile app/*.py tests/*.py
+PASS
+
+$ python -m pytest -q
+......................                                                   [100%]
+22 passed in 0.43s
+
+$ python -m app.demo
+PASS: 8 scenario records; 12 schedule rows; 4 wait-list offers; no duplicate technician-slot keys.
+
+$ python -m app.live_demo --case success
+PASS (offline mode): complete service details collected before confirmation.
+
+$ python -m app.live_demo --case urgent
+PASS (offline mode): urgent human handoff.
+
+Browser smoke test (Chromium, local dashboard): PASS
+- Dashboard summary rendered
+- All five tabs switched
+- All eight required scenario controls rendered
+- Burning-smell case displayed urgent_human
+- Validation view rendered
+
+Offline-environment caveat:
+No outbound network/DNS; LangGraph, LangChain, langchain-openai, psycopg and pymongo unavailable. Docker not installed. Tests use deterministic offline execution and mocked database/model adapters. Actual dependency-backed graph compilation, provider-backed model calls, live database operations and hosted LangSmith traces are not claimed.
