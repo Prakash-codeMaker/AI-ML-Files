@@ -14,7 +14,7 @@ from pathlib import Path
 SHA40 = re.compile(r"^[0-9a-f]{40}$")
 REQUIRED_ARMS = {
     "frozen_base", "full_finetune", "lora_uniform",
-    "sumra_paper_method", "dama_paper_method", "prism_original",
+    "sumra_paper_method", "dama_inspired_omniasr", "dama_paper_method", "prism_original",
 }
 
 
@@ -48,7 +48,7 @@ def validate_matrix(matrix: dict) -> dict:
     if not isinstance(tolerance, (int, float)) or not 0 <= tolerance <= 0.25:
         errors.append("adapter budget relative tolerance must be in [0,0.25]")
     if set(budget.get("applies_to", [])) != {
-        "lora_uniform", "sumra_paper_method", "dama_paper_method", "prism_original"
+        "lora_uniform", "sumra_paper_method", "dama_inspired_omniasr", "prism_original"
     }:
         errors.append("the matched adapter budget must cover LoRA, DAMA and PRISM")
 
@@ -60,6 +60,40 @@ def validate_matrix(matrix: dict) -> dict:
     }
     if not required_ablations.issubset(configured_ablations):
         errors.append("PRISM reference protocol is missing one or more required ablations E03-E07")
+
+    # Verify the common OmniASR backbone and matched parameter-budget plan.
+    backbone = matrix.get("backbone", {})
+    adapter_plan = matrix.get("omniasr_adapter_plan", {})
+    if not adapter_plan:
+        errors.append("omniasr_adapter_plan is missing")
+    else:
+        if adapter_plan.get("model_id") != backbone.get("model_id"):
+            errors.append("OmniASR adapter plan model_id must match the common backbone")
+        if adapter_plan.get("model_revision") != backbone.get("revision"):
+            errors.append("OmniASR adapter plan revision must match the common backbone")
+        if adapter_plan.get("observed_transformer_blocks") != 24:
+            errors.append("OmniASR adapter plan must record the audited 24 transformer blocks")
+        if adapter_plan.get("observed_linear_modules") != 146:
+            errors.append("OmniASR adapter plan must record the audited 146 linear modules")
+        model_parameters = adapter_plan.get("loaded_parameter_count")
+        if not isinstance(model_parameters, int) or model_parameters <= 0:
+            errors.append("OmniASR adapter plan must include a positive loaded parameter count")
+        for schedule_name in ("uniform_matched_control", "dama_inspired_u_schedule"):
+            schedule = adapter_plan.get(schedule_name)
+            if not isinstance(schedule, dict):
+                errors.append(f"OmniASR adapter plan is missing {schedule_name}")
+                continue
+            sumra_count = schedule.get("sumra_trainable_parameters")
+            lora_count = schedule.get("lora_trainable_parameters")
+            if not isinstance(sumra_count, int) or not isinstance(lora_count, int):
+                errors.append(f"{schedule_name} must include integer SumRA and LoRA counts")
+            elif sumra_count != lora_count:
+                errors.append(f"{schedule_name} SumRA and LoRA parameter counts must match")
+            if isinstance(model_parameters, int) and model_parameters > 0:
+                reported = schedule.get("percentage_of_full_model")
+                actual = sumra_count / model_parameters * 100 if isinstance(sumra_count, int) else None
+                if not isinstance(reported, (int, float)) or actual is None or abs(reported - actual) > 1e-8:
+                    errors.append(f"{schedule_name} reported model percentage does not match its parameter count")
 
     if errors:
         return {
@@ -85,7 +119,6 @@ def validate_matrix(matrix: dict) -> dict:
     if matrix.get("split", {}).get("speaker_scope") not in {"global", "language"}:
         blockers.append("speaker scope is not explicitly selected after verifying ID semantics")
 
-    backbone = matrix.get("backbone", {})
     if not backbone.get("model_id"):
         blockers.append("one common backbone has not been selected for all compared arms")
     if not backbone.get("revision") or not SHA40.fullmatch(str(backbone.get("revision", ""))):
@@ -102,6 +135,10 @@ def validate_matrix(matrix: dict) -> dict:
     statuses = {a["id"]: a.get("status", "") for a in arms if isinstance(a, dict)}
     if statuses.get("sumra_paper_method") != "ready":
         blockers.append("SumRA component is not integrated/verified on the chosen backbone")
+    if statuses.get("dama_inspired_omniasr") != "ready":
+        blockers.append("DAMA-inspired OmniASR adapter injection/training is not yet verified")
+    if adapter_plan.get("status") != "verified_full_model_injection":
+        blockers.append("matched full-model OmniASR adapter injection/count verification is pending")
     if statuses.get("prism_original") != "ready":
         blockers.append("original PRISM implementation is unavailable or not verified")
     if statuses.get("dama_paper_method") != "ready":
