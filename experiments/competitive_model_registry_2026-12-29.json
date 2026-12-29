@@ -2430,10 +2430,14 @@
       "hours": "176:53:28",
       "segments": 77443,
       "speakers": 456,
-      "license": "LDC-IL commercial/non-commercial undertaking; not CC BY",
-      "access": "institutional request and physical media; no data acquired",
+      "license": "LDC-IL non-commercial/commercial undertaking; not CC BY. Confirm signed undertaking scope and source rights before use or redistribution.",
+      "access": "Manual institutional request; LDC-IL does not offer direct online audio download. Non-commercial route requires qualifying research-student/institution eligibility, student/employee ID, HOD letter, signed undertaking and physical media. No request or data acquisition has been initiated.",
       "url": "https://data.ldcil.org/bodo-raw-speech-corpus",
-      "decision": "potential 22-language training source; alignment and rights review required"
+      "decision": "potential low-resource scheduled-language source; no access, no training, no redistribution until eligible access and signed terms verified. Use source recording/speaker-level splits and document transcript/script alignment.",
+      "access_cost_note": "LDC-IL page lists ₹2,000 for 2–110 GB media and ₹4,500 above 110 GB; non-commercial route says ignore licence bill amount but physical media charges still appear in delivery section. Sending an own suitable encrypted drive may avoid media charges, but shipping/access costs and eligibility must be confirmed.",
+      "usage_mode": "research/non-commercial only unless separate commercial permission is explicitly granted",
+      "alignment_status": "raw_read_speech",
+      "verified_specs": "176:53:28 hours, 113 GB; Bodo field-recorded corpus. Audio/text alignment must be verified from documentation/sample before ASR use."
     },
     {
       "id": "ldcil-dogri-sentence",
@@ -2443,10 +2447,14 @@
       "hours": "08:32:54",
       "segments": 5039,
       "speakers": 61,
-      "license": "LDC-IL commercial/non-commercial undertaking; not CC BY",
-      "access": "institutional request and physical media; no data acquired",
+      "license": "LDC-IL non-commercial/commercial undertaking; not CC BY. Confirm signed undertaking scope and source rights before use or redistribution.",
+      "access": "Manual institutional request; LDC-IL does not offer direct online audio download. Non-commercial route requires qualifying research-student/institution eligibility, student/employee ID, HOD letter, signed undertaking and physical media. No request or data acquisition has been initiated.",
       "url": "https://data.ldcil.org/dogri-sentence-aligned-speech-corpus",
-      "decision": "sentence-aligned pilot candidate; rights review required"
+      "decision": "potential low-resource scheduled-language source; no access, no training, no redistribution until eligible access and signed terms verified. Use source recording/speaker-level splits and document transcript/script alignment.",
+      "access_cost_note": "LDC-IL page lists ₹2,000 for 2–110 GB media and ₹4,500 above 110 GB; non-commercial route says ignore licence bill amount but physical media charges still appear in delivery section. Sending an own suitable encrypted drive may avoid media charges, but shipping/access costs and eligibility must be confirmed.",
+      "usage_mode": "research/non-commercial only unless separate commercial permission is explicitly granted",
+      "alignment_status": "sentence_aligned",
+      "verified_specs": "8:32:54 hours; Devanagari transcript layer documented; preferable to raw 17h corpus for aligned ASR pilot."
     },
     {
       "id": "ldcil-kashmiri-raw",
@@ -2456,10 +2464,14 @@
       "hours": "28:10:07",
       "segments": 16380,
       "speakers": 150,
-      "license": "LDC-IL commercial/non-commercial undertaking; not CC BY",
-      "access": "institutional request and physical media; no data acquired",
+      "license": "LDC-IL non-commercial/commercial undertaking; not CC BY. Confirm signed undertaking scope and source rights before use or redistribution.",
+      "access": "Manual institutional request; LDC-IL does not offer direct online audio download. Non-commercial route requires qualifying research-student/institution eligibility, student/employee ID, HOD letter, signed undertaking and physical media. No request or data acquisition has been initiated.",
       "url": "https://data.ldcil.org/kashmiri-raw-speech-corpus",
-      "decision": "potential 22-language training source; annotation alignment inspection required"
+      "decision": "potential low-resource scheduled-language source; no access, no training, no redistribution until eligible access and signed terms verified. Use source recording/speaker-level splits and document transcript/script alignment.",
+      "access_cost_note": "LDC-IL page lists ₹2,000 for 2–110 GB media and ₹4,500 above 110 GB; non-commercial route says ignore licence bill amount but physical media charges still appear in delivery section. Sending an own suitable encrypted drive may avoid media charges, but shipping/access costs and eligibility must be confirmed.",
+      "usage_mode": "research/non-commercial only unless separate commercial permission is explicitly granted",
+      "alignment_status": "raw_read_speech",
+      "verified_specs": "28:10:07 hours; mixed word/sentence/text/date categories; alignment to be inspected."
     },
     {
       "id": "ldcil-konkani-sentence",
@@ -2469,10 +2481,14 @@
       "hours": "83:19:42",
       "segments": 34091,
       "speakers": 487,
-      "license": "LDC-IL commercial/non-commercial undertaking; not CC BY",
-      "access": "institutional request and physical media; no data acquired",
-      "url": "https://oap.ciil.org/konkani-sentence-aligned-speech-corpus",
-      "decision": "sentence-aligned multilingual script/variant pilot; rights review required"
+      "license": "LDC-IL non-commercial/commercial undertaking; not CC BY. Confirm signed undertaking scope and source rights before use or redistribution.",
+      "access": "Manual institutional request; LDC-IL does not offer direct online audio download. Non-commercial route requires qualifying research-student/institution eligibility, student/employee ID, HOD letter, signed undertaking and physical media. No request or data acquisition has been initiated.",
+      "url": "https://data.ldcil.org/konkani-sentence-aligned-speech-corpus",
+      "decision": "potential low-resource scheduled-language source; no access, no training, no redistribution until eligible access and signed terms verified. Use source recording/speaker-level splits and document transcript/script alignment.",
+      "access_cost_note": "LDC-IL page lists ₹2,000 for 2–110 GB media and ₹4,500 above 110 GB; non-commercial route says ignore licence bill amount but physical media charges still appear in delivery section. Sending an own suitable encrypted drive may avoid media charges, but shipping/access costs and eligibility must be confirmed.",
+      "usage_mode": "research/non-commercial only unless separate commercial permission is explicitly granted",
+      "alignment_status": "sentence_aligned",
+      "verified_specs": "83:19:42 hours; sentence-aligned corpus; separate multi-script variants require script metadata and no duplicate audio counting."
     },
     {
       "id": "ldcil-manipuri-sentence",
@@ -2482,10 +2498,14 @@
       "hours": "116:34:24",
       "segments": 60819,
       "speakers": 589,
-      "license": "LDC-IL commercial/non-commercial undertaking; not CC BY",
-      "access": "institutional request and physical media; no data acquired",
+      "license": "LDC-IL non-commercial/commercial undertaking; not CC BY. Confirm signed undertaking scope and source rights before use or redistribution.",
+      "access": "Manual institutional request; LDC-IL does not offer direct online audio download. Non-commercial route requires qualifying research-student/institution eligibility, student/employee ID, HOD letter, signed undertaking and physical media. No request or data acquisition has been initiated.",
       "url": "https://data.ldcil.org/manipuri-sentence-aligned-speech-corpus-meetei-mayek",
-      "decision": "sentence-aligned Meetei Mayek pilot candidate; rights review required"
+      "decision": "potential low-resource scheduled-language source; no access, no training, no redistribution until eligible access and signed terms verified. Use source recording/speaker-level splits and document transcript/script alignment.",
+      "access_cost_note": "LDC-IL page lists ₹2,000 for 2–110 GB media and ₹4,500 above 110 GB; non-commercial route says ignore licence bill amount but physical media charges still appear in delivery section. Sending an own suitable encrypted drive may avoid media charges, but shipping/access costs and eligibility must be confirmed.",
+      "usage_mode": "research/non-commercial only unless separate commercial permission is explicitly granted",
+      "alignment_status": "sentence_aligned",
+      "verified_specs": "116:34:24 hours; Meetei Mayek text layer; Bengali-script version uses the same audio and must not be counted as extra hours."
     },
     {
       "id": "ldcil-santali-raw",
@@ -2495,10 +2515,14 @@
       "hours": "50:58:13",
       "segments": 11844,
       "speakers": 60,
-      "license": "LDC-IL commercial/non-commercial undertaking; not CC BY",
-      "access": "institutional request and physical media; no data acquired",
+      "license": "LDC-IL non-commercial/commercial undertaking; not CC BY. Confirm signed undertaking scope and source rights before use or redistribution.",
+      "access": "Manual institutional request; LDC-IL does not offer direct online audio download. Non-commercial route requires qualifying research-student/institution eligibility, student/employee ID, HOD letter, signed undertaking and physical media. No request or data acquisition has been initiated.",
       "url": "https://data.ldcil.org/santali-raw-speech-corpus",
-      "decision": "2026 corpus; verify transcript/timestamp alignment and rights before use"
+      "decision": "potential low-resource scheduled-language source; no access, no training, no redistribution until eligible access and signed terms verified. Use source recording/speaker-level splits and document transcript/script alignment.",
+      "access_cost_note": "LDC-IL page lists ₹2,000 for 2–110 GB media and ₹4,500 above 110 GB; non-commercial route says ignore licence bill amount but physical media charges still appear in delivery section. Sending an own suitable encrypted drive may avoid media charges, but shipping/access costs and eligibility must be confirmed.",
+      "usage_mode": "research/non-commercial only unless separate commercial permission is explicitly granted",
+      "alignment_status": "raw_and_spontaneous",
+      "verified_specs": "50:58:13 hours; includes read and spontaneous prompts; transcript/text alignment must be inspected."
     },
     {
       "id": "ldcil-maithili-raw",
@@ -2513,10 +2537,85 @@
         "Bajjika",
         "Thethi"
       ],
-      "license": "LDC-IL commercial/non-commercial undertaking; not CC BY",
-      "access": "institutional request and physical media; no data acquired",
+      "license": "LDC-IL non-commercial/commercial undertaking; not CC BY. Confirm signed undertaking scope and source rights before use or redistribution.",
+      "access": "Manual institutional request; LDC-IL does not offer direct online audio download. Non-commercial route requires qualifying research-student/institution eligibility, student/employee ID, HOD letter, signed undertaking and physical media. No request or data acquisition has been initiated.",
       "url": "https://data.ldcil.org/maithili-raw-speech-corpus",
-      "decision": "alternative scheduled-language source for Maithili; LDC-IL terms/access and transcript alignment inspection required"
+      "decision": "potential low-resource scheduled-language source; no access, no training, no redistribution until eligible access and signed terms verified. Use source recording/speaker-level splits and document transcript/script alignment.",
+      "access_cost_note": "LDC-IL page lists ₹2,000 for 2–110 GB media and ₹4,500 above 110 GB; non-commercial route says ignore licence bill amount but physical media charges still appear in delivery section. Sending an own suitable encrypted drive may avoid media charges, but shipping/access costs and eligibility must be confirmed.",
+      "usage_mode": "research/non-commercial only unless separate commercial permission is explicitly granted",
+      "alignment_status": "raw_read_speech",
+      "verified_specs": "78:45:33 hours; Sotipura, Bajjika and Thethi dialects. Sentence/word categories exist; exact transcript alignment requires inspection."
+    },
+    {
+      "id": "sushrota-sanskrit-17h",
+      "dataset_id": "prathoshap/sushrota-sanskrit-asr-data",
+      "languages": [
+        "sa"
+      ],
+      "total_train_hours": 17.4,
+      "total_train_clips": 6438,
+      "declared_license": "CC-BY-4.0",
+      "sources": {
+        "scholar": {
+          "hours": 6.06,
+          "clips": 2139
+        },
+        "recitation_corpus": {
+          "hours": 7.59,
+          "clips": 2504
+        },
+        "flywheel": {
+          "hours": 1.73,
+          "clips": 1158,
+          "consent": "consented in-the-wild user recordings"
+        },
+        "tts_aug": {
+          "hours": 2,
+          "clips": 637,
+          "role": "synthetic augmentation; exclude from natural-speech primary track"
+        }
+      },
+      "recommended_primary_training_sources": [
+        "scholar",
+        "recitation_corpus",
+        "flywheel"
+      ],
+      "separate_augmentation_source": "tts_aug",
+      "heldout_split": {
+        "name": "in_the_wild_test",
+        "clips": 327,
+        "approx_hours": 2,
+        "role": "locked real-world Sanskrit test; never train or tune"
+      },
+      "fields": [
+        "audio",
+        "text",
+        "duration",
+        "source"
+      ],
+      "format": "16 kHz mono WAV, Devanagari transcripts",
+      "source_url": "https://huggingface.co/datasets/prathoshap/sushrota-sanskrit-asr-data",
+      "project_decision": "public CC-BY Sanskrit training source candidate; stream only human sources for primary natural-speech track, keep TTS augmentation separately tagged, and lock in_the_wild_test"
+    },
+    {
+      "id": "vedavani-sanskrit-vedic-asr",
+      "dataset_id": "sanganaka/Vedavani-Dataset",
+      "languages": [
+        "sa"
+      ],
+      "approximate_hours": 54,
+      "samples": 30779,
+      "split_counts": {
+        "train": 24623,
+        "validation": 3078,
+        "test": 3078
+      },
+      "content": "Rig Veda and Atharva Veda Vedic recitation; prosodic markers",
+      "declared_license": "Apache-2.0 on Hugging Face dataset card; source GitHub repo has no GitHub-recognised license field",
+      "source_url": "https://huggingface.co/datasets/sanganaka/Vedavani-Dataset",
+      "code_repository": "https://github.com/SujeetNlp/Vedavani",
+      "access": "Public Hugging Face dataset card and Google Drive data folder; dataset viewer currently fails due to a feature/schema mismatch, so custom CSV+WAV loader is required",
+      "project_decision": "candidate for separate Vedic-chant robustness/augmentation track after rights verification; preserve official train/validation/test; no pooling with ordinary Sanskrit speech"
     }
   ]
 }
