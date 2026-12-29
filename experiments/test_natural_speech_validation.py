@@ -46,7 +46,7 @@ class NaturalSpeechPilotTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             metadata, audio_dir = self._write_fixture(root)
-            samples, manifest = pilot.prepare_segments(metadata, audio_dir)
+            samples, manifest = pilot.prepare_segments(metadata, audio_dir.parent)
 
         self.assertEqual(set(samples), set(pilot.TARGET_LANGUAGES))
         for language in pilot.TARGET_LANGUAGES:
