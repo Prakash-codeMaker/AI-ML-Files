@@ -8,6 +8,8 @@ on:
       - "experiments/fleurs14_manifest_contract.py"
       - "experiments/prepare_fleurs14_manifest.py"
       - "experiments/test_fleurs14_manifest_contract.py"
+      - "experiments/train_fleurs14_hybrid_pilot.py"
+      - "experiments/test_train_fleurs14_hybrid_pilot.py"
       - ".github/workflows/sovereign-fleurs14-data-smoke.yml"
   workflow_dispatch:
 
@@ -48,32 +50,50 @@ jobs:
             --max-examples-per-language 2 \
             --output-root "$RUNNER_TEMP/sovereign-fleurs14" \
             --summary-json "$RUNNER_TEMP/fleurs14-train-smoke.json"
-      - name: Verify manifest language routing and no TEST source
+      - name: Materialize two VALIDATION examples per supported language (ephemeral only)
+        run: |
+          python experiments/prepare_fleurs14_manifest.py \
+            --split validation \
+            --max-examples-per-language 2 \
+            --output-root "$RUNNER_TEMP/sovereign-fleurs14" \
+            --summary-json "$RUNNER_TEMP/fleurs14-validation-smoke.json"
+      - name: Verify TRAIN and DEV manifests and no TEST source
         env:
-          SUMMARY_PATH: ${{ runner.temp }}/fleurs14-train-smoke.json
+          TRAIN_SUMMARY_PATH: ${{ runner.temp }}/fleurs14-train-smoke.json
+          VALIDATION_SUMMARY_PATH: ${{ runner.temp }}/fleurs14-validation-smoke.json
         run: |
           python - <<'PY'
           import json, os
           from pathlib import Path
-          data = json.loads(Path(os.environ["SUMMARY_PATH"]).read_text())
-          assert data["split"] == "train"
-          assert data["publisher_test_split_accessed"] is False
-          assert len(data["languages"]) == 14
-          assert data["total_examples"] == 28
-          for lang, record in data["languages"].items():
-              assert record["examples"] == 2, (lang, record)
-              manifest = Path(record["manifest"])
-              rows = [json.loads(line) for line in manifest.read_text(encoding="utf-8").splitlines() if line]
-              assert len(rows) == 2, (lang, len(rows))
-              for row in rows:
-                  assert {"audio_filepath", "duration", "text", "lang"}.issubset(row)
-                  assert row["lang"] == lang, (lang, row["lang"])
-                  assert row["source_split"] == "train"
-                  assert row["dataset_revision"] == data["revision"]
-                  assert Path(row["audio_filepath"]).is_file()
-                  assert row["audio_filepath"].endswith(".wav")
-                  assert row["duration"] > 0 and row["text"]
-          print({"languages": len(data["languages"]), "examples": data["total_examples"], "test_accessed": False, "manifest_audio_verified": True})
+          for split, env_key in (("train", "TRAIN_SUMMARY_PATH"), ("validation", "VALIDATION_SUMMARY_PATH")):
+              data = json.loads(Path(os.environ[env_key]).read_text())
+              assert data["split"] == split
+              assert data["publisher_test_split_accessed"] is False
+              assert len(data["languages"]) == 14
+              assert data["total_examples"] == 28
+              for lang, record in data["languages"].items():
+                  assert record["examples"] == 2, (split, lang, record)
+                  manifest = Path(record["manifest"])
+                  rows = [json.loads(line) for line in manifest.read_text(encoding="utf-8").splitlines() if line]
+                  assert len(rows) == 2, (split, lang, len(rows))
+                  for row in rows:
+                      assert {"audio_filepath", "duration", "text", "lang", "audio_sha256"}.issubset(row)
+                      assert row["lang"] == lang, (split, lang, row["lang"])
+                      assert row["source_split"] == split
+                      assert row["dataset_revision"] == data["revision"]
+                      assert Path(row["audio_filepath"]).is_file()
+                      assert row["audio_filepath"].endswith(".wav")
+                      assert row["duration"] > 0 and row["text"]
+              print({"split": split, "languages": len(data["languages"]), "examples": data["total_examples"], "test_accessed": False})
           PY
+      - name: Run guarded FLEURS14 NeMo training preflight only
+        run: |
+          python -m py_compile experiments/train_fleurs14_hybrid_pilot.py
+          python experiments/train_fleurs14_hybrid_pilot.py \
+            --train-manifest-dir "$RUNNER_TEMP/sovereign-fleurs14/manifests/train" \
+            --validation-manifest-dir "$RUNNER_TEMP/sovereign-fleurs14/manifests/validation" \
+            --audio-root "$RUNNER_TEMP/sovereign-fleurs14/audio" \
+            --output-dir "$RUNNER_TEMP/sovereign-fleurs14/preflight-output" \
+            --dry-run
       - name: Confirm ephemeral dataset/audio is not uploaded
-        run: echo "Training data smoke complete; no audio, transcripts, manifests, or dataset rows uploaded."
+        run: echo "Train/dev preflight complete; --dry-run only; no model, optimizer, GPU training, audio, transcripts, or manifests uploaded."
