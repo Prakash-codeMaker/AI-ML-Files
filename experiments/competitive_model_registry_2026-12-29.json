@@ -2499,6 +2499,24 @@
       "access": "institutional request and physical media; no data acquired",
       "url": "https://data.ldcil.org/santali-raw-speech-corpus",
       "decision": "2026 corpus; verify transcript/timestamp alignment and rights before use"
+    },
+    {
+      "id": "ldcil-maithili-raw",
+      "dataset_id": "LDC-IL Maithili Raw Speech Corpus",
+      "catalogue_id": "LDCIL-156",
+      "language": "mai",
+      "hours": "78:45:33",
+      "segments": 45198,
+      "speakers": 306,
+      "dialects": [
+        "Sotipura",
+        "Bajjika",
+        "Thethi"
+      ],
+      "license": "LDC-IL commercial/non-commercial undertaking; not CC BY",
+      "access": "institutional request and physical media; no data acquired",
+      "url": "https://data.ldcil.org/maithili-raw-speech-corpus",
+      "decision": "alternative scheduled-language source for Maithili; LDC-IL terms/access and transcript alignment inspection required"
     }
   ]
 }
