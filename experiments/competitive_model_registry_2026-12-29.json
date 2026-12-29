@@ -645,10 +645,10 @@
       ],
       "family": "Google Gemini Transcribe",
       "role": [
-        "commercial_frontier_indic_comparator",
+        "previous_generation_commercial_comparator",
         "external_reference_only"
       ],
-      "architecture": "Hosted audio-to-text model adapted from Gemini 3 Pro; provider-managed API",
+      "architecture": "Hosted audio-to-text model; provider-managed API",
       "parameters": null,
       "coverage": {
         "languages": 93,
@@ -703,7 +703,82 @@
         "https://deepmind.google/models/model-cards/gemini-transcribe-1/",
         "https://blog.google/innovation-and-ai/models-and-research/gemini-models/gemini-transcribe-1/"
       ],
-      "next_action": "After the account holder reviews current API billing, privacy and file-retention terms and explicitly enables the external API, compare on the exact same deterministic FLEURS clips as Pravega; report readiness labels, latency, paired sentence-group intervals and dated provider alias."
+      "next_action": "Retain only as a previous-generation secondary comparator; prioritize the current gemini-3.5-transcribe GA model for the primary frontier comparison."
+    },
+    {
+      "id": "gemini-3.5-transcribe",
+      "model_ids": [
+        "gemini-3.5-transcribe",
+        "gemini-3.5-transcribe-live"
+      ],
+      "family": "Google Gemini 3.5 Transcribe",
+      "role": [
+        "current_commercial_frontier_indic_comparator",
+        "external_reference_only"
+      ],
+      "architecture": "Hosted synchronous speech transcription model; separate Live streaming endpoint",
+      "parameters": null,
+      "coverage": {
+        "languages": "85+",
+        "detail": "The publisher language table lists Assamese as-IN (experimental), Bengali India bn-IN (experimental), Hindi hi-IN (supported), and Oriya/Odia or-IN (experimental)."
+      },
+      "outputs": [
+        "verbatim_transcript",
+        "smart_transcript",
+        "optional_word_timestamps",
+        "optional_speaker_diarization"
+      ],
+      "capabilities": [
+        "hosted_generate_content_api",
+        "live_streaming_endpoint",
+        "verbatim_and_smart_modes",
+        "language_hints",
+        "code_switching",
+        "custom_vocabulary",
+        "word_timestamps",
+        "speaker_diarization"
+      ],
+      "publisher_claims": {
+        "benchmark": "Google Cloud Gemini 3.5 Transcribe model documentation",
+        "result": "GA model for synchronous prerecorded audio transcription; separate Live endpoint for streaming; up to 15 minutes file processing (shorter feature-specific limits apply); 85+ language auto-detection",
+        "status": "publisher_documentation_not_independently_reproduced_by_SOVEREIGN"
+      },
+      "license": {
+        "declared": "Google Cloud hosted API terms",
+        "category": "proprietary_service",
+        "access": "Google Cloud GenAI API, Vertex AI enterprise client, pay-as-you-go",
+        "project_decision": "external comparator only; not open weights, offline runtime or default distillation teacher"
+      },
+      "pinned_revision": null,
+      "implemented_adapter": {
+        "runner": "experiments/run_fleurs_validation_four_language.py",
+        "status": "implemented_and_unit_tested; external API execution not yet run",
+        "model_id": "gemini-3.5-transcribe",
+        "api": "Google GenAI GenerateContent API",
+        "sdk": "google-genai>=3.8.0,<4",
+        "auth": "Google Cloud Application Default Credentials",
+        "required_environment_variables": [
+          "GOOGLE_CLOUD_PROJECT"
+        ],
+        "optional_environment_variables": {
+          "GOOGLE_CLOUD_LOCATION": "global"
+        },
+        "mode": "VERBATIM",
+        "language_codes": {
+          "Assamese": "as-IN",
+          "Bengali": "bn-IN",
+          "Hindi": "hi-IN",
+          "Odia": "or-IN"
+        },
+        "file_handling": "selected short FLEURS clips sent as inline audio bytes; no Files API upload",
+        "explicit_opt_in_flag": "--allow-gemini-api",
+        "requests_send_audio_to_provider": true
+      },
+      "source_urls": [
+        "https://docs.cloud.google.com/gemini/platform/models/gemini/3-5-transcribe",
+        "https://deepmind.google/models/model-cards/gemini-3-5-transcribe/"
+      ],
+      "next_action": "After Google Cloud project and ADC are configured and external API opt-in is passed, compare on the exact deterministic FLEURS validation clips as Pravega; report readiness labels, latency, paired sentence-group intervals and dated provider alias."
     }
   ],
   "required_protocol": [
