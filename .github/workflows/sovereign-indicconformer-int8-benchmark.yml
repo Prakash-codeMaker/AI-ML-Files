@@ -61,6 +61,10 @@ jobs:
             "lhotse>=1.30,<2" \
             "sherpa-onnx==1.13.0" \
             "onnxruntime>=1.20,<2"
+      - name: Compile and run ASR benchmark regression tests
+        run: |
+          python -m compileall -q sovereign_fast experiments/run_fleurs_validation_four_language.py
+          python -m unittest discover -s experiments -p 'test_fleurs_validation_four_language.py' -v
       - name: Validate requested sample size
         env:
           SAMPLE_COUNT: ${{ inputs.sample_count_per_language || '30' }}
@@ -83,7 +87,7 @@ jobs:
             --seed 20261229 \
             --threads 4 \
             --bootstrap-replicates 2000
-      - name: Upload metrics and transcript audit (no audio)
+      - name: Upload metrics evidence and per-clip prediction records
         if: always()
         uses: actions/upload-artifact@v4
         with:
