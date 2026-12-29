@@ -49,6 +49,14 @@ class IndicDiarBenchEvaluatorTests(unittest.TestCase):
         self.assertNotIn("reference", result)
         self.assertNotIn("hypothesis", result)
 
+    def test_cer_counts_extended_grapheme_clusters_not_code_points(self):
+        # A conjunct that spans several code points but forms one extended
+        # grapheme cluster. Against a one-cluster reference there is one CER
+        # unit and one substitution, not a multi-code-point count.
+        result = evaluator.score_pair("क्ष", "क")
+        self.assertEqual(result["cer_units"], 1)
+        self.assertEqual(result["cer_errors"], 1)
+
     def test_timestamps_are_numeric_seconds_and_fail_closed_otherwise(self):
         self.assertEqual(evaluator.parse_timestamp(1.25), 1.25)
         with self.assertRaisesRegex(ValueError, "must be numeric"):
