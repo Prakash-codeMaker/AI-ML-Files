@@ -183,6 +183,11 @@ class FleursValidationBenchmarkTests(unittest.TestCase):
                 threads=2,
                 bootstrap_replicates=100,
             )
+            prediction_path = Path(tmp) / "out" / "prediction_metrics.jsonl"
+            prediction_rows = [
+                json.loads(line)
+                for line in prediction_path.read_text(encoding="utf-8").splitlines()
+            ]
         self.assertEqual(load_whisper.call_count, 1)
         self.assertEqual(load_pravega.call_count, 4)
         self.assertEqual(len(calls), 6)
@@ -194,8 +199,6 @@ class FleursValidationBenchmarkTests(unittest.TestCase):
         comparison = result["paired_sentence_group_bootstrap"]["comparisons"]["whisper_large_v3_turbo"]
         self.assertEqual(comparison["shared_languages"], ["assamese", "bengali", "hindi"])
         self.assertIsNone(comparison["macro_improvement_percentage_points"])
-        prediction_path = Path(tmp) / "out" / "prediction_metrics.jsonl"
-        prediction_rows = [json.loads(line) for line in prediction_path.read_text(encoding="utf-8").splitlines()]
         self.assertTrue(prediction_rows)
         self.assertEqual(prediction_rows[0]["reference"], "sample transcript")
         self.assertEqual(prediction_rows[0]["hypothesis"], "sample transcript")
