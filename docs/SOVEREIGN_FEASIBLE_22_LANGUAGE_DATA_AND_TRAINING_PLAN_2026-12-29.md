@@ -306,3 +306,37 @@ Actions run [52558363069](https://github.com/Prakash-codeMaker/AI-ML-Files/actio
 The workflow's final verification passed: all 14 languages present, exactly two examples each, each manifest row uses the expected short `lang` key and pinned source revision, each referenced WAV exists, and every row is labelled `source_split=train`. The publisher `test` split was not accessed; no audio, transcripts, manifests or dataset rows were uploaded. This is a data plumbing smoke test—not a full 140-hour ingest, not model training and not an ASR quality result.
 
 Next: complete the stricter preflight checks (recompute audio SHA-256 and confine every file path to the staged audio root), then build a bounded larger train/validation sample for a real CUDA training experiment. Do not use FLEURS publisher `test` for tuning or selection.
+## Six-language coverage route: LDC-IL speech corpora
+
+An official LDC-IL catalogue audit identified primary speech corpora for all six scheduled languages missing from FLEURS14. These substantially reduce the data-coverage gap, but the resources are not currently in SOVEREIGN's possession and must not be treated as cleared training data.
+
+| Missing language | Candidate corpus | Published size | Notes |
+|---|---|---:|---|
+| Bodo | [Bodo Raw Speech Corpus, LDCIL-187](https://data.ldcil.org/bodo-raw-speech-corpus) | 176:53:28 h; 77,443 segments; 456 speakers | Regional/dialect metadata; inspect text alignment and source manifests. |
+| Dogri | [Dogri Sentence Aligned Speech Corpus, LDCIL-249](https://data.ldcil.org/dogri-sentence-aligned-speech-corpus) | 8:32:54 h; 5,039 segments; 61 speakers | WAV plus orthographically normalised Devanagari annotation; the raw corpus also reports 17:10:26 h / 12,036 segments. |
+| Kashmiri | [Kashmiri Raw Speech Corpus, LDCIL-224](https://data.ldcil.org/kashmiri-raw-speech-corpus) | 28:10:07 h; 16,380 segments; 150 speakers | Includes multiple linguistic content types and regional/social dialect descriptions. |
+| Konkani | [Konkani Sentence Aligned Speech Corpus, LDCIL-237](https://oap.ciil.org/konkani-sentence-aligned-speech-corpus) | 83:19:42 h; 34,091 segments; 487 speakers | Sentence-level WAV with phonetic and orthographic normalisation; multiple regional varieties. A raw corpus also reports 156:37:51 h / 72,938 segments / 504 speakers. |
+| Manipuri (Meitei) | [Manipuri Sentence Aligned Speech Corpus, LDCIL-260](https://data.ldcil.org/manipuri-sentence-aligned-speech-corpus-meetei-mayek) | 116:34:24 h; 60,819 segments; 589 speakers | Meetei Mayek script annotations. A raw corpus reports 156:28:32 h / 66,231 segments / 620 speakers. |
+| Santali | [Santali Raw Speech Corpus, LDCIL-419](https://data.ldcil.org/santali-raw-speech-corpus) | 50:58:13 h; 11,844 segments; 60 speakers | Newer 2026 catalogue release; includes read and spontaneous speech. Verify transcript timing/alignment in documentation before ASR staging. |
+
+### Licensing and acquisition gate — mandatory
+
+LDC-IL is not an open-download CC BY source. Its own FAQ/access pages describe:
+
+- A non-commercial research route for qualifying students and recognised academic/research institutions. Access is limited to the period of eligible institutional affiliation and **derivatives built under that non-commercial undertaking cannot be used commercially**. The application requires valid ID and an institutional letter forwarded by the Head of Department/competent authority.
+- A separate commercial route with commercial undertaking, registration and terms. Pricing/subsidies depend on eligibility and the requested corpora.
+- Speech corpora are generally distributed by physical media rather than direct download due to their size. The published access page lists approximate domestic media/shipping charges of ₹2,000 for 2–110 GB and ₹4,500 above 110 GB (verify current pricing before any order).
+- No LDC-IL account has been created, no undertaking has been signed, no data ordered, and no payment made by SOVEREIGN.
+
+Official policy pages: https://data.ldcil.org/faq and https://data.ldcil.org/accessing-data.
+
+### Feasible strategy
+
+1. Treat the six corpora as the intended 22-language coverage supplement, not as already available data.
+2. If a non-commercial academic research run is acceptable, an eligible institution can request access under the relevant undertaking; the resulting weights/data may not be used for a commercial SOVEREIGN service.
+3. If the goal includes eventual commercial deployment, obtain commercial rights before acquisition/training and keep all data/weights derived under each licence in a separately tracked lineage.
+4. Use the sentence-aligned versions for Dogri, Konkani and Manipuri initially. For Bodo, Kashmiri and Santali, inspect their documentation, transcription fields, timestamp semantics, and speaker IDs before writing a manifest adapter.
+5. Deduplicate across source datasets using audio hashes and split by speaker before any training. Keep the public Indic DiarBench test locked; it is not training data.
+6. Keep the FLEURS14 candidate and the multilingual 600M base as separate model assets until a lawful 22-language mixture has been assembled.
+
+Potential catalogue coverage is not the same as training coverage: the published counts must be verified from the delivered revision, annotation mapping and alignment documentation before use.
