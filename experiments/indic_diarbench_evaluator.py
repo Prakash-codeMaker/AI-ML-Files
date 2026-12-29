@@ -720,8 +720,8 @@ def paired_recording_bootstrap(
         results[candidate] = {
             "paired_turns": len(baseline_rows),
             "coverage_languages": sorted(baseline_groups),
-            "macro_improvement_pp_over_four_languages": (base_macro - cand_macro) * 100.0,
-            "macro_ci95_pp_over_four_languages": [
+            "macro_improvement_pp_over_covered_languages": (base_macro - cand_macro) * 100.0,
+            "macro_ci95_pp_over_covered_languages": [
                 percentile(macro_draws, 0.025),
                 percentile(macro_draws, 0.975),
             ],
@@ -958,6 +958,7 @@ def run_locked_evaluation(
     if bootstrap_replicates < 1000:
         raise ValueError("at least 1000 recording-cluster bootstrap replicates are required")
     verify_model_preflight(model_preflight_path, source_commit)
+    import torch
     output_dir = Path(output_dir)
     if output_dir.exists() and any(output_dir.iterdir()):
         raise FileExistsError("output directory must be empty")
@@ -1151,8 +1152,15 @@ def main() -> None:
             "status": result["status"],
             "test_clips_read": result["dataset"]["test_clips_read"],
             "languages": result["dataset"]["languages"],
-            "matched_turns": result["matched_crop_set"]["unique_crops"],
-            "model_names": sorted(result["metrics"]),
+            "eligible_turns": {
+                track: result["track_definitions"][track]["eligible_turns"]
+                for track in TRACK_NAMES
+            },
+            "matched_tracks": {
+                track: result["matched_crop_sets"][track]["matched"]
+                for track in TRACK_NAMES
+            },
+            "model_names": sorted(MODEL_SET),
             "artifact": str(args.out_dir / "summary.json"),
         }, indent=2))
 
