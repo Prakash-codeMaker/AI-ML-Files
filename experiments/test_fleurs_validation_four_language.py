@@ -422,6 +422,166 @@ class FleursValidationBenchmarkTests(unittest.TestCase):
         self.assertIsNone(comparison["macro_improvement_percentage_points"])
 
 
+    def test_sravaani15_gguf_loader_pins_model_and_selects_cpu_backend(self):
+        class FakeSession:
+            def __init__(self, threads):
+                self.threads = threads
+                self.closed = False
+
+            def close(self):
+                self.closed = True
+
+        class FakeModel:
+            def __init__(self, path, device):
+                self.path = path
+                self.device = device
+                self.session_args = None
+                self.closed = False
+
+            def session(self, n_threads):
+                self.session_args = n_threads
+                self.fake_session = FakeSession(n_threads)
+                return self.fake_session
+
+            def close(self):
+                self.closed = True
+
+        devices = [
+            SimpleNamespace(device_type="gpu", kind="cuda"),
+            SimpleNamespace(device_type="cpu", kind="cpu"),
+        ]
+        fake_cpp = SimpleNamespace(
+            backends=lambda: devices,
+            Model=FakeModel,
+            native_version=lambda: "0.6.0",
+            native_commit=lambda: "fcdf11ce",
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            model_path = Path(tmp) / bench.MODEL_SRAVAANI15_GGUF_FILE
+            model_path.write_bytes(b"fixture-gguf")
+            fake_hub = SimpleNamespace(hf_hub_download=lambda **_kwargs: str(model_path))
+            with patch.dict("sys.modules", {
+                "transcribe_cpp": fake_cpp,
+                "huggingface_hub": fake_hub,
+            }):
+                pack = bench._load_sravaani15_gguf(offline=True, threads=3)
+
+        self.assertEqual(pack["model"].path, str(model_path))
+        self.assertIs(pack["model"].device, devices[1])
+        self.assertEqual(pack["model"].session_args, 3)
+        self.assertEqual(pack["backend"], "cpu")
+        self.assertEqual(pack["library_version"], "0.6.0")
+        self.assertEqual(len(pack["model_sha256"]), 64)
+        self.assertEqual(bench.MODEL_SRAVAANI15_GGUF_ID, "RamanaS25/sravaani-1.5-gguf")
+        self.assertEqual(len(bench.MODEL_SRAVAANI15_GGUF_REVISION), 40)
+        self.assertEqual(bench.MODEL_SRAVAANI15_GGUF_FILE, "sravaani-1.5-Q8_0.gguf")
+
+    def test_sravaani15_gguf_inference_uses_native_mono_float32_pcm(self):
+        import numpy as np
+
+        class FakeSession:
+            def __init__(self):
+                self.audio = None
+
+            def run(self, audio):
+                self.audio = audio
+                return SimpleNamespace(text="ନମସ୍କାର")
+
+        session = FakeSession()
+        hypothesis, elapsed = bench._transcribe_sravaani15_gguf(
+            {"session": session}, np.zeros(16000, dtype=np.float64)
+        )
+        self.assertEqual(hypothesis, "ନମସ୍କାର")
+        self.assertEqual(session.audio.dtype, np.float32)
+        self.assertEqual(session.audio.ndim, 1)
+        self.assertEqual(session.audio.shape[0], 16000)
+        self.assertGreaterEqual(elapsed, 0.0)
+        with self.assertRaisesRegex(ValueError, "mono"):
+            bench._transcribe_sravaani15_gguf(
+                {"session": session}, np.zeros((2, 16000), dtype=np.float32)
+            )
+
+    def test_sravaani15_gguf_runner_covers_all_four_target_languages(self):
+        import numpy as np
+
+        class FakeTorch:
+            @staticmethod
+            def set_num_threads(_value):
+                return None
+
+            @staticmethod
+            def set_num_interop_threads(_value):
+                return None
+
+        class FakeClosable:
+            def __init__(self):
+                self.closed = False
+
+            def close(self):
+                self.closed = True
+
+        samples = {
+            info["name"]: [
+                {
+                    "id": i,
+                    "transcription": "sample transcript",
+                    "audio": {"bytes": f"{info['name']}-{i}".encode()},
+                }
+                for i in range(2)
+            ]
+            for info in bench.LANGUAGES.values()
+        }
+        calls = []
+        pack = {
+            "model": FakeClosable(), "session": FakeClosable(),
+            "model_path": "/tmp/sravaani.gguf", "model_sha256": "a" * 64,
+            "backend": "cpu", "library_version": "0.6.0", "library_commit": "abc",
+        }
+
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.dict("sys.modules", {"torch": FakeTorch, "soundfile": SimpleNamespace()}),
+            patch.object(bench, "audio_to_array", return_value=np.zeros(16000, dtype=np.float32)),
+            patch.object(bench, "transcribe_one", return_value=("sample transcript", 0.1, None)),
+            patch.object(bench, "load_pravega", return_value=(object(), "local")) as load_pravega,
+            patch.object(bench, "_load_sravaani15_gguf", return_value=pack) as load_gguf,
+            patch.object(
+                bench, "_transcribe_sravaani15_gguf",
+                side_effect=lambda _pack, _audio: calls.append(1) or ("sample transcript", 0.1),
+            ),
+        ):
+            result = bench.run_benchmark(
+                samples,
+                {language: 2 for language in samples},
+                Path(tmp) / "out",
+                ["pravega_beam", "sravaani15_gguf_q8"],
+                sample_count=2,
+                seed=20261229,
+                threads=2,
+                bootstrap_replicates=100,
+            )
+
+        self.assertEqual(load_pravega.call_count, 4)
+        load_gguf.assert_called_once_with(False, 2)
+        self.assertEqual(len(calls), 8)
+        metrics = result["metrics"]["sravaani15_gguf_q8"]
+        self.assertTrue(metrics["coverage_complete"])
+        self.assertEqual(metrics["coverage_languages"], [
+            "assamese", "bengali", "hindi", "odia"
+        ])
+        self.assertEqual(metrics["macro_WER"], 0.0)
+        comparison = result["paired_sentence_group_bootstrap"]["comparisons"]["sravaani15_gguf_q8"]
+        self.assertEqual(comparison["shared_languages"], [
+            "assamese", "bengali", "hindi", "odia"
+        ])
+        self.assertEqual(
+            result["model_runtime_details"]["sravaani15_gguf_q8"]["model_file_sha256"],
+            "a" * 64,
+        )
+        self.assertTrue(pack["session"].closed)
+        self.assertTrue(pack["model"].closed)
+
+
     def test_partial_coverage_has_only_shared_language_comparison(self):
         baseline, candidate = [], []
         for language in bench.LANGUAGES.values():

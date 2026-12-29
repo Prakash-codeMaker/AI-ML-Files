@@ -47,6 +47,17 @@ INDICCONFORMER_LANGUAGE_CODES = {
     "assamese": "as", "bengali": "bn", "hindi": "hi", "odia": "or",
 }
 INDICCONFORMER_REQUIRED_LANGUAGE_CODES = tuple(INDICCONFORMER_LANGUAGE_CODES.values())
+# Public Q8_0 GGUF conversion of SraVaani 1.5, pinned to an immutable commit.
+MODEL_SRAVAANI15_GGUF_ID = "RamanaS25/sravaani-1.5-gguf"
+MODEL_SRAVAANI15_GGUF_REVISION = "5cae75a8747d22c965dea4904f47139318612228"
+MODEL_SRAVAANI15_GGUF_FILE = "sravaani-1.5-Q8_0.gguf"
+SRAVAANI15_GGUF_SCHEDULED_LANGUAGE_CODES = (
+    "as", "bn", "brx", "doi", "gu", "hi", "kn", "ks", "kok", "mai", "ml",
+    "mni", "mr", "ne", "or", "pa", "sa", "sat", "sd", "ta", "te", "ur",
+)
+SRAVAANI15_GGUF_TARGET_LANGUAGE_CODES = {
+    "assamese": "as", "bengali": "bn", "hindi": "hi", "odia": "or",
+}
 MODEL_GEMINI_ID = "gemini-transcribe-1"
 GEMINI_LANGUAGE_CODES = {
     "assamese": "as-IN",
@@ -88,6 +99,7 @@ MODEL_NAMES = (
     "pravega_beam", "sravaani_int8", "omniasr_ctc_300m_v2",
     "whisper_large_v3_turbo", "vakya_hima_asr", "gemini_transcribe_1",
     "indicconformer_int8_ctc", "indicconformer_int8_rnnt",
+    "sravaani15_gguf_q8",
 )
 DEFAULT_MODEL_NAMES = (
     "pravega_beam", "sravaani_int8", "omniasr_ctc_300m_v2",
@@ -568,6 +580,60 @@ def _transcribe_indicconformer_int8(model, audio, language: str, decoding: str):
     return str(hypothesis), time.perf_counter() - started
 
 
+def _load_sravaani15_gguf(offline: bool, threads: int):
+    """Load the pinned Q8_0 SraVaani GGUF using an explicitly selected CPU backend."""
+    from huggingface_hub import hf_hub_download
+    import transcribe_cpp
+
+    model_path = Path(hf_hub_download(
+        repo_id=MODEL_SRAVAANI15_GGUF_ID,
+        filename=MODEL_SRAVAANI15_GGUF_FILE,
+        revision=MODEL_SRAVAANI15_GGUF_REVISION,
+        repo_type="model",
+        local_files_only=offline,
+    ))
+    cpu_devices = [
+        device for device in transcribe_cpp.backends()
+        if getattr(device, "device_type", None) == "cpu"
+    ]
+    if not cpu_devices:
+        raise RuntimeError("transcribe.cpp did not expose an available CPU backend")
+    model = transcribe_cpp.Model(str(model_path), device=cpu_devices[0])
+    try:
+        session = model.session(n_threads=threads)
+    except Exception:
+        model.close()
+        raise
+
+    digest = hashlib.sha256()
+    with model_path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return {
+        "model": model,
+        "session": session,
+        "model_path": str(model_path),
+        "model_sha256": digest.hexdigest(),
+        "backend": str(cpu_devices[0].kind),
+        "library_version": str(transcribe_cpp.native_version()),
+        "library_commit": str(transcribe_cpp.native_commit()),
+    }
+
+
+def _transcribe_sravaani15_gguf(model_pack, audio):
+    """Transcribe mono 16 kHz PCM with SraVaani GGUF automatic language detection."""
+    import numpy as np
+
+    audio_array = np.ascontiguousarray(np.asarray(audio, dtype=np.float32))
+    if audio_array.ndim != 1:
+        raise ValueError("SraVaani GGUF expects mono one-dimensional audio")
+    if audio_array.size == 0 or not np.isfinite(audio_array).all():
+        raise ValueError("SraVaani GGUF audio must be non-empty and finite")
+    started = time.perf_counter()
+    result = model_pack["session"].run(audio_array)
+    return str(result.text).strip(), time.perf_counter() - started
+
+
 def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, *, sample_count, seed,
                   threads=4, offline=False, bootstrap_replicates=2000,
                   allow_gemma_derived_vakya=False, allow_gemini_api=False):
@@ -625,12 +691,13 @@ def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, 
 
     scored = {model: [] for model in models}
     model_load_seconds = defaultdict(dict)
+    model_runtime_details = {}
     prediction_path = output_dir / "prediction_metrics.jsonl"
     handle = prediction_path.open("w", encoding="utf-8")
     try:
         for name in models:
             if name in {"omniasr_ctc_300m_v2", "whisper_large_v3_turbo", "vakya_hima_asr", "gemini_transcribe_1",
-                        "indicconformer_int8_ctc", "indicconformer_int8_rnnt"}:
+                        "indicconformer_int8_ctc", "indicconformer_int8_rnnt", "sravaani15_gguf_q8"}:
                 started = time.perf_counter()
                 if name == "omniasr_ctc_300m_v2":
                     model_pack = _load_omniasr(offline)
@@ -640,9 +707,20 @@ def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, 
                     model_pack = _load_vakya(offline)
                 elif name in {"indicconformer_int8_ctc", "indicconformer_int8_rnnt"}:
                     model_pack = _load_indicconformer_int8(offline)
+                elif name == "sravaani15_gguf_q8":
+                    model_pack = _load_sravaani15_gguf(offline, threads)
                 else:
                     model_pack = _load_gemini()
                 model_load_seconds[name]["all_languages"] = time.perf_counter() - started
+                if name == "sravaani15_gguf_q8":
+                    model_runtime_details[name] = {
+                        "model_path": model_pack["model_path"],
+                        "model_file_sha256": model_pack["model_sha256"],
+                        "backend": model_pack["backend"],
+                        "transcribe_cpp_version": model_pack["library_version"],
+                        "transcribe_cpp_commit": model_pack["library_commit"],
+                        "threads": threads,
+                    }
                 for language, items in samples.items():
                     if name == "whisper_large_v3_turbo" and language not in WHISPER_LANGUAGE_PROMPTS:
                         continue
@@ -661,6 +739,10 @@ def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, 
                             decoding = "ctc" if name.endswith("_ctc") else "rnnt"
                             hypothesis, elapsed = _transcribe_indicconformer_int8(
                                 model_pack, item["audio"], language, decoding,
+                            )
+                        elif name == "sravaani15_gguf_q8":
+                            hypothesis, elapsed = _transcribe_sravaani15_gguf(
+                                model_pack, item["audio"],
                             )
                         else:
                             hypothesis, elapsed = _transcribe_gemini(
@@ -682,6 +764,9 @@ def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, 
                             "reference": item["reference"], "hypothesis": hypothesis, **counts,
                             "latency_seconds": elapsed, "audio_seconds": item["audio_seconds"],
                         }) + "\n")
+                if name == "sravaani15_gguf_q8":
+                    model_pack["session"].close()
+                    model_pack["model"].close()
                 del model_pack
                 continue
 
@@ -746,9 +831,22 @@ def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, 
             "gemini_transcribe_1": MODEL_GEMINI_ID + " (provider-managed API alias; no downloadable revision)",
             "indicconformer_int8_ctc": MODEL_INDICCONFORMER_REVISION,
             "indicconformer_int8_rnnt": MODEL_INDICCONFORMER_REVISION,
+            "sravaani15_gguf_q8": MODEL_SRAVAANI15_GGUF_REVISION,
         },
         "models": models, "metrics": metrics,
+        "model_runtime_details": model_runtime_details,
         "model_source_details": {
+            "sravaani15_gguf_q8": {
+                "repo_id": MODEL_SRAVAANI15_GGUF_ID,
+                "revision": MODEL_SRAVAANI15_GGUF_REVISION,
+                "filename": MODEL_SRAVAANI15_GGUF_FILE,
+                "quantization": "GGUF Q8_0",
+                "source_model": "ARTPARK-IISc/SraVaani-1.5",
+                "license_metadata": "MIT metadata on the public conversion and official source; preserve ARTPARK-IISc attribution",
+                "language_detection": "automatic; no per-clip language argument",
+                "tested_target_languages": sorted(SRAVAANI15_GGUF_TARGET_LANGUAGE_CODES),
+                "model_file_sha256": model_runtime_details.get("sravaani15_gguf_q8", {}).get("model_file_sha256"),
+            } if "sravaani15_gguf_q8" in models else None,
             "sravaani_int8": {
                 "repo_id": "blackorbs/sravaani-1.5-sherpa-onnx",
                 "revision": SRAVAANI_REV,
@@ -790,6 +888,20 @@ def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, 
             } if "gemini_transcribe_1" in models else None,
         },
         "model_language_coverage": {
+            "sravaani15_gguf_q8": {
+                "scheduled_language_codes_declared_by_conversion": list(
+                    SRAVAANI15_GGUF_SCHEDULED_LANGUAGE_CODES
+                ),
+                "tested_target_languages": sorted(SRAVAANI15_GGUF_TARGET_LANGUAGE_CODES),
+                "tested_target_language_codes": SRAVAANI15_GGUF_TARGET_LANGUAGE_CODES,
+                "coverage_complete": True,
+                "language_detection": "automatic",
+                "limitations_from_conversion_card": [
+                    "punctuation and capitalization are not emitted",
+                    "Urdu and Kashmiri may be rendered in Devanagari in this port",
+                    "longer audio may use local attention and differ from the original implementation",
+                ],
+            } if "sravaani15_gguf_q8" in models else None,
             "sravaani_int8": {
                 "supported_languages": sorted(SRAVAANI_LANGUAGES),
                 "tested_target_languages": sorted(
