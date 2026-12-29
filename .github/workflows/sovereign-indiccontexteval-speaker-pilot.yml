@@ -32,8 +32,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 180
     env:
-      OMP_NUM_THREADS: "4"
-      MKL_NUM_THREADS: "4"
+      OMP_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
       CUDA_VISIBLE_DEVICES: ""
       HF_HUB_DISABLE_TELEMETRY: 1
       TOKENIZERS_PARALLELISM: "false"
@@ -137,7 +137,7 @@ jobs:
             --out-dir /tmp/sovereign-indiccontexteval-speaker-pilot \
             --models pravega_beam indicconformer_int8_ctc indicconformer_int8_rnnt sravaani15_gguf_q8 \
             --max-speakers-per-language "$MAX_SPEAKERS" \
-            --threads 4 \
+            --threads 1 \
             --bootstrap-replicates 2000 \
             --seed 20261229
       - name: Upload speaker-private metrics and provenance
