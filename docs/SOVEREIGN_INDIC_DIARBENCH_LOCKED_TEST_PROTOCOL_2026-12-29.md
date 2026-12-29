@@ -36,17 +36,19 @@ The pinned revision includes these four language test Parquet files:
 - Hindi: approximately 1.22 GB.
 - Odia: approximately 356 MB.
 
-The four compressed Parquet shards total approximately 3.12 GB. The preflight uses streaming iteration and reads no more than three metadata rows per language by default. It sets the Audio feature to `decode=False`, and its artifact contains only schema names, counts and validation diagnostics.
+The four compressed Parquet shards total approximately 3.12 GB. A metadata-only preflight inspected the four target Parquet footers with HTTP range reads. It did not iterate rows, download audio payloads or read transcript values. The footer reports Assamese 27 rows / 4 row groups, Bengali 104 / 11, Hindi 94 / 10, and Odia 48 / 7: **273 test clips across four Parquet files and 32 row groups**.
 
-The repository README at the pinned revision declares one `test` split per language configuration. Preserve the exact dataset ID, commit SHA, language config names, split, license and source attribution in every result.
+The verified Arrow schema is `audio: struct<bytes: binary, path: string>`; and `annotated_transcript: list<struct<speaker_id: string, transcript: string, start_time: double, end_time: double>>`, alongside `recording_id`, `language`, `dataset_type`, `sample_id`, `num_speakers`, `num_segments`, and `duration_seconds`. The time units/values themselves have not been inspected in the preflight; the frozen evaluator requires numeric seconds and will fail closed on incompatible values.
+
+The repository README at the pinned revision declares one `test` split per language configuration. Preserve the exact dataset ID, commit SHA, language config names, split, license and source attribution in every result. This test is public and is a SOVEREIGN-held-out release check, not a secret or globally uncontaminated benchmark.
 
 ## Evaluation contract — do not weaken
 
 1. **Locked test only.** No training, fine-tuning, pseudo-labelling, calibration, prompt selection, decoding changes, threshold choice or route selection may use these test rows. Freeze the model revisions, language mappings, normalization, decoding settings and primary metric before launching the ASR evaluation. The test is a one-time external estimate, not a development set.
 2. **Recording-level grouping.** Use `recording_id` as the paired sampling and bootstrap cluster. Never treat clips from one source recording as independent. Preserve the three `dataset_type` strata separately. Do not infer source identity from `sample_id`.
-3. **Audio and annotation preflight.** Verify that `audio` is readable 16 kHz mono, `duration_seconds` matches the waveform within a documented tolerance, transcript turns have numeric or parseable `start_time` and `end_time`, and turn intervals lie within the clip. Confirm actual transcript keys and whether both native-script and normalized reference forms are present before selecting the reference field. The README documents both native-script and normalized transcription conventions; do not assume a second field name until the actual row is inspected.
-4. **ASR-only primary track.** Current SOVEREIGN recognizers return text only and do not produce speaker labels. Therefore the initial evaluation may report turn-crop WER/CER only, with oracle reference turn boundaries. It must not claim DER, cpWER or WDER, which require diarization/speaker-attribution output.
-5. **Overlap handling.** For the primary turn-crop track, exclude turns whose interval overlaps another speaker's turn. Where speaker identity is absent or ambiguous, treat any overlapping annotation interval as an overlap risk and exclude it from the primary score. Report counts and audio duration excluded for overlap. Keep overlap-heavy samples as a separately described stress set; do not combine them with the clean-turn WER until a defensible multi-speaker scoring method exists.
+3. **Audio and annotation contract.** Decode the encoded audio, downmix to mono and resample to 16 kHz. Verify that waveform duration agrees with `duration_seconds` within the documented tolerance. The nested segment contract is `speaker_id`, `transcript`, numeric `start_time`, and numeric `end_time`; fail closed for missing labels, empty text, non-finite times or invalid bounds. Preserve all annotated words, including English parenthetical material; do not transliterate.
+4. **Track A — non-overlapping ASR (primary).** Score turns that do not overlap a different speaker's turn. Crop each with a fixed **150 ms context margin on each side**, clipped to the clip bounds. Report native/mixed-script per-language macro/micro WER and CER, plus per-condition slices and coverage.
+5. **Track B — overlap robustness (separate stress track).** Score turns that do overlap another speaker using the same 150 ms crop policy. Report this separately and never mix it into Track A's primary WER/CER.
 6. **No synthetic diarization.** Do not invent speaker labels, globally join speaker IDs across recordings, or claim speaker-attributed transcription from a text-only recognizer. For in-the-wild, do not use local speaker labels as cross-recording identities.
 7. **Matched audio.** All candidate models must process exactly the same retained turn crops, with the same sample-rate, channel, boundary and normalization policy. Store a waveform hash for each crop and assert exact equality of crop sets across models.
 8. **Metrics.** Report per-language and per-condition WER/CER; macro and micro aggregates only for the languages/conditions actually covered; paired confidence intervals clustered by recording within language and condition; segment count; unique recording clusters; overlap exclusion counts; model load time; p50/p90 latency; mean RTF; peak RSS where available; CPU provider and thread count. Never fill a missing language/condition with zero.
@@ -55,12 +57,14 @@ The repository README at the pinned revision declares one `test` split per langu
 
 ## Candidates to freeze for the first matched pass
 
-- Pravega v1 beam + LM (current conservative full-context baseline).
-- IndicConformer-600M public INT8 ONNX CTC.
-- IndicConformer-600M public INT8 ONNX RNNT.
-- SraVaani 1.5 community Q8_0 GGUF (speed/quality comparator, not an accuracy-leading expectation).
+The first runnable local CPU matrix implemented in `experiments/indic_diarbench_evaluator.py` is deliberately narrower:
 
-All model revisions and runtime commits must be copied from the competitive registry and pinned before the benchmark is dispatched. Each candidate must run offline after its public model files are cached. No hosted API, paid inference endpoint or gated checkpoint is involved in this protocol.
+- Pravega v1 beam + LM (`dheeyantra/pravega-streaming-asr-v1`, pinned revision in the evaluator).
+- IndicConformer-600M third-party public INT8 ONNX CTC and RNNT export (`yashwork-byte/indic-conformer-600m-int8-onnx`, pinned revision in the evaluator).
+
+This is **not** the official gated SraVaani checkpoint, the original official IndicConformer NeMo checkpoint, or a full reproduction of the publisher comparator matrix. SraVaani Q8_0, Saaras/Gemini APIs and other systems are not included in this first pass. Do not label the third-party ONNX export as an official checkpoint. The exact repository IDs/revisions are recorded in the evaluator and competitive registry.
+
+All local candidates must pass the synthetic-silence model-cache preflight, then run offline after assets are cached. No hosted API, paid inference endpoint or gated checkpoint is involved in this first pass.
 
 ## Preflight implementation
 
@@ -73,7 +77,17 @@ All model revisions and runtime commits must be copied from the competitive regi
 - Successful preflight: [GitHub Actions run 52566974313](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52566974313), artifact `18163564528`. All 22 language configs expose only a `test` split. The four target Parquet footers were checked using HTTP range reads; **zero row batches, audio payloads or transcript values were read**. All 12 synthetic unit tests passed.
 - Target shard metadata from Parquet footers: Assamese 27 rows / 4 row groups; Bengali 104 / 11; Hindi 94 / 10; Odia 48 / 7. Total: **273 test clips across four Parquet files and 32 row groups**. These are footer counts, not row contents.
 - Confirmed top-level Arrow fields: `audio`, `recording_id`, `language`, `annotated_transcript`, `dataset_type`, `sample_id`, `num_speakers`, `num_segments`, `duration_seconds`. The audio field is `struct<bytes: binary, path: string>`; the transcript field is `list<struct<speaker_id: string, transcript: string, start_time: double, end_time: double>>`. The actual annotation/time values have not been read.
-- This preflight is complete. It confirms only schema and split declarations; evaluator correctness, crop alignment and ASR quality remain untested.
+- This preflight is complete. It confirms only config/split declarations and Parquet schema metadata; it does not verify waveform contents, row annotation values, crop alignment or ASR quality.
+
+## Frozen evaluator implementation and execution gate
+
+- Shared contract: `experiments/indic_diarbench_contract.py`; evaluator: `experiments/indic_diarbench_evaluator.py`; synthetic tests: `experiments/test_indic_diarbench_evaluator.py`.
+- Track A and Track B use fixed 150 ms context padding, the same decoding/sample-rate policy, and identical crop hashes across candidates. Track B is always reported separately.
+- The recording-cluster bootstrap resamples complete `recording_id` groups within language. All rows and all acoustic conditions from a selected recording remain together in each resample.
+- The model preflight must run first and smoke-test every frozen backend on synthetic silence. Its manifest binds the model revisions, dataset revision, source commit and evaluator-script SHA-256. The locked evaluation requires that exact manifest and runs model loading offline.
+- Synthetic evaluator CI is isolated from the dataset: it uses generated waveforms/turn fixtures only. The official locked evaluator is a separate manual-only workflow, `.github/workflows/sovereign-indic-diarbench-locked-evaluation.yml`, and requires the explicit `RUN_ONCE` input. Do not start it until the evaluator tests and model preflight have passed and the account holder intentionally authorizes opening the publisher TEST rows.
+- The evaluator writes only one aggregate `summary.json`; it does not export audio, transcripts, hypotheses, sample IDs, recording IDs, speaker IDs or demographics. It reports Track A, Track B, per-language/per-condition WER/CER, recording-cluster intervals, model-load time, latency, RTF and peak RSS.
+- The first pass is ASR-only and cannot claim DER, cpWER or WDER. No default CLI route is changed using these public test results.
 
 ## Decision rule
 
