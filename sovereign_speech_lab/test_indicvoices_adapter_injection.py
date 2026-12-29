@@ -4,7 +4,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
-fromomn ia sr_adapter_injection import (
+from omniasr_adapter_injection import (
     expected_trainable_parameters,
     layer_rank,
 )
