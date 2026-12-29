@@ -42,15 +42,18 @@ jobs:
           import json
           from pathlib import Path
 
-          path = Path("experiments/kaggle_free_gpu_fleurs14_600m_smoke.ipynb")
-          notebook = json.loads(path.read_text(encoding="utf-8"))
-          assert notebook["nbformat"] == 4
-          code_cells = [cell for cell in notebook["cells"] if cell.get("cell_type") == "code"]
-          for index, cell in enumerate(code_cells):
-              source = "".join(cell.get("source", []))
-              compile(source, f"{path}::cell-{index}", "exec")
-          print({"notebook": str(path), "code_cells_validated": len(code_cells), "json": "valid"})
-          PY
+          for path in (
+              Path("experiments/kaggle_free_gpu_fleurs14_600m_smoke.ipynb"),
+              Path("experiments/portable_gpu_fleurs14_600m_smoke.ipynb"),
+          ):
+              notebook = json.loads(path.read_text(encoding="utf-8"))
+              assert notebook["nbformat"] == 4
+              code_cells = [cell for cell in notebook["cells"] if cell.get("cell_type") == "code"]
+              for index, cell in enumerate(code_cells):
+                  source = "".join(cell.get("source", []))
+                  compile(source, f"{path}::cell-{index}", "exec")
+              print({"notebook": str(path), "code_cells_validated": len(code_cells), "json": "valid"})
+
       - name: Confirm this workflow never trains
         run: echo "Preflight tests only. No checkpoint, dataset audio, GPU, or training job is accessed."
 
