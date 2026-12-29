@@ -26,6 +26,10 @@ jobs:
     steps:
       - name: Checkout isolated research branch
         uses: actions/checkout@v4
+      - name: Record immutable source revision
+        run: |
+          printf 'source_commit=%s\n' "$GITHUB_SHA"
+          printf 'branch=%s\n' "$GITHUB_REF_NAME"
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
