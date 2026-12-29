@@ -559,7 +559,7 @@ The shared contract, evaluator and synthetic tests are implemented:
 
 The evaluator implements two distinct scoring tracks. Track A is the primary non-overlapping ASR track, with 150 ms context padding. Track B scores cross-speaker-overlapping turns as a separate stress test; it is never pooled into Track A. Both tracks use matched crop hashes, per-language/per-condition aggregates and paired recording-cluster bootstrap intervals. The first runnable model matrix is Pravega beam+LM plus the third-party public IndicConformer INT8 ONNX CTC/RNNT export; this is not the official NeMo checkpoint or a complete publisher comparator matrix.
 
-**Synthetic-only CI passed** in [Actions run 52573243547](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52573243547): compilation, 19 synthetic tests and the no-dataset/no-model-network guard. Audio crops now use a temporary disk spool and are loaded one at a time, with cleanup on success or failure. The separate synthetic-silence model-cache preflight has not yet run. Publisher TEST rows remain unopened.
+**Synthetic-only CI passed** in [Actions run 52575114432](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52575114432): compilation, 20 synthetic tests (including Unicode extended-grapheme CER) and the no-dataset/no-model-network guard. Audio crops use a temporary disk spool and one-crop-at-a-time inference, with cleanup on success or failure. The CPU-only synthetic-silence model-cache preflight is running in [Actions run 52575295100](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52575295100). Publisher TEST rows remain unopened.
 
 ## Current strategic priority
 
