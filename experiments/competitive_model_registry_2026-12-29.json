@@ -1020,7 +1020,29 @@
         },
         "interpretation": "Both heads have better four-language macro WER point estimates than Pravega with 1.9-2.9x lower mean RTF on this sample, but paired intervals cross zero. CTC has lower CER than Pravega; RNNT has slightly higher macro CER. Odia is a CTC weak spot; RNNT improves it. Not a statistically decisive universal winner."
       },
-      "next_action": "Run a larger fixed-sample and then independent speaker-disjoint/multi-domain comparison. Preserve CTC and RNNT as separate alternatives; do not promote either as the only global model based on this 120-clip FLEURS DEV result."
+      "next_action": "Complete the main-branch regression CI, then use the explicit CTC/RNNT modes on real laptop CPUs. Keep the existing fast/streaming/balanced/accuracy default route unchanged. Test peak RAM, cold-start, p95 latency and long-form conversational/code-switched speech before promoting.",
+      "implemented_adapter": {
+        "benchmark_runner": "experiments/run_fleurs_validation_four_language.py",
+        "local_cpu_cli": "sovereign_fast/transcribe.py",
+        "model_wiring": "sovereign_fast/indicconformer_model_onnx.py",
+        "optional_requirements": "sovereign_fast/requirements-indicconformer.txt",
+        "status": "ported_to_main_research_branch; CI validation running",
+        "explicit_modes": {
+          "ctc": "--mode indicconformer-ctc",
+          "rnnt": "--mode indicconformer-rnnt"
+        },
+        "supported_languages": [
+          "Assamese",
+          "Bengali",
+          "Hindi",
+          "Odia"
+        ],
+        "device": "CPU only; ONNX Runtime CPUExecutionProvider; TorchScript preprocessor forced to cpu",
+        "quantization": "dynamic INT8 encoder ONNX; FP32 decoder heads",
+        "pinned_revision": "9c590ef62f537c30de47df62e525539938549f13",
+        "defaults_changed": false,
+        "cache_only_flag": "--offline"
+      }
     }
   ],
   "required_protocol": [
