@@ -127,3 +127,20 @@ Before first 600M training:
 7. Stop if language regressions or catastrophic forgetting exceed predeclared thresholds.
 
 No model training is claimed by this plan. The current measurable evidence is limited to frozen-model benchmarks. A model is promoted only after independent, matched evaluation supports the gain.
+
+
+## Upstream fine-tuning recipe audit (29 December 2026)
+
+I inspected the public AI4Bharat training repository at immutable Git commit `71e782a6baef6b1e63b7f617687b645984877ac3`:
+- Repository: https://github.com/AI4Bharat/indicConformer-finetuning
+- License: MIT.
+- `nemo/training/configs/600M_fastconformer_multilingual.yaml` defines a multilingual hybrid RNNT+CTC model with a 24-layer, 1024-dimensional Conformer encoder, RNNT decoder, auxiliary CTC decoder (default CTC loss weight 0.3), multilingual joint, and per-language multisoftmax support.
+- `nemo/training/train_hms.py` constructs `EncDecHybridRNNTCTCBPEModel`, invokes NeMo's pretrained-checkpoint initialization path, and calls Lightning `trainer.fit`.
+- `model/tokenizer/in22.yaml` and `model/joint/language_keys/in22.yaml` enumerate the 22 scheduled-language codes.
+
+Important distinction: the README's demonstrated command fine-tunes a 1B Parakeet model, not the official IndicConformer 600M checkpoint. The existence of a 600M architecture config and generic NeMo initialization path is strong reusable engineering evidence, but it does **not** yet prove that the official IndicConformer 600M .nemo archive can be restored by this exact recipe. The new metadata-only workflow checks the official archive's model class, config, checkpoint files and SHA-256 before any training attempt. The official 600M checkpoint must pass a model-class/config/tokenizer compatibility smoke test before adapting this recipe.
+
+Upstream source files inspected:
+- https://github.com/AI4Bharat/indicConformer-finetuning/blob/71e782a6baef6b1e63b7f617687b645984877ac3/nemo/training/configs/600M_fastconformer_multilingual.yaml
+- https://github.com/AI4Bharat/indicConformer-finetuning/blob/71e782a6baef6b1e63b7f617687b645984877ac3/nemo/training/train_hms.py
+- https://github.com/AI4Bharat/indicConformer-finetuning/blob/71e782a6baef6b1e63b7f617687b645984877ac3/nemo/training/configs/model/tokenizer/in22.yaml
