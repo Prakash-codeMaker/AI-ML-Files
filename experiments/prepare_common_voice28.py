@@ -117,6 +117,8 @@ def prepare(
     labelled_sources = [("train.tsv", "publisher_train"), ("dev.tsv", "publisher_dev")]
     labelled_rows: list[tuple[dict[str, str], str]] = []
     speakers: set[str] = set()
+    publisher_train_speakers: set[str] = set()
+    publisher_dev_speakers: set[str] = set()
     counts: Counter[str] = Counter()
     for filename, source_name in labelled_sources:
         rows = read_tsv(root / filename)
@@ -132,13 +134,13 @@ def prepare(
                 continue
             speaker = opaque_speaker_hmac(client_id, hmac_key)
             speakers.add(speaker)
+            (publisher_train_speakers if source_name == "publisher_train" else publisher_dev_speakers).add(speaker)
             labelled_rows.append(({
                 "speaker_hmac": speaker, "audio_path_raw": raw_audio_path,
                 "transcript": transcript, "source_bucket": source_name,
                 "source_line": line_no,
             }, source_name))
-    dev_speakers = _speaker_split(speakers, dev_percent, seed)
-
+    # Preserve every publisher DEV speaker as held out. Add a deterministic\n    # sample of additional publisher TRAIN speakers to strengthen DEV without\n    # ever moving publisher DEV clips into the training pool.\n    eligible_train_speakers = publisher_train_speakers - publisher_dev_speakers\n    additional_dev_speakers = _speaker_split(eligible_train_speakers, dev_percent, seed)\n    dev_speakers = publisher_dev_speakers | additional_dev_speakers\n
     # Other is an unlabeled audio pool: sentence/transcript text is intentionally
     # not copied into any record or used for target generation.
     other_rows = read_tsv(root / "other.tsv")
@@ -221,7 +223,7 @@ def prepare(
         "train_speakers": len(train_speakers_out), "dev_speakers": len(dev_speakers_out),
         "train_ground_truth_rows": sum("transcript" in row for row in train_rows),
         "train_unlabelled_rows_for_teacher_targets": sum("transcript" not in row for row in train_rows),
-        "train_dev_speaker_overlap": 0, "test_tsv_opened": False,
+        "train_dev_speaker_overlap": 0, "publisher_dev_speakers_heldout": len(publisher_dev_speakers),\n        "additional_train_speakers_heldout": len(additional_dev_speakers), "test_tsv_opened": False,
         "other_sentence_text_used": False, "raw_client_ids_exported": False,
         "source_counts_and_filters": dict(counts),
         "speaker_split": {"method": "stable SHA-256 ordering of private HMAC speaker keys",
