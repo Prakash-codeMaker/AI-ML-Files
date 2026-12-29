@@ -7,11 +7,6 @@ on:
     paths:
       - "scripts/omniasr_fleurs_hi_cpu_smoke.py"
       - ".github/workflows/sovereign-omniasr-fleurs-smoke.yml"
-  pull_request:
-    paths:
-      - "scripts/omniasr_fleurs_hi_cpu_smoke.py"
-      - ".github/workflows/sovereign-omniasr-fleurs-smoke.yml"
-
 permissions:
   contents: read
 
