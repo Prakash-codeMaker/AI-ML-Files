@@ -193,9 +193,57 @@ def reconstruct_historical_odia_validation_hashes() -> set[str]:
     return {digest for _, digest in reservoir}
 
 
+def reconstruct_first_row_cli_integration_hashes() -> dict[str, set[str]]:
+    """Reproduce test_fast_model_integration.first_audio() for its four languages."""
+    try:
+        from datasets import Audio, load_dataset
+    except ImportError as exc:
+        raise RuntimeError("Install datasets before rebuilding the CLI integration exclusions") from exc
+
+    configs = {"as_in": "as", "gu_in": "gu", "ur_pk": "ur", "or_in": "or"}
+    result: dict[str, set[str]] = defaultdict(set)
+    for config, lang in configs.items():
+        dataset = load_dataset(
+            DATASET_ID,
+            name=config,
+            split="validation",
+            revision=DATASET_REVISION,
+            streaming=True,
+        )
+        dataset = dataset.cast_column("audio", Audio(sampling_rate=16000, decode=False))
+        found = False
+        for row in dataset:
+            if not (row.get("transcription") or row.get("raw_transcription")):
+                continue
+            audio = row.get("audio")
+            if not isinstance(audio, dict):
+                continue
+            raw = audio.get("bytes")
+            audio_path = audio.get("path")
+            if raw is not None:
+                digest = hashlib.sha256(bytes(raw)).hexdigest()
+            elif audio_path:
+                hasher = hashlib.sha256()
+                with Path(str(audio_path)).open("rb") as handle:
+                    for block in iter(lambda: handle.read(1024 * 1024), b""):
+                        hasher.update(block)
+                digest = hasher.hexdigest()
+            else:
+                continue
+            result[lang].add(digest)
+            found = True
+            break
+        if not found:
+            raise RuntimeError(f"Could not reconstruct first eligible validation row for {config}")
+    return result
+
+
 def build_ledger(token: str, *, reconstruct_odia: bool = True) -> dict:
     validation: dict[str, set[str]] = defaultdict(set)
     test: dict[str, set[str]] = defaultdict(set)
+    for language in EXPECTED_LANGS:
+        validation[language]
+        test[language]
     validation_rows = 0
     test_rows = 0
 
@@ -226,6 +274,10 @@ def build_ledger(token: str, *, reconstruct_odia: bool = True) -> dict:
     if reconstruct_odia:
         odia_reconstruction = reconstruct_historical_odia_validation_hashes()
         validation["or"].update(odia_reconstruction)
+
+    first_row_cli_reconstruction = reconstruct_first_row_cli_integration_hashes()
+    for language, hashes in first_row_cli_reconstruction.items():
+        validation[language].update(hashes)
 
     # Keep only languages actually present in the 14-config materializer.
     validation = {lang: values for lang, values in sorted(validation.items()) if lang in EXPECTED_LANGS}
@@ -268,7 +320,12 @@ def build_ledger(token: str, *, reconstruct_odia: bool = True) -> dict:
             "clips": len(odia_reconstruction),
             "selection": "exact reproduction of old Odia seeded uniform reservoir: seed=20261228, config=or_in, same eligible transcription filter",
         },
-        "known_unresolved_exposures": unresolved,
+        "reconstructed_first_row_cli_integration_exposure": {
+            "workflow_run": 52371717416,
+            "language_keys": sorted(first_row_cli_reconstruction),
+            "clips": sum(len(values) for values in first_row_cli_reconstruction.values()),
+            "selection": "exact reproduction of old test_fast_model_integration.first_audio(): first validation row with a transcription for as_in, gu_in, ur_pk and or_in",
+        },
         "counts": {
             "validation_metric_rows_parsed": validation_rows,
             "publisher_test_metric_rows_parsed": test_rows,
