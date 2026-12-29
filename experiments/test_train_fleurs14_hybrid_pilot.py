@@ -185,7 +185,7 @@ class Fleurs14TrainingPreflightTests(unittest.TestCase):
                     row = json.loads(manifest_path.read_text(encoding="utf-8"))
                     audio_path = audio_root / split / f"{row['lang']}.wav"
                     audio_path.parent.mkdir(parents=True, exist_ok=True)
-                    payload = f"{split}-{row['lang']}".encode()
+                    payload = f"synthetic-audio-{split}-{row['lang']}".encode()
                     audio_path.write_bytes(payload)
                     row["audio_filepath"] = str(audio_path)
                     row["audio_sha256"] = hashlib.sha256(payload).hexdigest()
