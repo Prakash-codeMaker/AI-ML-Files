@@ -206,8 +206,23 @@
           "ctc_logits": "not verified in this attempt",
           "training_performed": false,
           "real_audio_used": false,
-          "corrected_rerun": 52561403954,
-          "interpretation": "checkpoint and tokenizer restoration are verified under the pinned AI4Bharat NeMo fork; joint/CTC forward smoke remains pending"
+          "corrected_rerun": 52563531758,
+          "interpretation": "checkpoint and tokenizer restoration are verified under the pinned AI4Bharat NeMo fork; joint/CTC forward smoke remains pending",
+          "previous_queued_run": 52561403954,
+          "rerun_status": "queued",
+          "rerun_environment": [
+            "AI4Bharat NeMo fork pinned commit",
+            "CPU PyTorch 2.2.2",
+            "NumPy 1.26.4",
+            "ml_dtypes 0.3.2",
+            "ONNX 1.16.2",
+            "Protobuf 4.25.3",
+            "PyTorch Lightning 2.2.2",
+            "datasets 2.19.2",
+            "PyArrow 15.0.2",
+            "pyarrow-hotfix 0.7",
+            "fsspec 2024.3.1"
+          ]
         }
       }
     },
