@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - sovereign-indicconformer-int8-benchmark-2026-12-29
+      - sovereign-indicconformer-int8-benchmark-rebased-2026-12-29
     paths:
       - ".github/workflows/sovereign-indicconformer-int8-benchmark.yml"
       - "experiments/run_fleurs_validation_four_language.py"
