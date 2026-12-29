@@ -81,8 +81,10 @@ jobs:
             echo "Could not locate the CPU libtranscribe shared library"
             exit 1
           fi
-          echo "TRANSCRIBE_LIBRARY=$LIBRARY_PATH" >> "$GITHUB_ENV"
-          echo "LD_LIBRARY_PATH=$(dirname "$LIBRARY_PATH"):${LD_LIBRARY_PATH:-}" >> "$GITHUB_ENV"
+          export TRANSCRIBE_LIBRARY="$LIBRARY_PATH"
+          export LD_LIBRARY_PATH="$(dirname "$LIBRARY_PATH"):${LD_LIBRARY_PATH:-}"
+          echo "TRANSCRIBE_LIBRARY=$TRANSCRIBE_LIBRARY" >> "$GITHUB_ENV"
+          echo "LD_LIBRARY_PATH=$LD_LIBRARY_PATH" >> "$GITHUB_ENV"
           python -m pip install --no-deps /tmp/transcribe.cpp/bindings/python
           python - <<'PY'
           import transcribe_cpp
