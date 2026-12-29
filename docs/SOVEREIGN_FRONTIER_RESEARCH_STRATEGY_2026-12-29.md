@@ -312,3 +312,6 @@ The target score is a heuristic training weight, **not a calibrated probability*
 **Validation:** the first clean GitHub Actions run (ID 52448658589) completed successfully: dependency install, static compilation, all nine distillation tests and the seven teacher-complementarity regression tests passed. A newer run after hardening the posterior-KD API is queued (ID 52448767356).
 
 **Not done yet:** no student checkpoint was chosen, no audio manifest was available with verified licensing/speaker HMAC provenance, and no model training was launched. The official IndicVoices/SraVaani/IndicConformer gates remain unaccepted. The next valid action is to materialize the lawful canonical dataset export and speaker-disjoint DEV reliability table, then run a short CPU smoke experiment against a pinned compatible CTC checkpoint before scaling.
+
+
+A further Phase 4 safeguard was added: `experiments/export_teacher_reliability.py` builds the required language-specific teacher calibration table from a canonical manifest and exact-matched DEV predictions. It rejects cross-split speaker overlap and TEST predictions, pins the dataset revision, requires at least two teacher systems per language, and exports only HMAC speaker counts (not identifiers). Its three synthetic tests cover successful export, TEST rejection and speaker leakage.
