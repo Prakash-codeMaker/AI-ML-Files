@@ -163,7 +163,7 @@ def _select_speaker_balanced_rows(*, max_speakers_per_language: int, seed: int,
                 "reference_no_brackets": str(row["reference_text_no_brackets"]),
                 "code_mixing": row["_code_mixing"],
                 "speech_style": row["_speech_style"],
-                "domain_name": str(row.get("domain_name") or "unspecified"),
+                "domain": str(row.get("domain_name") or "unspecified"),
             }
             samples[language].append(sample)
 
