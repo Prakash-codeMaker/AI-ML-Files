@@ -2547,7 +2547,7 @@
       "contract": "experiments/fleurs14_manifest_contract.py",
       "tests": "experiments/test_fleurs14_manifest_contract.py",
       "workflow": ".github/workflows/sovereign-fleurs14-data-smoke.yml",
-      "project_decision": "primary_immediate_data_smoke_and_pilot_train_source_after_neMo_restore_and_gpu_gates; not conversational/all22 claim",
+      "project_decision": "strict_14_language_train_dev_manifest_preflight_passed; ready_for_bounded_free_gpu_training_smoke; not conversational_or_all22_claim",
       "source_url": "https://huggingface.co/datasets/google/fleurs",
       "end_to_end_smoke": {
         "workflow_run": 52559475927,
@@ -2603,12 +2603,35 @@
           "reject mixed ledger versions"
         ],
         "workflows": {
-          "data_smoke": 52563581709,
-          "training_guard_tests": 52563581726,
-          "status": "queued_as_of_2026-12-29"
+          "data_smoke": 52579798366,
+          "training_guard_tests": 52579798416,
+          "historical_data_smoke": 52579230329,
+          "historical_training_guard_tests": 52579230291,
+          "status": "passed"
         },
         "training_performed": false,
-        "interpretation": "stricter leakage-safe pipeline; awaiting CI execution"
+        "interpretation": "The strict 14-language TRAIN/DEV manifests and guarded trainer dry-run have passed. The official 600M restore/forward has also passed; only a real GPU optimizer run and matched DEV comparison remain.",
+        "latest_preflight": {
+          "workflow_run": 52579798366,
+          "status": "success",
+          "languages": 14,
+          "train_examples": 28,
+          "dev_examples": 28,
+          "examples_per_language": 2,
+          "excluded_prior_validation_dev_rows": 10,
+          "train_dev_staged_wav_hash_overlap": 0,
+          "train_dev_source_file_hash_overlap": 0,
+          "train_dev_source_waveform_hash_overlap": 0,
+          "historical_publisher_test_hash_metadata_loaded": true,
+          "publisher_test_rows_or_audio_or_transcripts_read": false,
+          "guarded_trainer_dry_run": "passed",
+          "preflight_status": "passed",
+          "audio_transcripts_manifests_uploaded": false,
+          "model_loaded": false,
+          "optimizer_created": false,
+          "training_performed": false,
+          "interpretation": "Strict manifest, provenance, prior-exposure and dry-run preflight passed. This is a bounded data-plumbing smoke, not a training run or model-quality result."
+        }
       }
     },
     {
