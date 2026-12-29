@@ -8,6 +8,8 @@ on:
       - "experiments/fleurs14_manifest_contract.py"
       - "experiments/prepare_fleurs14_manifest.py"
       - "experiments/test_fleurs14_manifest_contract.py"
+      - "experiments/build_fleurs14_exclusion_ledger.py"
+      - "experiments/test_build_fleurs14_exclusion_ledger.py"
       - "experiments/train_fleurs14_hybrid_pilot.py"
       - "experiments/test_train_fleurs14_hybrid_pilot.py"
       - ".github/workflows/sovereign-fleurs14-data-smoke.yml"
