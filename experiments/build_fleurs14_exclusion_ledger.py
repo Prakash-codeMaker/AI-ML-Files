@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Build a hash-only FLEURS leakage-exclusion ledger from prior SOVEREIGN runs.
 
-Downloads only historical benchmark metric artifacts (no FLEURS audio). It
-also reconstructs the historical 30-clip Odia validation reservoir using the
-original pinned sampler, hashing the source bytes/path only. The resulting
-JSON contains hashes and run provenance, never transcripts or audio.
+Downloads historical benchmark metric artifacts and streams only the exact
+historical validation clips required to reconstruct prior selections (30
+Odia clips plus four first-row smoke clips). It stores source-file and
+decoded-waveform hashes only, never retaining or uploading audio, transcripts,
+speaker IDs, or demographics.
 """
 from __future__ import annotations
 
@@ -337,6 +338,15 @@ def build_ledger(token: str, *, reconstruct_odia: bool = True) -> dict:
     for language, hashes in first_row_cli_reconstruction.items():
         validation[language].update(hashes)
 
+    # Compute global sets as well as per-language sets. A duplicate recording
+    # that appears under another FLEURS configuration must also remain excluded.
+    validation_hashes_global = sorted(
+        {digest for values in validation.values() for digest in values}
+    )
+    publisher_test_hashes_global = sorted(
+        {digest for values in test.values() for digest in values}
+    )
+
     # Keep only languages actually present in the 14-config materializer.
     validation = {lang: values for lang, values in sorted(validation.items()) if lang in EXPECTED_LANGS}
     test = {lang: values for lang, values in sorted(test.items()) if lang in EXPECTED_LANGS}
@@ -359,6 +369,8 @@ def build_ledger(token: str, *, reconstruct_odia: bool = True) -> dict:
             "16-kHz mono float32 decoded-waveform SHA-256 (legacy pilot artifacts).",
         ],
         "publisher_test_hash_representation": "Original source-file bytes SHA-256 from the enriched historical metadata artifact.",
+        "validation_exposed_audio_hashes_global": validation_hashes_global,
+        "publisher_test_exposed_audio_sha256_global": publisher_test_hashes_global,
         "validation_exposed_audio_hashes_by_language": {
             lang: sorted(values) for lang, values in validation.items()
         },
