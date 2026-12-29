@@ -41,26 +41,53 @@ class IndicASRModel(PreTrainedModel):
     def __init__(self, config):
         super().__init__(config)
         
-        # Load model components
-        self.models = {}
-        names = ['encoder', 'ctc_decoder', 'rnnt_decoder', 'joint_enc', 'joint_pred', 'joint_pre_net'] + [f'joint_post_net_{z}' for z in ['as', 'bn', 'brx', 'doi', 'gu', 'hi', 'kn', 'kok', 'ks', 'mai', 'ml', 'mni', 'mr', 'ne', 'or', 'pa', 'sa', 'sat', 'sd', 'ta', 'te', 'ur']]
-        self.models = {}
-        self.d = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
-        self.models['preprocessor'] = torch.jit.load(f'{config.ts_folder}/assets/preprocessor.ts', map_location=self.d)
-        for n in names:
-            component_name = f'{config.ts_folder}/assets/{n}.onnx'
-            if os.path.exists(config.ts_folder):
-                self.models[n] = ort.InferenceSession(component_name, providers = ['CUDAExecutionProvider', 'CPUExecutionProvider'] if torch.cuda.is_available() else ['CPUExecutionProvider'])
-            else:
-                self.models[n] = None   
-                print('Failed to load', component_name)
-
-        # Load vocab and language masks
-        with open(f'{config.ts_folder}/assets/vocab.json') as reader:
+        # Load vocabulary and masks first. Quantized exports may package only a
+        # subset of the upstream model's language heads; discover actual heads
+        # from both the mask file and the checkpoint assets instead of assuming
+        # that all 22 upstream heads are present.
+        assets_dir = f'{config.ts_folder}/assets'
+        with open(f'{assets_dir}/vocab.json') as reader:
             self.vocab = json.load(reader)
-        
-        with open(f'{config.ts_folder}/assets/language_masks.json') as reader:
+        with open(f'{assets_dir}/language_masks.json') as reader:
             self.language_masks = json.load(reader)
+
+        self.d = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+        preprocessor_path = f'{assets_dir}/preprocessor.ts'
+        if not os.path.isfile(preprocessor_path):
+            raise FileNotFoundError(f'Missing IndicConformer preprocessor: {preprocessor_path}')
+        self.models = {
+            'preprocessor': torch.jit.load(preprocessor_path, map_location=self.d)
+        }
+
+        # Shared components are required for both decoding heads.
+        shared_names = [
+            'encoder', 'ctc_decoder', 'rnnt_decoder',
+            'joint_enc', 'joint_pred', 'joint_pre_net',
+        ]
+        for name in shared_names:
+            component_path = f'{assets_dir}/{name}.onnx'
+            if not os.path.isfile(component_path):
+                raise FileNotFoundError(f'Missing IndicConformer component: {component_path}')
+            self.models[name] = ort.InferenceSession(
+                component_path,
+                providers=['CUDAExecutionProvider', 'CPUExecutionProvider']
+                if torch.cuda.is_available() else ['CPUExecutionProvider'],
+            )
+
+        # Load only language heads declared by the checkpoint and actually present.
+        self.available_languages = []
+        for language_code in sorted(self.language_masks):
+            component_path = f'{assets_dir}/joint_post_net_{language_code}.onnx'
+            if not os.path.isfile(component_path):
+                continue
+            self.models[f'joint_post_net_{language_code}'] = ort.InferenceSession(
+                component_path,
+                providers=['CUDAExecutionProvider', 'CPUExecutionProvider']
+                if torch.cuda.is_available() else ['CPUExecutionProvider'],
+            )
+            self.available_languages.append(language_code)
+        if not self.available_languages:
+            raise FileNotFoundError('No language-specific IndicConformer heads are present')
     
     def forward(self, wav, lang, decoding='ctc', compute_timestamps=None):
         encoder_outputs, encoded_lengths = self.encode(wav)
