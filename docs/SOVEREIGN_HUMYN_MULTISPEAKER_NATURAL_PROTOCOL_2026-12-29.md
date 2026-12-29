@@ -80,3 +80,14 @@ This evaluation-only use must not be repurposed for SOVEREIGN training without a
 - Do not fit a router on the same clips used to evaluate it.
 - Treat a result from one dataset with a small number of recordings as exploratory only.
 - Build a larger multi-recording/multi-speaker collection with explicit regional, accent, noise, disfluency and word-level code-switch annotations before any production claim.
+
+## 8. Sampler hardening update
+
+The production sampler now:
+- excludes any recording that does not contain at least two distinct local speakers and at least two eligible segments;
+- chooses no more than `floor(clips_per_language / 2)` recording clusters;
+- selects enough eligible recording capacity to meet the requested per-language count;
+- round-robins over recordings while preserving the within-recording speaker-interleaved order;
+- requires at least two selected recordings per language and at least two speaker turns from every selected recording.
+
+This avoids a small sample accidentally dropping one of the two speakers or allowing a single long recording to dominate the language sample. The metrics report both the total number of eligible recordings and the number actually selected. The macro-WER/CER fields are explicitly named as three-language natural-track macros; the common FLEURS four-language macro is not reused.
