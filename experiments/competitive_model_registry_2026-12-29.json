@@ -925,6 +925,102 @@
         "https://github.com/QwenLM/Qwen3-ASR"
       ],
       "next_action": "Add a loader smoke test and evaluate on exact same FLEURS audio hashes after SraVaani official challenger. Require pinned base and adapter commits; record RAM, cold-start, per-language latency and CPU RTF. Do not promote based on its small publisher test set."
+    },
+    {
+      "id": "indicconformer-600m-int8-onnx-export",
+      "model_ids": [
+        "yashwork-byte/indic-conformer-600m-int8-onnx"
+      ],
+      "family": "AI4Bharat IndicConformer-600M public INT8 export",
+      "role": [
+        "four_language_cpu_frontier_challenger",
+        "cpu_student_architecture_reference"
+      ],
+      "architecture": "IndicConformer 600M hybrid Conformer CTC/RNNT; encoder exported as dynamic INT8 ONNX, decoder heads remain FP32; CTC and RNNT are separately benchmarked.",
+      "parameters": "600M base family",
+      "coverage": {
+        "languages": 4,
+        "detail": "Exact target heads present for Assamese, Bengali, Hindi and Odia in the pinned public export; do not infer all-22 coverage from model family name."
+      },
+      "outputs": [
+        "native_script"
+      ],
+      "capabilities": [
+        "ctc",
+        "rnnt",
+        "onnx_runtime",
+        "cpu",
+        "dynamic_int8_encoder"
+      ],
+      "license": {
+        "declared": "MIT on public export; upstream AI4Bharat checkpoint metadata also MIT-tagged",
+        "category": "permissive_if_confirmed",
+        "access": "Public HF export; no gated checkpoint access required",
+        "project_decision": "eligible for reproducible CPU comparison with AI4Bharat attribution; preserve third-party export provenance and vendored license notice."
+      },
+      "pinned_revision": "9c590ef62f537c30de47df62e525539938549f13",
+      "source_urls": [
+        "https://huggingface.co/yashwork-byte/indic-conformer-600m-int8-onnx",
+        "https://huggingface.co/ai4bharat/indic-conformer-600m-multilingual"
+      ],
+      "observed_dev_screen": {
+        "dataset": "google/fleurs",
+        "dataset_revision": "70bb2e84b976b7e960aa89f1c648e09c59f894dd",
+        "split": "validation",
+        "clips_per_language": 30,
+        "total_clips": 120,
+        "seed": 20261229,
+        "uncertainty": "paired sentence-group bootstrap; no reliable speaker IDs; not speaker-disjoint",
+        "baseline": {
+          "model": "pravega_beam",
+          "macro_WER_percent": 20.7532,
+          "macro_CER_percent": 6.8076,
+          "micro_WER_percent": 20.5932,
+          "micro_CER_percent": 6.7253,
+          "mean_RTF": 0.23205,
+          "p50_latency_seconds": 2.6645
+        },
+        "ctc": {
+          "macro_WER_percent": 19.5298,
+          "macro_CER_percent": 6.7757,
+          "micro_WER_percent": 19.1949,
+          "micro_CER_percent": 6.6907,
+          "mean_RTF": 0.08068,
+          "p50_latency_seconds": 0.9274,
+          "paired_macro_WER_improvement_vs_pravega_pp": 1.2233,
+          "paired_sentence_group_bootstrap_95_ci_pp": [
+            -0.9915,
+            3.1586
+          ],
+          "per_language_WER_percent": {
+            "assamese": 21.43,
+            "bengali": 17.29,
+            "hindi": 13.56,
+            "odia": 25.84
+          }
+        },
+        "rnnt": {
+          "macro_WER_percent": 18.5409,
+          "macro_CER_percent": 6.8691,
+          "micro_WER_percent": 18.3051,
+          "micro_CER_percent": 6.7599,
+          "mean_RTF": 0.12099,
+          "p50_latency_seconds": 1.3677,
+          "paired_macro_WER_improvement_vs_pravega_pp": 2.2122,
+          "paired_sentence_group_bootstrap_95_ci_pp": [
+            -0.2458,
+            4.3275
+          ],
+          "per_language_WER_percent": {
+            "assamese": 21.43,
+            "bengali": 16.98,
+            "hindi": 14.2,
+            "odia": 21.56
+          }
+        },
+        "interpretation": "Both heads have better four-language macro WER point estimates than Pravega with 1.9-2.9x lower mean RTF on this sample, but paired intervals cross zero. CTC has lower CER than Pravega; RNNT has slightly higher macro CER. Odia is a CTC weak spot; RNNT improves it. Not a statistically decisive universal winner."
+      },
+      "next_action": "Run a larger fixed-sample and then independent speaker-disjoint/multi-domain comparison. Preserve CTC and RNNT as separate alternatives; do not promote either as the only global model based on this 120-clip FLEURS DEV result."
     }
   ],
   "required_protocol": [
