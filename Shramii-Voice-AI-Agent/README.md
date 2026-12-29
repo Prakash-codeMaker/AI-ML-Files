@@ -1,8 +1,8 @@
-# Shramii Voice AI Agent — take-home project
+# Voice AI Agent — Shramii take-home
 
-A mock-data, bilingual Hindi/English workflow for confirming home-appliance repair visits. The project contains a three-agent workflow, safety-first decision logic, transparent FAQ/price-list retrieval, PostgreSQL and MongoDB adapters, a browser demo, sample test data and automated tests.
+A mock-data, bilingual Hindi/English workflow for confirming home-appliance repair visits. This prototype has three agents, conservative decision logic, FAQ / mock-price retrieval, PostgreSQL and MongoDB adapters, an interactive browser demo, test data and automated tests.
 
-## Quick start
+## Run locally
 
 ```bash
 python -m venv .venv
@@ -12,28 +12,38 @@ pip install -r requirements.txt
 python -m pytest -q
 python -m app.demo
 python -m app.live_demo --case success --visit-id demo_v01
+python -m app.live_demo --case urgent --visit-id demo_v02
 ```
 
-Apply `sql/schema.sql` and `sql/demo_seed.sql` before configuring `DATABASE_URL` and `MONGODB_URI` for persistence runs. Copy `.env.example` to `.env` and add only credentials for services you control.
+Open `demo/index.html` in a browser for the interactive scenario / schedule demo. The deterministic agent path runs without API credentials. If LangGraph is installed, `build_graph()` compiles the actual `StateGraph`; otherwise an offline fallback supports logic testing. The optional LangChain model path activates when `OPENAI_API_KEY` is present.
 
-## Agents
+## Agent responsibilities
 
-- Calling agent captures confirm/cancel/reschedule, invalid input, no-answer and do-not-call requests.
-- Detail agent extracts appliance, issue, nearby landmark and preferred time from Hindi/English text.
-- Decision agent confirms only when required details are present, checks slot capacity, and hands uncertain or urgent cases to a human.
+1. **Calling agent:** records confirm, cancel, reschedule, no-answer, invalid input and do-not-call outcomes.
+2. **Detail agent:** extracts appliance, issue, nearby landmark and preferred time from Hindi / English text.
+3. **Decision agent:** confirms only when required details are present, checks slot capacity, or creates a human handoff.
 
-## Assignment coverage
+## Data and persistence
 
-The eight required scenarios are included in `tests/test_cases.py`. The mock schedule models 10 visits, three technicians and four waiting-list customers. `data/training_samples.jsonl` contains 10 bilingual examples. `docs/integration-design.md` explains APIs, webhooks, database responsibilities and failure handling.
+- PostgreSQL stores customers, visits, technicians, waiting-list entries, call responses, human handoffs and the schedule. A partial unique index prevents double booking.
+- MongoDB stores transcripts, extracted JSON and agent decision / audit events.
+- `app.pipeline.run_and_persist()` runs the graph and persists to configured stores.
+- `data/faq.md` and `data/pricing.md` are fictional demo content. Never represent them as Shramii's actual policies or rates.
 
-## Important limitations
+## Assignment coverage and local checks
 
-This is a synthetic take-home prototype. It does not call real customers. Speech is represented by supplied transcripts; no telephony or ASR provider is connected. LangGraph/LangChain execution requires the listed dependencies and, for model-backed extraction, a configured model key. PostgreSQL/MongoDB service connectivity and hosted LangSmith traces must be verified in an environment with those services and credentials. No cloud trace links are claimed.
+All eight required cases are covered. The demo seed models 10 visits, three technicians and four waiting-list customers. `data/training_samples.jsonl` contains ten bilingual samples. Latest offline check: **22 automated tests passed**; the Chromium dashboard smoke test also passed.
 
-The mock FAQ and price list are illustrative only, not Shramii's actual policies or rates. Ambiguous, urgent, unknown-policy and unsafe cases require human review.
+## Real integrations not yet verified
 
-## Demo
+This repo is explicit about integration boundaries:
+- Network/DNS access to PyPI was unavailable in the preparation environment, so installed LangGraph / LangChain execution and provider-backed model invocation still need verification.
+- PostgreSQL / MongoDB connections have not been run against live services; persistence adapters and mocked integration-contract tests are included.
+- Hosted LangSmith traces are not included. They require an authorised `LANGCHAIN_API_KEY` and actual runs.
+- No customer calls or speech-to-text calls are made. Speech is represented by supplied transcripts; telephony / ASR are not connected.
 
-The browser walkthrough video is supplied separately with the assignment submission package as `Shramii_live_browser_demo.mp4`. The source archive intentionally excludes generated video, local caches and Python bytecode.
+See `SUBMISSION_STATUS.md`, `TEST_RESULTS.txt` and `docs/real-integration-checklist.md` before evaluating the project.
 
-See `SUBMISSION_STATUS.md` and `docs/real-integration-checklist.md` before evaluating external integration status.
+## Demo video
+
+The narrated Chromium browser walkthrough is supplied separately with the assignment package as `Shramii_live_browser_demo.mp4`. It is synthetic / local demo output, not a live telephony session, hosted trace or production deployment.
