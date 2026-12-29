@@ -59,7 +59,7 @@ jobs:
             "sherpa-onnx==1.13.0"
       - name: Validate requested sample size
         env:
-          SAMPLE_COUNT: ${{ inputs.sample_count_per_language }}
+          SAMPLE_COUNT: ${{ inputs.sample_count_per_language || '30' }}
         run: |
           python - <<'PY'
           import os
@@ -70,7 +70,7 @@ jobs:
           PY
       - name: Run pinned FLEURS validation comparison
         env:
-          SAMPLE_COUNT: ${{ inputs.sample_count_per_language }}
+          SAMPLE_COUNT: ${{ inputs.sample_count_per_language || '30' }}
         run: |
           python experiments/run_fleurs_validation_four_language.py \
             --out-dir /tmp/sovereign-fleurs-validation \
