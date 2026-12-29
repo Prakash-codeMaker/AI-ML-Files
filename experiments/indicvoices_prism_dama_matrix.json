@@ -150,13 +150,36 @@
     {
       "id": "lora_uniform",
       "method": "uniform_lora",
-      "status": "full_model_uniform_and_u_injection_verified_training_pending",
-      "trainable_parameter_budget": "matched_1_percent_target"
+      "status": "one_seed_40_update_Odia_pilot_completed_no_statistically_supported_quality_gain",
+      "trainable_parameter_budget": "matched_1_percent_target",
+      "last_pilot": {
+        "report": "docs/ODIA_SUMRA_LORA_PILOT_2026-12-29.md",
+        "run": "https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52460418517",
+        "language": "Odia",
+        "train_sentence_groups": 64,
+        "dev_sentence_groups": 24,
+        "test_recordings": 50,
+        "trainable_parameters": 3244032,
+        "steps": 40,
+        "test_wer_percent": 53.57513,
+        "base_wer_percent": 54.300518,
+        "test_grapheme_cer_percent": 20.197418,
+        "base_grapheme_cer_percent": 20.678309,
+        "paired_wer_delta_95_ci_pp": [
+          -3.075489,
+          1.557632
+        ],
+        "paired_grapheme_cer_delta_95_ci_pp": [
+          -1.911144,
+          0.956709
+        ],
+        "interpretation": "Small favourable point estimates, but paired sentence-group confidence intervals cross zero."
+      }
     },
     {
       "id": "sumra_paper_method",
       "method": "paper-aligned SumRA basis control",
-      "status": "full_model_uniform_and_u_injection_verified_training_pending",
+      "status": "one_seed_40_update_Odia_pilot_completed_no_quality_gain_established",
       "trainable_parameter_budget": "matched_1_percent_target",
       "required_components": [
         "exact SVD of selected frozen backbone matrices",
@@ -166,7 +189,22 @@
         "adapter initialization equivalence and trainable-parameter accounting"
       ],
       "source": "ICLR 2026 SumRA paper; separately implemented in sovereign_speech_lab/sumra_basis.py",
-      "note": "Standalone SumRA control only; not the complete historical SOVEREIGN PRISM algorithm. Current synthetic tests do not establish OmniASR layer compatibility or ASR gains."
+      "note": "Standalone SumRA control only; not the complete historical SOVEREIGN PRISM algorithm. Full-model zero-init injection is verified, but this first Odia training pilot did not establish a quality gain. Do not generalize from one seed.",
+      "last_pilot": {
+        "report": "docs/ODIA_SUMRA_LORA_PILOT_2026-12-29.md",
+        "run": "https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52460418517",
+        "language": "Odia",
+        "train_sentence_groups": 64,
+        "dev_sentence_groups": 24,
+        "test_recordings": 50,
+        "trainable_parameters": 3244032,
+        "steps": 40,
+        "test_wer_percent": 57.823834,
+        "base_wer_percent": 54.300518,
+        "test_grapheme_cer_percent": 22.196912,
+        "base_grapheme_cer_percent": 20.678309,
+        "interpretation": "No quality gain; SumRA point estimates worse than frozen base; one seed and low update budget."
+      }
     },
     {
       "id": "dama_inspired_omniasr",
@@ -546,5 +584,14 @@
     "baseline_run": "https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52450495634",
     "result_document": "docs/OMNIASR_FLEURS_FOUR_LANGUAGE_BASELINE_2026-12-29.md",
     "scope": "read-speech frozen-base pilot only; converted schema has no speaker_id; not the natural-speech training corpus"
-  }
+  },
+  "evidence": [
+    {
+      "id": "odia_sumra_lora_first_real_training_pilot",
+      "status": "completed_no_quality_gain_established",
+      "report": "docs/ODIA_SUMRA_LORA_PILOT_2026-12-29.md",
+      "run": "https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52460418517",
+      "caveat": "One seed, 40 updates per arm, FLEURS read speech, previously inspected publisher TEST sample, sentence-group not speaker-group bootstrap. Not a PRISM result."
+    }
+  ]
 }
