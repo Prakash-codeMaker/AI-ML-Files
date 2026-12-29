@@ -38,6 +38,18 @@ MODEL_OMNI_ID = "hf-audio/omniasr-ctc-300m-v2"
 MODEL_OMNI_REVISION = "fb9c4942543c9f3dbfa09df7d448618dd47cd1b5"
 MODEL_WHISPER_ID = "openai/whisper-large-v3-turbo"
 MODEL_WHISPER_REVISION = "41f01f3fe87f28c78e2fbf8b568835947dd65ed9"
+MODEL_VAKYA_ID = "ashishkblink/vakya-asr"
+MODEL_VAKYA_REVISION = "3841cd6e8b38a7f1866a4be6bb5e5baa6ccbf2e0"
+VAKYA_LANGUAGE_CODES = {
+    "assamese": "as",
+    "bengali": "bn",
+    "hindi": "hi",
+    "odia": "or",
+}
+VAKYA_LICENSE_NOTICE = (
+    "Apache-2.0 components plus Gemma 3 270M derivative subject to Google Gemma Terms; "
+    "benchmark only until the account holder reviews the full terms and restrictions."
+)
 WHISPER_LANGUAGE_PROMPTS = {
     "assamese": "assamese",
     "bengali": "bengali",
@@ -50,7 +62,14 @@ LANGUAGES = {
     "hi_in": {"name": "hindi", "display_name": "Hindi", "model_code": "hin"},
     "or_in": {"name": "odia", "display_name": "Odia", "model_code": "ory"},
 }
-MODEL_NAMES = ("pravega_beam", "sravaani_int8", "omniasr_ctc_300m_v2", "whisper_large_v3_turbo")
+MODEL_NAMES = (
+    "pravega_beam", "sravaani_int8", "omniasr_ctc_300m_v2",
+    "whisper_large_v3_turbo", "vakya_hima_asr",
+)
+DEFAULT_MODEL_NAMES = (
+    "pravega_beam", "sravaani_int8", "omniasr_ctc_300m_v2",
+    "whisper_large_v3_turbo",
+)
 SAMPLE_RATE = 16_000
 
 
@@ -368,10 +387,49 @@ def _transcribe_whisper(model_pack, audio, language: str):
     return str(text), time.perf_counter() - started
 
 
+def _load_vakya(offline: bool):
+    """Load the pinned Hima/Vakya ASR checkpoint; caller must review Gemma terms."""
+    import torch
+    from transformers import AutoModel
+    model = AutoModel.from_pretrained(
+        MODEL_VAKYA_ID,
+        revision=MODEL_VAKYA_REVISION,
+        trust_remote_code=True,
+        dtype=torch.float32,
+        low_cpu_mem_usage=True,
+        local_files_only=offline,
+    ).to("cpu")
+    model.eval()
+    return model
+
+
+def _transcribe_vakya(model, audio, language: str):
+    """Use the native-script ASR head; do not invoke the optional decision head."""
+    import numpy as np
+    if language not in VAKYA_LANGUAGE_CODES:
+        raise ValueError(f"Vakya does not declare support for {language}")
+    audio_array = np.ascontiguousarray(np.asarray(audio, dtype=np.float32))
+    started = time.perf_counter()
+    hypothesis = model.transcribe(
+        audio_array,
+        language=VAKYA_LANGUAGE_CODES[language],
+        style="native",
+        batch_size=1,
+        sampling_rate=SAMPLE_RATE,
+    )
+    return str(hypothesis), time.perf_counter() - started
+
+
 def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, *, sample_count, seed,
-                  threads=4, offline=False, bootstrap_replicates=2000):
+                  threads=4, offline=False, bootstrap_replicates=2000,
+                  allow_gemma_derived_vakya=False):
     if not models or len(set(models)) != len(models) or set(models) - set(MODEL_NAMES):
         raise ValueError("models must be a unique non-empty subset of MODEL_NAMES")
+    if "vakya_hima_asr" in models and not allow_gemma_derived_vakya:
+        raise ValueError(
+            "Vakya/Hima includes a Gemma 3 270M model derivative. Review Google Gemma Terms "
+            "and the checkpoint NOTICE first; then pass --allow-gemma-derived-vakya explicitly."
+        )
     if not 1 <= threads <= 64:
         raise ValueError("threads must be between 1 and 64")
     output_dir = Path(output_dir)
@@ -416,12 +474,14 @@ def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, 
     handle = prediction_path.open("w", encoding="utf-8")
     try:
         for name in models:
-            if name in {"omniasr_ctc_300m_v2", "whisper_large_v3_turbo"}:
+            if name in {"omniasr_ctc_300m_v2", "whisper_large_v3_turbo", "vakya_hima_asr"}:
                 started = time.perf_counter()
-                model_pack = (
-                    _load_omniasr(offline) if name == "omniasr_ctc_300m_v2"
-                    else _load_whisper(offline)
-                )
+                if name == "omniasr_ctc_300m_v2":
+                    model_pack = _load_omniasr(offline)
+                elif name == "whisper_large_v3_turbo":
+                    model_pack = _load_whisper(offline)
+                else:
+                    model_pack = _load_vakya(offline)
                 model_load_seconds[name]["all_languages"] = time.perf_counter() - started
                 for language, items in samples.items():
                     if name == "whisper_large_v3_turbo" and language not in WHISPER_LANGUAGE_PROMPTS:
@@ -429,8 +489,12 @@ def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, 
                     for item in items:
                         if name == "omniasr_ctc_300m_v2":
                             hypothesis, elapsed = _transcribe_omniasr(model_pack, item["audio"])
-                        else:
+                        elif name == "whisper_large_v3_turbo":
                             hypothesis, elapsed = _transcribe_whisper(
+                                model_pack, item["audio"], language,
+                            )
+                        else:
+                            hypothesis, elapsed = _transcribe_vakya(
                                 model_pack, item["audio"], language,
                             )
                         counts = score_pair(item["reference"], hypothesis)
@@ -507,13 +571,26 @@ def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, 
             "sravaani_int8": SRAVAANI_REV,
             "omniasr_ctc_300m_v2": MODEL_OMNI_REVISION,
             "whisper_large_v3_turbo": MODEL_WHISPER_REVISION,
+            "vakya_hima_asr": MODEL_VAKYA_REVISION,
         },
         "models": models, "metrics": metrics,
+        "terms_review": {
+            "vakya_gemma_derived_model_selected": "vakya_hima_asr" in models,
+            "operator_attested_gemma_terms_review": bool(
+                "vakya_hima_asr" in models and allow_gemma_derived_vakya
+            ),
+            "notice": VAKYA_LICENSE_NOTICE if "vakya_hima_asr" in models else None,
+        },
         "model_language_coverage": {
             "whisper_large_v3_turbo": {
                 "supported_languages": sorted(WHISPER_LANGUAGE_PROMPTS),
                 "unsupported_languages": list(WHISPER_UNSUPPORTED_LANGUAGES),
             } if "whisper_large_v3_turbo" in models else None,
+            "vakya_hima_asr": {
+                "supported_languages": sorted(VAKYA_LANGUAGE_CODES),
+                "output_style": "native",
+                "decision_head_used": False,
+            } if "vakya_hima_asr" in models else None,
         },
         "model_load_seconds": dict(model_load_seconds),
         "paired_sentence_group_bootstrap": bootstrap,
@@ -535,7 +612,14 @@ def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out-dir", type=Path, required=True)
-    parser.add_argument("--models", nargs="+", choices=MODEL_NAMES, default=list(MODEL_NAMES))
+    parser.add_argument(
+        "--models", nargs="+", choices=MODEL_NAMES, default=list(DEFAULT_MODEL_NAMES),
+        help="Vakya/Hima is excluded by default because its Gemma-derived decoder requires a separate terms review.",
+    )
+    parser.add_argument(
+        "--allow-gemma-derived-vakya", action="store_true",
+        help="Operator attests that the current Gemma Terms and model NOTICE have been reviewed; required to load Vakya/Hima.",
+    )
     parser.add_argument("--sample-count-per-language", type=int, default=30)
     parser.add_argument("--seed", type=int, default=20261229)
     parser.add_argument("--threads", type=int, default=4)
@@ -548,6 +632,7 @@ def main() -> int:
         sample_count=args.sample_count_per_language, seed=args.seed,
         threads=args.threads, offline=args.offline,
         bootstrap_replicates=args.bootstrap_replicates,
+        allow_gemma_derived_vakya=args.allow_gemma_derived_vakya,
     )
     result["dataset"]["publisher_rows_seen"] = publisher_rows_seen
     (args.out_dir / "summary.json").write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
