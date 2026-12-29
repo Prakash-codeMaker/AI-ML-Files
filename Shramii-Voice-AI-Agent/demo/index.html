@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shramii Voice AI Agent — demo</title>
+<style>
+:root{font-family:Inter,system-ui,sans-serif;color:#163248;background:#f3f7f8}*{box-sizing:border-box}body{margin:0}.wrap{max-width:1100px;margin:auto;padding:28px}.top,.row{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.brand{font-size:25px;font-weight:800}.brand span{color:#15857c}.tag,.chip{border-radius:18px;padding:7px 11px;background:#e8f3f1;font-size:11px;color:#206963}.hero{margin:24px 0}.hero h1{margin:0 0 7px;font-size:32px}.muted{color:#687c87;font-size:13px}.metrics,.agents,.cols{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.metric,.panel,.agent{background:white;border:1px solid #dfe8eb;border-radius:14px;padding:17px}.metric b{font-size:24px;display:block}.metric small{font-size:10px;letter-spacing:1px;color:#71838d}.tabs{display:flex;flex-wrap:wrap;gap:8px;margin:20px 0 12px}.tabs button,.case-list button{border:1px solid #d8e3e7;border-radius:8px;padding:10px 13px;background:white;cursor:pointer}.tabs button.active,.case-list button.active{background:#15394a;color:white}.view{display:none}.view.active{display:block}.agent h3{margin:7px 0}.agent p,.panel p{font-size:13px;line-height:1.5;color:#657985}.scenario{display:grid;grid-template-columns:260px 1fr;gap:12px}.case-list button{display:block;width:100%;text-align:left;margin-bottom:7px}.chip.warn{background:#fff0dc;color:#8b5817}.code{background:#102d3d;color:#d7edf0;padding:15px;border-radius:9px;white-space:pre-wrap;font:12px/1.5 ui-monospace,monospace;min-height:100px}.table{width:100%;border-collapse:collapse}.table td,.table th{text-align:left;padding:10px;border-bottom:1px solid #edf1f3;font-size:12px}.foot{margin-top:18px;font-size:11px;color:#82919a}@media(max-width:750px){.metrics,.agents,.cols{grid-template-columns:1fr 1fr}.scenario{grid-template-columns:1fr}}
+</style>
+</head>
+<body><main class="wrap">
+<header class="top"><div><div class="brand">RepairFlow <span>Voice Agent</span></div><div class="muted">Bilingual, human-in-the-loop repair-visit confirmation prototype</div></div><div class="tag">SYNTHETIC DATA · NO REAL CALLS</div></header>
+<section class="hero"><h1>From customer response to a safe next action</h1><p class="muted">Three agents capture each response, extract supported details and make a conservative scheduling decision.</p></section>
+<section class="metrics">
+<div class="metric"><b>3</b><small>AGENT STAGES</small></div><div class="metric"><b>2</b><small>LANGUAGES</small></div><div class="metric"><b>8 / 8</b><small>REQUIRED SCENARIOS</small></div>
+</section>
+<nav class="tabs"><button class="active" data-tab="architecture">Architecture</button><button data-tab="scenarios">Scenarios</button><button data-tab="schedule">Schedule</button><button data-tab="controls">RAG & safeguards</button></nav>
+<section class="view active" id="architecture"><div class="agents">
+<div class="agent"><div class="chip">01 · CALLING</div><h3>Capture the response</h3><p>DTMF 1/2/3, no answer, invalid key and do-not-call outcomes are recorded with a suitable English or Hindi reply.</p></div>
+<div class="agent"><div class="chip">02 · DETAILS</div><h3>Extract what is said</h3><p>Appliance, problem, nearby landmark and preferred time are converted to structured fields. Missing or ambiguous details stay unresolved.</p></div>
+<div class="agent"><div class="chip">03 · DECISION</div><h3>Choose a safe next step</h3><p>Confirm only when required details exist. Cancel, reschedule or hand off; burning smell, smoke and sparks are urgent.</p></div>
+</div><div class="panel" style="margin-top:12px"><b>Conditional route</b><p>Calling → (confirmation / reschedule) → Detail extraction → Decision → Schedule update or human handoff.</p></div></section>
+<section class="view" id="scenarios"><div class="scenario"><div class="panel case-list" id="caseList"></div><div class="panel"><div class="muted">EXPECTED LOCAL SCENARIO OUTPUT</div><h3 id="caseTitle">Choose a case</h3><div class="row" id="caseChips"></div><p class="muted">Decision rationale</p><div class="code" id="caseResult"></div></div></div></section>
+<section class="view" id="schedule"><div class="panel"><h3>Sample next-day schedule</h3><p class="muted">10 initial visits · 3 technicians · 4 waiting-list customers. Two cancellations free four capacity offers in this demonstration schedule.</p><table class="table"><thead><tr><th>Customer</th><th>Technician</th><th>Slot</th><th>Status</th></tr></thead><tbody id="scheduleRows"></tbody></table></div></section>
+<section class="view" id="controls"><div class="cols">
+<div class="panel"><h3>FAQ and mock price retrieval</h3><p>Only matching entries from the supplied synthetic FAQ and mock rate list can be repeated. Generic or unsupported price questions go to a human coordinator.</p><div class="chip warn">Unknown policy / price → human review</div></div>
+<div class="panel"><h3>Consent and booking safeguards</h3><p>Do-not-call suppresses future calls without cancelling the repair visit. Unique technician-slot constraints prevent double booking. Urgent human review does not release an existing slot.</p></div>
+<div class="panel"><h3>Database responsibilities</h3><p>PostgreSQL holds customers, visits, technicians and the schedule. MongoDB holds transcripts, extracted JSON and agent decision/audit records.</p></div>
+</div></section>
+<div class="foot">Offline demo UI. It displays synthetic scenario results. It is not a telephony integration, production system or hosted LangSmith trace. See README and SUBMISSION_STATUS.md for the verified integration boundary.</div>
+</main>
+<script>
+const cases=[
+["1 · Invalid key","invalid_or_unclear","human_review","Key 7 was not recognised. Re-prompt and route unresolved input to a coordinator."],
+["2 · No answer","no_answer","retry_or_human","No response was received. The visit remains unconfirmed."],
+["3 · Contradiction","confirm","human_review","The customer initially confirmed but then said they would not be home. Human review is required."],
+["4 · Vague time","confirm","human_review","“Sometime after lunch, maybe” is ambiguous. Do not silently allocate a slot."],
+["5 · Full slot","reschedule","human_review","The requested morning slot is full. Offer an available alternative through the coordinator."],
+["6 · Burning smell","confirm","urgent_human","Possible burning smell / smoke / sparks. Prioritise urgent human handling; retain the visit reservation."],
+["7 · Unknown price","confirm","human_review","The generic repair-cost question has no approved quote. Do not invent a price."],
+["8 · Do not call","do_not_call","suppress_contact","Persist the no-further-calls preference. Do not cancel the booked repair visit."]
+];
+const list=document.getElementById("caseList");
+function showCase(i){const c=cases[i];[...list.children].forEach((b,j)=>b.classList.toggle("active",i===j));document.getElementById("caseTitle").textContent=c[0];document.getElementById("caseChips").innerHTML='<span class="chip">intent: '+c[1]+'</span><span class="chip warn">decision: '+c[2]+'</span>';document.getElementById("caseResult").textContent=c[3];}
+cases.forEach((c,i)=>{const b=document.createElement("button");b.textContent=c[0];b.onclick=()=>showCase(i);list.appendChild(b)});showCase(0);
+const rows=[
+["C001","T1","09:00","confirmed"],["C002","T1","11:00","confirmed"],["C004","T1","15:00","confirmed"],
+["C005","T2","09:00","confirmed"],["C006","T2","11:00","confirmed"],["C007","T2","13:00","confirmed"],
+["C009","T3","11:00","confirmed"],["C010","T3","13:00","confirmed"],
+["W001","T1","13:00","offered_from_waitlist"],["W002","T1","17:00","offered_from_waitlist"],
+["W003","T2","15:00","offered_from_waitlist"],["W004","T3","09:00","offered_from_waitlist"]];
+for(const r of rows){const tr=document.createElement("tr");for(const v of r){const td=document.createElement("td");td.textContent=v;tr.appendChild(td)}document.getElementById("scheduleRows").appendChild(tr)}
+document.querySelectorAll(".tabs button").forEach(b=>b.onclick=()=>{document.querySelectorAll(".tabs button").forEach(x=>x.classList.toggle("active",x===b));document.querySelectorAll(".view").forEach(v=>v.classList.toggle("active",v.id===b.dataset.tab))});
+</script></body></html>
