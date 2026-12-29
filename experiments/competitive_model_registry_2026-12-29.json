@@ -328,7 +328,46 @@
           "sravaani_sherpa_int8": 1.4062
         },
         "interpretation": "The third-party Sherpa INT8 conversion is ~2.13x faster but 3.88 WER pp worse on the matched Bengali/Hindi subset; CI excludes zero in the direction favouring Pravega. Do not conflate with official SraVaani 1.5 TorchScript/ONNX distributions or Q8 GGUF conversion."
-      }
+      },
+      "observed_matched_fleurs_100": {
+        "workflow_run": 52519216815,
+        "dataset": "google/fleurs",
+        "dataset_revision": "70bb2e84b976b7e960aa89f1c648e09c59f894dd",
+        "split": "validation",
+        "clips_per_language": 100,
+        "sample_seed": 20261229,
+        "supported_overlap": [
+          "Bengali",
+          "Hindi"
+        ],
+        "pravega_beam": {
+          "bengali_WER_percent": 18.77,
+          "hindi_WER_percent": 16.644,
+          "shared_macro_WER_percent": 17.707,
+          "shared_micro_WER_percent": 17.706,
+          "micro_CER_percent": 6.471
+        },
+        "sravaani_int8": {
+          "bengali_WER_percent": 23.618,
+          "hindi_WER_percent": 19.56,
+          "shared_macro_WER_percent": 21.589,
+          "shared_micro_WER_percent": 21.437,
+          "micro_CER_percent": 13.227,
+          "mean_RTF": 0.1172,
+          "median_latency_seconds": 1.331
+        },
+        "paired_sentence_group_bootstrap": {
+          "replicates": 5000,
+          "baseline_minus_candidate_macro_WER_improvement_pp": -3.88245,
+          "confidence_interval_95_pp": [
+            -6.02777,
+            -1.92927
+          ],
+          "method": "paired sentence-group bootstrap within language; no speaker IDs available"
+        },
+        "interpretation": "Third-party Sherpa INT8 conversion is 3.88 pp worse macro WER and substantially worse CER than Pravega beam+LM on 200 matched Bengali/Hindi clips; CI excludes zero. It is faster but should not be selected for an accuracy-oriented route. No four-language macro because the conversion only supports two of the four pilot languages."
+      },
+      "project_decision": "Do not promote this third-party INT8 conversion as an accuracy-oriented SOVEREIGN model. Keep as speed-only comparator if latency priority is explicitly selected. This finding does not apply to the official SraVaani 1.5 checkpoint or official INT8 export, neither of which has been independently tested by SOVEREIGN."
     },
     {
       "id": "pravega-streaming",
