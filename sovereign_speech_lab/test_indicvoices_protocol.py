@@ -128,6 +128,21 @@ class MatrixTests(unittest.TestCase):
         self.assertIn("dama_paper_method", arm_ids)
         self.assertIn("dama_inspired_omniasr", arm_ids)
 
+        uniform_actual = plan["uniform_full_model_injection"]
+        u_actual = plan["dama_inspired_u_full_model_injection"]
+        self.assertEqual(uniform_actual["status"], "PASS")
+        self.assertEqual(uniform_actual["target_modules_per_method"], 132)
+        self.assertEqual(uniform_actual["sumra_trainable_parameters"], 3_244_032)
+        self.assertEqual(uniform_actual["lora_trainable_parameters"], 3_244_032)
+        self.assertEqual(uniform_actual["max_abs_full_model_logit_difference_sumra"], 0)
+        self.assertEqual(uniform_actual["max_abs_full_model_logit_difference_lora"], 0)
+        self.assertEqual(u_actual["status"], "PASS")
+        self.assertEqual(u_actual["target_modules_per_method"], 144)
+        self.assertEqual(u_actual["sumra_trainable_parameters"], 3_170_304)
+        self.assertEqual(u_actual["lora_trainable_parameters"], 3_170_304)
+        self.assertEqual(u_actual["max_abs_full_model_logit_difference_sumra"], 0)
+        self.assertEqual(u_actual["max_abs_full_model_logit_difference_lora"], 0)
+
     def test_sumra_control_is_separate_from_original_prism(self):
         config = json.loads(
             (ROOT / "experiments" / "indicvoices_prism_dama_matrix.json").read_text(
