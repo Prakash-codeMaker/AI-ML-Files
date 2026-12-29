@@ -52,6 +52,17 @@ The CLI reads WAV/FLAC, converts stereo to mono, resamples to 16 kHz, reports pr
 
 Use --offline after the models have been cached. Use --threads 2 or --threads 4 to tune CPU use for the target machine.
 
+## Evidence-based IndicContextEval preview route
+
+For an explicit preview based on the speaker-clustered IndicContextEval evaluation, run:
+
+    python sovereign_fast/transcribe.py recording.wav --language Bengali --mode indiccontext-preview
+    python sovereign_fast/transcribe.py recording.wav --language Hindi --mode indiccontext-preview
+    python sovereign_fast/transcribe.py recording.wav --language Odia --mode indiccontext-preview
+    python sovereign_fast/transcribe.py recording.wav --language Assamese --mode indiccontext-preview
+
+This experimental route chooses IndicConformer-600M RNNT for Bengali and Hindi, where the paired speaker-cluster bootstrap improved over Pravega; it keeps Pravega beam+LM for Odia and Assamese because the new contextual dataset did not cover Assamese and the Odia point estimate did not improve. This is a **preview**, not the default route, and requires the optional IndicConformer dependencies for Bengali/Hindi. The 95% interval for the overall three-language RNNT improvement was +0.42 to +2.08 WER points. Full details: [speaker-clustered report](../docs/SOVEREIGN_INDICCONTEXTEVAL_SPEAKER_CLUSTERED_RESULTS_2026-12-29.md).
+
 ## Explicit IndicConformer CPU modes (four measured languages)
 
 An optional public INT8 ONNX export of IndicConformer-600M can be selected explicitly for Assamese, Bengali, Hindi and Odia. Its encoder is dynamic INT8; its CTC/RNNT decoder heads are FP32. The runtime pins the model revision, verifies required per-language assets, selects only ONNX Runtime CPUExecutionProvider, and forces the TorchScript preprocessor to CPU.
