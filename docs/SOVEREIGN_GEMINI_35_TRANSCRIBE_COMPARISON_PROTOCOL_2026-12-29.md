@@ -123,3 +123,9 @@ Gemini 3.5 Transcribe is an external accuracy reference only:
 - model/provider updates are not pinned by a local weight revision.
 
 The SOVEREIGN product target remains independently released model weights, clear data/model provenance, a reproducible training recipe and a quantized offline CPU edition. The Gemini comparison measures the competitive quality gap; it does not alter the openness requirement.
+
+## 8. Current execution status
+
+The repository's one-time opt-in attempt was triggered by GitHub Actions run [52518138479](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52518138479). The Gemini job reached its credential preflight and stopped because neither `GOOGLE_API_KEY` nor `GEMINI_API_KEY` was configured as a repository secret, and no `GOOGLE_CLOUD_PROJECT` was available. The preflight ran before FLEURS sample loading; **no audio was sent to Google and no API charge was incurred**.
+
+The local CPU benchmark in the same workflow is running independently. Once the repository has an API-key secret or ADC environment, the manual opt-in job is ready to execute the same 120 clips without further code changes.
