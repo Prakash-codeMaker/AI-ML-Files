@@ -43,6 +43,13 @@ MODEL_GEMINI_ID = "gemini-transcribe-1"
 MODEL_GEMINI_35_ID = "gemini-3.5-transcribe"
 MODEL_INDICCONFORMER_ID = "yashwork-byte/indic-conformer-600m-int8-onnx"
 MODEL_INDICCONFORMER_REVISION = "9c590ef62f537c30de47df62e525539938549f13"
+MODEL_INDICCONFORMER_120M_ID = "sulabhkatiyar/indicconformer-120m-onnx"
+MODEL_INDICCONFORMER_120M_REVISION = "16f1697d0631c9bb88e371fca24577efe0aa8617"
+INDICCONFORMER_120M_LANGUAGE_CODES = {
+    "assamese": "as", "bengali": "bn", "gujarati": "gu", "hindi": "hi",
+    "kannada": "kn", "malayalam": "ml", "marathi": "mr", "odia": "or",
+    "punjabi": "pa", "tamil": "ta", "telugu": "te", "urdu": "ur",
+}
 INDICCONFORMER_LANGUAGE_CODES = {
     "assamese": "as", "bengali": "bn", "hindi": "hi", "odia": "or",
 }
@@ -87,6 +94,7 @@ MODEL_NAMES = (
     "pravega_beam", "sravaani_int8", "omniasr_ctc_300m_v2",
     "whisper_large_v3_turbo", "vakya_hima_asr", "gemini_transcribe_1",
     "gemini_35_transcribe", "indicconformer_int8_ctc", "indicconformer_int8_rnnt",
+    "indicconformer_120m_ctc",
 )
 DEFAULT_MODEL_NAMES = (
     "pravega_beam", "sravaani_int8", "omniasr_ctc_300m_v2",
@@ -528,6 +536,20 @@ def _transcribe_vakya(model, audio, language: str):
 
 
 
+
+def _load_indicconformer_120m_ctc(threads: int, offline: bool):
+    """Construct the lazy per-language 120M runtime; weights load only on language use."""
+    from sovereign_fast.indicconformer_120m_onnx import IndicConformer120MCPU
+    return IndicConformer120MCPU(threads=threads, offline=offline)
+
+
+def _transcribe_indicconformer_120m_ctc(model, audio, language: str):
+    """Use one NeMo-compatible per-language CTC ONNX model on CPU."""
+    started = time.perf_counter()
+    hypothesis = model.transcribe(audio, language)
+    return str(hypothesis), time.perf_counter() - started
+
+
 def _load_indicconformer_int8(offline: bool):
     """Load a pinned public export with explicit CPU-only Torch and ONNX providers."""
     # Fail fast before importing Hub or model assets on hosts without ONNX CPU.
@@ -667,7 +689,7 @@ def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, 
     handle = prediction_path.open("w", encoding="utf-8")
     try:
         for name in models:
-            if name in {"omniasr_ctc_300m_v2", "whisper_large_v3_turbo", "vakya_hima_asr", "gemini_transcribe_1", "gemini_35_transcribe", "indicconformer_int8_ctc", "indicconformer_int8_rnnt"}:
+            if name in {"omniasr_ctc_300m_v2", "whisper_large_v3_turbo", "vakya_hima_asr", "gemini_transcribe_1", "gemini_35_transcribe", "indicconformer_int8_ctc", "indicconformer_int8_rnnt", "indicconformer_120m_ctc"}:
                 started = time.perf_counter()
                 if name == "omniasr_ctc_300m_v2":
                     model_pack = _load_omniasr(offline)
@@ -677,6 +699,8 @@ def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, 
                     model_pack = _load_vakya(offline)
                 elif name in {"indicconformer_int8_ctc", "indicconformer_int8_rnnt"}:
                     model_pack = _load_indicconformer_int8(offline)
+                elif name == "indicconformer_120m_ctc":
+                    model_pack = _load_indicconformer_120m_ctc(threads, offline)
                 else:
                     model_pack = _load_gemini()
                 model_load_seconds[name]["all_languages"] = time.perf_counter() - started
@@ -699,6 +723,12 @@ def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, 
                             hypothesis, elapsed = _transcribe_indicconformer_int8(
                                 model_pack, item["audio"], language, decoding,
                             )
+                        elif name == "indicconformer_120m_ctc":
+                            model_pack.load_language(language)
+                            model_load_seconds[name][language] = model_pack.model_load_seconds.get(language, 0.0)
+                            hypothesis, elapsed = _transcribe_indicconformer_120m_ctc(
+                                model_pack, item["audio"], language,
+                            )
                         else:
                             hypothesis, elapsed = _transcribe_gemini(
                                 model_pack, item["audio"], language,
@@ -720,6 +750,8 @@ def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, 
                             "reference": item["reference"], "hypothesis": hypothesis, **counts,
                             "latency_seconds": elapsed, "audio_seconds": item["audio_seconds"],
                         }) + "\n")
+                if name == "indicconformer_120m_ctc":
+                    model_pack.close()
                 del model_pack
                 continue
 
@@ -785,6 +817,7 @@ def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, 
             "gemini_35_transcribe": MODEL_GEMINI_35_ID + " (provider-managed API alias; no downloadable revision)",
             "indicconformer_int8_ctc": MODEL_INDICCONFORMER_REVISION,
             "indicconformer_int8_rnnt": MODEL_INDICCONFORMER_REVISION,
+            "indicconformer_120m_ctc": MODEL_INDICCONFORMER_120M_REVISION,
         },
         "models": models, "metrics": metrics,
         "terms_review": {
@@ -849,6 +882,15 @@ def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, 
                 "decoder": "RNNT", "device": "CPUExecutionProvider",
                 "quantization": "dynamic INT8 encoder; FP32 decoder heads",
             } if "indicconformer_int8_rnnt" in models else None,
+            "indicconformer_120m_ctc": {
+                "supported_languages": sorted(INDICCONFORMER_120M_LANGUAGE_CODES),
+                "language_codes": INDICCONFORMER_120M_LANGUAGE_CODES,
+                "decoder": "CTC", "device": "CPUExecutionProvider",
+                "parameters_per_language": 120_000_000,
+                "per_language_onnx_size_mb_approx": 470,
+                "quantization": "float32 ONNX export; not quantized",
+                "lazy_single_language_session": True,
+            } if "indicconformer_120m_ctc" in models else None,
         },
         "model_load_seconds": dict(model_load_seconds),
         "paired_sentence_group_bootstrap": bootstrap,
