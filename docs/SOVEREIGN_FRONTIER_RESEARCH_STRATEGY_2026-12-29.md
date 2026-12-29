@@ -415,3 +415,7 @@ A secondary research candidate is the community Qwen3-ASR Indic 22-language LoRA
 ## Gemini execution attempt (29 December 2026)
 
 The one-time external comparison attempt [52518138479](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52518138479) reached the GitHub Actions credential preflight and stopped because no Google API-key secret or Cloud project/ADC credentials were configured. It stopped before FLEURS sample loading; no source audio was sent to Google and no API spend occurred. The workflow now supports both a Google API key and ADC and is ready for one-click manual dispatch once a credential is configured.
+
+## Larger SraVaani INT8 replication — run 52519216815
+
+A separate CPU-only FLEURS workflow is now running 100 deterministic validation clips per language for Pravega beam+LM and the existing third-party SraVaani Sherpa-ONNX INT8 conversion. It uses 5,000 paired sentence-group bootstrap replicates and exports transcript audit text without audio. See [GitHub Actions run 52519216815](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52519216815). This isolates whether our earlier 30-clip result is stable; it does not evaluate the official gated SraVaani checkpoint or reproduce the publisher's nine-set comparison.
