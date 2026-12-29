@@ -2362,7 +2362,7 @@
         "or": 48
       },
       "test_rows_opened": false,
-      "evaluator_status": "synthetic_ci_passed_model_preflight_pending",
+      "evaluator_status": "synthetic_ci_passed_model_cache_preflight_pending",
       "evaluator": "experiments/indic_diarbench_evaluator.py",
       "evaluator_contract": "experiments/indic_diarbench_contract.py",
       "synthetic_tests": "experiments/test_indic_diarbench_evaluator.py",
@@ -2370,7 +2370,8 @@
       "manual_workflow": ".github/workflows/sovereign-indic-diarbench-locked-evaluation.yml",
       "publisher_test_rows_opened": false,
       "synthetic_ci_run": 52573243547,
-      "synthetic_ci_tests": 19
+      "synthetic_ci_tests": 19,
+      "model_cache_preflight_workflow": ".github/workflows/sovereign-indic-diarbench-model-preflight.yml"
     },
     {
       "id": "ai4bharat-vistaar-12-language-training",
@@ -2938,7 +2939,7 @@
       "artifact_policy": "Only config names, Parquet footer field names/types, split names and row-group/count metadata; no row values, audio, transcript strings, sample IDs, recording IDs, speaker IDs or demographics"
     },
     "protocol_doc": "docs/SOVEREIGN_INDIC_DIARBENCH_LOCKED_TEST_PROTOCOL_2026-12-29.md",
-    "project_decision": "Metadata/footer preflight passed and synthetic evaluator CI passed (19 tests). Run the manual synthetic-silence model-cache preflight next; keep publisher TEST unopened until a separate deliberate RUN_ONCE dispatch after reviewing its manifest.",
+    "project_decision": "Metadata/footer preflight passed and synthetic evaluator CI passed (19 tests). Next execute only the synthetic-silence model-cache preflight. Inspect model revisions, CPU providers, memory and load/inference timing. Keep publisher TEST unopened until a separate deliberate RUN_ONCE dispatch.",
     "asr_evaluation_status": "not_run",
     "model_cache_preflight_status": "not_run",
     "evaluator": {
@@ -2950,8 +2951,8 @@
       "synthetic_ci_status": "success",
       "manual_locked_workflow": ".github/workflows/sovereign-indic-diarbench-locked-evaluation.yml",
       "manual_confirmation_input": "RUN_ONCE",
-      "latest_evaluator_code_commit": "cd63a4b6c99a8fdd3173ac773ee0c5f3a983b547",
-      "latest_test_file_blob": "68031b394eaa7b2825ebc3f44a71cd40cc68f89b",
+      "latest_evaluator_code_commit": "d2e0c1a35eb93473a8ab727647c412c77e58fead",
+      "latest_test_file_blob": "2c954fbfcde57242d6e2a2bd08fc945f5ad9134c",
       "first_pass_model_matrix": {
         "pravega_beam": {
           "repository": "dheeyantra/pravega-streaming-asr-v1",
@@ -3013,8 +3014,12 @@
       "publisher_test_rows_opened": false,
       "synthetic_unit_tests": 19,
       "synthetic_ci_commit": "6a2e59464b5902811d9169b369a3b7db8a4e528a",
-      "audio_memory_strategy": "Temporary per-track/per-language float32 crop spool on local disk; load one crop per inference; remove spool in finally cleanup; never upload spool.",
-      "model_cache_preflight_workflow": ".github/workflows/sovereign-indic-diarbench-model-preflight.yml"
-    }
+      "audio_memory_strategy": "Disk-backed temporary float32 crops, one-crop-at-a-time inference, and finally cleanup; no audio spool uploaded.",
+      "model_cache_preflight_workflow": ".github/workflows/sovereign-indic-diarbench-model-preflight.yml",
+      "latest_evaluator_script_blob": "a088f113132d31cf9deff82263021ec68d5e114c",
+      "latest_test_file_commit": "6a2e59464b5902811d9169b369a3b7db8a4e528a",
+      "model_cache_preflight_status": "manual_workflow_added_not_run"
+    },
+    "publisher_test_rows_opened": false
   }
 }
