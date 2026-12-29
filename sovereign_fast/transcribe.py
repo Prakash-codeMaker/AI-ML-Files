@@ -12,6 +12,7 @@ import hashlib
 import json
 import math
 import os
+import re
 import sys
 import time
 from pathlib import Path
@@ -136,7 +137,7 @@ def read_audio(path: str | Path) -> tuple[Any, float, dict[str, Any]]:
         raise FileNotFoundError(f"Audio file not found: {source}")
     if source.suffix.lower() == ".mp3":
         version_text = str(getattr(sf, "__libsndfile_version__", "0.0.0"))
-        version_parts = tuple(int(part) for part in __import__("re").findall(r"\\d+", version_text)[:3])
+        version_parts = tuple(int(part) for part in re.findall(r"\d+", version_text)[:3])
         version_parts = (version_parts + (0, 0, 0))[:3]
         if version_parts < (1, 1, 0):
             raise RuntimeError(
