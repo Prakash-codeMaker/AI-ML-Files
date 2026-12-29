@@ -119,7 +119,7 @@ def prepare_segments(metadata_path: Path, audio_dir: Path) -> tuple[dict[str, li
         if audio_rel != AUDIO_FILES[language]:
             raise ValueError(f"Unexpected audio path for {language}: {audio_rel}")
         if audio_rel not in audio_cache:
-            audio_cache[audio_rel] = _load_audio(audio_dir / Path(audio_rel).name)
+            audio_cache[audio_rel] = _load_audio(audio_dir / Path(audio_rel))
         source, source_rate, file_sha256, channels = audio_cache[audio_rel]
         start_index = int(round(start * source_rate))
         end_index = int(round(end * source_rate))
@@ -354,7 +354,7 @@ def main() -> int:
     for relative in AUDIO_FILES.values():
         hf_hub_download(
             repo_id=DATASET_ID, filename=relative,
-            repo_type="dataset", revision=DATASET_REVISION,
+            repo_type="dataset", revision=DATASET_AUDIO_REVISION,
             local_files_only=args.offline, local_dir=audio_dir,
         )
     samples, manifest = prepare_segments(metadata_path, audio_dir)
