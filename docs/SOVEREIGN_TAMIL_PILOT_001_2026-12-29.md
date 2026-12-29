@@ -68,6 +68,52 @@ The manifest is not yet a student-training target file. Before S1/S2:
 3. Use those DEV-only weights and TRAIN teacher hypotheses with `experiments/distillation_data.py` to build TRAIN targets. Human-labelled TRAIN transcripts take priority. The `other.tsv` rows can receive a teacher consensus only when two calibrated teachers are available and agreement/support thresholds pass; uncertain clips go to review.
 4. Verify that no DEV audio or reference enters the TRAIN target set. Do not use FLEURS validation references or any test references to build Tamil pseudo-labels.
 
+### Run the pinned CPU teachers
+
+`experiments/run_teacher_inference_manifest.py` now bridges the manifest to the repository's existing, pinned Pravega and SraVaani CPU backends. It:
+- emits separate TRAIN-unlabelled and DEV-labelled prediction JSONL files;
+- refuses any TEST split and checks speaker separation;
+- recomputes every audio SHA-256 immediately before inference;
+- omits references, raw audio paths, speaker HMACs and audio itself from prediction outputs;
+- records teacher model revisions, decoder choice and inference latency.
+
+Run a small smoke subset first (the limit is deterministic for a fixed manifest ordering):
+
+```bash
+python experiments/run_teacher_inference_manifest.py \
+  --manifest /data/sovereign/cv28-ta/canonical_manifest.jsonl \
+  --audio-root /data/cv-corpus-28.0-2026-12-04/ta \
+  --out-dir /data/sovereign/cv28-ta/teacher-smoke \
+  --teachers pravega_beam sravaani_int8 \
+  --splits train dev \
+  --limit-per-split 20
+```
+
+Do not use a capped DEV run for final teacher calibration. For the full run, omit `--limit-per-split` and use a fresh output directory.
+
+Once the full predictions exist, export DEV-only reliability:
+
+```bash
+python experiments/export_teacher_reliability.py \
+  --manifest /data/sovereign/cv28-ta/canonical_manifest.jsonl \
+  --predictions /data/sovereign/cv28-ta/teacher-full/teacher_predictions_dev.jsonl \
+  --out /data/sovereign/cv28-ta/dev_teacher_reliability.json \
+  --min-dev-clips 20
+```
+
+Then build TRAIN targets using only the TRAIN prediction file:
+
+```bash
+python experiments/distillation_data.py \
+  --manifest /data/sovereign/cv28-ta/canonical_manifest.jsonl \
+  --predictions /data/sovereign/cv28-ta/teacher-full/teacher_predictions_train.jsonl \
+  --reliability /data/sovereign/cv28-ta/dev_teacher_reliability.json \
+  --audio-root /data/cv-corpus-28.0-2026-12-04/ta \
+  --out-dir /data/sovereign/cv28-ta/student-targets
+```
+
+The TRAIN prediction outputs are only hypotheses; ground-truth TRAIN transcripts still take priority. DEV predictions are used only to calibrate teacher weights and are never passed into target construction.
+
 The existing teacher complementarity run on FLEURS is not a substitute for Common Voice Tamil DEV calibration: it is a different dataset, has no speaker IDs in the collected prediction artifact, and its validation references are not to be repurposed as training labels.
 
 ## Student architecture decision
@@ -104,6 +150,11 @@ A strong additional candidate is AI4Bharat's 120M IndicConformer Tamil hybrid CT
 
 ## CI and current status
 
-GitHub Actions run [52457917996](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52457917996) passed all checks after a speaker-assignment bug in the initial version of the intake script was fixed. It includes four Common Voice intake tests, ten student-ablation tests, three DEV reliability exporter tests, nine distillation/CTC tests and seven teacher-complementarity regression tests (33 total).
+GitHub Actions run [52458430565](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52458430565) passed after fixing the initial speaker-assignment and JSONL line-ending issues. The latest CPU workflow with MP3 support and teacher-inference tests is being validated separately; no real corpus or model weights are downloaded by CI.
 
 No Common Voice audio has been downloaded by this work, no terms have been accepted, and no student model has been trained. The next required action is the account-holder download/terms step above.
+
+
+## Audio decoding note
+
+Common Voice uses MP3 files. `sovereign_fast/transcribe.py` now checks that the active libsndfile version is at least 1.1.0 before decoding MP3 and gives an actionable error if it is older. The repository now requires `soundfile>=0.13.1` in its shared requirements. MP3 support depends on the libsndfile actually loaded by python-soundfile, so verify the installed version on the execution machine before starting a large teacher run. See the official python-soundfile documentation for its bundled-library behaviour and MP3 support.
