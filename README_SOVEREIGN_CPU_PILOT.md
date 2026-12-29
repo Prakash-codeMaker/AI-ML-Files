@@ -24,6 +24,14 @@ SraVaani 1.5 is an approximately 458M-parameter MIT model with CPU/mobile deploy
 
 **Do not conflate the official checkpoint with the third-party INT8 conversion tested in this pilot.** Our 30-clip FLEURS validation screen of the third-party Sherpa conversion scored 23.83% Bengali and 16.88% Hindi WER versus Pravega's 21.50% and 15.93%. That is a small validation comparison of a different artifact/split, not a refutation of the publisher's official results. A separate 100-clip-per-language matched CPU replication is now running as GitHub Actions [run 1](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52519216815); it compares Pravega beam+LM and the same third-party INT8 conversion on identical audio. Official SraVaani model weights remain a separate follow-up candidate.
 
+## Expanded third-party SraVaani INT8 replication
+
+A 100-clip-per-language matched FLEURS validation replication compared Pravega beam+LM with the public third-party SraVaani Sherpa-ONNX INT8 conversion on identical Bengali/Hindi audio hashes. The shared macro WER was 17.71% for Pravega and 21.59% for SraVaani; paired sentence-group bootstrap favoured Pravega by 3.88 percentage points (95% CI 1.93 to 6.03 points in Pravega's favour). SraVaani was faster but had substantially worse CER. This conversion is not recommended for accuracy routing. It is not the official gated SraVaani checkpoint. See [100-clip replication](docs/SOVEREIGN_SRAVAANI_INT8_100_CLIP_REPLICATION_2026-12-29.md).
+
+## Natural conversational speech pilot
+
+A first eQOURSE natural-speech screen compared Pravega, both IndicConformer heads and a SraVaani Q8 GGUF conversion on 41 segments. IndicConformer CTC led the aggregate point estimates (55.80% macro WER / 40.52% macro CER) and had mean RTF 0.154; Pravega beam+LM was 63.44% / 51.98% and mean RTF 0.253. This is preliminary: there was only one source recording per language, and the collection declares no train/dev/test split. No speaker-generalisation or confidence-interval claim is made. See [natural conversational pilot report](docs/SOVEREIGN_NATURAL_CONVERSATIONAL_SPEECH_PILOT_2026-12-29.md).
+
 ## Four-language INT8 CPU challenger — IndicConformer-600M
 
 A public INT8 ONNX export of IndicConformer-600M was evaluated on the same 120 FLEURS validation clips as Pravega (30 each Assamese/Bengali/Hindi/Odia). The encoder is dynamic INT8; decoder heads remain FP32. Results:
