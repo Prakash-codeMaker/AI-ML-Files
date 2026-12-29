@@ -1068,7 +1068,7 @@
         },
         "interpretation": "Both heads have better four-language macro WER point estimates than Pravega with 1.9-2.9x lower mean RTF on this sample, but paired intervals cross zero. CTC has lower CER than Pravega; RNNT has slightly higher macro CER. Odia is a CTC weak spot; RNNT improves it. Not a statistically decisive universal winner."
       },
-      "next_action": "Expand to many recording sessions/speakers with verified transcripts and word-level code-switch labels. Use CTC as leading CPU challenger for data collection/error analysis, but do not tune or route based on the 41-segment smoke test.",
+      "next_action": "Main FLEURS matched screen is promising and the tiny natural-speech screen favours CTC on aggregate. Confirm on IndicContextEval multi-speaker recordings and independent conversational sources before any model promotion. Do not fit language routing or fine-tune from this 41-segment sample.",
       "implemented_adapter": {
         "benchmark_runner": "experiments/run_fleurs_validation_four_language.py",
         "local_cpu_cli": "sovereign_fast/transcribe.py",
@@ -1180,6 +1180,29 @@
           }
         },
         "interpretation": "IndicConformer CTC is descriptively strongest overall on this tiny natural-speech smoke test and faster than Pravega; RNNT is stronger WER on Bengali/Hindi point estimates. The sample has only one recording per language and no independent speaker/recording partition, so do not treat the ranking as reliable or claim code-switch superiority. All systems struggle badly, especially on Latin-script-present segments."
+      },
+      "observed_natural_speech_screen": {
+        "dataset": "eQOURSE/multilingual-speech",
+        "workflow_run": 52521591730,
+        "sample_segments": 41,
+        "recording_groups": 4,
+        "recording_groups_per_language": 1,
+        "macro_WER_percent": {
+          "ctc": 55.7972,
+          "rnnt": 56.6677,
+          "pravega_beam": 63.4423
+        },
+        "macro_CER_percent": {
+          "ctc": 40.5184,
+          "rnnt": 42.9793,
+          "pravega_beam": 51.9811
+        },
+        "mean_RTF": {
+          "ctc": 0.1537,
+          "rnnt": 0.2179,
+          "pravega_beam": 0.2529
+        },
+        "interpretation": "CTC leads the point estimates; RNNT has better Bengali/Hindi WER but worse Odia. One recording per language, no confidence intervals. Treat as preliminary conversational evidence."
       }
     },
     {
@@ -1327,7 +1350,45 @@
         "mean_RTF": 0.11323,
         "uncertainty": "descriptive, one conversation recording per language; no speaker-disjoint inference",
         "interpretation": "Fastest option but highest macro WER/CER among tested systems in this small conversational smoke test. Do not present the Q8 GGUF conversion as accurate conversation ASR."
-      }
+      },
+      "observed_natural_speech_screen": {
+        "dataset": "eQOURSE/multilingual-speech",
+        "workflow_run": 52521591730,
+        "metadata_revision": "68de945ebf85bf150419a895a3ee9653d9372020",
+        "audio_revision": "ce601c80f7061172080ebebe4713697c563cf2d1",
+        "split": "No declared train/dev/test split",
+        "sample_segments": 41,
+        "recording_groups": 4,
+        "recording_groups_per_language": 1,
+        "per_language_segments": {
+          "assamese": 9,
+          "bengali": 11,
+          "hindi": 12,
+          "odia": 9
+        },
+        "macro_WER_percent": 69.7455,
+        "micro_WER_percent": 69.9473,
+        "macro_CER_percent": 64.9029,
+        "micro_CER_percent": 64.934,
+        "mean_RTF": 0.1132,
+        "median_latency_seconds": 0.5238,
+        "comparison": {
+          "pravega_beam": {
+            "macro_WER_percent": 63.4423,
+            "macro_CER_percent": 51.9811
+          },
+          "indicconformer_int8_ctc": {
+            "macro_WER_percent": 55.7972,
+            "macro_CER_percent": 40.5184
+          },
+          "indicconformer_int8_rnnt": {
+            "macro_WER_percent": 56.6677,
+            "macro_CER_percent": 42.9793
+          }
+        },
+        "interpretation": "Fastest system in this four-language screen, but highest WER/CER by a wide margin. Only one source recording per language; descriptive, no inferential confidence intervals."
+      },
+      "project_decision": "do_not_route_by_default; community Q8 conversion is fastest but unacceptable accuracy in the small natural speech screen. Investigate GGUF conversion, runtime/tokenisation and quantisation; require multi-recording speaker-grouped evaluation before reconsidering."
     },
     {
       "id": "pravega-beam-lm",
