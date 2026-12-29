@@ -440,3 +440,10 @@ Actions run [52559475927](https://github.com/Prakash-codeMaker/AI-ML-Files/actio
 The actual FLEURS14 training launcher ran against the ephemeral 28+28 WAV and JSONL manifests, recomputed file hashes, constrained paths to the staged audio root, verified all 14 language keys and rejected cross-split duplicates. It did not load the 600M model, create an optimizer, run a forward pass, take a gradient step, or launch training. Audio/transcripts/manifests were not uploaded.
 
 This is a complete data-to-launcher plumbing validation at smoke scale. It establishes that the first 14-language read-speech source can feed the guarded NeMo training interface; it is not a benchmark result or evidence of a model-quality improvement. A real training attempt remains blocked on successful NeMo checkpoint restore/forward and suitable no-cost GPU compute.
+## Leakage-ledger audit refinement
+
+Before each FLEURS14 smoke materialization, the workflow downloads prior SOVEREIGN metric artifacts and extracts only historical clip SHA-256 metadata. It also replays the exact deterministic selection for 30 previously used Odia validation clips and four first-row CLI integration clips, streaming only those selected historical validation audio records to derive hashes. No historical transcripts, waveforms, speaker IDs or demographics are retained or uploaded.
+
+The FLEURS publisher TEST split is **not newly materialized or read** by the smoke workflow. It does, however, use original source-audio hashes from a prior SOVEREIGN publisher-TEST evaluation artifact as exclusion metadata. The materializer excludes these clips from both TRAIN and DEV by source-file or normalized-waveform identity. Reports now explicitly distinguish this hash-only metadata use from reading the publisher TEST audio or text.
+
+The ledger also maintains global hash sets across all 14 FLEURS language configurations, not just per-language sets. The training preflight checks that staged-WAV, source-file and normalized-waveform hashes are all disjoint between TRAIN and DEV and that both splits were materialized with the exact same exclusion-ledger SHA-256.
