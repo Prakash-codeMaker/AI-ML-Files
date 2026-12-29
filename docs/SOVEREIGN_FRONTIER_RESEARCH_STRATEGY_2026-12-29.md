@@ -435,3 +435,14 @@ Paired sentence-group intervals for macro-WER improvement over Pravega are [-0.9
 Artifacts: [run 52516353699](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52516353699) and [rebase run 52515351774](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52515351774). The data is FLEURS read-speech DEV; no reliable speaker IDs, so no speaker-disjoint claim.
 
 Strategic implication: retain CTC and RNNT as separate candidate heads. Test a language-wise selector only if its improvements survive a speaker-disjoint multi-domain set. The model is promising for a CPU-first release, but must not be marketed as the best model until uncertainty and out-of-domain behaviour are addressed.
+
+## Compact CPU option — SraVaani 1.5 GGUF Q8_0 (29 December 2026)
+
+A ~540 MB public GGUF Q8_0 conversion of SraVaani 1.5 was evaluated on the same 120 FLEURS clips as Pravega. It ran with `transcribe-cpp` 0.6.0 pinned to `fcdf11ce393741db1bf7a84c9d3b6d74c6684866`, explicit CPU backend, four threads.
+
+- GGUF: 20.72% macro WER, 10.76% macro CER, mean RTF 0.1131, p50 latency 1.28 s.
+- Pravega beam+LM: 20.75% macro WER, 6.81% macro CER, mean RTF 0.2420, p50 latency 2.78 s.
+- Paired sentence-group WER improvement: +0.03 points, 95% CI [-1.64,+1.83]; not decisive.
+- The Q8 conversion is ~2.14× faster by mean RTF and ~2.18× faster by p50 latency, but CER is ~3.96 points worse, worse in all four languages.
+
+The candidate is a useful low-latency compact CPU option, not the default accuracy choice. Its conversion is separate from the official gated SraVaani checkpoint and from the third-party Sherpa INT8 export. The conversion card warns that punctuation/capitalization are omitted and long audio, Urdu and Kashmiri have limitations. Full report: `docs/SOVEREIGN_SRAVAANI15_GGUF_Q8_CPU_RESULTS_2026-12-29.md`.
