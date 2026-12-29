@@ -197,6 +197,7 @@ def run_training(args: argparse.Namespace, preflight: dict) -> dict:
     model.cfg.optim.lr = float(args.learning_rate)
     model.cfg.optim.sched.warmup_steps = min(500, max(50, args.max_steps // 10))
     model.cfg.compute_eval_loss = False
+    model.cfg.log_prediction = False
     model.setup_training_data(train_data_config=train_cfg)
     model.setup_validation_data(val_data_config=validation_cfg)
 
