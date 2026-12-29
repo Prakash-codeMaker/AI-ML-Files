@@ -68,9 +68,9 @@ jobs:
         run: |
           python /tmp/sovereign-whisper-src/run_whisper_tiny_fleurs_pilot.py \
             --out-dir /tmp/sovereign-whisper-tiny-fleurs-pilot \
-            --train-clips-per-language 256 \
-            --dev-clips-per-language 64 \
-            --steps 320 \
+            --train-clips-per-language 512 \
+            --dev-clips-per-language 128 \
+            --steps 640 \
             --batch-size 4 \
             --learning-rate 2e-5 \
             --max-new-tokens 96 \
@@ -80,7 +80,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: sovereign-whisper-tiny-4lang-expanded-cpu-pilot
+          name: sovereign-whisper-tiny-4lang-expanded-cpu-pilot-v2
           path: |
             /tmp/sovereign-whisper-tiny-fleurs-pilot/summary.json
             /tmp/sovereign-whisper-tiny-fleurs-pilot/ATTRIBUTION.md
