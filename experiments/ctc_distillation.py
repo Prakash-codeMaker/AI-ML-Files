@@ -17,9 +17,10 @@ def validate_ctc_compatibility(
     student_frames: int,
     teacher_frames: int,
 ) -> None:
-    if not student_vocab_sha256 or not teacher_vocab_sha256:
-        raise ValueError("Both student and teacher tokenizer SHA-256 values are required for posterior KD")
-    if student_vocab_sha256 != teacher_vocab_sha256:
+    for label, digest in (("student", student_vocab_sha256), ("teacher", teacher_vocab_sha256)):
+        if len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest.lower()):
+            raise ValueError(f"{label} tokenizer hash must be a 64-character SHA-256 hex digest")
+    if student_vocab_sha256.lower() != teacher_vocab_sha256.lower():
         raise ValueError("CTC posterior KD requires identical token inventory and ordering (vocabulary SHA-256 mismatch)")
     if student_frames != teacher_frames:
         raise ValueError("CTC posterior KD requires identical frame alignment; implicit time interpolation is disabled")
@@ -78,6 +79,8 @@ def factorized_blank_nonblank_kd_loss(
     student_logits: torch.Tensor,
     teacher_log_probs: torch.Tensor,
     blank_id: int,
+    student_vocab_sha256: str,
+    teacher_vocab_sha256: str,
     frame_mask: torch.Tensor | None = None,
     temperature: float = 2.0,
     blank_weight: float = 1.0,
@@ -94,6 +97,8 @@ def factorized_blank_nonblank_kd_loss(
     if student_logits.shape != teacher_log_probs.shape:
         raise ValueError("student and teacher posterior shapes must match exactly; no implicit alignment")
     batch, frames, vocab = student_logits.shape
+    validate_ctc_compatibility(student_vocab_sha256, teacher_vocab_sha256,
+                               student_logits.shape[1], teacher_log_probs.shape[1])
     if vocab < 2 or not 0 <= int(blank_id) < vocab:
         raise ValueError("invalid vocabulary size or blank_id")
     if temperature <= 0 or blank_weight < 0 or nonblank_weight < 0:
