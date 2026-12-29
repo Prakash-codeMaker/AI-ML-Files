@@ -44,29 +44,31 @@ The 22 embedded language keys match the 22 scheduled Indian languages. This is a
 
 ## Training compatibility assessment
 
-The upstream AI4Bharat training source at the pinned revision:
+The pinned AI4Bharat NeMo fork at `8dce88cf8e94963e2033c3137f7b9993b51db88a` contains the same multilingual hybrid model class and language/tokenizer configuration as the official 600M checkpoint. The official checkpoint has now passed an actual restore and synthetic forward smoke under the pinned environment.
 
-- Defines a 600M multilingual hybrid FastConformer RNNT+CTC training configuration.
-- Uses the same EncDecHybridRNNTCTCBPEModel model class.
-- Provides a training entry point that constructs the hybrid model, calls NeMo's pretrained-checkpoint initialization path, then invokes Lightning training.
-- Supplies multilingual 22-language tokenizer and language-key configs.
+### Restore and RNNT/CTC forward — passed
 
-**Assessment:** the official checkpoint's embedded class/configuration is consistent with the upstream hybrid training framework. This is strong compatibility evidence, but it is not proof that the checkpoint restores successfully under the exact pinned training environment. The latest bounded inspection [run 52555949724](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52555949724) completed successfully and uploaded metadata artifact **18159456777**. The report confirms 22 per-language BPE entries and matching language keys, but does not load weights or perform inference.
+- Workflow: [52579206741](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52579206741)
+- Aggregate-only artifact: [18169703413](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52579206741/artifacts/18169703413)
+- Source commit: `35eb2fb5335c3e5540ed69bc02b1d99c58e3a897`
+- Checkpoint SHA-256: `5d33cd4c21b5ec60c51e292b9d8af065b67ad1e80135266a0546ec5c60148426`
+- Environment: Python 3.10.22, NeMo 1.23.0rc0, PyTorch 2.2.2+cpu.
+- Actual parameter count: **628,382,359**.
+- All **22** multilingual tokenizer routes were loaded.
+- Restore time: **18.601 seconds**; two-second synthetic forward: **0.383 seconds**.
+- Peak process RSS: **5,689.7 MB**.
+- Conformer encoder output: `[1, 1024, 26]`.
+- RNNT joint logits: `[1, 26, 4, 257]`, all finite.
+- CTC logits: `[1, 26, 257]`, all finite.
+- The smoke temporarily selected the non-fused inference joint path and verified the original `_fuse_loss_wer` setting was restored afterward.
 
-## Next compatibility gate
+The workflow accessed no dataset, real audio or publisher TEST row. It created no transcript and performed **no optimizer step or model training**. It validates checkpoint restore plus both inference heads, not fine-tuning compatibility or recognition quality.
 
-1. Pin the NeMo/PyTorch/CUDA dependency matrix from the upstream recipe and validate it in a clean GPU-capable environment.
-2. Attempt EncDecHybridRNNTCTCBPEModel.restore_from(..., map_location='cpu') or the exact supported initialization path; confirm tokenizer files and all 22 language mappings resolve.
-3. Run a single synthetic forward/loss batch with synthetic tensors only, then verify finite RNNT and CTC losses and gradients. Do not use any test benchmark audio.
-4. Load a rights-cleared TRAIN sample only after dataset terms and provenance are verified.
-5. Run a bounded smoke fine-tune on GPU with a logged cost ceiling; compare against the frozen checkpoint on the same speaker-disjoint DEV partition.
-6. Run at least three matched seeds before scaling.
+## Remaining training gates
 
-No model training is claimed. The 600M checkpoint is now a verified archive/config candidate, not yet a verified runnable training environment or a SOVEREIGN model improvement.
-## Actual NeMo restore and encoder/prediction smoke — partial pass
+1. Finish the strict FLEURS14 TRAIN/DEV materialization and current manifest-guard CI. Publisher TEST remains excluded; the historical exposure ledger is hash-only.
+2. Execute the prepared bounded FLEURS14 notebook on an available no-cost Kaggle T4x2 slot. The notebook is capped at 100 optimizer updates, freezes the encoder, uses one GPU, and writes a candidate only; no paid compute or external API is used.
+3. Verify the saved checkpoint and numerical training summary. Then compare frozen base versus adapted candidate on the exact same DEV recordings and per-language metrics before deciding whether to scale.
+4. Only after the smoke is reproducible should we request or approve more compute/data access. A 14-language read-speech pilot cannot establish all-22 or conversational superiority.
 
-Workflow [52559564993](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52559564993) used the pinned AI4Bharat NeMo fork and CPU PyTorch 2.2.2. The official checkpoint restored successfully as `EncDecHybridRNNTCTCBPEModel`; the runtime constructed all **22 tokenizer/language routes**, encoded a synthetic two-second zero waveform through the Conformer encoder, tokenized a synthetic Hindi target, and ran the RNNT prediction network.
-
-The smoke then failed in the harness when calling the joint with the checkpoint's configured fused loss/WER mode but without the transcript-length/loss inputs that mode requires. This is an invocation-mode error, not a checkpoint restore, shape or weight-loading error. The CTC head and ordinary joint logits were not yet reached/verified in that attempt. No dataset audio or model training was used.
-
-A corrected rerun ([workflow 52561403954](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52561403954)) temporarily switches only the in-memory joint module to NeMo's documented non-fused inference path for the synthetic logits smoke and restores the original fused-mode flag in a `finally` block. The model checkpoint/config on disk is unchanged. This rerun is currently queued.
+**Current status:** official 600M restore and synthetic RNNT/CTC forward passed; actual training has not started.
