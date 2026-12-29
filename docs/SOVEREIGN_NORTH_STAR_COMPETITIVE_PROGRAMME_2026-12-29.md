@@ -265,3 +265,16 @@ Paired sentence-group bootstrap macro-WER improvement (Pravega minus candidate):
 Both intervals include zero; these are promising point estimates, not statistically decisive wins. CTC is fastest and slightly improves CER, but Odia WER is 25.84% (worse than Pravega's 23.79%). RNNT reaches 21.56% Odia WER and has lower overall point WER, but macro CER is slightly worse. Preserve these as separate CPU alternatives and continue per-language routing research; do not declare either a universal winner.
 
 Evidence artifact/run: [52516353699](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52516353699); a second rebased validation run [52515351774](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52515351774) showed the same broad pattern. This is FLEURS read-speech DEV evidence, not speaker-disjoint conversational evidence.
+
+## Compact CPU deployment candidate — SraVaani 1.5 GGUF Q8_0 (29 December 2026)
+
+A public community GGUF Q8_0 conversion of SraVaani 1.5 was evaluated on the same 120 FLEURS validation clips as Pravega (30 each Assamese/Bengali/Hindi/Odia). The file is approximately 540 MB, with a pinned SHA-256 recorded in the registry. The C++ runtime was pinned to `transcribe.cpp` commit `fcdf11ce393741db1bf7a84c9d3b6d74c6684866`, version 0.6.0, CPU only, four threads.
+
+| Model | Macro WER | Macro CER | Mean RTF | p50 latency |
+|---|---:|---:|---:|---:|
+| Pravega beam+LM | 20.75% | 6.81% | 0.2420 | 2.78 s |
+| SraVaani 1.5 GGUF Q8_0 | 20.72% | 10.76% | 0.1131 | 1.28 s |
+
+The GGUF macro-WER point estimate is essentially tied with Pravega; paired sentence-group bootstrap improvement is +0.03 pp, 95% CI [-1.64,+1.83] pp. It is about 2.14× faster by mean RTF and 2.18× faster by median latency, but macro CER is 3.96 points worse, with higher CER on every target language. Per-language WER: Assamese 23.81%, Bengali 19.31%, Hindi 16.72%, Odia 23.05%. This is a useful 540 MB latency-first CPU candidate, not an accuracy winner. The community conversion also omits punctuation/capitalization and documents caveats for long audio, Urdu and Kashmiri.
+
+Evidence: [run 52518861536](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52518861536); [full report](docs/SOVEREIGN_SRAVAANI15_GGUF_Q8_CPU_RESULTS_2026-12-29.md). This artifact is a community conversion, distinct from the gated official TorchScript/ONNX SraVaani checkpoint and from the third-party Sherpa INT8 conversion.
