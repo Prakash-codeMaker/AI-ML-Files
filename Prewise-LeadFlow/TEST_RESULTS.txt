@@ -1,0 +1,14 @@
+Environment: Python 3.13.5, pytest 9.0.2
+
+$ python -m pytest -q
+6 passed, 2 warnings in 0.94s
+
+Coverage:
+- Website form capture, score and approval-gated follow-up draft
+- Duplicate email idempotency
+- No-contact-consent suppression
+- Partner webhook HMAC verification and invalid signature rejection
+- CSV intake
+- Human approval is a state transition only; it does not send email
+
+Warnings: FastAPI on_event startup hook is deprecated in current FastAPI; it still works in this verified test run. Replace with lifespan handling before production.
