@@ -1431,6 +1431,19 @@
           }
         },
         "interpretation": "RNNT has a speaker-clustered improvement over Pravega on this three-language sample; Odia remains a weakness. CTC's aggregate interval crosses zero."
+      },
+      "observed_speaker_grouped_context_evaluation": {
+        "workflow_run": 52551984895,
+        "dataset": "ai4bharat/IndicContextEval",
+        "sample_segments": 228,
+        "sample_speakers": 79,
+        "languages": [
+          "Bengali",
+          "Hindi",
+          "Odia"
+        ],
+        "status": "clean_rerun_success",
+        "note": "See top-level speaker_grouped_context_evaluation for complete protocol, recording/speaker counts, paired bootstrap and caveats."
       }
     },
     {
@@ -1645,6 +1658,38 @@
         ],
         "mean_rtf": 0.11348,
         "interpretation": "Fastest of the tested candidates but materially worse in native WER/CER on this evaluation; not an accuracy-first route."
+      },
+      "observed_speaker_grouped_context_evaluation": {
+        "workflow_run": 52551984895,
+        "dataset": "ai4bharat/IndicContextEval",
+        "sample_segments": 228,
+        "sample_speakers": 79,
+        "languages": [
+          "Bengali",
+          "Hindi",
+          "Odia"
+        ],
+        "metrics": {
+          "macro_native_wer_percent": 24.1254402,
+          "micro_native_wer_percent": 24.0319361,
+          "macro_native_cer_percent": 17.0781848,
+          "micro_native_cer_percent": 17.1673683,
+          "mean_rtf": 0.0957378,
+          "mean_latency_seconds": 1.158081,
+          "p50_latency_seconds": 1.1610622,
+          "per_language_wer_percent": {
+            "bengali": 22.86184,
+            "hindi": 24.55796,
+            "odia": 24.95652
+          },
+          "improvement_over_pravega_pp": -5.8375586,
+          "ci95_pp": [
+            -7.5649681,
+            -4.0632481
+          ]
+        },
+        "status": "clean_rerun_success",
+        "note": "See top-level speaker_grouped_context_evaluation for complete protocol, recording/speaker counts, paired bootstrap and caveats."
       }
     },
     {
@@ -1716,6 +1761,33 @@
         "micro_native_wer_percent": 17.84431,
         "macro_native_cer_percent": 5.47072,
         "mean_rtf": 0.25086
+      },
+      "observed_speaker_grouped_context_evaluation": {
+        "workflow_run": 52551984895,
+        "dataset": "ai4bharat/IndicContextEval",
+        "sample_segments": 228,
+        "sample_speakers": 79,
+        "languages": [
+          "Bengali",
+          "Hindi",
+          "Odia"
+        ],
+        "metrics": {
+          "macro_native_wer_percent": 18.2979404,
+          "micro_native_wer_percent": 17.8443114,
+          "macro_native_cer_percent": 5.4707158,
+          "micro_native_cer_percent": 5.440745,
+          "mean_rtf": 0.1378844,
+          "mean_latency_seconds": 1.6024725,
+          "p50_latency_seconds": 1.5758101,
+          "per_language_wer_percent": {
+            "bengali": 17.54386,
+            "hindi": 16.30648,
+            "odia": 21.04348
+          }
+        },
+        "status": "clean_rerun_success",
+        "note": "See top-level speaker_grouped_context_evaluation for complete protocol, recording/speaker counts, paired bootstrap and caveats."
       }
     },
     {
@@ -1915,13 +1987,10 @@
     }
   },
   "speaker_grouped_context_evaluation": {
-    "workflow_run": 52524831906,
-    "workflow_artifact_id": 18149340941,
-    "workflow_outcome": "ASR inference and metrics artifact completed; workflow failed only in final console-summary serialization because it requested a stale aggregate metric key. The artifact status is completed. A corrected rerun is tracked separately.",
-    "corrected_rerun": {
-      "workflow_run": 52551984895,
-      "status": "in_progress_at_last_check"
-    },
+    "workflow_run": 52551984895,
+    "workflow_artifact_id": 18158193378,
+    "initial_formatter_run": 52524831906,
+    "status": "clean_rerun_success",
     "dataset": "ai4bharat/IndicContextEval",
     "dataset_revision": "d9c03758652771b6ac9dc98d06a5ba6e15c6bd5a",
     "github_readme_revision": "fe8f683740d6b3d814d8f671d9786ddc37da47c5",
@@ -1943,124 +2012,118 @@
       "odia": 58,
       "total": 228
     },
-    "sample_seed": 20261229,
-    "sampling": "At most one clip per available code_mixing × speech_style stratum per speaker; evaluation-only, no tuning or training.",
-    "primary_metric": "Native-script WER on reference_text_no_tags with 2× per-segment error cap. SOVEREIGN NFC/casefold/punctuation normalization; not claimed to reproduce Indic NLP Library normalization exactly.",
-    "uncertainty": "Paired speaker-cluster bootstrap, 2,000 replicates within each language. Positive improvement means candidate WER is lower than Pravega.",
+    "seed": 20261229,
+    "sampling": "at most one segment per available code_mixing × speech_style stratum per speaker",
+    "primary_reference": "reference_text_no_tags",
+    "reference_normalization": "SOVEREIGN NFC/casefold/punctuation normalization with 2× per-segment WER cap; not claimed equivalent to Indic NLP Library",
+    "uncertainty": "paired speaker-cluster bootstrap, 2,000 replicates within language",
+    "model_revisions": {
+      "pravega": "5c3ef886ca037b9b5d0df62348796ce2dcdca69c",
+      "indicconformer": "9c590ef62f537c30de47df62e525539938549f13",
+      "sravaani_q8": "5cae75a8747d22c965dea4904f47139318612228"
+    },
     "metrics": {
       "pravega_beam": {
-        "macro_native_wer_percent": 18.29794,
-        "micro_native_wer_percent": 17.84431,
-        "macro_native_cer_percent": 5.47072,
-        "micro_native_cer_percent": 5.44075,
-        "mean_latency_seconds": 2.9957,
-        "mean_rtf": 0.25086,
+        "macro_native_wer_percent": 18.2979404,
+        "micro_native_wer_percent": 17.8443114,
+        "macro_native_cer_percent": 5.4707158,
+        "micro_native_cer_percent": 5.440745,
+        "mean_rtf": 0.1378844,
+        "mean_latency_seconds": 1.6024725,
+        "p50_latency_seconds": 1.5758101,
         "per_language_wer_percent": {
-          "bengali": 17.5439,
-          "hindi": 16.3065,
-          "odia": 21.0435
+          "bengali": 17.54386,
+          "hindi": 16.30648,
+          "odia": 21.04348
         }
       },
-      "indicconformer_int8_ctc": {
-        "macro_native_wer_percent": 17.77772,
-        "micro_native_wer_percent": 17.16567,
-        "macro_native_cer_percent": 5.01713,
-        "micro_native_cer_percent": 5.00064,
-        "mean_latency_seconds": 1.4022,
-        "mean_rtf": 0.1196,
+      "indicconformer_ctc": {
+        "macro_native_wer_percent": 17.7814791,
+        "micro_native_wer_percent": 17.1856287,
+        "macro_native_cer_percent": 5.0084026,
+        "micro_native_cer_percent": 5.0006378,
+        "mean_rtf": 0.0754751,
+        "mean_latency_seconds": 0.8843898,
+        "p50_latency_seconds": 0.8694174,
         "per_language_wer_percent": {
-          "bengali": 16.7763,
-          "hindi": 15.0786,
-          "odia": 21.4783
+          "bengali": 16.77632,
+          "hindi": 15.17682,
+          "odia": 21.3913
         },
-        "improvement_vs_pravega_pp": 0.50355,
+        "improvement_over_pravega_pp": 0.5023561,
         "ci95_pp": [
-          -0.38966,
-          1.37124
+          -0.4492246,
+          1.403122
         ]
       },
-      "indicconformer_int8_rnnt": {
-        "macro_native_wer_percent": 17.06014,
-        "micro_native_wer_percent": 16.32735,
-        "macro_native_cer_percent": 5.11339,
-        "micro_native_cer_percent": 5.08675,
-        "mean_latency_seconds": 1.9728,
-        "mean_rtf": 0.17197,
+      "indicconformer_rnnt": {
+        "macro_native_wer_percent": 17.2177575,
+        "micro_native_wer_percent": 16.4870259,
+        "macro_native_cer_percent": 5.0814084,
+        "micro_native_cer_percent": 5.0548539,
+        "mean_rtf": 0.107291,
+        "mean_latency_seconds": 1.2451212,
+        "p50_latency_seconds": 1.2164558,
         "per_language_wer_percent": {
-          "bengali": 15.1864,
-          "hindi": 14.3418,
-          "odia": 21.6522
+          "bengali": 15.95395,
+          "hindi": 14.04715,
+          "odia": 21.65217
         },
-        "improvement_vs_pravega_pp": 1.25547,
+        "improvement_over_pravega_pp": 1.0954496,
         "ci95_pp": [
-          0.41855,
-          2.0783
+          0.2510151,
+          1.9182849
         ],
-        "per_language_improvement_vs_pravega_pp": {
+        "per_language_improvement_pp": {
           "bengali": {
-            "mean": 2.37851,
+            "mean": 1.5947116,
             "ci95": [
-              1.02828,
-              3.81526
+              0.3211991,
+              2.9080119
             ]
           },
           "hindi": {
-            "mean": 1.99729,
+            "mean": 2.298146,
             "ci95": [
-              0.84388,
-              3.17848
+              1.1122881,
+              3.4563288
             ]
           },
           "odia": {
-            "mean": -0.60941,
+            "mean": -0.6065089,
             "ci95": [
-              -2.42991,
-              1.17302
+              -2.371134,
+              1.2039127
             ]
           }
         }
       },
-      "sravaani15_gguf_q8": {
-        "macro_native_wer_percent": 24.01835,
-        "micro_native_wer_percent": 23.93214,
-        "macro_native_cer_percent": 17.06099,
-        "micro_native_cer_percent": 17.15142,
-        "mean_latency_seconds": 1.3813,
-        "mean_rtf": 0.11348,
+      "sravaani_q8": {
+        "macro_native_wer_percent": 24.1254402,
+        "micro_native_wer_percent": 24.0319361,
+        "macro_native_cer_percent": 17.0781848,
+        "micro_native_cer_percent": 17.1673683,
+        "mean_rtf": 0.0957378,
+        "mean_latency_seconds": 1.158081,
+        "p50_latency_seconds": 1.1610622,
         "per_language_wer_percent": {
-          "bengali": 22.8618,
-          "hindi": 24.4106,
-          "odia": 24.7826
+          "bengali": 22.86184,
+          "hindi": 24.55796,
+          "odia": 24.95652
         },
-        "improvement_vs_pravega_pp": -5.72849,
+        "improvement_over_pravega_pp": -5.8375586,
         "ci95_pp": [
-          -7.4397,
-          -4.00124
+          -7.5649681,
+          -4.0632481
         ]
       }
     },
-    "analysis": {
-      "code_mixed_segments": 127,
-      "not_code_mixed_segments": 101,
-      "read_segments": 145,
-      "extempore_segments": 83,
-      "rnnt_native_wer_percent_by_code_mixing": {
-        "mixed": 18.3049,
-        "not_mixed": 13.1096
-      },
-      "rnnt_native_wer_percent_by_speech_style": {
-        "read": 14.0362,
-        "extempore": 20.3991
-      },
-      "interpretation": "RNNT has the best macro native WER and a speaker-clustered interval excluding zero on this three-language sample. The improvement is concentrated in Bengali and Hindi; Odia remains a weakness. CTC's macro interval crosses zero. SraVaani Q8_0 is fastest but materially worse in native WER/CER."
-    },
+    "interpretation": "On this three-language evaluation-only subset, IndicConformer RNNT's paired speaker-cluster interval excludes zero in favour of RNNT overall and separately in Bengali/Hindi. The Odia point estimate is worse than Pravega. CTC is fastest and has lowest macro CER, but its aggregate WER interval crosses zero. Q8_0 is materially worse in WER/CER.",
     "limitations": [
-      "No Assamese in IndicContextEval; this benchmark must not be pooled with four-language FLEURS or eQOURSE results.",
-      "The dataset has language-named public evaluation splits, not a publisher-defined train/dev/test partition; the selected rows were used only for evaluation.",
-      "Only a deterministic speaker-balanced subset was used; do not generalize to the full corpus without broader sampling.",
-      "SraVaani Q8_0 uses automatic language detection; Pravega and IndicConformer are language-conditioned.",
-      "WER normalization is SOVEREIGN-defined and not claimed to exactly match the benchmark paper's Indic NLP Library normalization.",
-      "No output transcripts, reference text, audio, speaker IDs or demographics are included in the artifact."
+      "No Assamese; keep separate from four-language FLEURS.",
+      "This is a selected subset of language-named evaluation splits, not a publisher-defined held-out test.",
+      "SraVaani Q8 uses automatic language detection; Pravega and IndicConformer are language-conditioned.",
+      "No training, tuning, transcript output or raw audio export."
     ]
   },
   "expanded_fleurs_validation_replication": {
@@ -2211,10 +2274,22 @@
       "id": "indic-diarbench-locked-test",
       "dataset_id": "sarvamai/indic-diarbench",
       "revision": "2edac741ebf5aa3b669dfef9a584ddb344d210e4",
-      "languages": 22,
+      "languages": [
+        "as",
+        "bn",
+        "hi",
+        "or"
+      ],
       "declared_license": "CC-BY-4.0",
-      "split": "test",
-      "project_decision": "locked_evaluation_only_never_train_tune_or_pseudolabel"
+      "split": "test_only_locked",
+      "project_decision": "locked_external_test_only_no_training_tuning_or_pseudolabeling",
+      "license": "CC-BY-4.0",
+      "source_recordings": 590,
+      "samples": 1164,
+      "target_hours": 27.9,
+      "cluster_unit": "recording_id",
+      "protocol_doc": "docs/SOVEREIGN_INDIC_DIARBENCH_LOCKED_TEST_PROTOCOL_2026-12-29.md",
+      "preflight": "experiments/indic_diarbench_preflight.py"
     },
     {
       "id": "ai4bharat-vistaar-12-language-training",
@@ -2646,5 +2721,96 @@
       "url": "https://data.ldcil.org/category/sentence-aligned-corpus",
       "decision": "prefer over raw Maithili for initial ASR pilot after rights and annotation schema review"
     }
-  ]
+  ],
+  "indic_diarbench_locked_evaluation": {
+    "dataset_id": "sarvamai/indic-diarbench",
+    "revision": "2edac741ebf5aa3b669dfef9a584ddb344d210e4",
+    "license": "CC-BY-4.0",
+    "citation": "Mehendale et al., Indic DiarBench: A Multilingual Joint Diarization and ASR Benchmark for Indian Languages, Interspeech 2026, DOI 10.21437/Interspeech.2026-2484",
+    "split": "test only; locked evaluation; never train, tune, calibrate or pseudo-label",
+    "configurations": [
+      "Assamese",
+      "Bengali",
+      "Hindi",
+      "Odia"
+    ],
+    "source_card": {
+      "total_samples": 1164,
+      "total_hours": 108,
+      "source_recordings": 590,
+      "repeated_source_recordings": 47,
+      "max_clips_from_one_recording": 21,
+      "meeting_speakers": 485,
+      "in_the_wild_approx_speakers": 750,
+      "average_overlap_percent": 12.8
+    },
+    "target_language_hours": {
+      "Assamese": {
+        "near_field": 1.5,
+        "far_field": null,
+        "in_the_wild": null,
+        "total": 1.5,
+        "overlap_percent": 13.9
+      },
+      "Bengali": {
+        "near_field": 4.4,
+        "far_field": 4.1,
+        "in_the_wild": 4.1,
+        "total": 12.6,
+        "overlap_percent": 7.8
+      },
+      "Hindi": {
+        "near_field": 4.2,
+        "far_field": 4,
+        "in_the_wild": 2.5,
+        "total": 10.7,
+        "overlap_percent": 16.6
+      },
+      "Odia": {
+        "near_field": 1.5,
+        "far_field": null,
+        "in_the_wild": 1.6,
+        "total": 3.1,
+        "overlap_percent": 11.1
+      }
+    },
+    "parquet_shard_size_mb_approx": {
+      "Assamese": 161,
+      "Bengali": 1380,
+      "Hindi": 1220,
+      "Odia": 356,
+      "total": 3117
+    },
+    "key_fields": [
+      "audio",
+      "recording_id",
+      "language",
+      "annotated_transcript",
+      "dataset_type",
+      "sample_id",
+      "num_speakers",
+      "num_segments",
+      "duration_seconds"
+    ],
+    "transcript_segment_fields": [
+      "speaker_id",
+      "transcript",
+      "start_time",
+      "end_time"
+    ],
+    "cluster_policy": "recording_id; clips from one source recording are correlated. In-the-wild speaker labels are not a cross-recording identity key.",
+    "planned_metric": "ASR-only oracle-turn crop native-script WER/CER on temporally non-overlapping annotated turns; recording-cluster paired bootstrap within language and acoustic condition",
+    "out_of_scope": "DER/cpWER/WDER until a diarization/speaker-attribution output exists; do not claim full joint speaker-attributed ASR from text-only SOVEREIGN decoders.",
+    "evaluator_status": "metadata_preflight_implemented_not_yet_run",
+    "preflight": {
+      "script": "experiments/indic_diarbench_preflight.py",
+      "tests": "experiments/test_indic_diarbench_preflight.py",
+      "workflow": ".github/workflows/sovereign-indic-diarbench-preflight.yml",
+      "max_rows_per_language_default": 3,
+      "audio_decode": false,
+      "artifact_policy": "field names, counts, durations and validation diagnostics only; no audio, transcript strings, sample/recording/speaker IDs or demographics"
+    },
+    "protocol_doc": "docs/SOVEREIGN_INDIC_DIARBENCH_LOCKED_TEST_PROTOCOL_2026-12-29.md",
+    "project_decision": "top_priority_locked_external_four_language_natural_multi_speaker_test; require schema preflight before evaluator implementation; no model inference yet"
+  }
 }
