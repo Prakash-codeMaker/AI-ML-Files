@@ -841,6 +841,23 @@ def model_preflight(*, threads: int, source_commit: str, output_path: Path) -> d
     started = time.perf_counter()
     indic = _load_indicconformer_int8(offline=False)
     indic_load = time.perf_counter() - started
+    onnx_session_providers = {
+        name: list(model.get_providers())
+        for name, model in indic.models.items()
+        if hasattr(model, "get_providers")
+    }
+    if not onnx_session_providers:
+        raise RuntimeError("No ONNX Runtime sessions were created for the CPU preflight")
+    non_cpu_sessions = {
+        name: providers
+        for name, providers in onnx_session_providers.items()
+        if providers != ["CPUExecutionProvider"]
+    }
+    if non_cpu_sessions:
+        raise RuntimeError(
+            "Non-CPU ONNX execution provider detected in sessions: "
+            + json.dumps(non_cpu_sessions, sort_keys=True)
+        )
     for language in TARGET_LANGUAGES:
         for decoding in ("ctc", "rnnt"):
             _, inference_elapsed = _transcribe_indicconformer_int8(
@@ -848,6 +865,9 @@ def model_preflight(*, threads: int, source_commit: str, output_path: Path) -> d
             )
             smoke[language][decoding + "_synthetic_smoke_seconds"] = inference_elapsed
     del indic
+
+    if torch.version.cuda is not None or torch.cuda.is_available():
+        raise RuntimeError("A CUDA-enabled or CUDA-available PyTorch runtime was detected")
 
     summary = {
         "status": "passed",
@@ -863,7 +883,11 @@ def model_preflight(*, threads: int, source_commit: str, output_path: Path) -> d
         "per_language_model_smoke": smoke,
         "threads": threads,
         "torch_threads": torch.get_num_threads(),
-        "onnx_providers": ort.get_available_providers(),
+        "torch_version": torch.__version__,
+        "torch_cuda_built": torch.version.cuda is not None,
+        "torch_cuda_available": torch.cuda.is_available(),
+        "onnx_available_providers": ort.get_available_providers(),
+        "onnx_session_providers": onnx_session_providers,
         "peak_rss_mb": resource_peak_rss_mb(),
         "evaluator_script_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
     }
@@ -1207,7 +1231,7 @@ def main() -> None:
             "mode": result["mode"],
             "models": sorted(result["models"]),
             "source_commit": result["source_commit"],
-            "dataset_rows_read": 0,
+            "dataset_split_rows_read": 0,
             "peak_rss_mb": result["peak_rss_mb"],
         }, indent=2))
     else:
