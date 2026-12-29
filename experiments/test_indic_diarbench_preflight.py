@@ -18,7 +18,8 @@ class FakeSequence:
 
 
 class IndicDiarBenchMetadataPreflightTests(unittest.TestCase):
-    def make_builder(self, split_names=("test",), row_fields=None, segment_fields=None):
+    def make_builder(self, split_names=("test",), row_fields=None, segment_fields=None,
+                     include_info_splits=True):
         row_fields = set(EXPECTED_ROW_FIELDS) if row_fields is None else set(row_fields)
         segment_fields = set(EXPECTED_SEGMENT_FIELDS) if segment_fields is None else set(segment_fields)
         features = {name: object() for name in row_fields}
@@ -29,9 +30,11 @@ class IndicDiarBenchMetadataPreflightTests(unittest.TestCase):
         splits = {
             name: SimpleNamespace(num_examples=10, num_bytes=100)
             for name in split_names
-        }
+        } if include_info_splits else None
+        config = SimpleNamespace(data_files={name: ["opaque.parquet"] for name in split_names})
         return SimpleNamespace(
-            info=SimpleNamespace(features=features, splits=splits)
+            info=SimpleNamespace(features=features, splits=splits),
+            config=config,
         )
 
     def test_all_22_config_names_are_required(self):
@@ -67,6 +70,15 @@ class IndicDiarBenchMetadataPreflightTests(unittest.TestCase):
     def test_any_train_or_validation_split_fails_closed(self):
         with self.assertRaisesRegex(ValueError, "expected exactly the locked test split"):
             inspect_builder(self.make_builder(split_names=("train", "test")), "Hindi")
+
+    def test_parquet_config_data_files_fallback_is_metadata_only(self):
+        result = inspect_builder(
+            self.make_builder(split_names=("test",), include_info_splits=False),
+            "Hindi",
+        )
+        self.assertEqual(result["split_names"], ["test"])
+        self.assertEqual(result["split_metadata_source"], "builder.config.data_files")
+        self.assertEqual(result["split_rows_read"], 0)
 
     def test_missing_row_feature_fails_closed(self):
         fields = set(EXPECTED_ROW_FIELDS)
