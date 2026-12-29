@@ -218,6 +218,26 @@ The language table lists all four SOVEREIGN pilot languages: Assamese `as-IN`, B
 
 An external API call requires explicit `--allow-gemini-api` and either `GOOGLE_API_KEY`/`GEMINI_API_KEY` for testing or `GOOGLE_CLOUD_PROJECT` plus Application Default Credentials. The runner supports both. The exact 120-clip sample contains 23.925 audio minutes; at Google's current blended rate the pilot is estimated at about US$0.122, not a provider quote. It is excluded from default CI; a separate GitHub Actions job is manual, default-off, and requires the `GOOGLE_API_KEY` repository secret before any audio is sent. Do not use its outputs for SOVEREIGN training or distillation without a separate terms and data-rights review.
 
+
+### The open Indic frontier is already ahead of Gemini in publisher-reported evaluations
+
+A December 2026 Project Vaani/IISc evaluation reports that **SraVaani 1.5 (open, ~458M parameters, MIT)** averaged **20.1% WER across 18 Indian languages**, compared with **35.7% for Gemini 3.5 Transcribe** on the same nine public/research test sets. The same publisher table reports lower SraVaani WER than Gemini in all four SOVEREIGN pilot languages:
+
+| Language | SraVaani 1.5 | Gemini 3.5 Transcribe | Publisher-reported difference |
+|---|---:|---:|---:|
+| Assamese | 13.70% | 20.90% | 7.20 pp |
+| Bengali | 14.49% | 17.09% | 2.60 pp |
+| Hindi | 11.73% | 12.14% | 0.41 pp |
+| Odia | 22.33% | 28.74% | 6.41 pp |
+
+These are **publisher-reported cross-dataset averages**, not SOVEREIGN results. The official SraVaani model card also reports 67 languages/dialects, 22 scheduled Indian languages, CPU/mobile deployment, an FP16 TorchScript export (~940 MB) and an official INT8 ONNX export (~590 MB). Its HF repository is gated for an information-sharing agreement; no official SraVaani 1.5 weights have been accessed by this project.
+
+**Important discrepancy to resolve:** our 30-clip SOVEREIGN FLEURS validation pilot used the *third-party* eight-language Sherpa-ONNX INT8 conversion, not the official checkpoint. That conversion scored 23.83% Bengali and 16.88% Hindi WER, worse than Pravega on the same small validation clips. The official model card reports 14.49% Bengali and 11.73% Hindi averaged over its evaluation sets, including FLEURS test. The sample split, test-set mixture, normalisation and third-party conversion are not identical, so neither result invalidates the other. We must evaluate the official checkpoint and official INT8 ONNX export on the exact same audio hashes before deciding which version to use.
+
+**Decision:** elevate official SraVaani 1.5 to the top external Indic teacher/challenger. It is a more meaningful open-model frontier reference than treating Gemini as an assumed leader. Keep the third-party INT8 result separate. The account holder must review the current HF access gate before official weights are downloaded.
+
+A second open challenger worth tracking is the community **Qwen3-ASR Indic 22-language LoRA** (Apache-2.0 metadata): a 19 MB rank-16 adapter over Qwen3-ASR 1.7B, with publisher-reported 40-clip/language scores on 22 Indic languages. It is an interim checkpoint (step 60,000/142,137), not yet reproducible in this project, and requires a 1.7B base model—so it is not presently a normal 8 GB CPU deployment. The model page also reports a PEFT configuration warning. Treat it as a research challenger, not a release candidate.
+
 The completed Whisper large-v3-turbo FLEURS DEV screen (30 clips each for Assamese, Bengali and Hindi) produced 126.74%, 90.50% and 34.54% WER respectively; it does not support Odia. This unexpectedly poor result is not a general judgement on Whisper. The old metrics artifact did not retain transcript text, so prompt/tokenizer/output diagnostics remain open. The runner now retains reference and hypothesis text (without source audio) in its metrics JSONL to enable diagnosis on a repeat run. Do not promote this Whisper checkpoint as a teacher until the failure is understood.
 
 ### Gemini execution attempt (29 December 2026)
