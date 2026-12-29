@@ -61,6 +61,20 @@ The 100-clip-per-language FLEURS replication found that the third-party SraVaani
 
 A separate 41-segment natural conversational pilot (one source recording per language) found IndicConformer CTC at 55.80% macro WER / 40.52% CER versus Pravega at 63.44% / 51.98%. This is descriptive only: no independent speaker/recording split exists, and the sample is too small to represent real-world Indic conversational speech. Latin-script-containing segments remain difficult for all models. [Full natural-speech report](docs/SOVEREIGN_NATURAL_INDIC_CONVERSATIONAL_PILOT_2026-12-29.md).
 
+## Experimental 120M per-language CPU candidate
+
+An additional lightweight candidate is now implemented in the CPU CLI: public CC BY 4.0 per-language IndicConformer-120M CTC ONNX exports for 12 Indic languages, including Assamese, Bengali, Hindi and Odia. It loads one language's approximately 470–493 MB ONNX file and vocabulary at a time, uses the model card's NeMo-compatible preprocessing, and forces ONNX Runtime CPUExecutionProvider. It is float32, not quantized.
+
+Install and run:
+
+```powershell
+python -m pip install -r sovereign_fast/requirements-base.txt
+python -m pip install -r sovereign_fast/requirements-indicconformer-120m.txt
+python sovereign_fast/transcribe.py recording.wav --language Assamese --mode indicconformer-120m
+```
+
+The mode is opt-in and is not yet accuracy- or memory-benchmarked against the 600M CTC/RNNT export. The matched FLEURS CPU workflow is configured separately; promotion depends on measured WER/CER, cold-start, RSS/peak memory and RTF. Preserve the upstream AI4Bharat attribution required by CC BY 4.0.
+
 ## Important limits
 This is a development validation experiment, not a final leaderboard. FLEURS test remains untouched. Pravega's model card states its beam-LM fusion weights were tuned on the FLEURS validation set; therefore beam+LM results on this split are development evidence, not an independent final estimate. A frozen evaluation on untouched test data is still required.
 Bootstrap intervals resample speaker clusters within language when the pinned data supplies speaker IDs, and otherwise resample clips. Router cross-validation holds speakers out between folds when IDs are available, with an explicit clip-level fallback otherwise.
