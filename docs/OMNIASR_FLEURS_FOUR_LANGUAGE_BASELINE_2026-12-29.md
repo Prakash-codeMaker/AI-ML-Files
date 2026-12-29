@@ -192,3 +192,26 @@ All six modules passed zero-initialization output equivalence, base-weight freez
 Verification run: https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52455898621
 
 The original model was not modified. No optimizer step, fine-tuning, full-model injection, audio loading or ASR quality evaluation was performed in this six-projection test. The next job checks full 22-layer uniform adapter injection and the unchanged-logit guarantee for both controls.
+
+
+## Full-model uniform adapter injection verification
+
+Run 52456122639 loaded the pinned OmniASR checkpoint twice and applied the uniform matched schedule across all 22 selected transformer blocks. The model has 24 blocks; layers 11 and 12 are deliberately excluded in this initial uniform control. Each method wraps 132 linear projections.
+
+| Verification | SumRA | LoRA |
+|---|---:|---:|
+| Method rank | 16 | 8 |
+| Wrapped modules | 132 | 132 |
+| Runtime trainable parameters | 3,244,032 | 3,244,032 |
+| Percent of 325,982,768-parameter model | 0.9952% | 0.9952% |
+| Max absolute full-model logit change at initialization | 0.0 | 0.0 |
+| CTC head frozen | PASS | PASS |
+| Subsampling projection frozen | PASS | PASS |
+| All non-adapter parameters frozen | PASS | PASS |
+| Unexpected trainable tensors | 0 | 0 |
+
+SumRA injection took 47.46 seconds on the standard CPU runner; LoRA wrapping took 0.017 seconds. The full model's logits remained bit-identical on a deterministic synthetic 16 kHz waveform before and after each zero-initialized injection. The artifact contains module paths, shapes, rank assignments and the runtime count checks.
+
+Verification run: https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52456122639
+
+**Boundary:** full-model module replacement and zero-init equivalence are now verified. No optimizer step, gradient update, real audio inference, WER/CER comparison, or adapter quality benefit has been measured. The current follow-up is verifying the separately labelled DAMA-inspired U schedule under the same conditions.
