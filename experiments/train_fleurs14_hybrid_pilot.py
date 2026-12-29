@@ -41,7 +41,7 @@ def read_language_manifests(
     expected_split: str,
     require_audio: bool,
     audio_root: Path | None = None,
-) -> tuple[list[str], dict[str, int], set[str]]:
+) -> tuple[list[str], dict[str, int], dict[str, set[str]], str]:
     if expected_split not in {"train", "validation"}:
         raise ValueError("Only train and validation manifests are permitted.")
     manifest_dir = manifest_dir.expanduser().resolve()
@@ -50,7 +50,12 @@ def read_language_manifests(
     resolved_audio_root = audio_root.expanduser().resolve() if audio_root is not None else None
     paths: list[str] = []
     counts: dict[str, int] = {}
-    audio_hashes: set[str] = set()
+    hashes_by_representation: dict[str, set[str]] = {
+        "staged_wav": set(),
+        "source_file": set(),
+        "source_waveform": set(),
+    }
+    exclusion_ledger_sha256: str | None = None
 
     for lang in sorted(EXPECTED_LANGS):
         path = manifest_dir / f"{lang}.jsonl"
@@ -90,11 +95,30 @@ def read_language_manifests(
                     raise ValueError(f"Missing audio_filepath in {path}:{line_number}")
                 audio_path = Path(audio_path_value).expanduser().resolve()
 
-                digest = row.get("audio_sha256")
-                if not isinstance(digest, str) or not SHA_RE.fullmatch(digest):
-                    raise ValueError(f"Invalid audio SHA-256 in {path}:{line_number}")
-                if digest in audio_hashes:
-                    raise ValueError(f"Duplicate audio SHA-256 within {expected_split}: {digest}")
+                row_hashes = {
+                    "staged_wav": row.get("audio_sha256"),
+                    "source_file": row.get("source_audio_sha256"),
+                    "source_waveform": row.get("source_waveform_sha256"),
+                }
+                for representation, digest in row_hashes.items():
+                    if not isinstance(digest, str) or not SHA_RE.fullmatch(digest):
+                        raise ValueError(
+                            f"Invalid {representation} SHA-256 in {path}:{line_number}"
+                        )
+                    if digest in hashes_by_representation[representation]:
+                        raise ValueError(
+                            f"Duplicate {representation} SHA-256 within {expected_split}: {digest}"
+                        )
+
+                row_ledger_sha256 = row.get("exclusion_ledger_sha256")
+                if not isinstance(row_ledger_sha256, str) or not SHA_RE.fullmatch(row_ledger_sha256):
+                    raise ValueError(f"Invalid exclusion-ledger SHA-256 in {path}:{line_number}")
+                if exclusion_ledger_sha256 is None:
+                    exclusion_ledger_sha256 = row_ledger_sha256
+                elif row_ledger_sha256 != exclusion_ledger_sha256:
+                    raise ValueError(
+                        f"Mixed exclusion-ledger SHA-256 values in {expected_split} manifests"
+                    )
 
                 if require_audio:
                     if not audio_path.is_file():
@@ -106,13 +130,14 @@ def read_language_manifests(
                             f"Audio path escapes staged audio root in {path}:{line_number}"
                         ) from exc
                     actual_digest = hashlib.sha256(audio_path.read_bytes()).hexdigest()
-                    if actual_digest != digest:
+                    if actual_digest != row_hashes["staged_wav"]:
                         raise ValueError(
                             f"Audio SHA-256 mismatch in {path}:{line_number}: "
-                            f"manifest={digest}, actual={actual_digest}"
+                            f"manifest={row_hashes['staged_wav']}, actual={actual_digest}"
                         )
 
-                audio_hashes.add(digest)
+                for representation, digest in row_hashes.items():
+                    hashes_by_representation[representation].add(digest)
                 count += 1
 
         if count == 0:
@@ -120,7 +145,9 @@ def read_language_manifests(
         paths.append(str(path))
         counts[lang] = count
 
-    return paths, counts, audio_hashes
+    if exclusion_ledger_sha256 is None:
+        raise ValueError(f"Missing exclusion-ledger hash in {expected_split} manifests")
+    return paths, counts, hashes_by_representation, exclusion_ledger_sha256
 
 
 def validate_pilot_manifests(
@@ -130,15 +157,22 @@ def validate_pilot_manifests(
     require_audio: bool,
     audio_root: Path | None = None,
 ) -> dict:
-    train_paths, train_counts, train_hashes = read_language_manifests(
+    train_paths, train_counts, train_hashes, train_ledger_sha256 = read_language_manifests(
         train_dir, expected_split="train", require_audio=require_audio, audio_root=audio_root
     )
-    validation_paths, validation_counts, validation_hashes = read_language_manifests(
+    validation_paths, validation_counts, validation_hashes, validation_ledger_sha256 = read_language_manifests(
         validation_dir, expected_split="validation", require_audio=require_audio, audio_root=audio_root
     )
-    overlap = train_hashes.intersection(validation_hashes)
-    if overlap:
-        raise ValueError(f"Audio leakage between TRAIN and DEV manifests: {len(overlap)} duplicate hashes")
+    if train_ledger_sha256 != validation_ledger_sha256:
+        raise ValueError("TRAIN and DEV manifests were built with different exclusion ledgers")
+
+    overlaps = {
+        representation: train_hashes[representation].intersection(validation_hashes[representation])
+        for representation in ("staged_wav", "source_file", "source_waveform")
+    }
+    nonzero = {name: len(values) for name, values in overlaps.items() if values}
+    if nonzero:
+        raise ValueError(f"Audio leakage between TRAIN and DEV manifests by hash representation: {nonzero}")
     return {
         "dataset": DATASET_ID,
         "revision": DATASET_REVISION,
@@ -151,6 +185,9 @@ def validate_pilot_manifests(
         "train_examples": sum(train_counts.values()),
         "validation_examples": sum(validation_counts.values()),
         "train_validation_audio_hash_overlap": 0,
+        "train_validation_source_hash_overlap": 0,
+        "train_validation_waveform_hash_overlap": 0,
+        "exclusion_ledger_sha256": train_ledger_sha256,
         "test_split_accessed": False,
         "source_split_boundary": "FLEURS publisher TRAIN vs publisher validation; publisher states train speakers differ from dev/test",
     }
