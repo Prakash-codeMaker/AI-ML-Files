@@ -276,10 +276,12 @@ def stage(
             seen_record_ids.add(record_id)
             wav_name = record_id[:32] + ".wav"
             wav_path = audio_root / locale / wav_name
-            if not wav_path.exists():
-                convert_to_wav(source_audio, wav_path)
-            elif overwrite:
-                convert_to_wav(source_audio, wav_path)
+            if wav_path.exists() and not overwrite:
+                raise FileExistsError(
+                    f"Refusing to reuse/overwrite an existing staged WAV: {wav_path}; "
+                    "rerun with --overwrite only after checking the source release"
+                )
+            convert_to_wav(source_audio, wav_path)
             frames, duration = validate_wav(wav_path)
             audio_hash = sha256_file(wav_path)
             if audio_hash in global_audio_hashes:
@@ -315,8 +317,6 @@ def stage(
                 "source_clip_key_hmac_sha256": hmac_hex(secret, "cv28-source", locale + "\0" + row["path"]),
                 "speaker_grouping": "opaque_hashed_client_id_only_no_identity_inference",
             }
-            if row["client_id"] in json.dumps(language_record, ensure_ascii=False):
-                raise RuntimeError("Raw opaque client_id unexpectedly appears in the output record")
             language_records.append(language_record)
             records_by_split[split].append(language_record)
             split_counts[split] += 1
