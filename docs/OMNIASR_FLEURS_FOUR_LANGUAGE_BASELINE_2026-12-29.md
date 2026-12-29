@@ -215,3 +215,24 @@ SumRA injection took 47.46 seconds on the standard CPU runner; LoRA wrapping too
 Verification run: https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52456122639
 
 **Boundary:** full-model module replacement and zero-init equivalence are now verified. No optimizer step, gradient update, real audio inference, WER/CER comparison, or adapter quality benefit has been measured. The current follow-up is verifying the separately labelled DAMA-inspired U schedule under the same conditions.
+
+
+## Full-model verification of both matched schedules
+
+A second full-model workflow run (52456569389) checked the uniform and DAMA-inspired U schedules on separate loads of the same pinned OmniASR checkpoint. Both SumRA and LoRA were injected across the complete selected target-module sets; the model's CTC head, subsampling projection and all non-adapter parameters remained frozen.
+
+| Schedule | Method | Wrapped projections | Trainable parameters | Share of full model | Max logit difference at zero init |
+|---|---|---:|---:|---:|---:|
+| Uniform (layers 0–10, 13–23) | SumRA-16 | 132 | 3,244,032 | 0.9952% | 0.0 |
+| Uniform (layers 0–10, 13–23) | LoRA-8 | 132 | 3,244,032 | 0.9952% | 0.0 |
+| U-shaped (outer 19 layers rank 16; middle 5 rank 8) | SumRA | 144 | 3,170,304 | 0.9725% | 0.0 |
+| U-shaped (outer 19 layers rank 8; middle 5 rank 4) | LoRA | 144 | 3,170,304 | 0.9725% | 0.0 |
+
+Both matched schedules passed live module-shape checks and exact runtime trainable-parameter accounting. SumRA's full injection completed in 28.14 seconds for the uniform schedule and 30.81 seconds for the U schedule on the standard CPU runner; LoRA wrapping took about 0.02 seconds for either. These times measure initialization/injection only, not training or inference latency.
+
+The full-model forward comparison used a deterministic synthetic 3-second waveform fixture. With zero-initialized trainable factors, both methods produced bit-identical logits to the unwrapped frozen base model for both schedules. The artifact also verifies there were no unexpected trainable tensors.
+
+Verification run: https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52456569389
+Research matrix now records both full-model injection results; protocol validator and tests pass at [run 118](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52457033790).
+
+**Boundary:** neither schedule has been trained. No optimizer updates, real-audio adaptation, WER/CER gain, Edge compression result or spontaneous-speech improvement is claimed. The U schedule is DAMA-inspired on OmniASR; it is not a paper-faithful reproduction of DAMA's Whisper-large-v2 setup.
