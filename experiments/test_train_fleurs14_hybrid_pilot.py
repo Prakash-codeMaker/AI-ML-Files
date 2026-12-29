@@ -102,9 +102,10 @@ class Fleurs14TrainingPreflightTests(unittest.TestCase):
     def test_rejects_different_exclusion_ledgers_between_train_and_dev(self):
         with tempfile.TemporaryDirectory() as tmp:
             train, dev = self._dirs(Path(tmp))
-            row = json.loads((dev / "as.jsonl").read_text())
-            row["exclusion_ledger_sha256"] = "a" * 64
-            (dev / "as.jsonl").write_text(json.dumps(row) + "\n")
+            for manifest_path in dev.glob("*.jsonl"):
+                row = json.loads(manifest_path.read_text())
+                row["exclusion_ledger_sha256"] = "a" * 64
+                manifest_path.write_text(json.dumps(row) + "\n")
             with self.assertRaisesRegex(ValueError, "different exclusion ledgers"):
                 validate_pilot_manifests(train, dev, require_audio=False)
 
