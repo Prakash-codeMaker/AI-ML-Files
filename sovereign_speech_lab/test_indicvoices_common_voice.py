@@ -29,7 +29,7 @@ def write_release(root: Path, locale: str, rows):
     clips.mkdir(parents=True)
     for row in rows:
         (clips / row["path"]).write_bytes(("synthetic-audio:" + row["path"]).encode())
-    with (release / "validated.tsv").open("w", encoding="utf-8", newline="") as handle:
+    with (release / "train.tsv").open("w", encoding="utf-8", newline="") as handle:
         writer = csv.DictWriter(
             handle, fieldnames=["client_id", "path", "sentence"], delimiter="\t"
         )
