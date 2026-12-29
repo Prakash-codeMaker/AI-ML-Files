@@ -1,7 +1,7 @@
 # SOVEREIGN — feasible 22-language foundation and data programme
 
 **Date:** 29 December 2026  
-**Status:** research execution plan; no new student training has started  
+**Status:** foundation/data execution plan; a separate 37.8M Whisper-Tiny CPU smoke-training pilot has completed, but no 22-language foundation-model fine-tuning or multi-teacher S0/S1/S2 student ablation has launched  
 **Main branch:** unchanged; all work remains on the isolated frontier branch
 
 ## Executive decision
