@@ -80,7 +80,29 @@ jobs:
             echo "Historical exposure ledger is unchanged."
           else
             git commit -m "Add hash-only historical FLEURS exposure ledger"
-            git push origin "HEAD:$GITHUB_REF_NAME"
+            # Other isolated research workflows may commit to this branch at the
+            # same time. Rebase the metadata-only ledger commit onto the latest
+            # branch tip and retry rather than force-pushing or dropping work.
+            for attempt in 1 2 3 4 5; do
+              git fetch origin "$GITHUB_REF_NAME"
+              remote_ref="origin/$GITHUB_REF_NAME"
+              if git cat-file -e "$remote_ref:$target" 2>/dev/null; then
+                remote_hash="$(git show "$remote_ref:$target" | sha256sum | cut -d' ' -f1)"
+                local_hash="$(sha256sum "$target" | cut -d' ' -f1)"
+                if [ "$remote_hash" = "$local_hash" ]; then
+                  git reset --hard "$remote_ref"
+                  echo "The same exclusion ledger was committed by a concurrent run."
+                  exit 0
+                fi
+              fi
+              git rebase "$remote_ref"
+              if git push origin "HEAD:$GITHUB_REF_NAME"; then
+                exit 0
+              fi
+              sleep 2
+            done
+            echo "Could not publish the hash-only ledger after five safe rebase attempts."
+            exit 1
           fi
       - name: Materialize two TRAIN examples per supported language (ephemeral only)
         run: |
