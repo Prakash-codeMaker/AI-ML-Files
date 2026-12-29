@@ -1,4 +1,5 @@
 import unittest
+from pathlib import Path
 
 import transcribe as cli
 from transcribe import normalize_language, resolve_engine, transcribe_one, load_indicconformer_int8
