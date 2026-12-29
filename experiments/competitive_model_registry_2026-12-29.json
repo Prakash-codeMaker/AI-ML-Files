@@ -2361,7 +2361,14 @@
         "hi": 94,
         "or": 48
       },
-      "test_rows_opened": false
+      "test_rows_opened": false,
+      "evaluator_status": "implemented_synthetic_ci_pending",
+      "evaluator": "experiments/indic_diarbench_evaluator.py",
+      "evaluator_contract": "experiments/indic_diarbench_contract.py",
+      "synthetic_tests": "experiments/test_indic_diarbench_evaluator.py",
+      "synthetic_ci_workflow": ".github/workflows/sovereign-indic-diarbench-evaluator-tests.yml",
+      "manual_workflow": ".github/workflows/sovereign-indic-diarbench-locked-evaluation.yml",
+      "publisher_test_rows_opened": false
     },
     {
       "id": "ai4bharat-vistaar-12-language-training",
@@ -2871,9 +2878,9 @@
       "end_time"
     ],
     "cluster_policy": "recording_id; clips from one source recording are correlated. In-the-wild speaker labels are not a cross-recording identity key.",
-    "planned_metric": "ASR-only oracle-turn crop native-script WER/CER on temporally non-overlapping annotated turns; recording-cluster paired bootstrap within language and acoustic condition",
-    "out_of_scope": "DER/cpWER/WDER until a diarization/speaker-attribution output exists; do not claim full joint speaker-attributed ASR from text-only SOVEREIGN decoders.",
-    "evaluator_status": "metadata_footer_preflight_passed_asr_evaluation_not_run",
+    "planned_metric": "Track A primary non-overlapping ASR WER/CER with 150 ms context; Track B overlap stress WER/CER separately; recording-cluster paired bootstrap by language and condition",
+    "out_of_scope": "Track C cpWER/WDER/DER until speaker-attributed model outputs and paper-compatible scoring are implemented.",
+    "evaluator_status": "implemented_synthetic_ci_pending_test_rows_unopened",
     "preflight": {
       "script": "experiments/indic_diarbench_preflight.py",
       "tests": "experiments/test_indic_diarbench_preflight.py",
@@ -2929,7 +2936,79 @@
       "artifact_policy": "Only config names, Parquet footer field names/types, split names and row-group/count metadata; no row values, audio, transcript strings, sample IDs, recording IDs, speaker IDs or demographics"
     },
     "protocol_doc": "docs/SOVEREIGN_INDIC_DIARBENCH_LOCKED_TEST_PROTOCOL_2026-12-29.md",
-    "project_decision": "metadata/footer preflight passed. Freeze model/runtime revisions, evaluator/crop logic, overlap exclusions, normalization and recording-cluster bootstrap before the one-time locked TEST inference. Do not tune on TEST.",
-    "asr_evaluation_status": "not_run"
+    "project_decision": "Metadata preflight passed; evaluator code is implemented against the shared contract. Await synthetic-only CI and synthetic-silence model-cache preflight. Do not open the publisher TEST rows or dispatch RUN_ONCE until these gates pass.",
+    "asr_evaluation_status": "not_run",
+    "model_cache_preflight_status": "not_run",
+    "evaluator": {
+      "contract": "experiments/indic_diarbench_contract.py",
+      "script": "experiments/indic_diarbench_evaluator.py",
+      "tests": "experiments/test_indic_diarbench_evaluator.py",
+      "synthetic_ci_workflow": ".github/workflows/sovereign-indic-diarbench-evaluator-tests.yml",
+      "synthetic_ci_latest_run": 52572201464,
+      "synthetic_ci_status": "pending",
+      "manual_locked_workflow": ".github/workflows/sovereign-indic-diarbench-locked-evaluation.yml",
+      "manual_confirmation_input": "RUN_ONCE",
+      "latest_evaluator_code_commit": "cd63a4b6c99a8fdd3173ac773ee0c5f3a983b547",
+      "latest_test_file_blob": "68031b394eaa7b2825ebc3f44a71cd40cc68f89b",
+      "first_pass_model_matrix": {
+        "pravega_beam": {
+          "repository": "dheeyantra/pravega-streaming-asr-v1",
+          "revision": "5c3ef886ca037b9b5d0df62348796ce2dcdca69c",
+          "decoder": "beam+LM"
+        },
+        "indicconformer_int8_ctc": {
+          "repository": "yashwork-byte/indic-conformer-600m-int8-onnx",
+          "revision": "9c590ef62f537c30de47df62e525539938549f13",
+          "decoder": "CTC",
+          "provenance": "third-party public INT8 ONNX export; not the official NeMo checkpoint"
+        },
+        "indicconformer_int8_rnnt": {
+          "repository": "yashwork-byte/indic-conformer-600m-int8-onnx",
+          "revision": "9c590ef62f537c30de47df62e525539938549f13",
+          "decoder": "RNNT",
+          "provenance": "third-party public INT8 ONNX export; not the official NeMo checkpoint"
+        }
+      },
+      "tracks": {
+        "track_a_non_overlap": {
+          "role": "primary ASR-only oracle-turn track",
+          "policy": "exclude turns overlapping a different speaker; fixed 150 ms context padding",
+          "metrics": [
+            "per-language WER",
+            "per-language CER",
+            "micro-WER",
+            "macro-language WER",
+            "micro-CER",
+            "macro-language CER"
+          ]
+        },
+        "track_b_overlap": {
+          "role": "separate overlap robustness stress track; never pool with Track A",
+          "policy": "include only turns overlapping a different speaker; same fixed 150 ms context padding",
+          "metrics": [
+            "per-language WER",
+            "per-language CER",
+            "condition-sliced WER/CER"
+          ]
+        }
+      },
+      "bootstrap": {
+        "method": "paired non-parametric bootstrap of complete recording_id clusters within language; all conditions and turns from a recording travel together",
+        "replicates": 5000,
+        "seed": 20261229
+      },
+      "privacy": {
+        "artifact": "aggregate summary.json only",
+        "audio_exported": false,
+        "transcripts_exported": false,
+        "hypotheses_exported": false,
+        "sample_ids_exported": false,
+        "recording_ids_exported": false,
+        "speaker_ids_exported": false,
+        "demographics_exported": false
+      },
+      "execution_gate": "Synthetic CI and model-cache preflight must pass before manual RUN_ONCE dispatch. Model preflight uses synthetic silence only, then binds the source commit and evaluator SHA; locked evaluation loads models offline.",
+      "publisher_test_rows_opened": false
+    }
   }
 }
