@@ -391,10 +391,10 @@ class FleursValidationBenchmarkTests(unittest.TestCase):
         self.assertIn("gemini_transcribe_1", bench.MODEL_NAMES)
         self.assertNotIn("gemini_transcribe_1", bench.DEFAULT_MODEL_NAMES)
 
-    def test_gemini_api_requires_explicit_paid_api_opt_in(self):
+    def test_gemini_api_requires_explicit_external_api_opt_in(self):
         with tempfile.TemporaryDirectory() as tmp:
             with patch.dict("os.environ", {"GEMINI_API_KEY": "test-key"}):
-                with self.assertRaisesRegex(ValueError, "paid external API"):
+                with self.assertRaisesRegex(ValueError, "external hosted API"):
                     bench.run_benchmark(
                         {}, {}, Path(tmp) / "out", ["gemini_transcribe_1"],
                         sample_count=1, seed=1,
