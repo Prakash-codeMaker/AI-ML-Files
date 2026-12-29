@@ -1,4 +1,4 @@
-name: SOVEREIGN SraVaani 1.5 Q8_0 GGUF all-four-target CPU benchmark
+name: SOVEREIGN natural Indic conversational speech CPU pilot
 
 on:
   push:
@@ -7,10 +7,14 @@ on:
       - sovereign-indicconformer-int8-benchmark-rebased-2026-12-29
       - sovereign-sravaani15-four-language-comparison-2026-12-29
       - sovereign-sravaani15-gguf-q8-cpu-2026-12-29
+      - sovereign-natural-indic-evaluation-2026-12-29
     paths:
       - ".github/workflows/sovereign-indicconformer-int8-benchmark.yml"
       - "experiments/run_fleurs_validation_four_language.py"
       - "experiments/test_fleurs_validation_four_language.py"
+      - "experiments/run_natural_speech_validation.py"
+      - "experiments/test_natural_speech_validation.py"
+      - "docs/SOVEREIGN_NATURAL_INDIC_SPEECH_EVALUATION_PLAN_2026-12-29.md"
       - "sovereign_fast/indicconformer_model_onnx.py"
       - "third_party/indicconformer/AI4BHARAT-LICENSE.txt"
   workflow_dispatch:
@@ -99,6 +103,7 @@ jobs:
           python -m pip install \
             "numpy>=2" \
             "soundfile>=0.13.1" \
+            "scipy>=1.10,<2" \
             "datasets>=3.0,<5" \
             "transformers==5.27.1" \
             "accelerate>=1.2,<2" \
@@ -110,37 +115,34 @@ jobs:
             "onnxruntime>=1.20,<2"
       - name: Compile and run ASR benchmark regression tests
         run: |
-          python -m compileall -q sovereign_fast experiments/run_fleurs_validation_four_language.py
+          python -m compileall -q sovereign_fast experiments/run_fleurs_validation_four_language.py experiments/run_natural_speech_validation.py
           python -m unittest discover -s experiments -p 'test_fleurs_validation_four_language.py' -v
-      - name: Validate requested sample size
-        env:
-          SAMPLE_COUNT: ${{ inputs.sample_count_per_language || '30' }}
+          python -m unittest discover -s experiments -p 'test_natural_speech_validation.py' -v
+      - name: Validate four-language conversational dataset manifest
         run: |
           python - <<'PY'
-          import os
-          value = int(os.environ["SAMPLE_COUNT"])
-          if value < 10 or value > 100:
-              raise SystemExit("sample_count_per_language must be between 10 and 100")
-          print(f"Using {value} clips per language")
+          from experiments.run_natural_speech_validation import (
+              DATASET_REVISION, DATASET_AUDIO_REVISION, TARGET_LANGUAGES
+          )
+          assert len(DATASET_REVISION) == 40
+          assert len(DATASET_AUDIO_REVISION) == 40
+          assert set(TARGET_LANGUAGES) == {"assamese", "bengali", "hindi", "odia"}
+          print("Pinned CC-BY conversational dataset revisions and all four target languages")
           PY
-      - name: Run matched four-language CPU benchmark
-        env:
-          SAMPLE_COUNT: ${{ inputs.sample_count_per_language || '30' }}
+      - name: Run matched natural conversational CPU pilot
         run: |
-          python experiments/run_fleurs_validation_four_language.py \
-            --out-dir /tmp/sovereign-indicconformer-validation \
-            --models pravega_beam sravaani15_gguf_q8 \
-            --sample-count-per-language "$SAMPLE_COUNT" \
-            --seed 20261229 \
-            --threads 4 \
-            --bootstrap-replicates 2000
-      - name: Upload metrics evidence and per-clip prediction records
+          python experiments/run_natural_speech_validation.py \
+            --out-dir /tmp/sovereign-natural-speech-validation \
+            --models pravega_beam indicconformer_int8_ctc indicconformer_int8_rnnt sravaani15_gguf_q8 \
+            --threads 4
+      - name: Upload privacy-preserving natural-speech metrics
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: sovereign-sravaani15-gguf-q8-all-four-target-metrics
+          name: sovereign-eqourse-natural-indic-speech-pilot
           path: |
-            /tmp/sovereign-indicconformer-validation/summary.json
-            /tmp/sovereign-indicconformer-validation/prediction_metrics.jsonl
+            /tmp/sovereign-natural-speech-validation/dataset_manifest.json
+            /tmp/sovereign-natural-speech-validation/metrics/summary.json
+            /tmp/sovereign-natural-speech-validation/metrics/prediction_metrics.jsonl
           if-no-files-found: ignore
           retention-days: 30
