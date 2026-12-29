@@ -173,16 +173,45 @@ def balanced_recording_sample(
     diagnostics = {}
     for lang in TARGET_LANGUAGES:
         recordings = candidates_by_language.get(lang, {})
-        if len(recordings) < 2:
+        # Discard recordings that cannot contribute at least one segment from
+        # each of their two local speakers.
+        valid_recordings = {
+            recording_id: list(items)
+            for recording_id, items in recordings.items()
+            if len({item.get("speaker_local") for item in items}) >= 2
+            and len(items) >= 2
+        }
+        if len(valid_recordings) < 2:
             raise ValueError(
-                f"{lang} requires at least two distinct source recordings; found {len(recordings)}"
+                f"{lang} requires at least two distinct two-speaker recordings; "
+                f"found {len(valid_recordings)} eligible recordings"
             )
-        record_ids = sorted(recordings)
-        # _select_recording_segments already randomizes and round-robins over
-        # local speaker labels within each recording. Preserve that order here;
-        # shuffling again could accidentally keep only one speaker in a small sample.
+        # Each retained recording must contribute at least two clips. Cap the
+        # number of recording clusters at floor(sample_count/2), while choosing
+        # enough capacity to reach the requested sample size.
+        candidate_ids = sorted(valid_recordings)
+        rng = random.Random(seed + len(lang) * 1009)
+        rng.shuffle(candidate_ids)
+        record_ids = []
+        total_capacity = 0
+        max_recordings = sample_count // 2
+        for recording_id in candidate_ids:
+            if len(record_ids) >= max_recordings:
+                break
+            record_ids.append(recording_id)
+            total_capacity += len(valid_recordings[recording_id])
+            if len(record_ids) >= 2 and total_capacity >= sample_count:
+                break
+        if len(record_ids) < 2 or total_capacity < sample_count:
+            raise ValueError(
+                f"{lang} has only {total_capacity} eligible segments across "
+                f"{len(record_ids)} selected two-speaker recordings; requested {sample_count}"
+            )
+        record_ids.sort()
+        # _select_recording_segments already interleaves each recording's local
+        # speakers. Preserve that order; another shuffle could drop a speaker.
         shuffled = {
-            recording_id: list(recordings[recording_id])
+            recording_id: valid_recordings[recording_id]
             for recording_id in record_ids
         }
         picks = []
@@ -213,7 +242,8 @@ def balanced_recording_sample(
             raise ValueError(f"{lang} sample must retain both local speakers within sampled recordings")
         selected[lang] = picks
         diagnostics[lang] = {
-            "recording_count": len(record_ids),
+            "available_two_speaker_recordings": len(valid_recordings),
+            "selected_recording_count": len(record_ids),
             "recording_ids_sha256": [
                 hashlib.sha256(rid.encode("utf-8")).hexdigest() for rid in record_ids
             ],
@@ -364,6 +394,12 @@ def run_humyn_benchmark(samples_by_language, output_dir: Path, *, threads: int =
     del indic
 
     metrics = {name: aggregate(rows) for name, rows in scored.items()}
+    # aggregate() intentionally withholds its four-language macro fields when
+    # coverage is partial. This separate three-language track explicitly
+    # reports macro over its own declared languages without mislabelling it.
+    for summary_metrics in metrics.values():
+        summary_metrics["natural_track_macro_WER"] = summary_metrics["macro_WER_on_covered_languages"]
+        summary_metrics["natural_track_macro_CER"] = summary_metrics["macro_CER_on_covered_languages"]
     bootstrap = paired_sentence_bootstrap(
         scored, "pravega_beam", bootstrap_replicates, 20261229,
     )
@@ -389,6 +425,7 @@ def run_humyn_benchmark(samples_by_language, output_dir: Path, *, threads: int =
             "publisher_test_split_available": False,
         },
         "metrics": metrics,
+        "reported_macro_definition": "unweighted mean across the three declared natural-speech target languages: Assamese, Bengali and Hindi; not a four-language SOVEREIGN macro",
         "recording_cluster_diagnostics": {
             lang: {
                 "recording_groups": len({
@@ -455,10 +492,10 @@ def main():
         "status": result["status"],
         "dataset": result["dataset"],
         "macro_WER": {
-            name: value["macro_WER"] for name, value in result["metrics"].items()
+            name: value["natural_track_macro_WER"] for name, value in result["metrics"].items()
         },
         "macro_CER": {
-            name: value["macro_CER"] for name, value in result["metrics"].items()
+            name: value["natural_track_macro_CER"] for name, value in result["metrics"].items()
         },
         "recording_cluster_bootstrap": result["paired_recording_group_bootstrap"],
         "output": str(args.out_dir / "summary.json"),
