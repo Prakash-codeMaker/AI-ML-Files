@@ -1043,6 +1043,142 @@
         "defaults_changed": false,
         "cache_only_flag": "--offline"
       }
+    },
+    {
+      "id": "sravaani-1.5-gguf-q8-cpu",
+      "model_ids": [
+        "RamanaS25/sravaani-1.5-gguf"
+      ],
+      "family": "SraVaani 1.5 community GGUF Q8_0 conversion",
+      "role": [
+        "compact_cpu_deployment_candidate",
+        "latency_first_indic_asr_reference"
+      ],
+      "architecture": "Community GGUF Q8_0 quantization of the SraVaani 1.5 ~458M hybrid FastConformer/TDT-CTC model.",
+      "parameters": "~458M base; Q8_0 GGUF file ~540 MB",
+      "coverage": {
+        "scheduled_language_codes": [
+          "as",
+          "bn",
+          "brx",
+          "doi",
+          "gu",
+          "hi",
+          "kn",
+          "ks",
+          "kok",
+          "mai",
+          "ml",
+          "mni",
+          "mr",
+          "ne",
+          "or",
+          "pa",
+          "sa",
+          "sat",
+          "sd",
+          "ta",
+          "te",
+          "ur"
+        ],
+        "extra_languages": [
+          "en"
+        ],
+        "detail": "Conversion metadata declares 22 scheduled Indian-language codes plus English. SOVEREIGN has measured Assamese, Bengali, Hindi and Odia only."
+      },
+      "outputs": [
+        "native_script_transcription"
+      ],
+      "capabilities": [
+        "GGUF_Q8_0",
+        "automatic_language_detection",
+        "offline_cpu",
+        "C++_ggml_runtime",
+        "memory_mapped_weights"
+      ],
+      "publisher_claims": {
+        "checkpoint": "Public conversion at pinned HF revision 5cae75a8747d22c965dea4904f47139318612228",
+        "card_reported_size_mb": 540,
+        "status": "public_conversion_metadata_not_equal_to_official_model_card_results",
+        "limitations": [
+          "no punctuation or capitalization",
+          "Urdu/Kashmiri may be rendered in Devanagari",
+          "audio longer than ~20 seconds may use local attention and differ from source implementation"
+        ],
+        "caution": "Community conversion of official SraVaani 1.5; not official TorchScript or official ONNX distribution. Preserve upstream and conversion attribution."
+      },
+      "license": {
+        "declared": "MIT metadata on conversion; official source model metadata MIT",
+        "category": "permissive_with_attribution",
+        "access": "Public model conversion; does not require accepting the gated official HF repository terms.",
+        "project_decision": "eligible as a separately identified community conversion for CPU comparison; no claim of official artifact equivalence."
+      },
+      "pinned_revision": "5cae75a8747d22c965dea4904f47139318612228",
+      "source_urls": [
+        "https://huggingface.co/RamanaS25/sravaani-1.5-gguf",
+        "https://huggingface.co/ARTPARK-IISc/SraVaani-1.5",
+        "https://github.com/handy-computer/transcribe.cpp/tree/fcdf11ce393741db1bf7a84c9d3b6d74c6684866"
+      ],
+      "observed_dev_screen": {
+        "run_id": 52518861536,
+        "dataset": "google/fleurs",
+        "dataset_revision": "70bb2e84b976b7e960aa89f1c648e09c59f894dd",
+        "split": "validation",
+        "clips_per_language": 30,
+        "total_clips": 120,
+        "seed": 20261229,
+        "uncertainty": "paired sentence-group bootstrap; no reliable speaker IDs; read-speech DEV only; not speaker-disjoint",
+        "baseline": {
+          "model": "pravega_beam",
+          "macro_WER_percent": 20.7532,
+          "macro_CER_percent": 6.8076,
+          "micro_WER_percent": 20.5932,
+          "micro_CER_percent": 6.7253,
+          "mean_RTF": 0.242,
+          "p50_latency_seconds": 2.77795
+        },
+        "q8": {
+          "macro_WER_percent": 20.7229,
+          "macro_CER_percent": 10.7634,
+          "micro_WER_percent": 20.5085,
+          "micro_CER_percent": 10.597,
+          "mean_RTF": 0.11307,
+          "p50_latency_seconds": 1.27733,
+          "mean_latency_seconds": 1.35207,
+          "paired_macro_WER_improvement_vs_pravega_pp": 0.0302,
+          "paired_sentence_group_bootstrap_95_ci_pp": [
+            -1.6403,
+            1.8339
+          ],
+          "per_language_WER_percent": {
+            "assamese": 23.8095,
+            "bengali": 19.3146,
+            "hindi": 16.7192,
+            "odia": 23.0483
+          },
+          "per_language_CER_percent": {
+            "assamese": 10.7112,
+            "bengali": 9.2165,
+            "hindi": 14.0351,
+            "odia": 9.0909
+          }
+        },
+        "model_file_sha256": "7ec68b916bd514ef1d492f7d5f3cd6d8b045f90eb009d6ac6b5151e00cf41814",
+        "runtime": "transcribe-cpp 0.6.0, source commit fcdf11ce393741db1bf7a84c9d3b6d74c6684866, CPU, 4 threads",
+        "interpretation": "WER point estimate is essentially tied with Pravega beam+LM, and CI crosses zero. Mean RTF is ~2.14x faster and p50 latency ~2.18x faster, but macro CER is ~3.96 pp worse and every language's CER is higher. Use as a compact latency-first option, not the accuracy default."
+      },
+      "implemented_adapter": {
+        "workflow_run": 52518861536,
+        "runtime_package": "transcribe-cpp==0.6.0 built from pinned handy-computer/transcribe.cpp commit",
+        "runtime_commit": "fcdf11ce393741db1bf7a84c9d3b6d74c6684866",
+        "device": "CPU explicitly selected via transcribe_cpp.backends() and device_type == cpu",
+        "model_file": "sravaani-1.5-Q8_0.gguf",
+        "model_file_sha256": "7ec68b916bd514ef1d492f7d5f3cd6d8b045f90eb009d6ac6b5151e00cf41814",
+        "size_mb": 540,
+        "status": "matched four-language FLEURS CPU benchmark completed; local CLI integration remains optional follow-up",
+        "default_routing_changed": false
+      },
+      "next_action": "Retain as compact fast CPU alternative. Before CLI promotion, package transcribe.cpp as an optional local C++ build, verify Windows CPU build, measure peak RAM/cold-start and long-form limitations, and run conversational/code-switch tests. Keep separate from official SraVaani 1.5 checkpoints and from the eight-language Sherpa conversion."
     }
   ],
   "required_protocol": [
