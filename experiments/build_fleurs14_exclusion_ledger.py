@@ -14,8 +14,13 @@ import io
 import json
 import random
 import re
+import math
 import urllib.request
 import zipfile
+
+import numpy as np
+import soundfile as sf
+from scipy.signal import resample_poly
 from collections import defaultdict
 from pathlib import Path
 from typing import Any
@@ -165,6 +170,40 @@ def download_artifact_zip(artifact_id: int, token: str) -> bytes:
     return data
 
 
+def hashes_from_undecoded_audio(audio: dict, *, allow_resample: bool) -> set[str]:
+    """Return raw-file SHA and the legacy 16-kHz mono float32 waveform SHA."""
+    raw = audio.get("bytes")
+    audio_path = audio.get("path")
+    if raw is not None:
+        source_digest = hashlib.sha256(bytes(raw)).hexdigest()
+        waveform, sample_rate = sf.read(io.BytesIO(bytes(raw)), dtype="float32")
+    elif audio_path:
+        source_hasher = hashlib.sha256()
+        with Path(str(audio_path)).open("rb") as handle:
+            for block in iter(lambda: handle.read(1024 * 1024), b""):
+                source_hasher.update(block)
+        source_digest = source_hasher.hexdigest()
+        waveform, sample_rate = sf.read(str(audio_path), dtype="float32")
+    else:
+        raise RuntimeError("Historical FLEURS row has no source bytes or path")
+
+    waveform = np.asarray(waveform, dtype=np.float32)
+    if waveform.ndim == 2:
+        waveform = waveform.mean(axis=1)
+    if int(sample_rate) != 16000:
+        if not allow_resample:
+            raise RuntimeError(f"Historical Odia benchmark expected 16 kHz, received {sample_rate}")
+        divisor = math.gcd(int(sample_rate), 16000)
+        waveform = resample_poly(waveform, 16000 // divisor, int(sample_rate) // divisor)
+    waveform = np.ascontiguousarray(waveform.reshape(-1), dtype=np.float32)
+    if waveform.size == 0:
+        raise RuntimeError("Historical FLEURS row decoded to an empty waveform")
+    return {
+        source_digest,
+        hashlib.sha256(waveform.tobytes()).hexdigest(),
+    }
+
+
 def reconstruct_historical_odia_validation_hashes() -> set[str]:
     """Reproduce benchmark_odia_int8.sample_odia(count=30, seed=20261228)."""
     try:
@@ -195,22 +234,8 @@ def reconstruct_historical_odia_validation_hashes() -> set[str]:
         audio = row.get("audio")
         if not isinstance(audio, dict):
             raise RuntimeError(f"Unexpected audio payload in Odia validation row {row_index}")
-        raw = audio.get("bytes")
-        audio_path = audio.get("path")
-        if raw is not None:
-            digest = hashlib.sha256(bytes(raw)).hexdigest()
-        elif audio_path:
-            hasher = hashlib.sha256()
-            with Path(str(audio_path)).open("rb") as handle:
-                for block in iter(lambda: handle.read(1024 * 1024), b""):
-                    hasher.update(block)
-            digest = hasher.hexdigest()
-        else:
-            raise RuntimeError(
-                f"Odia validation row {row_index} has no undecoded source bytes/path"
-            )
-
-        item = (row_index, digest)
+        row_hashes = hashes_from_undecoded_audio(audio, allow_resample=False)
+        item = (row_index, row_hashes)
         if len(reservoir) < count:
             reservoir.append(item)
         else:
@@ -221,7 +246,7 @@ def reconstruct_historical_odia_validation_hashes() -> set[str]:
 
     if len(reservoir) != count:
         raise RuntimeError(f"Expected {count} Odia historical clips, selected {len(reservoir)}")
-    return {digest for _, digest in reservoir}
+    return {digest for _, digests in reservoir for digest in digests}
 
 
 def reconstruct_first_row_cli_integration_hashes() -> dict[str, set[str]]:
@@ -249,19 +274,11 @@ def reconstruct_first_row_cli_integration_hashes() -> dict[str, set[str]]:
             audio = row.get("audio")
             if not isinstance(audio, dict):
                 continue
-            raw = audio.get("bytes")
-            audio_path = audio.get("path")
-            if raw is not None:
-                digest = hashlib.sha256(bytes(raw)).hexdigest()
-            elif audio_path:
-                hasher = hashlib.sha256()
-                with Path(str(audio_path)).open("rb") as handle:
-                    for block in iter(lambda: handle.read(1024 * 1024), b""):
-                        hasher.update(block)
-                digest = hasher.hexdigest()
-            else:
+            try:
+                hashes = hashes_from_undecoded_audio(audio, allow_resample=True)
+            except RuntimeError:
                 continue
-            result[lang].add(digest)
+            result[lang].update(hashes)
             found = True
             break
         if not found:
@@ -327,7 +344,7 @@ def build_ledger(token: str, *, reconstruct_odia: bool = True) -> dict:
         "dataset_revision": DATASET_REVISION,
         "license": "CC-BY-4.0",
         "purpose": "Leakage prevention for future SOVEREIGN FLEURS14 TRAIN/DEV staging. Hashes only; no audio, transcripts, speaker IDs or demographics.",
-        "validation_exposed_audio_sha256_by_language": {
+        "validation_exposed_audio_hashes_by_language": {
             lang: sorted(values) for lang, values in validation.items()
         },
         "publisher_test_exposed_audio_sha256_by_language": {
