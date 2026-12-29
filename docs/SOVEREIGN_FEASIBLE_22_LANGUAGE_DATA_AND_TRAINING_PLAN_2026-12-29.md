@@ -102,6 +102,18 @@ Sources: [All-in-One-Speech card and source breakdown](https://huggingface.co/da
 
 **Current no-gate data decision:** there is no presently verified, source-clean, 22-language natural-speech training corpus in the inspected sources. The full public `skesiraju/Shrutilipi` release is only an eight-language broadcast/news auxiliary candidate; its unfiltered release contains empty audio and imperfect alignments, so any trial must be bounded, score-filtered, source-recording-grouped and rights-reviewed. It cannot be the primary conversational dataset or support a 22-language claim. No Rasa, IndicVoices, IndicVoices-R, Vaani, Kathbath, Mann-ki-Baat, Rural Women ASR v2, Sorika All-in-One or Common Voice Data Collective content has been downloaded or accessed by this project.
 
+### Public FLEURS14 materialization smoke — passed (29 December 2026)
+
+The pinned `google/fleurs` TRAIN-only materializer has passed its first end-to-end staging smoke in [Actions run 52557948357](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52557948357):
+
+- 14 allowlisted language configs mapped to the matching NeMo multilingual tokenizer keys.
+- Exactly two examples per language (28 total), 0.092216 audio hours.
+- Dataset revision `70bb2e84b976b7e960aa89f1c648e09c59f894dd`, CC BY 4.0.
+- Publisher TEST was not accessed; only the TRAIN split was materialized.
+- Audio files and manifests remained on ephemeral runner storage and were not uploaded. The job uploaded no dataset rows, transcripts, manifests or audio.
+
+This validates the dataset decoder, 16 kHz conversion, deduplication, manifest schema and language mapping only. It is **not** a student training run, a 14-language benchmark, or a claim that FLEURS alone can support a 22-language conversational model. The next useful data stage is a bounded TRAIN/DEV materialization with a frozen exclusion list for previously exposed validation IDs/audio hashes, followed by a small CPU training smoke on a separately validated compatible student.
+
 ## Evaluation system
 
 The sources serve different jobs and must remain independent:
