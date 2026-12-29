@@ -34,6 +34,16 @@ def _safe_id(value: str) -> str:
     return cleaned[:100] or "sample"
 
 
+def _audio_filename(ordinal: int, sample_id: str) -> str:
+    """Return a collision-safe staged WAV filename.
+
+    Prefixing the ordinal prevents two distinct dataset IDs that sanitize to
+    the same filesystem-safe string from overwriting each other.
+    """
+    if isinstance(ordinal, bool) or ordinal < 0:
+        raise ValueError("ordinal must be a non-negative integer")
+    return f"{ordinal:05d}_{_safe_id(sample_id)}.wav"
+
 def source_audio_identity(
     audio: dict, fallback_waveform: np.ndarray | None = None
 ) -> tuple[str, str]:
@@ -266,7 +276,7 @@ def materialize(
                 duration = len(waveform) / 16000.0
                 if not (0.2 <= duration <= 30.0):
                     continue
-                wav_path = language_audio / f"{_safe_id(checked['sample_id'])}.wav"
+                wav_path = language_audio / _audio_filename(count, checked["sample_id"])
                 sf.write(wav_path, waveform, 16000, subtype="PCM_16")
                 audio_sha = hashlib.sha256(wav_path.read_bytes()).hexdigest()
                 if audio_sha in seen_wav_hashes:
