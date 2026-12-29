@@ -137,8 +137,29 @@ def validate_matrix(matrix: dict) -> dict:
         blockers.append("SumRA component is not integrated/verified on the chosen backbone")
     if statuses.get("dama_inspired_omniasr") != "ready":
         blockers.append("DAMA-inspired OmniASR adapter injection/training is not yet verified")
-    if adapter_plan.get("status") != "verified_full_model_injection":
-        blockers.append("matched full-model OmniASR adapter injection/count verification is pending")
+    uniform_injection = adapter_plan.get("uniform_full_model_injection", {})
+    u_injection = adapter_plan.get("dama_inspired_u_full_model_injection", {})
+    for label, injection, expected_modules, expected_parameters in (
+        ("uniform", uniform_injection, 132, 3_244_032),
+        ("DAMA-inspired U", u_injection, 144, 3_170_304),
+    ):
+        if injection.get("status") != "PASS":
+            blockers.append(f"{label} full-model adapter injection has not passed")
+            continue
+        if injection.get("target_modules_per_method") != expected_modules:
+            errors.append(f"{label} full-model injection target-module count is inconsistent")
+        if injection.get("sumra_trainable_parameters") != expected_parameters:
+            errors.append(f"{label} SumRA trainable count is inconsistent")
+        if injection.get("lora_trainable_parameters") != expected_parameters:
+            errors.append(f"{label} LoRA trainable count is inconsistent")
+        if injection.get("max_abs_full_model_logit_difference_sumra") != 0:
+            errors.append(f"{label} SumRA zero-init full-model logit difference must be zero")
+        if injection.get("max_abs_full_model_logit_difference_lora") != 0:
+            errors.append(f"{label} LoRA zero-init full-model logit difference must be zero")
+        if injection.get("training_performed") is not False:
+            errors.append(f"{label} injection audit must not be represented as training")
+    if "injection_verified" not in str(adapter_plan.get("status", "")):
+        blockers.append("full-model OmniASR adapter injection validation remains incomplete")
     if statuses.get("prism_original") != "ready":
         blockers.append("original PRISM implementation is unavailable or not verified")
     if statuses.get("dama_paper_method") != "ready":
