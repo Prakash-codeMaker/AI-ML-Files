@@ -366,7 +366,7 @@ def iter_locked_samples():
             row_count += 1
             descriptor = contract_validate_row(row, split=DATASET_SPLIT)
             row_language = normalize_language(row.get("language"), language)
-            if descriptor["language"] != LANGUAGE_CODES[language][0]:
+            if descriptor["language"] != contract_language_code(language):
                 raise ValueError("row language code differs from the frozen config")
             condition = normalize_condition(row.get("dataset_type"))
             recording_id = str(row.get("recording_id") or "").strip()
