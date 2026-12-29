@@ -1,10 +1,11 @@
-name: SOVEREIGN IndicConformer-600M INT8 four-language CPU benchmark
+name: SOVEREIGN SraVaani 1.5 and IndicConformer INT8 four-language CPU benchmark
 
 on:
   push:
     branches:
       - sovereign-indicconformer-int8-benchmark-2026-12-29
       - sovereign-indicconformer-int8-benchmark-rebased-2026-12-29
+      - sovereign-sravaani15-four-language-comparison-2026-12-29
     paths:
       - ".github/workflows/sovereign-indicconformer-int8-benchmark.yml"
       - "experiments/run_fleurs_validation_four_language.py"
@@ -92,7 +93,7 @@ jobs:
         run: |
           python experiments/run_fleurs_validation_four_language.py \
             --out-dir /tmp/sovereign-indicconformer-validation \
-            --models pravega_beam indicconformer_int8_ctc indicconformer_int8_rnnt \
+            --models pravega_beam sravaani_int8 indicconformer_int8_ctc indicconformer_int8_rnnt \
             --sample-count-per-language "$SAMPLE_COUNT" \
             --seed 20261229 \
             --threads 4 \
@@ -101,7 +102,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: sovereign-indicconformer-int8-four-language-metrics
+          name: sovereign-sravaani15-indicconformer-int8-four-language-metrics
           path: |
             /tmp/sovereign-indicconformer-validation/summary.json
             /tmp/sovereign-indicconformer-validation/prediction_metrics.jsonl

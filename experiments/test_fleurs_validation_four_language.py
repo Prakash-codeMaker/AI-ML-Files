@@ -355,6 +355,73 @@ class FleursValidationBenchmarkTests(unittest.TestCase):
         self.assertTrue(result["terms_review"]["operator_attested_gemma_terms_review"])
         self.assertTrue(result["model_language_coverage"]["vakya_hima_asr"]["decision_head_used"] is False)
 
+    def test_sravaani_runner_scores_only_declared_languages_and_reports_partial_coverage(self):
+        import numpy as np
+
+        class FakeTorch:
+            @staticmethod
+            def set_num_threads(_value):
+                return None
+
+            @staticmethod
+            def set_num_interop_threads(_value):
+                return None
+
+        samples = {
+            info["name"]: [
+                {
+                    "id": i,
+                    "transcription": "sample transcript",
+                    "audio": {"bytes": f"{info['name']}-{i}".encode()},
+                }
+                for i in range(2)
+            ]
+            for info in bench.LANGUAGES.values()
+        }
+        routes = []
+
+        def fake_transcribe(_model, route, _audio, _duration):
+            routes.append((route["backend"], route["language"]))
+            return "sample transcript", 0.1, None
+
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.dict("sys.modules", {"torch": FakeTorch, "soundfile": SimpleNamespace()}),
+            patch.object(bench, "audio_to_array", return_value=np.zeros(16000, dtype=np.float32)),
+            patch.object(bench, "load_pravega", return_value=(object(), "local")) as load_pravega,
+            patch.object(bench, "load_sravaani", return_value=(object(), "local")) as load_sravaani,
+            patch.object(bench, "transcribe_one", side_effect=fake_transcribe),
+        ):
+            result = bench.run_benchmark(
+                samples,
+                {language: 2 for language in samples},
+                Path(tmp) / "out",
+                ["pravega_beam", "sravaani_int8"],
+                sample_count=2,
+                seed=20261229,
+                threads=2,
+                bootstrap_replicates=100,
+            )
+
+        self.assertEqual(load_pravega.call_count, 4)
+        self.assertEqual(load_sravaani.call_count, 2)
+        sravaani_languages = sorted({
+            language for backend, language in routes if backend == "sravaani_int8"
+        })
+        self.assertEqual(sravaani_languages, ["bengali", "hindi"])
+        metrics = result["metrics"]["sravaani_int8"]
+        self.assertFalse(metrics["coverage_complete"])
+        self.assertIsNone(metrics["macro_WER"])
+        self.assertEqual(metrics["coverage_languages"], ["bengali", "hindi"])
+        self.assertEqual(
+            result["model_language_coverage"]["sravaani_int8"]["untested_target_languages"],
+            ["assamese", "odia"],
+        )
+        comparison = result["paired_sentence_group_bootstrap"]["comparisons"]["sravaani_int8"]
+        self.assertEqual(comparison["shared_languages"], ["bengali", "hindi"])
+        self.assertIsNone(comparison["macro_improvement_percentage_points"])
+
+
     def test_partial_coverage_has_only_shared_language_comparison(self):
         baseline, candidate = [], []
         for language in bench.LANGUAGES.values():

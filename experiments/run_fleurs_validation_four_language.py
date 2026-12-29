@@ -749,6 +749,19 @@ def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, 
         },
         "models": models, "metrics": metrics,
         "model_source_details": {
+            "sravaani_int8": {
+                "repo_id": "blackorbs/sravaani-1.5-sherpa-onnx",
+                "revision": SRAVAANI_REV,
+                "base_model": "ARTPARK-IISc/SraVaani-1.5",
+                "provenance": (
+                    "Public community sherpa-onnx conversion; source card declares unchanged "
+                    "SraVaani 1.5 weights converted and INT8-quantized, with published SHA-256 "
+                    "checksums verified by the loader."
+                ),
+                "quantization": "INT8 ONNX encoder, decoder and joiner",
+                "license_metadata": "MIT on source conversion and official upstream model card; preserve ARTPARK-IISc attribution",
+                "execution_provider": "CPU",
+            } if "sravaani_int8" in models else None,
             "indicconformer_int8": {
                 "repo_id": MODEL_INDICCONFORMER_ID,
                 "revision": MODEL_INDICCONFORMER_REVISION,
@@ -777,6 +790,17 @@ def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, 
             } if "gemini_transcribe_1" in models else None,
         },
         "model_language_coverage": {
+            "sravaani_int8": {
+                "supported_languages": sorted(SRAVAANI_LANGUAGES),
+                "tested_target_languages": sorted(
+                    SRAVAANI_LANGUAGES & {"assamese", "bengali", "hindi", "odia"}
+                ),
+                "untested_target_languages": sorted(
+                    {"assamese", "bengali", "hindi", "odia"} - SRAVAANI_LANGUAGES
+                ),
+                "decoder": "NeMo TDT transducer; greedy search",
+                "quantization": "INT8 ONNX",
+            } if "sravaani_int8" in models else None,
             "gemini_transcribe_1": {
                 "supported_languages": sorted(GEMINI_LANGUAGE_CODES),
                 "language_codes": GEMINI_LANGUAGE_CODES,
