@@ -200,3 +200,12 @@ Pravega's micro-WER was 20.59%, micro-CER 6.73%, macro-CER 6.81%, and mean CPU R
 The next implementation adds `openai/whisper-large-v3-turbo` at pinned revision `41f01f3fe87f28c78e2fbf8b568835947dd65ed9` (MIT). Upstream Whisper tokenizer support includes Assamese, Bengali and Hindi but not Odia/Oriya. It will therefore be evaluated on the same 90 clips in those three languages, with explicit language prompts and partial-coverage reporting. No Odia score or four-language macro will be fabricated. The model is approximately 809M parameters and is a useful speed/quality challenger, not yet an assumed improvement.
 
 FLEURS does not provide reliable speaker IDs in this project representation. Its uncertainty uses sentence-group bootstrap, not speaker-cluster bootstrap. This is read-speech development evidence only; the speaker-safe Common Voice internal split and future natural-speech benchmark remain necessary before a SOVEREIGN release-quality claim.
+
+
+### Next Indic-specific challenger: Vakya / Hima-ASR
+
+A new pinned ASR-only adapter has been implemented for `ashishkblink/vakya-asr` (`3841cd6e8b38a7f1866a4be6bb5e5baa6ccbf2e0)). Its card lists Assamese, Bengali, Hindi and Odia, and a compact 0.46B architecture built from a Qwen3-ASR audio encoder, projector and Gemma 3 270M text decoder. It reports a publisher self-evaluation of 12.7% average WER on 12-language FLEURS TEST; this is not SOVEREIGN evidence and must not be directly compared with our validation scores.
+
+This is a more directly aligned Indic challenger than the general global ASR systems. However, the text decoder is a Gemma derivative. The repository is labelled `apache-2.0-and-gemma`, and use is subject to Google Gemma Terms, including prohibited-use restrictions. The SOVEREIGN adapter is implemented with a hard explicit opt-in and is excluded from automatic workflows/default model runs until the account holder reviews the model NOTICE and Gemma Terms. No Vakya weights have been downloaded or evaluated by this project yet.
+
+After legal review, compare it with Pravega on exactly the same Assamese/Bengali/Hindi/Odia FLEURS validation clips, then on the speaker-safe Common Voice internal DEV split and a licensed natural-speech benchmark. Report per-language metrics and paired sentence-group/speaker-cluster intervals at the correct level; do not reuse the publisher's 12.7% TEST claim as a development score.
