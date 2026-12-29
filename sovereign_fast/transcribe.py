@@ -482,7 +482,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Language name or code: as, bn, gu, hi, kn, ml, mr, or, pa, ta, te, ur.",
     )
     parser.add_argument(
-        "--mode", choices=("fast", "streaming", "balanced", "accuracy", "indicconformer-ctc", "indicconformer-rnnt", "indicconformer-120m"), default="fast",
+        "--mode", choices=("fast", "streaming", "balanced", "accuracy", "indicconformer-ctc", "indicconformer-rnnt", "indicconformer-120m", "indiccontext-preview"), default="fast",
         help="fast: latency-first routing; streaming: incremental Pravega; balanced: Pravega greedy; "
              "accuracy: Pravega beam+LM; indicconformer-ctc/rnnt: four-language 600M INT8 ONNX CPU; "
              "indicconformer-120m: per-language 120M CTC ONNX CPU; indiccontext-preview: RNNT for Bengali/Hindi, "
