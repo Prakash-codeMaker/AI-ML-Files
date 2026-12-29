@@ -1,6 +1,6 @@
 # SOVEREIGN: free-compute execution options
 
-**Checked:** 29 December 2026  
+**Checked:** 30 December 2026  
 **Scope:** run the bounded IndicConformer-600M FLEURS14 fine-tuning smoke without requiring the project owner to disclose credentials or enable paid compute.
 
 ## Verified project readiness
@@ -18,7 +18,7 @@
 
 | Route | Hardware / free allowance | Fit for this experiment | What blocks unattended launch |
 |---|---|---|---|
-| **Lightning AI Studio — preferred if eligible starter credits are visible** | T4 16 GB; published rate about $0.55/hour. Eligible new free accounts may receive promotional signup credits; the amount and eligibility must be checked in the account. | Meets the notebook's 14 GB minimum. Five $1 credits would be roughly nine T4 hours at the published rate, before any other use. | The connected tools do not have a Lightning login or Studio session. Do not start unless the dashboard already shows sufficient promotional credits. Do not add a card or enable pay-as-you-go. |
+| **Lightning AI Academic — preferred free-credit route** | Lightning's current academic page says students receive 30 free credits (advertised as up to 80 GPU hours); standard T4 16 GB is listed at $0.55/hour. | Meets the notebook's 14 GB minimum. At the standard T4 rate, 30 credits correspond to about 54.5 GPU hours before other usage; interruptible pricing may stretch this. | Credits are account/eligibility dependent. Verify the actual balance in the dashboard before starting. Do not add a card or enable pay-as-you-go. The connected tools do not have a Lightning login/session to read that balance or start the Studio. |
 | **Kaggle Notebooks** | Free GPU sessions; current standard option is T4 ×2. Session duration, availability and weekly quota are controlled by Kaggle. This notebook uses one GPU. | Good fit; notebook requests one visible GPU with at least 14 GB VRAM. | No Kaggle API credentials are configured in GitHub, and no signed-in browser profile is available to the automation. |
 | **Google Colab Free** | Free GPU access when available; hardware and usage limits vary dynamically and are not guaranteed. | Good fit when a 16 GB or larger GPU is assigned. | Requires an authenticated Google session and a GPU allocation. Neither is available to this run. |
 | **Hugging Face ZeroGPU Spaces** | Shared GPU with a short daily free quota (the free-user allowance is only minutes per day). | Useful for tiny inference or smoke checks, not a 100-update 600M fine-tuning run and not a persistent training environment. | The connected Hugging Face account has read-only repository scopes; it cannot create or configure a private training Space. |
@@ -27,7 +27,7 @@
 
 ## Recommended order
 
-1. **First choice: Lightning AI T4 Studio, only if existing promotional credits are shown.** It provides the required VRAM and a potentially long enough session without requiring a payment method for the initial free-credit allowance.
+1. **First choice: Lightning AI Academic T4 Studio.** Its official academia page says students receive 30 free credits (up to 80 GPU hours). Verify the credit balance, select a T4, and stop if the dashboard shows no credits or any paid balance could be used. No card or pay-as-you-go should be enabled.
 2. **Second choice: Kaggle free T4 ×2.** Import the Kaggle notebook, enable GPU and Internet, and run all cells. Use GPU 0 only.
 3. **Third choice: Colab Free.** Open the provider-neutral notebook, select a free GPU runtime, and run all cells. Stop if Colab assigns no GPU or less than 14 GB VRAM.
 4. **Use Hugging Face ZeroGPU only for a short inference sanity check**, not as the primary training plan.
@@ -52,4 +52,4 @@ The report includes baseline DEV WER before updates, best DEV WER after updates 
 
 ## Hard boundary
 
-Without a signed-in session or an authorized API credential for Kaggle, Google Colab or Lightning AI, an agent cannot allocate a user's private free GPU session. The connected Hugging Face session does not have verified free GPU-job credits, and the local runtime has CPU-only PyTorch and insufficient memory for this 600M fine-tune. This is an account boundary, not a code blocker. No credentials were requested or exposed, no payment was made, and no paid compute was started.
+Without a signed-in Lightning/Kaggle/Google session, an agent cannot inspect a private credit balance or allocate that account's GPU session. Hugging Face Jobs require a positive credit balance and bill per minute; the connected account has no verified free job credit balance. The local runtime has CPU-only PyTorch and insufficient memory for this 600M fine-tune. This is an account boundary, not a code blocker. No credentials were requested or exposed, no payment was made, and no paid compute was started.
