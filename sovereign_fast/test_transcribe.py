@@ -94,6 +94,13 @@ class RoutingTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             resolve_engine("Hindi", "turbo")
 
+    def test_indiccontext_preview_mode_is_exposed_by_cli_parser(self):
+        args = cli.build_parser().parse_args([
+            "recording.wav", "--language", "Hindi", "--mode", "indiccontext-preview",
+        ])
+        self.assertEqual(args.mode, "indiccontext-preview")
+        self.assertEqual(args.language, "Hindi")
+
 
 
 
