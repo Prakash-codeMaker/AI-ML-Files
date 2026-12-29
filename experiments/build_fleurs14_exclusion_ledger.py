@@ -354,6 +354,11 @@ def build_ledger(token: str, *, reconstruct_odia: bool = True) -> dict:
         "dataset_revision": DATASET_REVISION,
         "license": "CC-BY-4.0",
         "purpose": "Leakage prevention for future SOVEREIGN FLEURS14 TRAIN/DEV staging. Hashes only; no audio, transcripts, speaker IDs or demographics.",
+        "validation_hash_representations": [
+            "Original source-file bytes SHA-256 (newer benchmark artifacts).",
+            "16-kHz mono float32 decoded-waveform SHA-256 (legacy pilot artifacts).",
+        ],
+        "publisher_test_hash_representation": "Original source-file bytes SHA-256 from the enriched historical metadata artifact.",
         "validation_exposed_audio_hashes_by_language": {
             lang: sorted(values) for lang, values in validation.items()
         },
@@ -365,27 +370,32 @@ def build_ledger(token: str, *, reconstruct_odia: bool = True) -> dict:
         "reconstructed_unhashed_validation_exposure": {
             "workflow_run": 52371220470,
             "language": "or",
-            "clips": len(odia_reconstruction),
-            "selection": "exact reproduction of old Odia seeded uniform reservoir: seed=20261228, config=or_in, same eligible transcription filter",
+            "clips": 30,
+            "hash_entries": len(odia_reconstruction),
+            "selection": "exact reproduction of old Odia seeded uniform reservoir: seed=20261228, config=or_in, same eligible transcription filter; both source-file and decoded-waveform hashes stored",
         },
         "reconstructed_first_row_cli_integration_exposure": {
             "workflow_run": 52371717416,
             "language_keys": sorted(first_row_cli_reconstruction),
-            "clips": sum(len(values) for values in first_row_cli_reconstruction.values()),
-            "selection": "exact reproduction of old test_fast_model_integration.first_audio(): first validation row with a transcription for as_in, gu_in, ur_pk and or_in",
+            "clips": len(first_row_cli_reconstruction),
+            "hash_entries": sum(len(values) for values in first_row_cli_reconstruction.values()),
+            "selection": "exact reproduction of old test_fast_model_integration.first_audio(): first validation row with a transcription for as_in, gu_in, ur_pk and or_in; both source-file and decoded-waveform hashes stored",
         },
         "counts": {
             "validation_metric_rows_parsed": validation_rows,
             "publisher_test_metric_rows_parsed": test_rows,
-            "validation_unique_hashes_total": sum(map(len, validation.values())),
-            "validation_unique_hashes_by_language": {
+            "validation_hash_entries_total": sum(map(len, validation.values())),
+            "validation_hash_entries_by_language": {
                 lang: len(values) for lang, values in validation.items()
             },
-            "publisher_test_unique_hashes_total": sum(map(len, test.values())),
-            "publisher_test_unique_hashes_by_language": {
+            "publisher_test_hash_entries_total": sum(map(len, test.values())),
+            "publisher_test_hash_entries_by_language": {
                 lang: len(values) for lang, values in test.items()
             },
-            "reconstructed_odia_unique_hashes": len(odia_reconstruction),
+            "reconstructed_odia_hash_entries": len(odia_reconstruction),
+            "reconstructed_first_row_cli_hash_entries": sum(
+                len(values) for values in first_row_cli_reconstruction.values()
+            ),
         },
     }
 
