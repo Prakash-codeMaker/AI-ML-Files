@@ -180,7 +180,7 @@ jobs:
 
   indicconformer-cpu-comparison:
     needs: validation-benchmark
-    if: ${{ always() && (github.event_name == 'workflow_dispatch' && inputs.run_indicconformer_cpu_models == true) || (github.event_name == 'push' && github.event.head_commit.message == 'RUN SOVEREIGN INDICCONFORMER CPU 100-CLIP BENCHMARK') }}
+    if: ${{ needs.validation-benchmark.result == 'success' && ((github.event_name == 'workflow_dispatch' && inputs.run_indicconformer_cpu_models == true) || (github.event_name == 'push' && github.event.head_commit.message == 'RUN SOVEREIGN INDICCONFORMER CPU 100-CLIP BENCHMARK')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
@@ -240,7 +240,7 @@ jobs:
 
   indicconformer-120m-comparison:
     needs: validation-benchmark
-    if: \${{ (github.event_name == 'workflow_dispatch' && inputs.run_indicconformer_120m_cpu == true) || (github.event_name == 'push' && github.event.head_commit.message == 'RUN SOVEREIGN INDICCONFORMER 120M CPU BENCHMARK') }}
+    if: ${{ needs.validation-benchmark.result == 'success' && ((github.event_name == 'workflow_dispatch' && inputs.run_indicconformer_120m_cpu == true) || (github.event_name == 'push' && github.event.head_commit.message == 'RUN SOVEREIGN INDICCONFORMER 120M CPU BENCHMARK')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
