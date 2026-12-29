@@ -55,6 +55,7 @@ def write_manifest(
         "id": f"{split}-{lang}",
         "audio_sha256": digest,
         "source_audio_sha256": source_digest or hashlib.sha256(f"source-{split}-{lang}".encode()).hexdigest(),
+        "source_audio_hash_kind": "source_file_bytes",
         "source_waveform_sha256": waveform_digest or hashlib.sha256(f"wave-{split}-{lang}".encode()).hexdigest(),
         "exclusion_ledger_sha256": ledger_digest,
         "dataset": DATASET_ID,
@@ -104,6 +105,25 @@ class Fleurs14TrainingPreflightTests(unittest.TestCase):
         self.assertEqual(report["train_validation_source_hash_overlap"], 0)
         self.assertEqual(report["train_validation_waveform_hash_overlap"], 0)
         self.assertTrue(report["exclusion_ledger_file_verified"])
+
+    def test_rejects_missing_source_hash_provenance(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            train, dev, ledger = self._dirs(Path(tmp))
+            row = json.loads((train / "as.jsonl").read_text())
+            del row["source_audio_hash_kind"]
+            (train / "as.jsonl").write_text(json.dumps(row) + "\n")
+            with self.assertRaisesRegex(ValueError, "source-audio hash provenance"):
+                self._validate(train, dev, ledger)
+
+    def test_normalized_waveform_fallback_must_match_waveform_identity(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            train, dev, ledger = self._dirs(Path(tmp))
+            row = json.loads((train / "as.jsonl").read_text())
+            row["source_audio_hash_kind"] = "normalized_16khz_waveform"
+            row["source_audio_sha256"] = "f" * 64
+            (train / "as.jsonl").write_text(json.dumps(row) + "\n")
+            with self.assertRaisesRegex(ValueError, "fallback hash must match source_waveform"):
+                self._validate(train, dev, ledger)
 
     def test_rejects_staged_wav_hash_overlap_between_train_and_dev(self):
         with tempfile.TemporaryDirectory() as tmp:
