@@ -1,6 +1,6 @@
 # SOVEREIGN — Indic DiarBench locked four-language evaluation protocol
 
-**Status:** Candidate protocol; schema preflight implemented, model evaluation not yet run.  
+**Status:** Metadata/Parquet-footer preflight passed; ASR evaluation has not been run and the publisher TEST rows remain unopened.  
 **Dataset:** `sarvamai/indic-diarbench`  
 **Immutable dataset revision:** `2edac741ebf5aa3b669dfef9a584ddb344d210e4`  
 **Split:** `test` only, for each selected language configuration.  
@@ -70,7 +70,10 @@ All model revisions and runtime commits must be copied from the competitive regi
 - Preflight inspects only the immutable repository/config metadata and Parquet feature metadata via the dataset builder. It verifies all 22 language configuration names, the four target configurations, that the only declared split is `test`, the required top-level features, the nested speaker-attributed transcript fields and the audio feature metadata. It does **not** iterate the test split, read test rows, decode audio, or materialize transcript values.
 - The preflight must pass before an evaluator is written or any model inference begins. The public card declares a test-only split; do not invent or fall back to a `train` split. If the pinned feature metadata differs from the documented card, update the protocol and tests first; do not read rows to patch around the mismatch or switch revisions.
 - Unit tests use synthetic feature metadata and verify that no row values or identifiers are emitted. The GitHub artifact stores only configuration names, feature names/types, declared split names and metadata-level counts/bytes.
-- The metadata-only preflight is gated to the exact commit message `RUN SOVEREIGN DIARBENCH METADATA PREFLIGHT` or manual dispatch; this protocol update triggers the check.
+- Successful preflight: [GitHub Actions run 52566974313](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52566974313), artifact `18163564528`. All 22 language configs expose only a `test` split. The four target Parquet footers were checked using HTTP range reads; **zero row batches, audio payloads or transcript values were read**. All 12 synthetic unit tests passed.
+- Target shard metadata from Parquet footers: Assamese 27 rows / 4 row groups; Bengali 104 / 11; Hindi 94 / 10; Odia 48 / 7. Total: **273 test clips across four Parquet files and 32 row groups**. These are footer counts, not row contents.
+- Confirmed top-level Arrow fields: `audio`, `recording_id`, `language`, `annotated_transcript`, `dataset_type`, `sample_id`, `num_speakers`, `num_segments`, `duration_seconds`. The audio field is `struct<bytes: binary, path: string>`; the transcript field is `list<struct<speaker_id: string, transcript: string, start_time: double, end_time: double>>`. The actual annotation/time values have not been read.
+- This preflight is complete. It confirms only schema and split declarations; evaluator correctness, crop alignment and ASR quality remain untested.
 
 ## Decision rule
 
