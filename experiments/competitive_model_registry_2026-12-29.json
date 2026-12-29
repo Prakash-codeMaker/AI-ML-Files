@@ -2186,6 +2186,103 @@
       "declared_license": "CC-BY-4.0",
       "split": "test",
       "project_decision": "locked_evaluation_only_never_train_tune_or_pseudolabel"
+    },
+    {
+      "id": "ai4bharat-vistaar-12-language-training",
+      "dataset_id": "AI4Bharat/vistaar",
+      "languages": [
+        "bn",
+        "gu",
+        "hi",
+        "kn",
+        "ml",
+        "mr",
+        "or",
+        "pa",
+        "sa",
+        "ta",
+        "te",
+        "ur"
+      ],
+      "approximate_hours": 10700,
+      "approximate_languages": 12,
+      "components": [
+        "Kathbath",
+        "Kathbath Hard",
+        "Common Voice",
+        "FLEURS",
+        "IndicTTS",
+        "MUCS",
+        "GramVaani"
+      ],
+      "access": "public objectstore bundle links in the public Vistaar README",
+      "repository_license": "MIT",
+      "data_license": "component-level source dataset licences not consolidated; repo README says MIT applies to fine-tuned models",
+      "source_url": "https://github.com/AI4Bharat/vistaar",
+      "project_decision": "high_priority_component_rights_audit_before_training"
+    },
+    {
+      "id": "spire-respin-s1",
+      "dataset_id": "RESPIN-S1.0",
+      "languages": [
+        "bn",
+        "bho",
+        "ch",
+        "hi",
+        "kn",
+        "mg",
+        "mai",
+        "mr",
+        "te"
+      ],
+      "approximate_hours": 10000,
+      "speakers": 18800,
+      "dialects": 38,
+      "domains": [
+        "agriculture",
+        "finance"
+      ],
+      "access": "public dataset website with Terms and Conditions",
+      "data_license": "not verified; website terms require review",
+      "source_url": "https://spiredatasets.ee.iisc.ac.in/respincorpus",
+      "project_decision": "high_priority_terms_and_rights_review; do_not_train_until_cleared"
+    },
+    {
+      "id": "ai4bharat-nirantar",
+      "dataset_id": "AI4Bharat/Nirantar",
+      "languages": 22,
+      "approximate_hours": 3240,
+      "districts": 208,
+      "speech_style": [
+        "extempore",
+        "conversational"
+      ],
+      "speaker_ids": true,
+      "access": "public repository links to audio and speaker/episode manifests",
+      "data_license": "not stated in inspected README",
+      "source_url": "https://github.com/AI4Bharat/Nirantar",
+      "project_decision": "highest_priority_conversational_data_rights_inquiry; no training until explicit permission"
+    },
+    {
+      "id": "krutrim-indicst",
+      "dataset_id": "krutrim-ai-labs/IndicST",
+      "languages": [
+        "hi",
+        "kn",
+        "mr",
+        "ta",
+        "te",
+        "bn",
+        "ml",
+        "en",
+        "gu"
+      ],
+      "approximate_training_hours": 10800,
+      "approximate_evaluation_hours": 1130,
+      "access": "gated Hugging Face dataset",
+      "data_license": "Krutrim Community License Agreement v1.0 (non-standard; exact terms review required)",
+      "source_url": "https://huggingface.co/datasets/krutrim-ai-labs/IndicST",
+      "project_decision": "do_not_accept_gated_terms; licence review required; synthetic data separately tagged"
     }
   ]
 }
