@@ -402,6 +402,14 @@ The Whisper Turbo FLEURS screen has completed but failed badly on the chosen sam
 
 
 
+
+
+## SraVaani third-party INT8: 100-clip replication closes the accuracy-routing question
+
+The matched 100-clip/language FLEURS validation run [52519216815](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52519216815) evaluated Pravega beam+LM and the third-party Sherpa-ONNX SraVaani 1.5 INT8 conversion on the same Bengali/Hindi audio hashes. Shared macro WER was 17.71% for Pravega and 21.59% for SraVaani; the paired sentence-group bootstrap improvement for Pravega was 3.88 pp (95% CI [-6.03, -1.93]). SraVaani mean RTF was lower (0.117 vs 0.249), but micro-CER was 13.23% vs 6.47%.
+
+This is strong enough to reject the **third-party INT8 conversion** as an accuracy route on this benchmark. It remains a fast-only comparator. It does not test the official, gated SraVaani 1.5 checkpoint or official ONNX distribution, and does not invalidate the publisher's different multi-dataset evaluation. See [full report](SOVEREIGN_SRAVAANI_INT8_100_CLIP_REPLICATION_2026-12-29.md).
+
 ## Natural conversational speech pilot — preliminary preference for IndicConformer CTC
 
 Completed workflow [52521591730](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52521591730) evaluated 41 eQOURSE segments across four target languages. Only one recording per language exists; no train/DEV/TEST split is declared. The results are descriptive and cannot support inferential or speaker-disjoint claims.
