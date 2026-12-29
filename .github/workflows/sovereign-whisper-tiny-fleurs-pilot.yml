@@ -1,0 +1,84 @@
+name: SOVEREIGN Whisper-Tiny four-language training pilot (CPU)
+
+on:
+  push:
+    branches:
+      - sovereign-whisper-tiny-fleurs-pilot-2026-12-29
+    paths:
+      - "experiments/sovereign-whisper-tiny-python-source.zip"
+      - ".github/workflows/sovereign-whisper-tiny-fleurs-pilot.yml"
+      - "docs/SOVEREIGN_WHISPER_TINY_FLEURS_PILOT_2026-12-29.md"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sovereign-whisper-tiny-fleurs-pilot-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  OMP_NUM_THREADS: "2"
+  MKL_NUM_THREADS: "2"
+  TOKENIZERS_PARALLELISM: "false"
+  HF_HUB_DISABLE_TELEMETRY: "1"
+  HF_HUB_DISABLE_PROGRESS_BARS: "1"
+
+jobs:
+  whisper-tiny-finetune:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout isolated research branch
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install CPU-only PyTorch
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.6,<2.16"
+      - name: Install data, tokenizer and training dependencies
+        run: |
+          python -m pip install \
+            "numpy>=2,<3" \
+            "scipy>=1.12,<2" \
+            "soundfile>=0.13,<1" \
+            "regex>=2024.11" \
+            "datasets>=3,<5" \
+            "transformers==5.27.1" \
+            "accelerate>=1.2,<2" \
+            "safetensors>=0.4,<1" \
+            "tiktoken>=0.7,<1"
+      - name: Unpack the source bundle
+        run: |
+          mkdir -p /tmp/sovereign-whisper-src
+          unzip -q experiments/sovereign-whisper-tiny-python-source.zip -d /tmp/sovereign-whisper-src
+      - name: Compile and run deterministic pilot tests
+        run: |
+          python -m py_compile /tmp/sovereign-whisper-src/run_whisper_tiny_fleurs_pilot.py /tmp/sovereign-whisper-src/test_whisper_tiny_fleurs_pilot.py
+          PYTHONPATH=/tmp/sovereign-whisper-src python -m unittest discover -s /tmp/sovereign-whisper-src -p "test_whisper_tiny_fleurs_pilot.py" -v
+      - name: Fine-tune Whisper-Tiny on FLEURS TRAIN and evaluate unexposed DEV
+        run: |
+          python /tmp/sovereign-whisper-src/run_whisper_tiny_fleurs_pilot.py \
+            --out-dir /tmp/sovereign-whisper-tiny-fleurs-pilot \
+            --train-clips-per-language 64 \
+            --dev-clips-per-language 16 \
+            --steps 80 \
+            --batch-size 4 \
+            --learning-rate 2e-5 \
+            --max-new-tokens 96 \
+            --threads 2 \
+            --seed 20261229
+      - name: Upload pilot model and metrics (no audio or transcripts)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sovereign-whisper-tiny-4lang-pilot
+          path: |
+            /tmp/sovereign-whisper-tiny-fleurs-pilot/summary.json
+            /tmp/sovereign-whisper-tiny-fleurs-pilot/ATTRIBUTION.md
+            /tmp/sovereign-whisper-tiny-fleurs-pilot/sovereign-whisper-tiny-4lang/**
+          if-no-files-found: ignore
+          retention-days: 30
