@@ -6,6 +6,7 @@ on:
       - sovereign-indicvoices-speaker-disjoint-prism-dama-2026-12-29
     paths:
       - "sovereign_speech_lab/indicvoices_speaker_split.py"
+      - "sovereign_speech_lab/stage_common_voice_v28.py"
       - "sovereign_speech_lab/audit_indicvoices_splits.py"
       - "sovereign_speech_lab/validate_prism_dama_matrix.py"
       - "sovereign_speech_lab/inspect_indicvoices_schema.py"
