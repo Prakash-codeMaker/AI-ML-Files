@@ -2362,16 +2362,17 @@
         "or": 48
       },
       "test_rows_opened": false,
-      "evaluator_status": "synthetic_ci_passed_model_cache_preflight_pending",
+      "evaluator_status": "20_synthetic_tests_passed_model_preflight_running",
       "evaluator": "experiments/indic_diarbench_evaluator.py",
       "evaluator_contract": "experiments/indic_diarbench_contract.py",
       "synthetic_tests": "experiments/test_indic_diarbench_evaluator.py",
       "synthetic_ci_workflow": ".github/workflows/sovereign-indic-diarbench-evaluator-tests.yml",
       "manual_workflow": ".github/workflows/sovereign-indic-diarbench-locked-evaluation.yml",
       "publisher_test_rows_opened": false,
-      "synthetic_ci_run": 52573243547,
-      "synthetic_ci_tests": 19,
-      "model_cache_preflight_workflow": ".github/workflows/sovereign-indic-diarbench-model-preflight.yml"
+      "synthetic_ci_run": 52575114432,
+      "synthetic_ci_tests": 20,
+      "model_cache_preflight_workflow": ".github/workflows/sovereign-indic-diarbench-model-preflight.yml",
+      "model_cache_preflight_run": 52575295100
     },
     {
       "id": "ai4bharat-vistaar-12-language-training",
@@ -2883,7 +2884,7 @@
     "cluster_policy": "recording_id; clips from one source recording are correlated. In-the-wild speaker labels are not a cross-recording identity key.",
     "planned_metric": "Track A primary non-overlapping ASR WER/CER with 150 ms context; Track B overlap stress WER/CER separately; recording-cluster paired bootstrap by language and condition",
     "out_of_scope": "Track C cpWER/WDER/DER until speaker-attributed model outputs and paper-compatible scoring are implemented.",
-    "evaluator_status": "synthetic_ci_passed_model_cache_preflight_not_run_test_rows_unopened",
+    "evaluator_status": "grapheme_cer_synthetic_ci_passed_model_preflight_running_test_rows_unopened",
     "preflight": {
       "script": "experiments/indic_diarbench_preflight.py",
       "tests": "experiments/test_indic_diarbench_preflight.py",
@@ -2939,19 +2940,19 @@
       "artifact_policy": "Only config names, Parquet footer field names/types, split names and row-group/count metadata; no row values, audio, transcript strings, sample IDs, recording IDs, speaker IDs or demographics"
     },
     "protocol_doc": "docs/SOVEREIGN_INDIC_DIARBENCH_LOCKED_TEST_PROTOCOL_2026-12-29.md",
-    "project_decision": "Metadata/footer preflight passed and synthetic evaluator CI passed (19 tests). Next execute only the synthetic-silence model-cache preflight. Inspect model revisions, CPU providers, memory and load/inference timing. Keep publisher TEST unopened until a separate deliberate RUN_ONCE dispatch.",
+    "project_decision": "Metadata/footer preflight passed; 20 synthetic evaluator tests now pass including Indic grapheme CER, matched crop hashing, disk spool and recording-cluster bootstrap. Synthetic-silence model-cache preflight is running; publisher TEST remains unopened.",
     "asr_evaluation_status": "not_run",
-    "model_cache_preflight_status": "not_run",
+    "model_cache_preflight_status": "running_synthetic_silence_only",
     "evaluator": {
       "contract": "experiments/indic_diarbench_contract.py",
       "script": "experiments/indic_diarbench_evaluator.py",
       "tests": "experiments/test_indic_diarbench_evaluator.py",
       "synthetic_ci_workflow": ".github/workflows/sovereign-indic-diarbench-evaluator-tests.yml",
-      "synthetic_ci_latest_run": 52573243547,
+      "synthetic_ci_latest_run": 52575114432,
       "synthetic_ci_status": "success",
       "manual_locked_workflow": ".github/workflows/sovereign-indic-diarbench-locked-evaluation.yml",
       "manual_confirmation_input": "RUN_ONCE",
-      "latest_evaluator_code_commit": "d2e0c1a35eb93473a8ab727647c412c77e58fead",
+      "latest_evaluator_code_commit": "0e884c9598fdbbcb68052779a24d50187cf69f4e",
       "latest_test_file_blob": "2c954fbfcde57242d6e2a2bd08fc945f5ad9134c",
       "first_pass_model_matrix": {
         "pravega_beam": {
@@ -3012,13 +3013,16 @@
       },
       "execution_gate": "Synthetic CI and model-cache preflight must pass before manual RUN_ONCE dispatch. Model preflight uses synthetic silence only, then binds the source commit and evaluator SHA; locked evaluation loads models offline.",
       "publisher_test_rows_opened": false,
-      "synthetic_unit_tests": 19,
-      "synthetic_ci_commit": "6a2e59464b5902811d9169b369a3b7db8a4e528a",
-      "audio_memory_strategy": "Disk-backed temporary float32 crops, one-crop-at-a-time inference, and finally cleanup; no audio spool uploaded.",
+      "synthetic_unit_tests": 20,
+      "synthetic_ci_commit": "0e884c9598fdbbcb68052779a24d50187cf69f4e",
+      "audio_memory_strategy": "Temporary per-track/per-language float32 crop spool on local disk; one crop loaded per inference; delete spool in finally.",
       "model_cache_preflight_workflow": ".github/workflows/sovereign-indic-diarbench-model-preflight.yml",
-      "latest_evaluator_script_blob": "a088f113132d31cf9deff82263021ec68d5e114c",
-      "latest_test_file_commit": "6a2e59464b5902811d9169b369a3b7db8a4e528a",
-      "model_cache_preflight_status": "manual_workflow_added_not_run"
+      "latest_evaluator_script_blob": "b0c18b7806605fc5fc6671ff0cf9f69f937df5c9",
+      "latest_test_file_commit": "16acaaef910ff67d89d4cd8e39a9ca0bf01b2178",
+      "model_cache_preflight_status": "in_progress",
+      "model_cache_preflight_latest_run": 52575295100,
+      "cer_unit": "Unicode extended grapheme clusters via regex \\\\X after NFC/casefold/punctuation normalization",
+      "cpu_runtime": "torch==2.6.0+cpu via https://download.pytorch.org/whl/cpu; validate torch.version.cuda is None; each ONNX session must report only CPUExecutionProvider"
     },
     "publisher_test_rows_opened": false
   }
