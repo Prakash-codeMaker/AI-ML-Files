@@ -188,4 +188,5 @@ jobs:
             --output-dir "$RUNNER_TEMP/sovereign-fleurs14/preflight-output" \
             --dry-run
       - name: Confirm ephemeral dataset/audio is not uploaded
-        run: echo "Scaled TRAIN/DEV staging preflight complete: 350 TRAIN + 70 DEV across 14 languages; --dry-run only; no model, optimizer, or GPU training."
+        run: |
+          echo "Scaled TRAIN/DEV staging preflight complete: 350 TRAIN + 70 DEV across 14 languages; --dry-run only; no model, optimizer, or GPU training."
