@@ -411,3 +411,22 @@ These sizes must not be summed as unique usable hours without inspecting duplica
 ### Maithili additional option
 
 Alongside the Maithili Raw Speech Corpus (LDCIL-156), the catalogue also lists the [Maithili Sentence Aligned Speech Corpus (LDCIL-238)](https://data.ldcil.org/category/sentence-aligned-corpus), with 41:54:30 hours, 21,412 segments and 300 speakers. Prefer the sentence-aligned version for an initial ASR pilot if its annotation schema and rights are verified; keep both under the same LDC-IL commercial/non-commercial access gate.
+## Complete FLEURS14 train/validation → guarded launcher smoke — passed
+
+Actions run [52559475927](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52559475927) completed successfully on FLEURS revision `70bb2e84b976b7e960aa89f1c648e09c59f894dd`.
+
+| Check | Result |
+|---|---:|
+| Languages | 14 |
+| TRAIN smoke rows | 28 (2 per language) |
+| TRAIN audio | 0.092216 hours |
+| VALIDATION smoke rows | 28 (2 per language) |
+| VALIDATION audio | 0.100434 hours |
+| TRAIN/VALIDATION audio SHA-256 overlap | 0 |
+| Publisher TEST split accessed | No |
+| Per-row NeMo language key/revision/audio path/hash | Passed |
+| Guarded launcher `--dry-run` | `preflight_status=passed` |
+
+The actual FLEURS14 training launcher ran against the ephemeral 28+28 WAV and JSONL manifests, recomputed file hashes, constrained paths to the staged audio root, verified all 14 language keys and rejected cross-split duplicates. It did not load the 600M model, create an optimizer, run a forward pass, take a gradient step, or launch training. Audio/transcripts/manifests were not uploaded.
+
+This is a complete data-to-launcher plumbing validation at smoke scale. It establishes that the first 14-language read-speech source can feed the guarded NeMo training interface; it is not a benchmark result or evidence of a model-quality improvement. A real training attempt remains blocked on successful NeMo checkpoint restore/forward and suitable no-cost GPU compute.
