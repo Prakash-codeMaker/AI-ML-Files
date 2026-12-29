@@ -47,6 +47,17 @@ INDICCONFORMER_LANGUAGE_CODES = {
     "assamese": "as", "bengali": "bn", "hindi": "hi", "odia": "or",
 }
 INDICCONFORMER_REQUIRED_LANGUAGE_CODES = tuple(INDICCONFORMER_LANGUAGE_CODES.values())
+# Public Q8_0 GGUF conversion of SraVaani 1.5, pinned to an immutable commit.
+MODEL_SRAVAANI15_GGUF_ID = "RamanaS25/sravaani-1.5-gguf"
+MODEL_SRAVAANI15_GGUF_REVISION = "5cae75a8747d22c965dea4904f47139318612228"
+MODEL_SRAVAANI15_GGUF_FILE = "sravaani-1.5-Q8_0.gguf"
+SRAVAANI15_GGUF_SCHEDULED_LANGUAGE_CODES = (
+    "as", "bn", "brx", "doi", "gu", "hi", "kn", "ks", "kok", "mai", "ml",
+    "mni", "mr", "ne", "or", "pa", "sa", "sat", "sd", "ta", "te", "ur",
+)
+SRAVAANI15_GGUF_TARGET_LANGUAGE_CODES = {
+    "assamese": "as", "bengali": "bn", "hindi": "hi", "odia": "or",
+}
 MODEL_GEMINI_ID = "gemini-transcribe-1"
 GEMINI_LANGUAGE_CODES = {
     "assamese": "as-IN",
@@ -88,6 +99,7 @@ MODEL_NAMES = (
     "pravega_beam", "sravaani_int8", "omniasr_ctc_300m_v2",
     "whisper_large_v3_turbo", "vakya_hima_asr", "gemini_transcribe_1",
     "indicconformer_int8_ctc", "indicconformer_int8_rnnt",
+    "sravaani15_gguf_q8",
 )
 DEFAULT_MODEL_NAMES = (
     "pravega_beam", "sravaani_int8", "omniasr_ctc_300m_v2",
