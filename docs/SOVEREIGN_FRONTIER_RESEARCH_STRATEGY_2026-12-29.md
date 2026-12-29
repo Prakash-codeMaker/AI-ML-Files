@@ -376,3 +376,10 @@ The full current directive is [SOVEREIGN North Star — Competitive Speech Model
 7. Choose the best legally usable backbone only after the competitive sweep. Then compare fine-tuning, sequence distillation and hybrid CTC+RNNT/TDT development. Keep Common Voice Tamil as a small regression track, not the main SOVEREIGN foundation.
 
 The release gates and benchmark definitions in the new North Star directive supersede earlier narrower interpretations of the Tamil-only pilot. No new model superiority claim or actual training run is asserted by this update.
+
+
+## First matched FLEURS development evidence (29 December 2026)
+
+The completed CPU screen [52466906772](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52466906772) evaluated 30 identical recordings per language across Assamese, Bengali, Hindi and Odia. Pravega beam+LM achieved 20.75% four-language macro WER / 20.59% micro WER. OmniASR CTC-300M v2 achieved 43.08% macro WER / 42.37% micro WER, with a paired sentence-group improvement interval of −25.48 to −19.52 points versus Pravega (lower means worse for the candidate). SraVaani INT8 covered Bengali/Hindi only and was 1.64 WER points worse than Pravega on that shared two-language subset; its 95% interval crossed zero. These results select Pravega as the current FLEURS development baseline only; FLEURS has no speaker IDs here and is not evidence of conversational performance.
+
+A new pinned adapter is added for OpenAI Whisper large-v3-turbo at revision `41f01f3fe87f28c78e2fbf8b568835947dd65ed9`. It supports Assamese, Bengali and Hindi in the upstream tokenizer, but not Odia. The runner explicitly skips unsupported Odia and marks the model as partial coverage; it must never be assigned a four-language macro WER. The next FLEURS run will compare it against Pravega on the exact same three-language intersection. The project still requires an independent speaker-disjoint and natural-speech track before selecting a production model.
