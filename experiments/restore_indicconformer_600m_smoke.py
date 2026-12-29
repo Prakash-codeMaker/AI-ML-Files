@@ -10,6 +10,7 @@ import gc
 import hashlib
 import json
 import platform
+import resource
 import time
 from pathlib import Path
 
@@ -80,8 +81,18 @@ def main() -> None:
     waveform = torch.zeros((1, sample_count), dtype=torch.float32, device="cpu")
     waveform_length = torch.tensor([sample_count], dtype=torch.long, device="cpu")
 
+    # One short synthetic Hindi token sequence exercises the prediction network
+    # and language-conditioned RNNT joint without touching any speech corpus.
+    synthetic_target_ids = model.tokenizer.text_to_ids("नमस्ते", "hi")
+    if not synthetic_target_ids:
+        raise RuntimeError("Pinned Hindi tokenizer produced no synthetic target tokens.")
+    synthetic_target_ids = synthetic_target_ids[: min(3, len(synthetic_target_ids))]
+    targets = torch.tensor([synthetic_target_ids], dtype=torch.long, device="cpu")
+    target_lengths = torch.tensor([len(synthetic_target_ids)], dtype=torch.long, device="cpu")
+    language_ids = ["hi"]
+
     started = time.time()
-    with torch.inference_mode():
+    with torch.no_grad():
         processed, processed_length = model.preprocessor(
             input_signal=waveform,
             length=waveform_length,
@@ -90,16 +101,37 @@ def main() -> None:
             audio_signal=processed,
             length=processed_length,
         )
-        ctc_logits = model.ctc_decoder(encoder_output=encoded)
+        decoder_output, decoder_target_length, _ = model.decoder(
+            targets=targets,
+            target_length=target_lengths,
+        )
+        rnnt_logits = model.joint(
+            encoder_outputs=encoded,
+            decoder_outputs=decoder_output,
+            language_ids=language_ids,
+        )
+        ctc_logits = model.ctc_decoder(
+            encoder_output=encoded,
+            language_ids=language_ids,
+        )
+        rnnt_finite = bool(torch.isfinite(rnnt_logits).all().item())
         ctc_finite = bool(torch.isfinite(ctc_logits).all().item())
     forward_seconds = time.time() - started
 
-    if not ctc_finite:
-        raise RuntimeError("Synthetic CTC forward produced non-finite values.")
+    if not rnnt_finite or not ctc_finite:
+        raise RuntimeError("Synthetic hybrid RNNT/CTC forward produced non-finite values.")
+    if rnnt_logits.ndim != 4 or rnnt_logits.shape[0] != 1:
+        raise RuntimeError(f"Unexpected RNNT joint output shape: {tuple(rnnt_logits.shape)}")
     if ctc_logits.ndim != 3 or ctc_logits.shape[0] != 1:
         raise RuntimeError(f"Unexpected CTC logits shape: {tuple(ctc_logits.shape)}")
     if int(encoded_length[0].item()) <= 0:
         raise RuntimeError("Encoder returned an empty sequence.")
+    if int(decoder_target_length[0].item()) <= 0:
+        raise RuntimeError("Prediction network returned an empty target sequence.")
+
+    # Linux ru_maxrss is KiB. This provides a reproducible capacity datapoint
+    # for the public runner, not a prediction of laptop memory use.
+    peak_rss_mb = round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024.0, 1)
 
     report = {
         "status": "success",
@@ -111,6 +143,7 @@ def main() -> None:
         "device": "cpu",
         "restore_seconds": round(restore_seconds, 3),
         "synthetic_forward_seconds": round(forward_seconds, 3),
+        "peak_rss_mb": peak_rss_mb,
         "model_class": EXPECTED_CLASS,
         "parameter_count": parameter_count,
         "sample_rate": sample_rate,
@@ -118,8 +151,12 @@ def main() -> None:
         "processed_shape": list(processed.shape),
         "encoded_shape": list(encoded.shape),
         "encoded_length": int(encoded_length[0].item()),
+        "rnnt_logits_shape": list(rnnt_logits.shape),
+        "rnnt_logits_finite": rnnt_finite,
         "ctc_logits_shape": list(ctc_logits.shape),
         "ctc_logits_finite": ctc_finite,
+        "synthetic_target_language": "hi",
+        "synthetic_target_token_count": len(synthetic_target_ids),
         "tokenizer_language_count": len(languages),
         "tokenizer_languages": languages,
         "training_performed": False,
@@ -135,7 +172,7 @@ def main() -> None:
     )
     print(json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True))
 
-    del model, waveform, processed, encoded, ctc_logits
+    del model, waveform, processed, encoded, decoder_output, rnnt_logits, ctc_logits, targets
     gc.collect()
 
 
