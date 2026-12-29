@@ -17,9 +17,13 @@ class IndicASRConfig(PretrainedConfig):
     model_type = "iasr"
     
     def __init__(self, ts_folder: str = "path", BLANK_ID: int = 256, RNNT_MAX_SYMBOLS: int = 10,
-                 PRED_RNN_LAYERS: int = 2, PRED_RNN_HIDDEN_DIM: int = 640, SOS: int = 5632, **kwargs):
+                 PRED_RNN_LAYERS: int = 2, PRED_RNN_HIDDEN_DIM: int = 640, SOS: int = 5632,
+                 onnx_intra_op_threads: int = 1, **kwargs):
         super().__init__(**kwargs)
+        if not 1 <= int(onnx_intra_op_threads) <= 64:
+            raise ValueError("onnx_intra_op_threads must be between 1 and 64")
         self.ts_folder = ts_folder
+        self.onnx_intra_op_threads = int(onnx_intra_op_threads)
         self.BLANK_ID = BLANK_ID
         self.RNNT_MAX_SYMBOLS = RNNT_MAX_SYMBOLS
         self.PRED_RNN_LAYERS = PRED_RNN_LAYERS
@@ -51,7 +55,19 @@ class IndicASRModel(PreTrainedModel):
         with open(f'{assets_dir}/language_masks.json') as reader:
             self.language_masks = json.load(reader)
 
-        self.d = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+        # This research and release path is explicitly CPU-only. Keep all ONNX
+        # sessions sequential and use a fixed intra-op thread count so greedy
+        # decoding does not vary with runner core-count or scheduling.
+        self.d = torch.device("cpu")
+        if "CPUExecutionProvider" not in ort.get_available_providers():
+            raise RuntimeError("ONNX Runtime CPUExecutionProvider is unavailable")
+        providers = ["CPUExecutionProvider"]
+        session_options = ort.SessionOptions()
+        session_options.intra_op_num_threads = config.onnx_intra_op_threads
+        session_options.inter_op_num_threads = 1
+        session_options.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
+        session_options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+        self.onnx_session_options = session_options
         preprocessor_path = f'{assets_dir}/preprocessor.ts'
         if not os.path.isfile(preprocessor_path):
             raise FileNotFoundError(f'Missing IndicConformer preprocessor: {preprocessor_path}')
@@ -70,8 +86,8 @@ class IndicASRModel(PreTrainedModel):
                 raise FileNotFoundError(f'Missing IndicConformer component: {component_path}')
             self.models[name] = ort.InferenceSession(
                 component_path,
-                providers=['CUDAExecutionProvider', 'CPUExecutionProvider']
-                if torch.cuda.is_available() else ['CPUExecutionProvider'],
+                sess_options=session_options,
+                providers=providers,
             )
 
         # Load only language heads declared by the checkpoint and actually present.
@@ -82,8 +98,8 @@ class IndicASRModel(PreTrainedModel):
                 continue
             self.models[f'joint_post_net_{language_code}'] = ort.InferenceSession(
                 component_path,
-                providers=['CUDAExecutionProvider', 'CPUExecutionProvider']
-                if torch.cuda.is_available() else ['CPUExecutionProvider'],
+                sess_options=session_options,
+                providers=providers,
             )
             self.available_languages.append(language_code)
         if not self.available_languages:
