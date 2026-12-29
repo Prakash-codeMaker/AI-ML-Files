@@ -1484,6 +1484,41 @@
     "Record exact model, processor, dataset revisions, inference settings, hardware and output mode.",
     "Separate publisher claims from SOVEREIGN-reproduced results.",
     "Do not use access-gated assets until account-holder review and acceptance; do not treat conditional licenses as permissive.",
-    "Do not select on TEST; use DEV only for teacher calibration and model selection."
-  ]
+    "Do not select on TEST; use DEV only for teacher calibration and model selection.",
+    "For natural conversational data without a publisher-held-out split, resample whole source recordings within each language; do not treat transcript segments or recording-local speaker labels as independent.",
+    "Declare dataset language coverage from actual repository metadata and row-level recordings; do not infer coverage from a generic task card, and never fill missing language scores."
+  ],
+  "natural_speech_evaluation": {
+    "dataset_id": "humyn-labs/Indic-High-Fidelity-MultiSpeaker-ASR",
+    "revision": "2e4879d569bd57f675c227a41fecf4a2e56f467c",
+    "license": "CC-BY-4.0",
+    "target_languages": [
+      "Assamese",
+      "Bengali",
+      "Hindi"
+    ],
+    "explicitly_unavailable_languages": [
+      "Odia"
+    ],
+    "split": "single train split only; diagnostic evaluation-only use, never training",
+    "clustering": "source recording groups; speaker labels local to recording",
+    "protocol_doc": "docs/SOVEREIGN_HUMYN_MULTISPEAKER_NATURAL_PROTOCOL_2026-12-29.md",
+    "workflow_run": {
+      "first_attempt": 52526282888,
+      "status": "failed_before_inference_due_to_zero_usable_Odia_recordings",
+      "no_model_scores_produced": true,
+      "no_metric_artifact_produced": true
+    },
+    "current_retries": [
+      {
+        "run_id": 52527241826,
+        "status": "in_progress_when_last_checked",
+        "note": "three-language scope, initial round-robin sampler; running before subsequent robustness refinement"
+      },
+      {
+        "status": "queued_after_current_research-branch-commit",
+        "note": "rerun after two-speaker recording eligibility and per-recording minimum-two-segment constraints were added"
+      }
+    ]
+  }
 }
