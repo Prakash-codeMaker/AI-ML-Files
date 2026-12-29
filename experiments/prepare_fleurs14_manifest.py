@@ -34,25 +34,39 @@ def _safe_id(value: str) -> str:
     return cleaned[:100] or "sample"
 
 
-def source_audio_sha256(audio: dict) -> str:
-    """Hash the original source file bytes, not the resampled WAV artifact."""
+def source_audio_identity(
+    audio: dict, fallback_waveform: np.ndarray | None = None
+) -> tuple[str, str]:
+    """Return a hash and its provenance; never mistake an archive path for a file.
+
+    Prefer exact source-file bytes. Streaming datasets can expose relative archive
+    paths that are not locally readable; in that case use the canonical mono 16-kHz
+    waveform fingerprint also used by the exclusion ledger, and label it clearly.
+    """
     raw = audio.get("bytes")
     if raw is not None:
-        return hashlib.sha256(bytes(raw)).hexdigest()
+        return hashlib.sha256(bytes(raw)).hexdigest(), "source_file_bytes"
     source_path = audio.get("path")
     if source_path:
         path = Path(str(source_path))
-        if not path.is_file():
-            raise FileNotFoundError(f"FLEURS source audio path does not exist: {path}")
-        digest = hashlib.sha256()
-        with path.open("rb") as handle:
-            for block in iter(lambda: handle.read(1024 * 1024), b""):
-                digest.update(block)
-        return digest.hexdigest()
+        if path.is_file():
+            digest = hashlib.sha256()
+            with path.open("rb") as handle:
+                for block in iter(lambda: handle.read(1024 * 1024), b""):
+                    digest.update(block)
+            return digest.hexdigest(), "source_file_bytes"
+    if fallback_waveform is not None:
+        canonical = np.ascontiguousarray(fallback_waveform, dtype=np.float32)
+        return hashlib.sha256(canonical.tobytes()).hexdigest(), "normalized_16khz_waveform"
     raise ValueError(
         "FLEURS audio has neither original bytes nor a source path; "
         "refusing to create an unverifiable leakage-prevention manifest"
     )
+
+
+def source_audio_sha256(audio: dict) -> str:
+    """Backward-compatible source-file-only hash helper for contract tests."""
+    return source_audio_identity(audio)[0]
 
 
 def _load_exclusion_ledger(
@@ -226,8 +240,10 @@ def materialize(
         with manifest_path.open("w", encoding="utf-8") as manifest:
             for row in dataset:
                 checked = validate_row(row, config_name, split)
-                source_hash = source_audio_sha256(row["audio"])
                 waveform = _audio_16k(row["audio"])
+                source_hash, source_hash_kind = source_audio_identity(
+                    row["audio"], fallback_waveform=waveform
+                )
                 waveform_hash = hashlib.sha256(
                     np.ascontiguousarray(waveform, dtype=np.float32).tobytes()
                 ).hexdigest()
@@ -267,6 +283,7 @@ def materialize(
                     "id": checked["sample_id"],
                     "audio_sha256": audio_sha,
                     "source_audio_sha256": source_hash,
+                    "source_audio_hash_kind": source_hash_kind,
                     "source_waveform_sha256": waveform_hash,
                     "exclusion_ledger_sha256": ledger_sha256,
                     "dataset": DATASET_ID,
