@@ -24,6 +24,15 @@ class Fleurs14ExclusionLedgerTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Unsupported FLEURS"):
             normalize_language("English")
 
+    def test_legacy_hash_helper_returns_source_and_waveform_hashes(self):
+        buffer = io.BytesIO()
+        waveform = np.asarray([0.0, 0.25, -0.25, 0.5], dtype=np.float32)
+        sf.write(buffer, waveform, 16000, format="WAV", subtype="FLOAT")
+        raw = buffer.getvalue()
+        hashes = hashes_from_undecoded_audio({"bytes": raw}, allow_resample=False)
+        self.assertIn(valid_sha256(__import__("hashlib").sha256(raw).hexdigest()), hashes)
+        self.assertEqual(len(hashes), 2)
+
     def test_hash_format_is_strict(self):
         digest = "a" * 64
         self.assertEqual(valid_sha256(digest), digest)
