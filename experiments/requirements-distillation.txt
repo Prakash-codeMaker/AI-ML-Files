@@ -1,0 +1,7 @@
+# Optional CTC student training stack. Install CPU/GPU PyTorch separately for your hardware.
+numpy>=2
+soundfile>=0.12
+scipy>=1.10
+transformers>=4.45,<6
+safetensors>=0.4
+huggingface_hub>=0.27
