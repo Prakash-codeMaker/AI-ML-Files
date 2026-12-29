@@ -21,7 +21,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
-      HF_HOME: ${{ runner.temp }}/hf-home
+      HF_HOME: ${{ github.workspace }}/.hf-home
       HF_HUB_DISABLE_TELEMETRY: "1"
       HF_HUB_DISABLE_IMPLICIT_TOKEN: "1"
       OMP_NUM_THREADS: "4"
