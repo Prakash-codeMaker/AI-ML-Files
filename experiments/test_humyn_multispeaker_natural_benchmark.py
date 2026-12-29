@@ -64,7 +64,7 @@ class HumynMultiSpeakerNaturalBenchmarkTests(unittest.TestCase):
         self.assertTrue(all(x["audio"].ndim == 1 for x in chosen))
 
     def test_balanced_sampler_requires_two_recordings_per_language(self):
-        with self.assertRaisesRegex(ValueError, "at least two distinct source recordings"):
+        with self.assertRaisesRegex(ValueError, "at least two distinct two-speaker recordings"):
             balanced_recording_sample({
                 "assamese": {"Assamese_1.wav": []},
                 "bengali": {"Bengali_1.wav": [], "Bengali_2.wav": []},
@@ -132,7 +132,7 @@ class HumynMultiSpeakerNaturalBenchmarkTests(unittest.TestCase):
                 {x["recording_id"] for x in items},
                 {"recording_1", "recording_2"},
             )
-            self.assertEqual(diagnostics[language]["recording_count"], 2)
+            self.assertEqual(diagnostics[language]["selected_recording_count"], 2)
             self.assertEqual(set(diagnostics[language]["clips_per_recording"].values()),
                              {2})
 
