@@ -50,9 +50,10 @@ jobs:
           python -m py_compile scripts/omniasr_odia_adapter_training_pilot.py
           python scripts/omniasr_odia_adapter_training_pilot.py
       - name: Upload metrics and adapter-only checkpoints (no audio or base weights)
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: sovereign-odia-matched-sumra-lora-training-pilot
           path: reports/omniasr_odia_adapter_training_pilot/
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 7
