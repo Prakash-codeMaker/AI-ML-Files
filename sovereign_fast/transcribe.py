@@ -380,7 +380,10 @@ def load_indicconformer_int8(decoder: str, threads: int, offline: bool = False):
 def load_indicconformer_120m(language: str, threads: int, offline: bool = False):
     """Load the explicit language-specific 120M CTC ONNX model on CPU."""
     try:
-        from indicconformer_120m_onnx import IndicConformer120MCPU
+        try:
+            from .indicconformer_120m_onnx import IndicConformer120MCPU
+        except ImportError:
+            from indicconformer_120m_onnx import IndicConformer120MCPU
     except ImportError as exc:
         raise RuntimeError(
             "IndicConformer-120M requires optional dependencies: "
