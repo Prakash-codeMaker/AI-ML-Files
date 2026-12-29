@@ -98,6 +98,7 @@ def inspect_checkpoint(checkpoint: Path) -> dict[str, Any]:
     else:
         label_count = None
     return {
+        "inspection_schema_version": 2,
         "checkpoint_file": checkpoint.name,
         "checkpoint_bytes": checkpoint.stat().st_size,
         "checkpoint_sha256": sha256_file(checkpoint),
