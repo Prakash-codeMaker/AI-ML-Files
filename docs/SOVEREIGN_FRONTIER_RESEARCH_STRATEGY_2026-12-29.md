@@ -265,3 +265,33 @@ A transcript-level analysis was completed on GitHub Actions Run 10 (960 predicti
 - Five-fold within-language cross-fitted word/grapheme ROVER did not show a statistically decisive improvement over a fold-selected best-single baseline; its paired clip-bootstrap intervals crossed zero.
 
 **Decision:** model diversity is real, but naïve text voting is not justified as a production router. The next higher-value experiment is multi-teacher distillation with abstention and disagreement-aware sample selection, using posterior/logit targets where available. Preserve exact per-clip predictions for the INT8 IndicConformer Assamese/Gujarati/Urdu candidate and the Odia specialist so those teachers can be included in the same analysis. All current confidence intervals are clip-level because the pinned FLEURS sample did not expose speaker IDs; the test split remains sealed.
+
+
+## Distillation implications from Phase 3 and current literature
+
+The Run 10 study shows that transcript-level diversity exists but simple weighted ROVER has not demonstrated a statistically decisive gain. Therefore the next research step should consume teacher diversity **during student training**, not add another hand-tuned inference-time voting layer.
+
+Relevant methods to adapt and test (not assume will transfer unchanged to Indic speech):
+
+1. **Language-specialized multi-teacher on-policy distillation (LS-MOPD, 2026).** The paper studies separate language-specialized teachers feeding a multilingual student through language routing and token-level distillation on student-generated outputs. Its reported experiments cover Mandarin, sub-dialects, Cantonese and English—not IndicVoices—so SOVEREIGN should treat the method as a hypothesis and test it on matched Indian-language development data. Reference: https://arxiv.org/abs/2608.03610.
+2. **Self-adaptive multi-teacher distillation (Interspeech 2021).** The paper chooses the best teacher by language and weights distillation using student/teacher confidence while retaining ground-truth learning. This is a strong low-compute baseline for our language imbalance and teacher quality differences. Reference: https://www.isca-archive.org/interspeech_2021/leal21_interspeech.html.
+3. **Factorized/progressive CTC distillation (Speech Communication 2024).** Because CTC posteriors are blank-dominated, the paper separates blank/nonblank supervision and progressively transfers classification, representation and posterior knowledge. This is a relevant experiment if the SOVEREIGN student and teacher expose compatible CTC heads. Reference: https://www.sciencedirect.com/science/article/pii/S0167639324000438.
+4. **Data-efficient on-policy ASR distillation (2026).** A recent study reports improvements from teacher-guided on-policy training on a much smaller labelled-audio budget than a larger encoder pretraining recipe. It is evidence that student-generated trajectories may be valuable, not a guarantee that 100k hours or any particular scale is needed for Indic languages. Reference: https://arxiv.org/abs/2605.28139.
+
+### Proposed distillation experiment arms
+
+- **S0 supervised baseline:** identical compact student architecture, ground-truth only.
+- **S1 best-teacher per language:** one teacher selected on DEV for each language, hard sequence targets plus ground-truth.
+- **S2 confidence/self-adaptive:** dynamically weight teacher and ground-truth objectives using calibrated teacher/student confidence, with a minimum ground-truth anchor.
+- **S3 multi-teacher sequence KD:** combine aligned transcript/token targets from multiple teachers; abstain on high disagreement and retain disagreement examples for review.
+- **S4 CTC factorized KD:** blank/nonblank factorized posterior/representation objectives, only for teacher-student heads with compatible token inventory and time alignment.
+- **S5 on-policy token KD:** student-generated hypotheses/prefixes receive token-level feedback from the most suitable teacher. Use only where the teacher API exposes comparable conditional token distributions and the prefixes are compatible.
+- **S6 ablations:** no confidence weighting, no teacher routing, no abstention, no ground-truth anchor, no CTC factorization, and single-teacher controls.
+
+### Critical interoperability rule
+
+Do not average raw logits from Pravega, SraVaani, IndicConformer and OmniASR merely because all output text. They have different tokenizers, output topologies, temporal strides and decoder semantics. Posterior/logit distillation requires explicit token mapping, compatible alignment and calibration. Otherwise use sequence-level targets, transcript alignment, confidence-weighted pseudo-labels or teacher-specific loss heads. Keep each teacher's model, tokenizer, revision and licensing provenance attached to every target.
+
+### Acceptance gate
+
+The student must beat a matched supervised baseline and the best single teacher on a predeclared objective in held-out speaker-disjoint DEV/TEST, with paired uncertainty, per-language disclosure and no severe regression. A higher oracle ceiling alone does not justify fusion. Freeze teacher selection, thresholds, normalization and checkpoint selection before TEST. No training run begins until legal data access, immutable revisions, speaker isolation and target reproducibility are verified.
