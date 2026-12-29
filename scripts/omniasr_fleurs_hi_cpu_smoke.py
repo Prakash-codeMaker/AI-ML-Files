@@ -83,6 +83,61 @@ def percentile(values: list[float], q: float) -> float:
     return ordered[lower] * (1 - fraction) + ordered[upper] * fraction
 
 
+def run_sumra_component_selfcheck(torch) -> dict[str, Any]:
+    """Exercise the separately implemented SumRA linear adapter on synthetic weights."""
+    from sovereign_speech_lab.sumra_basis import SumRALinear
+
+    strategy_results = {}
+    for index, strategy in enumerate(("block", "interleave", "greedy")):
+        torch.manual_seed(20261229 + index)
+        base = torch.nn.Linear(8, 8, bias=True, dtype=torch.float32)
+        inputs = torch.randn(4, 8, dtype=torch.float32)
+        baseline = base(inputs).detach().clone()
+        adapter = SumRALinear(base, rank=2, strategy=strategy)
+
+        with torch.inference_mode():
+            adapted = adapter(inputs)
+        if not torch.equal(adapted, baseline):
+            raise AssertionError(f"{strategy}: zero-initialized SumRA changed base output")
+
+        gram = adapter.A @ adapter.A.transpose(0, 1)
+        off_diagonal = gram - torch.diag(torch.diagonal(gram))
+        max_off_diagonal = float(off_diagonal.abs().max().item())
+        if max_off_diagonal > 1e-4:
+            raise AssertionError(
+                f"{strategy}: frozen SumRA basis rows are not orthogonal "
+                f"(max off-diagonal={max_off_diagonal})"
+            )
+        if adapter.A.requires_grad:
+            raise AssertionError(f"{strategy}: SumRA A basis unexpectedly trainable")
+        if any(parameter.requires_grad for parameter in adapter.base_layer.parameters()):
+            raise AssertionError(f"{strategy}: base Linear parameters were not frozen")
+        if any(name == "A" for name, _ in adapter.named_parameters()):
+            raise AssertionError(f"{strategy}: A basis must be a buffer, not a parameter")
+
+        adapter(inputs).sum().backward()
+        if adapter.B.grad is None or not bool(torch.any(adapter.B.grad != 0).item()):
+            raise AssertionError(f"{strategy}: trainable B did not receive a gradient")
+        if any(parameter.grad is not None for parameter in adapter.base_layer.parameters()):
+            raise AssertionError(f"{strategy}: frozen base parameters received gradients")
+
+        strategy_results[strategy] = {
+            "zero_init_preserves_base_output": True,
+            "A_is_frozen_buffer": True,
+            "base_layer_is_frozen": True,
+            "B_receives_gradient": True,
+            "max_abs_off_diagonal_A_gram": max_off_diagonal,
+            "row_singular_value_loads": adapter.metadata["row_singular_value_loads"],
+        }
+
+    return {
+        "status": "PASS",
+        "scope": "synthetic 8x8 torch.nn.Linear only; not inserted into OmniASR",
+        "rank": 2,
+        "strategies": strategy_results,
+    }
+
+
 def audio_to_array(audio: dict[str, Any], soundfile):
     raw = audio.get("bytes")
     path = audio.get("path")
@@ -142,6 +197,7 @@ def main() -> int:
     torch.manual_seed(SAMPLE_SEED)
     np.random.seed(SAMPLE_SEED)
     REPORT_PATH.parent.mkdir(parents=True, exist_ok=True)
+    sumra_selfcheck = run_sumra_component_selfcheck(torch)
 
     environment = {
         "python": sys.version.split()[0],
@@ -291,6 +347,7 @@ def main() -> int:
             "language_hint": None,
         },
         "environment": environment,
+        "sumra_component_synthetic_selfcheck": sumra_selfcheck,
         "metrics": {
             "corpus_micro_wer": total_word_errors / max(1, total_reference_words),
             "corpus_micro_codepoint_cer": total_codepoint_errors / max(1, total_reference_codepoints),
@@ -307,7 +364,8 @@ def main() -> int:
         "results": results,
         "limitations": [
             "Twelve-utterance smoke test only; not a publication-quality benchmark.",
-            "Frozen base inference only; no training, fine-tuning, LoRA, SumRA or PRISM adapter was run.",
+            "Frozen base inference only; no training, fine-tuning or adapter was applied to OmniASR.",
+            "The SumRA component self-check used synthetic 8x8 Linear layers only; it is not an OmniASR adapter experiment.",
             "FLEURS is read speech, not conversational or spontaneous speech.",
             "FLEURS converted schema does not expose row-level speaker IDs; no speaker-cluster confidence interval is claimed.",
             "Only the official publisher TEST split was read; no train or validation data was used.",
