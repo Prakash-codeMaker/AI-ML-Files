@@ -42,18 +42,30 @@ Text normalization was NFC + casefolding + punctuation removal while preserving 
 
 Word-level totals: 1,636 edits over 4,083 reference words. Grapheme-level totals: 2,463 edits over 15,742 reference graphemes.
 
-A stratified sentence-group bootstrap (10,000 resamples, resampling within each language) produced these preliminary 95% percentile intervals:
+A reproducible sentence-group bootstrap utility was added at scripts/bootstrap_fleurs_sentence_groups.py. The fixed-language analysis uses 5,000 resamples, resampling publisher sentence-ID groups with replacement within each language and keeping all sampled recordings from a selected sentence group together. It reports two distinct estimands:
 
 | Language | WER 95% interval | Grapheme CER 95% interval |
 |---|---:|---:|
-| Assamese | 44.22–51.53% | 15.55–19.11% |
-| Bengali | 32.06–38.92% | 11.09–13.95% |
-| Hindi | 22.87–29.02% | 10.12–14.05% |
-| Odia | 48.56–60.24% | 17.38–24.42% |
-| Macro across languages | 36.93–44.93% | 13.54–17.88% |
-| Pooled micro | 37.98–42.22% | 14.49–16.84% |
+| Assamese | 44.34–51.55% | 15.50–19.09% |
+| Bengali | 31.92–38.89% | 11.03–13.92% |
+| Hindi | 22.93–28.98% | 10.18–14.07% |
+| Odia | 48.28–60.11% | 17.34–24.39% |
+| **Fixed-four-language macro** | **38.83–42.97%** | **14.48–16.78%** |
+| **Pooled micro** | **37.99–42.20%** | **14.52–16.83%** |
+
+The fixed-four-language macro interval conditions on these four target languages; it does not resample the languages themselves. The pooled micro interval weights by reference units. These estimates supersede the earlier macro interval in this document, which used a different macro resampling estimand. The point estimates are unchanged.
 
 These are **sentence-group** intervals, not speaker-cluster intervals. The current converted FLEURS schema used here has no row-level speaker ID. Do not present these intervals as evidence of speaker-independent generalization.
+
+## Reproducible uncertainty analysis added to the research branch
+
+The report-only bootstrap utility recomputes WER and Unicode extended grapheme CER directly from saved references and hypotheses, groups repeated FLEURS metadata IDs, checks source-audio hash uniqueness, and reports pooled-micro and fixed-language-macro intervals. It does not load audio, rerun ASR, read train/validation rows, or tune a model.
+
+- Utility path: scripts/bootstrap_fleurs_sentence_groups.py
+- Synthetic regression tests: sovereign_speech_lab/test_indicvoices_fleurs_bootstrap.py
+- Protocol CI with the grapheme package pinned: https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52460123982
+
+After downloading and extracting the compact four-language pilot artifact, run the utility against its JSON report with 5,000 resamples and seed 20261229. The input is the metadata/prediction report only; audio is not required.
 
 ## Why sentence-group resampling matters
 
