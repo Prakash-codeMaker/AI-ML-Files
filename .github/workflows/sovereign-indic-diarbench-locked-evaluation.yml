@@ -1,0 +1,77 @@
+name: SOVEREIGN Indic DiarBench locked four-language CPU evaluation
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_locked_test:
+        description: "This opens the publisher TEST split once. Choose RUN_ONCE only after reviewing the frozen protocol."
+        required: true
+        type: choice
+        options:
+          - "NO"
+          - "RUN_ONCE"
+        default: "NO"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sovereign-indic-diarbench-locked-test
+  cancel-in-progress: false
+
+jobs:
+  locked-evaluation:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.confirm_locked_test == 'RUN_ONCE' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 720
+    env:
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      HF_HUB_DISABLE_IMPLICIT_TOKEN: "1"
+      TOKENIZERS_PARALLELISM: "false"
+    steps:
+      - name: Checkout the exact frozen evaluator commit
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+      - name: Install pinned CPU ASR and dataset dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install \
+            -r sovereign_fast/requirements-pravega.txt \
+            -r sovereign_fast/requirements-indicconformer.txt \
+            "datasets>=3.0,<5" \
+            "pyarrow>=18,<25"
+      - name: Compile frozen evaluator
+        run: python -m py_compile experiments/indic_diarbench_evaluator.py
+      - name: Download and smoke-test exact model pins using synthetic silence only
+        run: |
+          python experiments/indic_diarbench_evaluator.py \
+            --model-preflight-only \
+            --out-dir /tmp/sovereign-diarbench-model-preflight \
+            --source-commit "$GITHUB_SHA" \
+            --threads 4
+      - name: Verify model preflight manifest exists before opening TEST
+        run: |
+          test -s /tmp/sovereign-diarbench-model-preflight/model-preflight.json
+      - name: Run one-time locked TEST evaluation offline
+        run: |
+          python experiments/indic_diarbench_evaluator.py \
+            --run-locked-test \
+            --model-preflight-summary /tmp/sovereign-diarbench-model-preflight/model-preflight.json \
+            --out-dir /tmp/sovereign-diarbench-evaluation \
+            --source-commit "$GITHUB_SHA" \
+            --threads 4 \
+            --bootstrap-replicates 5000
+      - name: Upload only sanitized aggregate metadata and evaluation summary
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sovereign-indic-diarbench-locked-evaluation
+          path: |
+            /tmp/sovereign-diarbench-model-preflight/model-preflight.json
+            /tmp/sovereign-diarbench-evaluation/summary.json
+          if-no-files-found: ignore
+          retention-days: 90
