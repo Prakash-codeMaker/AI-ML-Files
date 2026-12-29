@@ -99,6 +99,23 @@ class MatrixTests(unittest.TestCase):
         self.assertTrue(any("PRISM" in x for x in report["blockers"]))
         self.assertTrue(any("DAMA" in x for x in report["blockers"]))
 
+    def test_sumra_control_is_separate_from_original_prism(self):
+        config = json.loads(
+            (ROOT / "experiments" / "indicvoices_prism_dama_matrix.json").read_text(
+                encoding="utf-8"))
+        arms = {arm["id"]: arm for arm in config["arms"]}
+        self.assertIn("sumra_paper_method", arms)
+        self.assertIn("prism_original", arms)
+        self.assertNotEqual(
+            arms["sumra_paper_method"]["method"],
+            arms["prism_original"]["method"],
+        )
+        report = validate_matrix(config)
+        self.assertEqual(report["protocol_validation"], "PASS")
+        self.assertFalse(report["execution_ready"])
+        self.assertTrue(any("SumRA" in x for x in report["blockers"]))
+        self.assertTrue(any("PRISM" in x for x in report["blockers"]))
+
     def test_duplicate_seed_fails_protocol_validation(self):
         config = json.loads(
             (ROOT / "experiments" / "indicvoices_prism_dama_matrix.json").read_text(
