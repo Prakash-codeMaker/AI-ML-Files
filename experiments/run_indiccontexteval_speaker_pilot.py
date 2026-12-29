@@ -535,6 +535,38 @@ def run_benchmark(samples_by_language: dict[str, list[dict[str, Any]]], output_d
     return summary
 
 
+
+def _console_summary(result: dict[str, Any], samples: dict[str, list[dict[str, Any]]]) -> dict[str, Any]:
+    """Build a stable console summary using the actual aggregate metric schema."""
+    metrics = result.get("metrics", {})
+    return {
+        "status": result.get("status"),
+        "models": result.get("models", []),
+        "coverage": {
+            lang: {
+                "speakers": len({row["speaker_id"] for row in samples.get(lang, [])}),
+                "segments": len(samples.get(lang, [])),
+                "code_mixing_true": sum(bool(row["code_mixing"]) for row in samples.get(lang, [])),
+                "extempore": sum(row["speech_style"] == "Extempore" for row in samples.get(lang, [])),
+            }
+            for lang in TARGET_LANGUAGES
+        },
+        "native_WER_macro": {
+            name: value.get("native_wer_clamped_2x_macro")
+            for name, value in metrics.items()
+        },
+        "native_WER_micro": {
+            name: value.get("native_wer_clamped_2x_micro")
+            for name, value in metrics.items()
+        },
+        "surface_WER_macro": {
+            name: value.get("surface_wer_macro")
+            for name, value in metrics.items()
+        },
+        "speaker_cluster_bootstrap": result.get("paired_speaker_cluster_bootstrap", {}),
+    }
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out-dir", type=Path, required=True)
@@ -570,21 +602,7 @@ def main() -> int:
         seed=args.seed,
         offline=args.offline,
     )
-    print(json.dumps({
-        "status": result["status"],
-        "models": result["models"],
-        "coverage": {
-            lang: {
-                "speakers": len({row["speaker_id"] for row in samples[lang]}),
-                "segments": len(samples[lang]),
-                "code_mixing_true": sum(row["code_mixing"] for row in samples[lang]),
-                "extempore": sum(row["speech_style"] == "Extempore" for row in samples[lang]),
-            }
-            for lang in TARGET_LANGUAGES
-        },
-        "native_WER": {name: value["native_wer_clamped_2x"] for name, value in result["metrics"].items()},
-        "surface_WER": {name: value["surface_wer"] for name, value in result["metrics"].items()},
-    }, ensure_ascii=False, indent=2))
+    print(json.dumps(_console_summary(result, samples), ensure_ascii=False, indent=2))
     return 0
 
 
