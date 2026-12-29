@@ -7,6 +7,7 @@ from build_fleurs14_exclusion_ledger import (
     parse_validation_jsonl,
     parse_publisher_test_json,
     valid_sha256,
+    validate_required_exposure_languages,
 )
 
 
@@ -38,6 +39,22 @@ class Fleurs14ExclusionLedgerTests(unittest.TestCase):
         self.assertEqual(valid_sha256(digest), digest)
         with self.assertRaises(ValueError):
             valid_sha256("not-a-hash")
+
+    def test_exposure_ledger_requires_hashes_for_all_historically_benchmarked_languages(self):
+        validation = {"as": {"a" * 64}, "bn": {"b" * 64}, "hi": {"c" * 64}, "or": {"d" * 64}}
+        publisher_test = {"as": {"e" * 64}, "bn": {"f" * 64}, "hi": {"1" * 64}, "or": {"2" * 64}}
+        validate_required_exposure_languages(validation, publisher_test)
+
+        with self.assertRaisesRegex(RuntimeError, "validation missing=\\['or'\\]"):
+            validate_required_exposure_languages(
+                {"as": {"a" * 64}, "bn": {"b" * 64}, "hi": {"c" * 64}, "or": set()},
+                publisher_test,
+            )
+        with self.assertRaisesRegex(RuntimeError, "publisher-test missing=\\['hi'\\]"):
+            validate_required_exposure_languages(
+                validation,
+                {"as": {"e" * 64}, "bn": {"f" * 64}, "hi": set(), "or": {"2" * 64}},
+            )
 
     def test_validation_jsonl_extracts_hashes_only_and_deduplicates(self):
         rows = [
