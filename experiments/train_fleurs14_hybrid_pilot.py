@@ -184,6 +184,27 @@ def validate_pilot_manifests(
     if ledger.get("dataset_id") != DATASET_ID or ledger.get("dataset_revision") != DATASET_REVISION:
         raise ValueError("FLEURS exclusion ledger is not pinned to the training dataset revision")
 
+    # Independently re-check every manifest against the ledger. Do not rely
+    # solely on the materializer having filtered rows correctly: manifests can
+    # be hand-edited after materialization.
+    for split_name, hashes_by_representation in (
+        ("TRAIN", train_hashes),
+        ("DEV", validation_hashes),
+    ):
+        for representation, hashes in hashes_by_representation.items():
+            test_overlap = hashes.intersection(publisher_test_global)
+            if test_overlap:
+                raise ValueError(
+                    f"{split_name} contains historical publisher TEST exposure "
+                    f"hashes in {representation}: {len(test_overlap)}"
+                )
+            validation_overlap = hashes.intersection(validation_global)
+            if validation_overlap:
+                raise ValueError(
+                    f"{split_name} contains historically exposed validation "
+                    f"hashes in {representation}: {len(validation_overlap)}"
+                )
+
     overlaps = {
         representation: train_hashes[representation].intersection(validation_hashes[representation])
         for representation in ("staged_wav", "source_file", "source_waveform")
