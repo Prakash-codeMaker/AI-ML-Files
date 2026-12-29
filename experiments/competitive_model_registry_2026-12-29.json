@@ -473,6 +473,82 @@
       "next_action": "Run on the same FLEURS validation recordings as Pravega across its three supported target languages; then evaluate on an independent non-FLEURS read-speech and natural-speech track."
     },
     {
+      "id": "vakya-hima-asr",
+      "model_ids": [
+        "ashishkblink/vakya-asr",
+        "Prahaladha/hima-asr"
+      ],
+      "family": "Vakya / Hima-ASR",
+      "role": [
+        "primary_indic_four_language_challenger",
+        "teacher_candidate"
+      ],
+      "architecture": "Qwen3-ASR audio encoder + projector + Gemma 3 270M text decoder; greedy transcription",
+      "parameters": "~0.46B",
+      "coverage": {
+        "languages": 12,
+        "detail": "Assamese, Bengali, Gujarati, Hindi, Kannada, Malayalam, Marathi, Odia, Punjabi, Tamil, Telugu and English"
+      },
+      "outputs": [
+        "native_script",
+        "mixed_script"
+      ],
+      "capabilities": [
+        "multilingual_indic",
+        "code_switching",
+        "language_conditioning",
+        "cpu_onnx_quantized_variants"
+      ],
+      "publisher_claims": {
+        "benchmark": "FLEURS 12-language TEST",
+        "metric": "WER",
+        "average_percent": 12.7,
+        "status": "publisher_reported_self_evaluation_not_reproduced_by_SOVEREIGN",
+        "note": "Do not compare this publisher test-set number directly to SOVEREIGN's validation metrics."
+      },
+      "license": {
+        "declared": "Apache-2.0 components plus Gemma 3 270M model derivative",
+        "category": "conditional_gemma_terms",
+        "access": "public checkpoint; custom remote code required",
+        "restrictions_summary": [
+          "Hima/Vakya projector, training changes and inference code are Apache-2.0",
+          "Audio encoder initialised from Apache-2.0 Qwen3-ASR",
+          "Text decoder derives from Gemma 3 270M and must comply with Google Gemma Terms and prohibited-use policy",
+          "Do not redistribute, fine-tune for release or deploy commercially without reviewing the Gemma Terms, NOTICE and all applicable restrictions"
+        ],
+        "project_decision": "benchmark_only_after_account_holder_gemma_terms_review; no automatic workflow download"
+      },
+      "pinned_revision": "3841cd6e8b38a7f1866a4be6bb5e5baa6ccbf2e0",
+      "implemented_adapter": {
+        "runner": "experiments/run_fleurs_validation_four_language.py",
+        "status": "implemented_unit_tested_terms_guarded_real_inference_not_yet_authorized",
+        "supported_languages": [
+          "Assamese",
+          "Bengali",
+          "Hindi",
+          "Odia"
+        ],
+        "language_codes": [
+          "as",
+          "bn",
+          "hi",
+          "or"
+        ],
+        "output_style": "native",
+        "decision_head_used": false,
+        "custom_code": "trust_remote_code=True; source inspected at pinned revision",
+        "explicit_opt_in_flag": "--allow-gemma-derived-vakya"
+      },
+      "source_urls": [
+        "https://huggingface.co/ashishkblink/vakya-asr/tree/3841cd6e8b38a7f1866a4be6bb5e5baa6ccbf2e0",
+        "https://huggingface.co/ashishkblink/vakya-asr/blob/3841cd6e8b38a7f1866a4be6bb5e5baa6ccbf2e0/modeling_hima_asr.py",
+        "https://huggingface.co/Prahaladha/hima-asr/blob/main/NOTICE",
+        "https://ai.google.dev/gemma/terms",
+        "https://github.com/Prahaladha-Reddy/hima"
+      ],
+      "next_action": "After the account holder reviews and accepts the Gemma Terms and model NOTICE for this use, run the pinned ASR-only adapter on the same four-language FLEURS validation clips and report full coverage, paired sentence-group intervals and CPU RTF."
+    },
+    {
       "id": "phi4-mm",
       "model_ids": [
         "microsoft/Phi-4-multimodal-instruct"
