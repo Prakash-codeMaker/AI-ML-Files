@@ -379,6 +379,7 @@ def load_indicconformer_int8(decoder: str, threads: int, offline: bool = False):
 
 def load_indicconformer_120m(language: str, threads: int, offline: bool = False):
     """Load the explicit language-specific 120M CTC ONNX model on CPU."""
+    language = normalize_language(language)
     try:
         try:
             from .indicconformer_120m_onnx import IndicConformer120MCPU
