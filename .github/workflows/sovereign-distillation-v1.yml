@@ -1,0 +1,53 @@
+name: SOVEREIGN distillation v1 — CPU unit validation
+
+on:
+  push:
+    branches:
+      - sovereign-frontier-research-2026-12-29
+    paths:
+      - "experiments/distillation_data.py"
+      - "experiments/ctc_distillation.py"
+      - "experiments/train_ctc_student.py"
+      - "experiments/test_distillation_v1.py"
+      - "experiments/teacher_complementarity.py"
+      - "experiments/requirements-distillation.txt"
+      - ".github/workflows/sovereign-distillation-v1.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sovereign-distillation-v1-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  unit-validation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      OMP_NUM_THREADS: "2"
+      MKL_NUM_THREADS: "2"
+      HF_HUB_DISABLE_TELEMETRY: "1"
+    steps:
+      - name: Checkout isolated research branch
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install CPU-only PyTorch
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.6,<3"
+      - name: Install optional student-stack dependencies
+        run: python -m pip install -r experiments/requirements-distillation.txt "regex>=2024.11"
+      - name: Compile distillation modules
+        run: |
+          python -m py_compile experiments/teacher_complementarity.py
+          python -m py_compile experiments/distillation_data.py experiments/ctc_distillation.py
+          python -m py_compile experiments/train_ctc_student.py experiments/test_distillation_v1.py
+      - name: Run distillation and CTC loss tests
+        run: python -m unittest discover -s experiments -p "test_distillation_v1.py" -v
+      - name: Re-run teacher complementarity regression tests
+        run: python -m unittest discover -s experiments -p "test_teacher_complementarity.py" -v
