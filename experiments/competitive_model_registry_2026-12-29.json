@@ -2347,6 +2347,61 @@
       "workflow": ".github/workflows/sovereign-fleurs14-data-smoke.yml",
       "project_decision": "primary_immediate_data_smoke_and_pilot_train_source_after_neMo_restore_and_gpu_gates; not conversational/all22 claim",
       "source_url": "https://huggingface.co/datasets/google/fleurs"
+    },
+    {
+      "id": "google-fleurs-14-training",
+      "dataset_id": "google/fleurs",
+      "revision": "70bb2e84b976b7e960aa89f1c648e09c59f894dd",
+      "languages": [
+        "as",
+        "bn",
+        "gu",
+        "hi",
+        "kn",
+        "ml",
+        "mr",
+        "ne",
+        "or",
+        "pa",
+        "sd",
+        "ta",
+        "te",
+        "ur"
+      ],
+      "configs": [
+        "as_in",
+        "bn_in",
+        "gu_in",
+        "hi_in",
+        "kn_in",
+        "ml_in",
+        "mr_in",
+        "ne_np",
+        "or_in",
+        "pa_in",
+        "sd_in",
+        "ta_in",
+        "te_in",
+        "ur_pk"
+      ],
+      "declared_license": "CC-BY-4.0",
+      "publisher_train_hours_per_language": "about 10",
+      "speaker_separation": "publisher says train speakers differ from dev/test speakers",
+      "training_split": "train",
+      "validation_split": "validation",
+      "test_split": "locked; never materialize for training/tuning",
+      "project_decision": "first 14-language supervised train/dev data plumbing; train-only smoke currently materializes 2 examples per language; not yet fine-tuned",
+      "missing_scheduled_languages": [
+        "brx",
+        "doi",
+        "kok",
+        "ks",
+        "mai",
+        "mni",
+        "sa",
+        "sat"
+      ],
+      "source_url": "https://huggingface.co/datasets/google/fleurs"
     }
   ]
 }
