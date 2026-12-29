@@ -247,3 +247,21 @@ The one-time opt-in GitHub Actions attempt [52518138479](https://github.com/Prak
 ### Larger matched SraVaani INT8 replication launched (29 December 2026)
 
 A separate CPU-only workflow [run 52519216815](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52519216815) has been launched with 100 deterministic FLEURS validation clips per language, comparing Pravega beam+LM with the existing third-party SraVaani 1.5 Sherpa-ONNX INT8 conversion. It uses 5,000 paired sentence-group bootstrap replicates and retains transcript audit text but no source audio. This is intended to test whether the earlier 30-clip Bengali/Hindi result is stable and to quantify the same conversion's performance more precisely. It does not evaluate the official gated SraVaani checkpoint, and does not change the fact that the official model's publisher claims remain unverified by SOVEREIGN.
+
+## CPU frontier result — IndicConformer 600M INT8 heads (29 December 2026)
+
+A public MIT-tagged INT8 ONNX export of AI4Bharat IndicConformer-600M was evaluated on the exact same pinned FLEURS validation sample as Pravega: 30 clips each in Assamese, Bengali, Hindi and Odia (120 clips). The export used CPUExecutionProvider; only its encoder is dynamically INT8, while decoder heads remain FP32.
+
+| Model/head | Macro WER | Macro CER | Mean CPU RTF | p50 latency |
+|---|---:|---:|---:|---:|
+| Pravega beam+LM | 20.75% | 6.81% | 0.232 | 2.66 s |
+| IndicConformer INT8 CTC | 19.53% | 6.78% | 0.081 | 0.93 s |
+| IndicConformer INT8 RNNT | 18.54% | 6.87% | 0.121 | 1.37 s |
+
+Paired sentence-group bootstrap macro-WER improvement (Pravega minus candidate):
+- CTC: +1.22 points, 95% CI [-0.99, +3.16].
+- RNNT: +2.21 points, 95% CI [-0.25, +4.33].
+
+Both intervals include zero; these are promising point estimates, not statistically decisive wins. CTC is fastest and slightly improves CER, but Odia WER is 25.84% (worse than Pravega's 23.79%). RNNT reaches 21.56% Odia WER and has lower overall point WER, but macro CER is slightly worse. Preserve these as separate CPU alternatives and continue per-language routing research; do not declare either a universal winner.
+
+Evidence artifact/run: [52516353699](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52516353699); a second rebased validation run [52515351774](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52515351774) showed the same broad pattern. This is FLEURS read-speech DEV evidence, not speaker-disjoint conversational evidence.
