@@ -101,8 +101,27 @@ def resolve_engine(language: str, mode: str = "fast") -> dict[str, str]:
     """Resolve a transparent, deterministic backend policy."""
     language = normalize_language(language)
     mode = mode.lower()
-    if mode not in {"fast", "streaming", "balanced", "accuracy", "indicconformer-ctc", "indicconformer-rnnt", "indicconformer-120m"}:
-        raise ValueError("mode must be one of: fast, streaming, balanced, accuracy, indicconformer-ctc, indicconformer-rnnt, indicconformer-120m")
+    if mode not in {"fast", "streaming", "balanced", "accuracy", "indicconformer-ctc", "indicconformer-rnnt", "indicconformer-120m", "indiccontext-preview"}:
+        raise ValueError("mode must be one of: fast, streaming, balanced, accuracy, indicconformer-ctc, indicconformer-rnnt, indicconformer-120m, indiccontext-preview")
+
+    if mode == "indiccontext-preview":
+        if language not in {"assamese", "bengali", "hindi", "odia"}:
+            raise ValueError(
+                "indiccontext-preview is currently limited to Assamese, Bengali, Hindi and Odia"
+            )
+        if language in {"bengali", "hindi"}:
+            return {
+                "backend": "indicconformer_int8",
+                "decoder": "rnnt",
+                "language": language,
+                "reason": "speaker-clustered IndicContextEval favours RNNT for Bengali/Hindi; preview route pending independent conversational replication",
+            }
+        return {
+            "backend": "pravega",
+            "decoder": "beam",
+            "language": language,
+            "reason": "conservative Pravega beam fallback; IndicContextEval support is absent for Assamese and IndicConformer did not improve the Odia point estimate",
+        }
 
     if mode == "indicconformer-120m":
         if language not in INDICCONFORMER_120M_LANGUAGES:
@@ -466,7 +485,8 @@ def build_parser() -> argparse.ArgumentParser:
         "--mode", choices=("fast", "streaming", "balanced", "accuracy", "indicconformer-ctc", "indicconformer-rnnt", "indicconformer-120m"), default="fast",
         help="fast: latency-first routing; streaming: incremental Pravega; balanced: Pravega greedy; "
              "accuracy: Pravega beam+LM; indicconformer-ctc/rnnt: four-language 600M INT8 ONNX CPU; "
-             "indicconformer-120m: per-language 120M CTC ONNX CPU (install optional requirements). Default: fast.",
+             "indicconformer-120m: per-language 120M CTC ONNX CPU; indiccontext-preview: RNNT for Bengali/Hindi, "
+             "Pravega beam fallback for Assamese/Odia (experimental). Default: fast.",
     )
     parser.add_argument(
         "--threads", type=int, default=min(4, os.cpu_count() or 1),
