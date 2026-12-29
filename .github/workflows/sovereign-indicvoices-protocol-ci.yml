@@ -14,6 +14,7 @@ on:
       - "sovereign_speech_lab/lora_basis.py"
       - "sovereign_speech_lab/omniasr_adapter_injection.py"
       - "sovereign_speech_lab/test_indicvoices_*.py"
+      - "scripts/bootstrap_fleurs_sentence_groups.py"
       - "experiments/indicvoices_prism_dama_matrix.json"
       - ".github/workflows/sovereign-indicvoices-protocol-ci.yml"
   pull_request:
@@ -53,7 +54,9 @@ jobs:
             sovereign_speech_lab/test_indicvoices_protocol.py \
             sovereign_speech_lab/test_indicvoices_sumra_basis.py \
             sovereign_speech_lab/test_indicvoices_adapter_injection.py \
-            sovereign_speech_lab/stage_common_voice_v28.py
+            sovereign_speech_lab/stage_common_voice_v28.py \
+            sovereign_speech_lab/test_indicvoices_fleurs_bootstrap.py \
+            scripts/bootstrap_fleurs_sentence_groups.py
       - name: Unit and synthetic leakage tests
         run: python -m unittest discover -s sovereign_speech_lab -p "test_indicvoices*.py" -v
       - name: Validate research matrix structure (execution remains gated)
