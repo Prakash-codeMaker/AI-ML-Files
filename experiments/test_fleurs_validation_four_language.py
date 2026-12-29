@@ -37,6 +37,43 @@ class FleursValidationBenchmarkTests(unittest.TestCase):
         self.assertEqual(bench.WHISPER_UNSUPPORTED_LANGUAGES, ("odia",))
         self.assertIn("whisper_large_v3_turbo", bench.MODEL_NAMES)
 
+    def test_whisper_inference_uses_explicit_language_task_prompt(self):
+        import torch
+        from types import SimpleNamespace
+
+        class FakeProcessor:
+            def __init__(self):
+                self.prompt = None
+
+            def get_decoder_prompt_ids(self, language, task):
+                self.prompt = (language, task)
+                return [(1, 2), (2, 3)]
+
+            def __call__(self, audio, sampling_rate, return_tensors):
+                self.assertions = (sampling_rate, return_tensors, len(audio))
+                return SimpleNamespace(input_features=torch.zeros((1, 80, 3000)))
+
+            def batch_decode(self, generated, skip_special_tokens):
+                return ["sample transcript"]
+
+        class FakeModel:
+            def __init__(self):
+                self.generate_args = None
+
+            def generate(self, input_features, **kwargs):
+                self.generate_args = kwargs
+                return torch.tensor([[1, 2, 3]])
+
+        processor, model = FakeProcessor(), FakeModel()
+        hypothesis, elapsed = bench._transcribe_whisper(
+            (model, processor), [0.0] * 16000, "hindi"
+        )
+        self.assertEqual(hypothesis, "sample transcript")
+        self.assertEqual(processor.prompt, ("hindi", "transcribe"))
+        self.assertEqual(model.generate_args["forced_decoder_ids"], [(1, 2), (2, 3)])
+        self.assertEqual(model.generate_args["num_beams"], 1)
+        self.assertGreaterEqual(elapsed, 0.0)
+
     def test_normalization_and_error_counts(self):
         self.assertEqual(bench.normalize_text("  HELLO, World! "), "hello world")
         result = bench.score_pair("hello world", "hello word")
