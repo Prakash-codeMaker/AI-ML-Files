@@ -315,3 +315,6 @@ The target score is a heuristic training weight, **not a calibrated probability*
 
 
 A further Phase 4 safeguard was added: `experiments/export_teacher_reliability.py` builds the required language-specific teacher calibration table from a canonical manifest and exact-matched DEV predictions. It rejects cross-split speaker overlap and TEST predictions, pins the dataset revision, requires at least two teacher systems per language, and exports only HMAC speaker counts (not identifiers). Its three synthetic tests cover successful export, TEST rejection and speaker leakage.
+
+
+**Latest Phase 4 CI:** GitHub Actions run [52448994851](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52448994851) completed successfully, including all three DEV-reliability-exporter tests, nine distillation/CTC tests, seven teacher-complementarity regression tests, static compilation and dependency installation. A subsequent lightweight dependency-only workflow run [52449120184](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52449120184) is running after removing the unused Transformers stack from unit-test CI.
