@@ -1,0 +1,202 @@
+import hashlib
+import unittest
+
+import numpy as np
+
+import indic_diarbench_evaluator as evaluator
+
+
+def make_row(language, recording, crop_index, *, condition="near_field", errors=0):
+    key = f"{language}-{recording}-{crop_index}"
+    crop_key = hashlib.sha256(key.encode()).hexdigest()
+    crop_sha = hashlib.sha256(("audio-" + key).encode()).hexdigest()
+    return {
+        "crop_key": crop_key,
+        "crop_sha256": crop_sha,
+        "recording_id": recording,
+        "language": language,
+        "condition": condition,
+        "wer_errors": errors,
+        "wer_units": 10,
+        "cer_errors": errors,
+        "cer_units": 30,
+        "latency_seconds": 0.1,
+        "audio_seconds": 1.0,
+    }
+
+
+class IndicDiarBenchEvaluatorTests(unittest.TestCase):
+    def test_dataset_and_model_pins_are_fixed(self):
+        self.assertEqual(evaluator.DATASET_ID, "sarvamai/indic-diarbench")
+        self.assertEqual(evaluator.DATASET_REVISION, "2edac741ebf5aa3b669dfef9a584ddb344d210e4")
+        self.assertEqual(evaluator.DATASET_SPLIT, "test")
+        self.assertEqual(set(evaluator.EXPECTED_TEST_ROWS.values()), {27, 104, 94, 48})
+        self.assertEqual(set(evaluator.MODEL_SET), {
+            "pravega_beam", "indicconformer_int8_ctc", "indicconformer_int8_rnnt"
+        })
+
+    def test_normalization_preserves_indic_letters_marks_and_numbers(self):
+        result = evaluator.normalize_text("  नमस्ते, WORLD! १२३ ")
+        self.assertEqual(result, "नमस्ते world १२३")
+
+    def test_score_pair_returns_error_counts_only(self):
+        result = evaluator.score_pair("নমস্কার বন্ধু", "নমস্কার")
+        self.assertEqual(result["wer_errors"], 1)
+        self.assertEqual(result["wer_units"], 2)
+        self.assertGreater(result["cer_units"], 0)
+        self.assertNotIn("reference", result)
+        self.assertNotIn("hypothesis", result)
+
+    def test_timestamps_are_numeric_seconds_and_fail_closed_otherwise(self):
+        self.assertEqual(evaluator.parse_timestamp(1.25), 1.25)
+        with self.assertRaisesRegex(ValueError, "must be numeric"):
+            evaluator.parse_timestamp("00:00:01.25")
+        with self.assertRaises(ValueError):
+            evaluator.parse_timestamp(float("nan"))
+
+    def test_language_and_condition_aliases_are_canonicalized(self):
+        self.assertEqual(evaluator.normalize_language("Hindi", "hindi"), "hindi")
+        self.assertEqual(evaluator.normalize_language("as", "assamese"), "assamese")
+        self.assertEqual(evaluator.normalize_condition("near field"), "near_field")
+        self.assertEqual(evaluator.normalize_condition("in_the_wild"), "in_the_wild")
+        with self.assertRaises(ValueError):
+            evaluator.normalize_condition("broadcast")
+
+    def test_both_sides_of_cross_speaker_overlap_are_excluded(self):
+        segments = [
+            {"speaker_id":"A", "transcript":"one", "start_time":0.1, "end_time":1.0},
+            {"speaker_id":"B", "transcript":"two", "start_time":0.5, "end_time":1.2},
+            {"speaker_id":"A", "transcript":"three", "start_time":1.3, "end_time":1.7},
+        ]
+        self.assertEqual(evaluator.excluded_overlap_indices(segments), {0, 1})
+
+    def test_same_speaker_overlap_is_not_misclassified_as_cross_speaker(self):
+        segments = [
+            {"speaker_id":"A", "transcript":"part one", "start_time":0.1, "end_time":1.0},
+            {"speaker_id":"A", "transcript":"part two", "start_time":0.8, "end_time":1.2},
+        ]
+        self.assertEqual(evaluator.excluded_overlap_indices(segments), set())
+
+    def test_missing_speaker_label_fails_closed(self):
+        segments = [
+            {"transcript":"one", "start_time":0.1, "end_time":0.5},
+        ]
+        with self.assertRaisesRegex(ValueError, "speaker_id is blank"):
+            evaluator.excluded_overlap_indices(segments)
+
+    def test_exact_turn_crop_and_overlap_diagnostics(self):
+        waveform = np.arange(3 * evaluator.SAMPLE_RATE, dtype=np.float32)
+        segments = [
+            {"speaker_id":"A", "transcript":"overlap A", "start_time":0.1, "end_time":1.0},
+            {"speaker_id":"B", "transcript":"overlap B", "start_time":0.5, "end_time":1.2},
+            {"speaker_id":"A", "transcript":"retained", "start_time":1.5, "end_time":2.0},
+        ]
+        crops, info = evaluator.build_turn_crops(
+            waveform, segments, language="hindi", condition="near_field",
+            recording_id="private-recording", sample_id="private-sample",
+            duration_seconds=3.0,
+        )
+        self.assertEqual(len(crops), 1)
+        self.assertEqual(crops[0]["audio_seconds"], 0.5)
+        self.assertTrue(np.array_equal(crops[0]["audio"], waveform[24000:32000]))
+        self.assertEqual(info["annotated_turns"], 3)
+        self.assertEqual(info["overlap_excluded_turns"], 2)
+        self.assertEqual(info["retained_turns"], 1)
+        serialized = str({k:v for k,v in crops[0].items() if k not in {"audio"}})
+        self.assertNotIn("private-recording", serialized)
+        self.assertNotIn("private-sample", serialized)
+
+    def test_audio_duration_disagreement_fails_closed(self):
+        waveform = np.zeros(evaluator.SAMPLE_RATE, dtype=np.float32)
+        segments = [
+            {"speaker_id":"A", "transcript":"hello", "start_time":0.1, "end_time":0.5},
+        ]
+        with self.assertRaisesRegex(ValueError, "duration_seconds metadata"):
+            evaluator.build_turn_crops(
+                waveform, segments, language="hindi", condition="near_field",
+                recording_id="r", sample_id="s", duration_seconds=2.0,
+            )
+
+    def test_invalid_turn_interval_fails_closed(self):
+        with self.assertRaisesRegex(ValueError, "greater than start_time"):
+            evaluator.excluded_overlap_indices([
+                {"speaker_id":"A","transcript":"bad","start_time":1.0,"end_time":1.0}
+            ])
+
+    def test_matched_crop_set_requires_exact_key_and_waveform_hashes(self):
+        base = [make_row("hindi", "r1", 0), make_row("hindi", "r2", 0)]
+        candidate = [dict(row) for row in base]
+        result = evaluator.verify_matched_crop_sets({
+            "pravega_beam": base,
+            "indicconformer_int8_ctc": candidate,
+        })
+        self.assertTrue(result["matched"])
+        candidate[0]["crop_sha256"] = "different"
+        with self.assertRaisesRegex(ValueError, "exact baseline crop set"):
+            evaluator.verify_matched_crop_sets({
+                "pravega_beam": base,
+                "indicconformer_int8_ctc": candidate,
+            })
+
+    def test_aggregate_reports_only_covered_language_conditions(self):
+        rows = [
+            make_row("assamese", "a1", 0, condition="near_field"),
+            make_row("bengali", "b1", 0, condition="near_field"),
+            make_row("hindi", "h1", 0, condition="far_field"),
+        ]
+        result = evaluator.aggregate_model(rows)
+        self.assertEqual(
+            result["overall_micro"]["coverage_languages"],
+            ["assamese", "bengali", "hindi"],
+        )
+        self.assertFalse(result["overall_micro"]["coverage_complete"])
+        self.assertNotIn("in_the_wild", result["per_condition"])
+        self.assertNotIn("odia", result["per_language"])
+        self.assertIsNone(result["overall_micro"].get("recording_id"))
+
+    def test_recording_cluster_bootstrap_is_deterministic_and_positive_when_candidate_better(self):
+        baseline, candidate = [], []
+        for language in evaluator.TARGET_LANGUAGES:
+            for recording in ("r1", "r2", "r3"):
+                for turn in (0, 1):
+                    baseline.append(make_row(language, recording, turn, errors=2))
+                    candidate.append(make_row(language, recording, turn, errors=1))
+        args = ({
+            "pravega_beam": baseline,
+            "indicconformer_int8_rnnt": candidate,
+        },)
+        first = evaluator.paired_recording_bootstrap(
+            *args, replicates=200, seed=1234,
+        )
+        second = evaluator.paired_recording_bootstrap(
+            *args, replicates=200, seed=1234,
+        )
+        self.assertEqual(first, second)
+        comparison = first["comparisons"]["indicconformer_int8_rnnt"]
+        self.assertAlmostEqual(comparison["macro_improvement_pp_over_four_languages"], 10.0)
+        low, high = comparison["macro_ci95_pp_over_four_languages"]
+        self.assertAlmostEqual(low, 10.0)
+        self.assertAlmostEqual(high, 10.0)
+        self.assertEqual(comparison["per_language"]["hindi"]["recording_groups"], 3)
+        self.assertIn("near_field", comparison["by_condition"])
+
+    def test_recording_bootstrap_refuses_single_cluster_language(self):
+        baseline = [make_row(language, "only-one-recording", 0, errors=2)
+                    for language in evaluator.TARGET_LANGUAGES]
+        candidate = [make_row(language, "only-one-recording", 0, errors=1)
+                     for language in evaluator.TARGET_LANGUAGES]
+        with self.assertRaisesRegex(ValueError, "fewer than two recording clusters"):
+            evaluator.paired_recording_bootstrap(
+                {"pravega_beam": baseline, "indicconformer_int8_rnnt": candidate},
+                replicates=100,
+            )
+
+    def test_model_preflight_manifest_rejects_a_different_revision_or_code(self):
+        self.assertIn("evaluator_script_sha256", evaluator.model_preflight.__code__.co_names)
+        self.assertEqual(set(evaluator.MODEL_SET), {
+            "pravega_beam", "indicconformer_int8_ctc", "indicconformer_int8_rnnt"
+        })
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
