@@ -89,6 +89,9 @@ jobs:
               data = json.loads(Path(os.environ[env_key]).read_text())
               assert data["split"] == split
               assert data["publisher_test_split_accessed"] is False
+              assert data["publisher_test_split_materialized_or_audio_read"] is False
+              assert data["historical_publisher_test_exclusion_hash_metadata_loaded"] is True
+              assert data["historical_publisher_test_audio_or_text_read"] is False
               assert len(data["languages"]) == 14
               assert data["total_examples"] == 28
               for lang, record in data["languages"].items():
@@ -110,7 +113,8 @@ jobs:
                   "examples": data["total_examples"],
                   "excluded_validation_rows": data["total_excluded_previous_validation_rows"],
                   "excluded_publisher_test_rows": data["total_excluded_publisher_test_rows"],
-                  "test_accessed": False,
+                  "publisher_test_audio_or_text_read": False,
+                  "historical_publisher_test_hash_metadata_loaded": True,
               })
           train_summary = json.loads(Path(os.environ["TRAIN_SUMMARY_PATH"]).read_text())
           dev_summary = json.loads(Path(os.environ["VALIDATION_SUMMARY_PATH"]).read_text())
