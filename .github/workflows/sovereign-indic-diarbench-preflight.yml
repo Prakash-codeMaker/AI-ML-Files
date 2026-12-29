@@ -1,4 +1,4 @@
-name: SOVEREIGN Indic DiarBench 22-language TRAIN metadata preflight (TEST locked)
+name: SOVEREIGN Indic DiarBench locked-test metadata preflight
 
 on:
   push:
@@ -8,32 +8,24 @@ on:
       - "experiments/indic_diarbench_preflight.py"
       - "experiments/test_indic_diarbench_preflight.py"
       - ".github/workflows/sovereign-indic-diarbench-preflight.yml"
-      - "docs/SOVEREIGN_INDIC_DIARBENCH_LOCKED_TEST_PLAN_2026-12-29.md"
+      - "docs/SOVEREIGN_INDIC_DIARBENCH_LOCKED_TEST_PROTOCOL_2026-12-29.md"
   workflow_dispatch:
-    inputs:
-      rows_per_language:
-        description: "Bounded metadata-only rows per language (1-5)"
-        required: true
-        default: "3"
-        type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: sovereign-indic-diarbench-preflight-${{ github.run_id }}
+  group: sovereign-indic-diarbench-metadata-${{ github.run_id }}
   cancel-in-progress: false
 
 jobs:
   preflight:
-    if: ${{ github.event_name == 'push' || github.event_name == 'workflow_dispatch' }}
+    if: ${{ (github.event_name == 'push' && github.event.head_commit.message == 'RUN SOVEREIGN DIARBENCH METADATA PREFLIGHT') || github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 25
     env:
       HF_HUB_DISABLE_TELEMETRY: "1"
       HF_HUB_DISABLE_IMPLICIT_TOKEN: "1"
-      TOKENIZERS_PARALLELISM: "false"
-      ROWS_PER_LANGUAGE: ${{ inputs.rows_per_language || '3' }}
     steps:
       - name: Checkout isolated research branch
         uses: actions/checkout@v4
@@ -42,35 +34,25 @@ jobs:
         with:
           python-version: "3.11"
           cache: "pip"
-      - name: Install public dataset reader and preflight test dependencies
+      - name: Install public dataset metadata reader
         run: |
           python -m pip install --upgrade pip
           python -m pip install "datasets>=3.0,<5" "huggingface_hub>=0.27,<3"
       - name: Compile preflight and tests
         run: python -m py_compile experiments/indic_diarbench_preflight.py experiments/test_indic_diarbench_preflight.py
-      - name: Run metadata preflight unit tests
+      - name: Run metadata-only unit tests
         run: |
           cd experiments
           python -m unittest -v test_indic_diarbench_preflight.py
-      - name: Validate bounded row limit
-        run: |
-          python - <<'PY'
-          import os
-          count = int(os.environ["ROWS_PER_LANGUAGE"])
-          if count < 1 or count > 5:
-              raise SystemExit("rows_per_language must be between 1 and 5")
-          print(f"Inspecting at most {count} metadata rows per language.")
-          PY
-      - name: Stream pinned locked test configs without decoding audio
+      - name: Inspect pinned repository and Parquet feature metadata only
         run: |
           python experiments/indic_diarbench_preflight.py \
-            --rows-per-language "$ROWS_PER_LANGUAGE" \
             --out-dir /tmp/sovereign-indic-diarbench-preflight
-      - name: Upload sanitized schema summary only
+      - name: Upload sanitized metadata summary only
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: sovereign-indic-diarbench-preflight
+          name: sovereign-indic-diarbench-metadata-preflight
           path: /tmp/sovereign-indic-diarbench-preflight/summary.json
           if-no-files-found: ignore
           retention-days: 30
