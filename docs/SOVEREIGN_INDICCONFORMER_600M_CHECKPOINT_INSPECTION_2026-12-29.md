@@ -12,7 +12,7 @@
 
 ## Checkpoint integrity
 
-The checkpoint was downloaded to ephemeral GitHub Actions runner storage by workflow run [52554714253](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52554714253).
+The checkpoint was downloaded to ephemeral GitHub Actions runner storage by bounded, metadata-only workflow run [52555949724](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52555949724). The successful run used a hard 8 GiB streaming download cap, ran synthetic archive tests, verified the public endpoint, then inspected only the YAML config/member inventory and SHA-256. Its metadata-only artifact is [18159456777](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52555949724).
 
 | Property | Observed value |
 |---|---|
@@ -51,7 +51,7 @@ The upstream AI4Bharat training source at the pinned revision:
 - Provides a training entry point that constructs the hybrid model, calls NeMo's pretrained-checkpoint initialization path, then invokes Lightning training.
 - Supplies multilingual 22-language tokenizer and language-key configs.
 
-**Assessment:** the official checkpoint's embedded class/configuration is consistent with the upstream hybrid training framework. This is strong compatibility evidence, but not proof that the checkpoint restores successfully under the exact pinned training environment. The first workflow's inspection step succeeded, but its artifact upload failed because the workflow path contained an unintended escape. The upload path was corrected. Replacement run [52555212679](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52555212679) completed successfully and uploaded metadata artifact 18159141497; the downloaded JSON matches the SHA and configuration listed above.
+**Assessment:** the official checkpoint's embedded class/configuration is consistent with the upstream hybrid training framework. This is strong compatibility evidence, but it is not proof that the checkpoint restores successfully under the exact pinned training environment. The latest bounded inspection [run 52555949724](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52555949724) completed successfully and uploaded metadata artifact **18159456777**. The report confirms 22 per-language BPE entries and matching language keys, but does not load weights or perform inference.
 
 ## Next compatibility gate
 
