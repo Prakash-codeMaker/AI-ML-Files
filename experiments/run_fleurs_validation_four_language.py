@@ -513,9 +513,9 @@ def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, 
                   allow_gemma_derived_vakya=False, allow_gemini_api=False):
     if not models or len(set(models)) != len(models) or set(models) - set(MODEL_NAMES):
         raise ValueError("models must be a unique non-empty subset of MODEL_NAMES")
-    if "gemini_transcribe_1" in models and not allow_gemini_api:
+    if ({"gemini_transcribe_1", "gemini_35_transcribe"} & set(models)) and not allow_gemini_api:
         raise ValueError(
-            "Gemini Transcribe 1 is an external hosted API, not an open/downloadable model. "
+            "Gemini transcription is an external hosted API, not an open/downloadable model. "
             "Review API billing and data-handling terms, then pass --allow-gemini-api explicitly."
         )
     if ({"gemini_transcribe_1", "gemini_35_transcribe"} & set(models)) and not os.environ.get("GOOGLE_CLOUD_PROJECT"):
