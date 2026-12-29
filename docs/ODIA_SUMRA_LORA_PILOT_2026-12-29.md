@@ -105,3 +105,18 @@ It does not prove:
 6. Only then run a three-seed comparison, and compare against a strong language-specialist checkpoint as well as the frozen OmniASR base.
 
 The result is a useful negative/neutral scientific signal: the current low-budget, one-seed SumRA and LoRA controls do not yet solve Odia's measured recognition gap.
+
+
+## Duplicate same-seed run check
+
+A second successful workflow invocation on the same commit sequence used the same seed, data revisions, TRAIN/DEV/TEST split and 40-update budget. It is a repeatability check, **not an independent seed**.
+
+| Method | Primary run WER / grapheme CER | Duplicate run WER / grapheme CER |
+|---|---:|---:|
+| Frozen base | 54.30% / 20.68% | 54.30% / 20.68% |
+| SumRA | 57.82% / 22.20% | 57.62% / 21.87% |
+| LoRA | 53.58% / 20.20% | 53.58% / 20.20% |
+
+The frozen-base and LoRA metrics reproduced exactly. SumRA shifted slightly between same-seed invocations, while remaining worse than the frozen base on both metrics. This is a warning to inspect numerical determinism and SVD initialization reproducibility before scaling SumRA experiments. It does not change the main conclusion: no statistically supported adapter gain has been established.
+
+Duplicate run: https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52460369722
