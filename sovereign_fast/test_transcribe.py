@@ -373,7 +373,8 @@ class IndicConformer120MTests(unittest.TestCase):
             def run(self, _outputs, inputs):
                 self.inputs = inputs
                 ids = [0, 1, 2, 3]
-                logits = np.full((1, len(ids), 4), -4.0, dtype=np.float32)
+                # CTC contract: output dimension is len(vocab) + one final blank class.
+                logits = np.full((1, len(ids), 5), -4.0, dtype=np.float32)
                 for row, token in enumerate(ids):
                     logits[0, row, token] = 4.0
                 return [logits]
