@@ -13,7 +13,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: sovereign-prism-r1-odia-ablation-${gh} github.ref }}
+  group: sovereign-prism-r1-odia-ablation-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -21,7 +21,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 180
     env:
-      HF_HOME: ${gh} github.workspace }}/.hf-home
+      HF_HOME: ${{ github.workspace }}/.hf-home
       HF_HUB_DISABLE_TELEMETRY: "1"
       HF_HUB_DISABLE_IMPLICIT_TOKEN: "1"
       TOKENIZERS_PARALLELISM: "false"
@@ -92,7 +92,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: sovereign-prism-r1-odia-four-arm-evidence-${gh} github.run_id }}
+          name: sovereign-prism-r1-odia-four-arm-evidence-${{ github.run_id }}
           path: reports/omniasr_odia_prism_r1_ablation/
           if-no-files-found: warn
           retention-days: 7
