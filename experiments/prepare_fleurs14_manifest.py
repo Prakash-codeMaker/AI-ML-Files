@@ -55,7 +55,9 @@ def source_audio_sha256(audio: dict) -> str:
     )
 
 
-def _load_exclusion_ledger(path: Path) -> tuple[dict, dict[str, set[str]], dict[str, set[str]]]:
+def _load_exclusion_ledger(
+    path: Path,
+) -> tuple[dict, dict[str, set[str]], dict[str, set[str]], set[str], set[str]]:
     ledger_path = path.expanduser().resolve()
     if not ledger_path.is_file():
         raise FileNotFoundError(f"FLEURS exclusion ledger not found: {ledger_path}")
@@ -85,9 +87,23 @@ def _load_exclusion_ledger(path: Path) -> tuple[dict, dict[str, set[str]], dict[
             groups[language] = checked
         return groups
 
+    def load_global(field: str) -> set[str]:
+        values = ledger.get(field)
+        if not isinstance(values, list):
+            raise ValueError(f"Exclusion ledger field {field!r} must be a list")
+        checked: set[str] = set()
+        for value in values:
+            digest = str(value).lower()
+            if not re.fullmatch(r"[0-9a-f]{64}", digest):
+                raise ValueError(f"Invalid global SHA-256 in exclusion ledger field {field!r}")
+            checked.add(digest)
+        return checked
+
     validation = load_groups("validation_exposed_audio_hashes_by_language")
     publisher_test = load_groups("publisher_test_exposed_audio_sha256_by_language")
-    return ledger, validation, publisher_test
+    validation_global = load_global("validation_exposed_audio_hashes_global")
+    publisher_test_global = load_global("publisher_test_exposed_audio_sha256_global")
+    return ledger, validation, publisher_test, validation_global, publisher_test_global
 
 
 def is_excluded_source_audio(
@@ -95,11 +111,25 @@ def is_excluded_source_audio(
     waveform_hash: str,
     previous_validation_hashes: set[str],
     publisher_test_hashes: set[str],
+    previous_validation_global_hashes: set[str] | None = None,
+    publisher_test_global_hashes: set[str] | None = None,
 ) -> str | None:
-    """Match either original-file hashes or legacy decoded-waveform hashes."""
-    if source_hash in publisher_test_hashes or waveform_hash in publisher_test_hashes:
+    """Match original-file or waveform hashes locally and across all FLEURS languages."""
+    previous_global = previous_validation_global_hashes or set()
+    test_global = publisher_test_global_hashes or set()
+    if (
+        source_hash in publisher_test_hashes
+        or waveform_hash in publisher_test_hashes
+        or source_hash in test_global
+        or waveform_hash in test_global
+    ):
         return "publisher_test"
-    if source_hash in previous_validation_hashes or waveform_hash in previous_validation_hashes:
+    if (
+        source_hash in previous_validation_hashes
+        or waveform_hash in previous_validation_hashes
+        or source_hash in previous_global
+        or waveform_hash in previous_global
+    ):
         return "previous_validation"
     return None
 
@@ -138,9 +168,13 @@ def materialize(
     except ImportError as exc:
         raise RuntimeError("Install datasets before materializing FLEURS") from exc
 
-    ledger, validation_exposures, publisher_test_exposures = _load_exclusion_ledger(
-        exclusion_ledger_path
-    )
+    (
+        ledger,
+        validation_exposures,
+        publisher_test_exposures,
+        validation_exposure_hashes_global,
+        publisher_test_exposure_hashes_global,
+    ) = _load_exclusion_ledger(exclusion_ledger_path)
     ledger_path = exclusion_ledger_path.expanduser().resolve()
     ledger_sha256 = hashlib.sha256(ledger_path.read_bytes()).hexdigest()
     audio_root = output_root / "audio" / split
@@ -157,6 +191,8 @@ def materialize(
         "publisher_test_split_accessed": False,
         "exclusion_ledger_sha256": ledger_sha256,
         "exclusion_ledger_counts": ledger.get("counts", {}),
+        "global_validation_exposure_hash_count": len(validation_exposure_hashes_global),
+        "global_publisher_test_exposure_hash_count": len(publisher_test_exposure_hashes_global),
         "exclusion_policy": (
             "Exclude prior validation and publisher TEST source-audio hashes from both TRAIN and DEV materialization."
         ),
@@ -197,6 +233,8 @@ def materialize(
                     waveform_hash,
                     previous_validation_hashes,
                     publisher_test_hashes,
+                    validation_exposure_hashes_global,
+                    publisher_test_exposure_hashes_global,
                 )
                 if exposure_class == "publisher_test":
                     excluded_publisher_test += 1
