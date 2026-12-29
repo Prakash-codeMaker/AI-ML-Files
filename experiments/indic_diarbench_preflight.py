@@ -76,9 +76,28 @@ def inspect_builder(builder: Any, language: str) -> dict[str, Any]:
     """Inspect one config's builder.info only; no datasets or split rows are touched."""
     info = builder.info
     split_info = getattr(info, "splits", None)
-    if split_info is None:
-        raise ValueError(language + ": split metadata is unavailable")
-    split_names = sorted(str(name) for name in split_info.keys())
+    split_metadata_source = "builder.info.splits"
+    if split_info is not None and hasattr(split_info, "keys"):
+        split_names = sorted(str(name) for name in split_info.keys())
+    else:
+        # Parquet repositories often expose split-to-file mappings in config
+        # metadata even when DatasetInfo.splits has not been populated.
+        data_files = getattr(getattr(builder, "config", None), "data_files", None)
+        if data_files is None:
+            raise ValueError(
+                language + ": split metadata unavailable from both builder.info.splits "
+                "and builder.config.data_files"
+            )
+        if hasattr(data_files, "keys"):
+            split_names = sorted(str(name) for name in data_files.keys())
+        elif isinstance(data_files, (list, tuple)):
+            split_names = ["test"] if data_files else []
+        else:
+            raise ValueError(
+                language + ": unsupported builder.config.data_files metadata type "
+                + type(data_files).__name__
+            )
+        split_metadata_source = "builder.config.data_files"
     if split_names != ["test"]:
         raise ValueError(
             language + ": expected exactly the locked test split, found "
@@ -86,6 +105,8 @@ def inspect_builder(builder: Any, language: str) -> dict[str, Any]:
         )
 
     features = getattr(info, "features", None)
+    if not isinstance(features, Mapping):
+        features = getattr(getattr(builder, "config", None), "features", None)
     if not isinstance(features, Mapping):
         raise ValueError(language + ": Parquet feature metadata is unavailable")
     feature_names = {str(key) for key in features.keys()}
@@ -108,6 +129,7 @@ def inspect_builder(builder: Any, language: str) -> dict[str, Any]:
     return {
         "config_present": True,
         "split_names": split_names,
+        "split_metadata_source": split_metadata_source,
         "test_split_declared": True,
         "test_examples_from_metadata": getattr(test_metadata, "num_examples", None),
         "test_bytes_from_metadata": getattr(test_metadata, "num_bytes", None),
