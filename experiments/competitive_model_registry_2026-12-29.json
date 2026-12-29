@@ -514,7 +514,8 @@
           "Hima/Vakya projector, training changes and inference code are Apache-2.0",
           "Audio encoder initialised from Apache-2.0 Qwen3-ASR",
           "Text decoder derives from Gemma 3 270M and must comply with Google Gemma Terms and prohibited-use policy",
-          "Do not redistribute, fine-tune for release or deploy commercially without reviewing the Gemma Terms, NOTICE and all applicable restrictions"
+          "Do not redistribute, fine-tune for release or deploy commercially without reviewing the Gemma Terms, NOTICE and all applicable restrictions",
+          "Gemma NOTICE states that Section 3.2 use restrictions (Gemma Prohibited Use Policy) apply to the model-derivative writer."
         ],
         "project_decision": "benchmark_only_after_account_holder_gemma_terms_review; no automatic workflow download"
       },
@@ -544,7 +545,8 @@
         "https://huggingface.co/ashishkblink/vakya-asr/blob/3841cd6e8b38a7f1866a4be6bb5e5baa6ccbf2e0/modeling_hima_asr.py",
         "https://huggingface.co/Prahaladha/hima-asr/blob/main/NOTICE",
         "https://ai.google.dev/gemma/terms",
-        "https://github.com/Prahaladha-Reddy/hima"
+        "https://github.com/Prahaladha-Reddy/hima",
+        "https://ai.google.dev/gemma/prohibited_use_policy"
       ],
       "next_action": "After the account holder reviews and accepts the Gemma Terms and model NOTICE for this use, run the pinned ASR-only adapter on the same four-language FLEURS validation clips and report full coverage, paired sentence-group intervals and CPU RTF."
     },
