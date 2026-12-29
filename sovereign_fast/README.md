@@ -73,6 +73,24 @@ Both modes support only Assamese, Bengali, Hindi and Odia. They are explicit exp
 
 On the 120-clip FLEURS validation CPU screen, the CTC head achieved 19.53% macro WER / 6.78% macro CER at mean RTF 0.081 and p50 latency 0.93 s. The RNNT head achieved 18.54% macro WER / 6.87% macro CER at mean RTF 0.121 and p50 latency 1.37 s. Pravega beam+LM scored 20.75% macro WER / 6.81% macro CER at mean RTF 0.232 and p50 latency 2.66 s. Both paired macro-WER confidence intervals crossed zero, so these are promising CPU Pareto candidates, not statistically decisive accuracy wins. See [full benchmark evidence](../docs/SOVEREIGN_INDICCONFORMER_INT8_CPU_RESULTS_2026-12-29.md).
 
+## Smaller per-language IndicConformer-120M CPU mode
+
+The repository now includes an experimental CTC-only per-language ONNX backend for 12 Indic languages, including Assamese, Bengali, Hindi and Odia. It uses the pinned public model revision `16f1697d0631c9bb88e371fca24577efe0aa8617`, CC BY 4.0 attribution, the documented NeMo-compatible 80-bin log-mel frontend, and CPUExecutionProvider only.
+
+Each language has its own ONNX file (about 470–493 MB per language). The runtime downloads and loads only the requested language model, reuses it across files in the same batch, and releases the session when switching to another language. The export is float32; do not describe it as INT8.
+
+Install the optional backend:
+
+    python -m pip install -r sovereign_fast/requirements-base.txt
+    python -m pip install -r sovereign_fast/requirements-indicconformer-120m.txt
+
+Run an explicit Assamese or Odia transcription:
+
+    python sovereign_fast/transcribe.py recording.wav --language Assamese --mode indicconformer-120m
+    python sovereign_fast/transcribe.py recording.wav --language Odia --mode indicconformer-120m
+
+Use `--offline` after the requested language's ONNX and vocabulary files have been cached. This mode is experimental and is excluded from default routing until its matched WER, memory, cold-start and CPU-latency results are available. See the model registry entry `indicconformer-120m-ctc-onnx-per-language`.
+
 ## Known limits
 
 - SraVaani's public ONNX conversion auto-detects language but is only used for the eight languages listed above. It can be substantially faster than Pravega beam+LM on the tested runner, but with a large CER/WER penalty.
