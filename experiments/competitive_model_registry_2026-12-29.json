@@ -140,14 +140,17 @@
       "license": {
         "declared": "MIT",
         "category": "permissive",
-        "access": "Hugging Face access gate; user must review and accept",
-        "project_decision": "promising_base_candidate_after_access_and_revision_pin"
+        "access": "Hugging Face model repo is gated; the official AI4Bharat IndicConformerASR README also publishes a direct .nemo download URL. Use only that official direct asset after endpoint/hash/config inspection; do not accept HF gate terms. Direct artifact availability and compatibility are pending verification.",
+        "project_decision": "primary_trainable_foundation_candidate_via_official_direct_checkpoint_after_metadata_and_compatibility_smoke"
       },
       "source_urls": [
         "https://huggingface.co/ai4bharat/indic-conformer-600m-multilingual",
-        "https://aclanthology.org/2026.aacl-srw.38/"
+        "https://aclanthology.org/2026.aacl-srw.38/",
+        "https://github.com/AI4Bharat/IndicConformerASR",
+        "https://objectstore.e2enetworks.net/indicconformer/models/indicconformer_stt_multi_hybrid_rnnt_600m.nemo",
+        "https://github.com/AI4Bharat/indicConformer-finetuning/tree/71e782a6baef6b1e63b7f617687b645984877ac3"
       ],
-      "next_action": "Add to matched four-language pilot and then expand to all supported scheduled languages."
+      "next_action": "Inspect the official public .nemo archive, SHA-256, model class, encoder/decoder, tokenizer and language keys. Run a CPU load/inference smoke only after verifying the archive and NeMo compatibility. Then adapt the pinned AI4Bharat hybrid training recipe on suitable GPU hardware; do not assume the generic 600M config restores this exact checkpoint."
     },
     {
       "id": "sravaani-1.5-official",
@@ -1713,6 +1716,45 @@
         "validation_run": 52553847185
       },
       "next_action": "Complete the 120-clip matched FLEURS CPU comparison against Pravega, then measure peak RSS and long-form CPU latency on a normal Windows laptop. Keep opt-in until all four pilot languages have acceptable WER/CER and CI artifacts include exact metrics."
+    },
+    {
+      "id": "mahadhwani-120m-ssl",
+      "model_ids": [
+        "ai4bharat/MahaDhwani_pretrained_conformer"
+      ],
+      "family": "MahaDhwani pretrained Conformer",
+      "role": [
+        "self_supervised_encoder_initialization_candidate",
+        "low_resource_acoustic_transfer_candidate"
+      ],
+      "architecture": "Self-supervised Conformer-Large encoder",
+      "parameters": "120M",
+      "coverage": {
+        "languages": 22,
+        "detail": "Pretrained on MahaDhwani audio from all 22 scheduled Indian languages."
+      },
+      "outputs": [
+        "acoustic_encoder_embeddings"
+      ],
+      "capabilities": [
+        "self_supervised_pretraining",
+        "multilingual_acoustic_representation"
+      ],
+      "publisher_claims": {
+        "status": "model_card_declared; transfer value not yet independently tested by SOVEREIGN",
+        "details": "17 Conformer blocks, 512-dimensional model; output is embeddings rather than transcripts."
+      },
+      "license": {
+        "declared": "MIT",
+        "category": "permissive_if_confirmed",
+        "access": "Public Hugging Face model card; verify exact revision and full assets",
+        "project_decision": "separate_transfer_learning_ablation_only_not_a_standalone_ASR_model"
+      },
+      "source_urls": [
+        "https://huggingface.co/ai4bharat/MahaDhwani_pretrained_conformer",
+        "https://github.com/AI4Bharat/MahaDhwani"
+      ],
+      "next_action": "Pin the model revision and inspect the NeMo checkpoint. Compare encoder state-dict shapes against the 600M target; only attempt a transfer ablation if a principled mapping exists. It is not an ASR model by itself."
     }
   ],
   "required_protocol": [
@@ -2041,6 +2083,64 @@
       "interpretation": "The first inexpensive end-to-end CPU fine-tuning smoke test improved the tiny model substantially on 64 held-out-from-prior-screen DEV clips, but post-finetune WER remains about 99%. This is not a useful production recognizer, a frontier comparison, or evidence of Sarvam/Gemini superiority. Audit language/task tokenization, decoding and training scale before any larger run.",
       "artifact_policy": "The workflow artifact contains model weights, attribution and numerical metrics only; no source audio or transcripts.",
       "report_path": "docs/SOVEREIGN_WHISPER_TINY_FOUR_LANGUAGE_CPU_PILOT_2026-12-29.md"
+    }
+  ],
+  "training_recipes": [
+    {
+      "id": "ai4bharat-indicconformer-hybrid-finetuning",
+      "repository": "AI4Bharat/indicConformer-finetuning",
+      "revision": "71e782a6baef6b1e63b7f617687b645984877ac3",
+      "license": "MIT",
+      "training_entrypoint": "nemo/training/train_hms.py",
+      "candidate_config": "nemo/training/configs/600M_fastconformer_multilingual.yaml",
+      "model_class": "EncDecHybridRNNTCTCBPEModel",
+      "method": "NeMo hybrid RNNT with auxiliary CTC, multilingual joint and per-language multisoftmax tokenizers",
+      "language_key_config": "nemo/training/configs/model/joint/language_keys/in22.yaml",
+      "tokenizer_config": "nemo/training/configs/model/tokenizer/in22.yaml",
+      "caveat": "The README's demonstrated command trains a 1B Parakeet model. The 600M hybrid config exists, but compatibility with the official IndicConformer 600M .nemo checkpoint is not yet verified.",
+      "project_decision": "adapt_only_after_checkpoint_metadata_and_model_class_compatibility_smoke"
+    }
+  ],
+  "training_data_sources": [
+    {
+      "id": "shrutilipi-full-public",
+      "dataset_id": "skesiraju/Shrutilipi",
+      "languages": [
+        "bn",
+        "hi",
+        "kn",
+        "ml",
+        "mr",
+        "or",
+        "ta",
+        "te"
+      ],
+      "declared_license": "CC-BY-4.0",
+      "approximate_rows": 5029114,
+      "approximate_size_gb": 983,
+      "source_domain": "broadcast_news",
+      "quality_field": "score",
+      "recommended_min_score": 85,
+      "split": "train_only",
+      "speaker_ids": false,
+      "split_unit": "source-recording-group inferred from utterance_id prefix before _sent_<n>; not speaker-disjoint",
+      "caveats": [
+        "Some empty audio is reported in dataset card",
+        "Automatic audio-text alignment has errors",
+        "Underlying broadcast source rights and redistribution scope require review",
+        "Do not use as proof of spontaneous conversation or 22-language coverage"
+      ],
+      "project_decision": "bounded_auxiliary_eight_language_training_pilot_after_rights_review_and_source_group_split",
+      "source_url": "https://huggingface.co/datasets/skesiraju/Shrutilipi"
+    },
+    {
+      "id": "indic-diarbench-locked-test",
+      "dataset_id": "sarvamai/indic-diarbench",
+      "revision": "2edac741ebf5aa3b669dfef9a584ddb344d210e4",
+      "languages": 22,
+      "declared_license": "CC-BY-4.0",
+      "split": "test",
+      "project_decision": "locked_evaluation_only_never_train_tune_or_pseudolabel"
     }
   ]
 }
