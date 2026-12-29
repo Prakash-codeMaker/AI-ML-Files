@@ -339,15 +339,47 @@ def paired_sentence_bootstrap(
     return {"replicates": replicates, "seed": seed, "comparisons": results}
 
 
+def _load_fleurs_stream_with_retry(load_dataset, config: str, attempts: int = 5):
+    """Retry transient Hub 429s using Retry-After before failing the benchmark."""
+    import re
+    from huggingface_hub.errors import HfHubHTTPError
+
+    last_error = None
+    for attempt in range(attempts):
+        try:
+            return load_dataset(
+                DATASET_ID, config, split=DATASET_SPLIT,
+                revision=DATASET_REVISION, streaming=True,
+            )
+        except HfHubHTTPError as exc:
+            response = getattr(exc, "response", None)
+            status = getattr(response, "status_code", None)
+            if status != 429 or attempt + 1 >= attempts:
+                raise
+            headers = getattr(response, "headers", {}) or {}
+            retry_after = headers.get("Retry-After")
+            if retry_after is None:
+                match = re.search(r"Retry after (\\d+) seconds", str(exc), re.IGNORECASE)
+                retry_after = match.group(1) if match else None
+            delay = max(5, min(120, int(float(retry_after)) + 2)) if retry_after else min(20 * (2 ** attempt), 120)
+            print(
+                f"FLEURS Hub API rate limit for config={config}; "
+                f"retry {attempt + 1}/{attempts - 1} in {delay}s",
+                flush=True,
+            )
+            time.sleep(delay)
+            last_error = exc
+    if last_error is not None:
+        raise last_error
+    raise RuntimeError("FLEURS streaming dataset could not be loaded")
+
+
 def load_fleurs_samples(sample_count: int, seed: int):
     from datasets import Audio, load_dataset
     samples_by_language = {}
     publisher_rows_seen = {}
     for index, (config, info) in enumerate(LANGUAGES.items()):
-        dataset = load_dataset(
-            DATASET_ID, config, split=DATASET_SPLIT,
-            revision=DATASET_REVISION, streaming=True,
-        )
+        dataset = _load_fleurs_stream_with_retry(load_dataset, config)
         dataset = dataset.cast_column("audio", Audio(decode=False))
         samples, seen = deterministic_reservoir(dataset, sample_count, seed + index * 1009)
         samples_by_language[info["name"]] = samples
