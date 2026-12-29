@@ -123,16 +123,36 @@ def _sha256(path: Path) -> str:
 
 
 def read_audio(path: str | Path) -> tuple[Any, float, dict[str, Any]]:
-    """Read WAV/FLAC, convert to mono float32, and resample to 16 kHz."""
+    """Read WAV/FLAC/MP3, convert to mono float32, and resample to 16 kHz.
+
+    MP3 decoding requires libsndfile >= 1.1.0. Modern python-soundfile wheels
+    bundle a compatible library; a system libsndfile may be older.
+    """
     import numpy as np
     import soundfile as sf
 
     source = Path(path).expanduser()
     if not source.is_file():
         raise FileNotFoundError(f"Audio file not found: {source}")
+    if source.suffix.lower() == ".mp3":
+        version_text = str(getattr(sf, "__libsndfile_version__", "0.0.0"))
+        version_parts = tuple(int(part) for part in __import__("re").findall(r"\\d+", version_text)[:3])
+        version_parts = (version_parts + (0, 0, 0))[:3]
+        if version_parts < (1, 1, 0):
+            raise RuntimeError(
+                f"MP3 requires libsndfile >= 1.1.0, but this environment has {version_text}. "
+                "Install a current binary wheel with: python -m pip install --upgrade soundfile"
+            )
 
     started = time.perf_counter()
-    audio, sample_rate = sf.read(source, dtype="float32", always_2d=True)
+    try:
+        audio, sample_rate = sf.read(source, dtype="float32", always_2d=True)
+    except (RuntimeError, ValueError) as exc:
+        if source.suffix.lower() == ".mp3":
+            raise RuntimeError(
+                f"Could not decode MP3 {source}; verify libsndfile >= 1.1.0 and that the file is valid: {exc}"
+            ) from exc
+        raise
     if audio.size == 0:
         raise ValueError(f"Audio file is empty: {source}")
     if not np.isfinite(audio).all():
