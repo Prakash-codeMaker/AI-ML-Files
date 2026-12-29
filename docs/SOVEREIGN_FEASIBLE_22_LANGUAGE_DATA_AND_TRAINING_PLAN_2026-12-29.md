@@ -167,3 +167,50 @@ Upstream source files inspected:
 - https://github.com/AI4Bharat/indicConformer-finetuning/blob/71e782a6baef6b1e63b7f617687b645984877ac3/nemo/training/configs/600M_fastconformer_multilingual.yaml
 - https://github.com/AI4Bharat/indicConformer-finetuning/blob/71e782a6baef6b1e63b7f617687b645984877ac3/nemo/training/train_hms.py
 - https://github.com/AI4Bharat/indicConformer-finetuning/blob/71e782a6baef6b1e63b7f617687b645984877ac3/nemo/training/configs/model/tokenizer/in22.yaml
+
+## Newly audited high-value data sources (29 December 2026)
+
+### Vistaar — 10,700+ hours across 12 languages (component rights still pending)
+
+- Project: https://github.com/AI4Bharat/vistaar (MIT repository).
+- Published scope: 59 benchmark/training resources; over 10,700 hours of labelled training audio across Bengali, Gujarati, Hindi, Kannada, Malayalam, Marathi, Odia, Punjabi, Sanskrit, Tamil, Telugu and Urdu.
+- Public direct bundle links in the project README: Kathbath, Kathbath Hard, Common Voice, FLEURS, IndicTTS, MUCS and GramVaani.
+- The README states that Vistaar is MIT-licensed and that this licence applies to the fine-tuned models. It does **not** establish a blanket MIT grant for every audio/transcript contained in its source corpora. The underlying source datasets have their own licence and redistribution conditions.
+- Decision: add Vistaar to the preferred 12-language training pool only after a component-by-component data-rights inventory, immutable bundle hashes, split provenance and duplicate audit. Do not assume that the project repository licence clears all audio.
+
+### RESPIN-S1.0 — 10,000+ hours, nine dialect-rich languages (terms review required)
+
+- Publisher: SPIRE Lab, IISc; dataset page: https://spiredatasets.ee.iisc.ac.in/respincorpus.
+- Published scope: over 10,000 hours, 7.7M audio files, 197K sentences, approximately 18.8K speakers and 38 dialects across Bengali, Bhojpuri, Chhattisgarhi, Hindi, Kannada, Magahi, Maithili, Marathi and Telugu; Agriculture and Finance domains.
+- The paper describes validated transcripts, speaker metadata and reproducible train/dev/test splits.
+- The dataset site has separate terms and conditions. Its licence/permission for ML training and model redistribution was not verified from the accessible page; public download availability is not enough to clear use.
+- Decision: high-priority rights and access inquiry. If terms permit training, use its published splits and preserve speaker separation; never tune on its test split.
+
+### Nirantar — 3,240 hours of conversational speech across 22 languages (rights unresolved)
+
+- AI4Bharat repository: https://github.com/AI4Bharat/Nirantar.
+- README reports 3,240 hours of human-transcribed extempore/conversational speech, 208 districts and 22 languages, with speaker IDs and episode-level TRAIN/VALID/REPLAY manifests.
+- The inspected README does not state a dataset licence or explicit permission for model training/redistribution.
+- Decision: likely the most valuable conversational-data target after IndicVoices, but do not use its publicly linked audio/manifests until an explicit licence or written permission is verified.
+
+### IndicST — 10.8K training hours, nine languages (gated/non-standard licence)
+
+- Dataset: https://huggingface.co/datasets/krutrim-ai-labs/IndicST.
+- Published scope: 10.8K training hours and 1.13K evaluation hours; Hindi, Kannada, Marathi, Tamil, Telugu, Bengali, Malayalam, English and Gujarati. Data include synthetic and automatically/manually verified examples.
+- HF reports gated access and a non-standard Krutrim Community License Agreement v1.0.
+- Decision: do not accept or use unless the account holder reviews the specific licence. Synthetic speech must be tagged separately and never treated as the natural-speech anchor.
+
+### Access decisions
+
+| Source | Potential role | Current decision |
+|---|---|---|
+| Public skesiraju/Shrutilipi | Eight-language broadcast/news ASR supplement; CC BY 4.0 declared | Bounded source-quality pilot; preserve attribution; source/rights review before commercial redistribution |
+| Official ai4bharat/Shrutilipi | 6,400+ hours, 12 languages | Gated; account-holder review required |
+| Vistaar | 10,700+ hours, 12 languages | Public bundles; source-corpus licence audit required |
+| RESPIN-S1.0 | 10,000+ hours, nine languages and 38 dialects | Terms/rights review required |
+| Nirantar | 3,240 hours, 22-language conversational/ex-tempore | No explicit dataset licence found in README; written permission required |
+| IndicVoices | 23,700 hours, 22 languages, 11,200 transcribed | Gated; account-holder review required |
+| Vaani transcriptions | 2,122 hours, 86 languages | Gated; account-holder review required |
+| IndicST | 10,800 hours, nine languages | Gated; non-standard licence review required |
+
+Priority remains: gain a legitimate 22-language natural-speech training path. Until then, train only on sources with clearly documented permitted use, keep the all-22 base checkpoint as the protected fallback, and do not claim all-22 improvement based on a 8–12-language fine-tune.
