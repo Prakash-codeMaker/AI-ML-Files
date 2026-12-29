@@ -18,6 +18,13 @@ class InspectNemoCheckpointTests(unittest.TestCase):
             weight_info = tarfile.TarInfo("model_weights.ckpt")
             weight_info.size = len(weights)
             archive.addfile(weight_info, io.BytesIO(weights))
+            for name, payload in (
+                ("tokenizers/as/tokenizer.model", b"assamese-tokenizer"),
+                ("tokenizers/hi/tokenizer.model", b"hindi-tokenizer"),
+            ):
+                asset_info = tarfile.TarInfo(name)
+                asset_info.size = len(payload)
+                archive.addfile(asset_info, io.BytesIO(payload))
         return path
 
     def test_extracts_metadata_without_loading_weights(self):
@@ -25,8 +32,14 @@ class InspectNemoCheckpointTests(unittest.TestCase):
             "encoder": {"_target_": "nemo.ConformerEncoder", "n_layers": 24, "d_model": 1024},
             "decoder": {"_target_": "nemo.RNNTDecoder", "multisoftmax": True},
             "joint": {"_target_": "nemo.RNNTJoint", "multilingual": True, "language_keys": ["as", "bn", "hi", "or"]},
-            "aux_ctc": {"ctc_loss_weight": 0.3, "decoder": {"_target_": "nemo.ConvASRDecoder"}},
-            "tokenizer": {"type": "multilingual"},
+            "aux_ctc": {"ctc_loss_weight": 0.3, "decoder": {"_target_": "nemo.ConvASRDecoder", "multisoftmax": True}},
+            "tokenizer": {"type": "multilingual", "langs": {
+                "as": {"type": "bpe", "dir": "/tmp/tokenizers/as_256"},
+                "hi": {"type": "bpe", "dir": "/tmp/tokenizers/hi_256"},
+            }},
+            "preprocessor": {"_target_": "nemo.AudioToMelSpectrogramPreprocessor", "sample_rate": 16000, "features": 80, "n_fft": 512, "normalize": "per_feature"},
+            "labels": ["a", "b", "c"],
+            "optim": {"name": "adamw"},
         }}
         with tempfile.TemporaryDirectory() as tmp:
             report = inspect_checkpoint(self._archive(Path(tmp), config))
@@ -35,6 +48,18 @@ class InspectNemoCheckpointTests(unittest.TestCase):
         self.assertTrue(report["decoder"]["multisoftmax"])
         self.assertEqual(report["joint"]["language_keys"], ["as", "bn", "hi", "or"])
         self.assertEqual(report["aux_ctc"]["loss_weight"], 0.3)
+        self.assertTrue(report["aux_ctc"]["multisoftmax"])
+        self.assertEqual(report["tokenizer"]["type"], "multilingual")
+        self.assertEqual(report["tokenizer"]["languages"], ["as", "hi"])
+        self.assertEqual(report["tokenizer"]["language_tokenizers"]["as"]["asset_dir_name"], "as_256")
+        self.assertEqual(report["preprocessor"]["sample_rate"], 16000)
+        self.assertEqual(report["preprocessor"]["features"], 80)
+        self.assertEqual(report["aux_ctc"]["vocabulary_count"], 3)
+        self.assertEqual(report["optimizer"]["name"], "adamw")
+        self.assertIsNone(report["model_name"])
+        asset_names = {item["name"] for item in report["archive_assets"]}
+        self.assertIn("tokenizers/as/tokenizer.model", asset_names)
+        self.assertIn("tokenizers/hi/tokenizer.model", asset_names)
         self.assertEqual(len(report["checkpoint_sha256"]), 64)
         self.assertIn("no model weights loaded", report["inspection_scope"])
 
