@@ -59,7 +59,7 @@ class NaturalSpeechPilotTests(unittest.TestCase):
             self.assertEqual(manifest["target_language_stats"][language]["source_sample_rates"], [48000])
             self.assertEqual(manifest["target_language_stats"][language]["source_channel_counts"], [1])
             self.assertEqual(
-                manifest["target_language_stats"][language]["code_switched_reference_segments"], 1
+                manifest["target_language_stats"][language]["reference_segments_with_latin_script"], 1
             )
 
     def test_metadata_rejects_bad_audio_path_and_does_not_keep_invalid_segments(self):
@@ -84,7 +84,7 @@ class NaturalSpeechPilotTests(unittest.TestCase):
             "audio_sha256": "a" * 64,
             "source_audio_sha256": "b" * 64,
             "audio_seconds": 0.8,
-            "code_switched": True,
+            "reference_has_latin_script": True,
         }
         row = pilot._prediction_row(
             "sravaani15_gguf_q8", "assamese", sample,
