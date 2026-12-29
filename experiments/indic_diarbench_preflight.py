@@ -125,7 +125,7 @@ def inspect_builder(builder: Any, language: str) -> dict[str, Any]:
 
     audio_feature = features["audio"]
     sampling_rate = getattr(audio_feature, "sampling_rate", None)
-    test_metadata = split_info["test"]
+    test_metadata = split_info["test"] if split_info is not None else None
     return {
         "config_present": True,
         "split_names": split_names,
