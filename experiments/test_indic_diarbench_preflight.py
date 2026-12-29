@@ -1,6 +1,6 @@
 import sys
 import unittest
-from types import SimpleNamespace
+from types import ModuleType, SimpleNamespace
 from unittest.mock import patch
 
 from indic_diarbench_preflight import (
@@ -31,8 +31,9 @@ def make_row(**overrides):
     return row
 
 
-class FakeDatasetsModule:
+class FakeDatasetsModule(ModuleType):
     def __init__(self, configs, splits=None):
+        super().__init__("datasets")
         self.configs = list(configs)
         self.splits = splits or {"test": object()}
         self.builder_calls = []
