@@ -367,3 +367,20 @@ The revised scope is Assamese/Bengali/Hindi only, sampled across multiple source
 - Latest full CPU CI [52527763686](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52527763686) passed **112 tests**, including the new dataset coverage and two-speaker recording sampler.
 
 This natural-speech track is explicitly separate from the four-language FLEURS/IndicConformer comparisons; it does not add Odia conversational evidence.
+
+## Multi-speaker code-mixed evaluation — RNNT is now the strongest tested CPU candidate for Bengali/Hindi (29 December 2026)
+
+The first IndicContextEval speaker-grouped CPU pilot [run 52524831906](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52524831906) selected 30 Bengali speakers, 30 Hindi speakers and 19 Odia speakers, contributing 228 utterances. It is evaluation-only, with no training or tuning. Selection is balanced by available code-mixing and speech-style strata; uncertainty resamples whole speaker clusters.
+
+| System | Macro WER | Macro CER | Mean RTF | p50 latency |
+|---|---:|---:|---:|---:|
+| Pravega beam+LM | 18.30% | 5.47% | 0.251 | 2.93 s |
+| IndicConformer INT8 CTC | 17.78% | **5.02%** | **0.120** | **1.40 s** |
+| **IndicConformer INT8 RNNT** | **17.06%** | 5.11% | 0.172 | 1.99 s |
+| SraVaani 1.5 community Q8 GGUF | 24.02% | 17.06% | 0.113 | 1.39 s |
+
+RNNT improves macro WER over Pravega by **1.26 percentage points**, with a paired speaker-cluster 95% interval of **+0.42 to +2.08 points**. It improves WER significantly on both Bengali (30 speakers; +2.38 pp, CI +1.03 to +3.82) and Hindi (30 speakers; +2.00 pp, CI +0.84 to +3.18). Neither CTC's aggregate macro interval [-0.39, +1.37] nor RNNT's Odia interval [-2.43, +1.17] excludes zero; Pravega remains the safer current Odia choice.
+
+**Current product decision:** RNNT is the leading limited CPU candidate for Bengali/Hindi code-mixed conversational/context ASR; retain Pravega beam for Odia and Assamese until we have evidence for those languages. Keep CTC as a lower-latency/lower-CER alternative for explicit selection. Do not switch global defaults yet; validate the preview route on another independent conversational dataset. The community SraVaani Q8 conversion is not an accuracy candidate: the paired speaker-cluster interval for its macro WER difference vs Pravega is [-7.44, -4.00] points, favouring Pravega.
+
+This dataset has no Assamese split, uses language-named evaluation splits, and measures native no-tags references with the documented SOVEREIGN normalizer (not exact Indic NLP parity). SraVaani Q8 uses auto language detection while Pravega/IndicConformer are language-conditioned. This is not a universal or four-language result. See [full speaker-clustered report](SOVEREIGN_INDICCONTEXTEVAL_SPEAKER_CLUSTERED_RESULTS_2026-12-29.md). The runner's stdout formatter had a schema mismatch after writing the full artifact; the formatter is fixed and a same-protocol rerun is in progress.
