@@ -25,6 +25,14 @@ from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any, Mapping
 
+from experiments.indic_diarbench_contract import (
+    crop_bounds as contract_crop_bounds,
+    classify_segments as contract_classify_segments,
+    language_code as contract_language_code,
+    validate_row as contract_validate_row,
+    validate_segments as contract_validate_segments,
+)
+
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
@@ -96,6 +104,10 @@ BOOTSTRAP_REPLICATES = 5_000
 BOOTSTRAP_SEED = 20261229
 DURATION_TOLERANCE_SECONDS = 0.25
 OVERLAP_EPSILON_SECONDS = 1e-6
+TURN_CONTEXT_PADDING_SECONDS = 0.150
+TRACK_A = "track_a_non_overlap"
+TRACK_B = "track_b_overlap"
+TRACK_NAMES = (TRACK_A, TRACK_B)
 
 
 def normalize_text(value: str) -> str:
@@ -147,9 +159,9 @@ def parse_timestamp(value: Any) -> float:
 
 
 def normalize_language(value: Any, expected: str) -> str:
-    raw = str(value or "").strip().casefold().replace("_", "-")
-    accepted = {x.replace("_", "-") for x in LANGUAGE_CODES[expected]}
-    if raw not in accepted:
+    code = contract_language_code(str(value or ""))
+    expected_code = contract_language_code(expected)
+    if code != expected_code:
         raise ValueError(
             f"row language does not match selected dataset configuration {expected}"
         )
@@ -203,8 +215,8 @@ def build_turn_crops(
     recording_id: str,
     sample_id: str,
     duration_seconds: float,
-) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    """Build exact oracle-boundary crops and remove cross-speaker overlaps."""
+) -> tuple[dict[str, list[dict[str, Any]]], dict[str, Any]]:
+    """Build 150 ms padded crops for non-overlap ASR and overlap stress tracks."""
     import numpy as np
 
     waveform = np.ascontiguousarray(np.asarray(waveform, dtype=np.float32))
@@ -212,8 +224,6 @@ def build_turn_crops(
         raise ValueError("audio must be a non-empty mono waveform")
     if not np.isfinite(waveform).all():
         raise ValueError("audio contains non-finite samples")
-    if not segments:
-        raise ValueError("annotated_transcript is empty")
     if not recording_id or not sample_id:
         raise ValueError("recording_id and sample_id must be non-empty")
     actual_duration = len(waveform) / SAMPLE_RATE
@@ -222,25 +232,34 @@ def build_turn_crops(
     ):
         raise ValueError("audio duration disagrees with duration_seconds metadata")
 
-    excluded = excluded_overlap_indices(segments)
-    crops = []
-    overlap_seconds = 0.0
-    for index, segment in enumerate(segments):
-        start = parse_timestamp(segment.get("start_time"))
-        end = parse_timestamp(segment.get("end_time"))
-        reference = str(segment.get("transcript") or "").strip()
-        if not reference:
-            raise ValueError("annotated_transcript contains an empty reference turn")
-        if start < 0 or end > actual_duration + DURATION_TOLERANCE_SECONDS:
-            raise ValueError("annotated turn interval falls outside its audio clip")
-        if index in excluded:
-            overlap_seconds += end - start
-            continue
-        start_sample = max(0, int(round(start * SAMPLE_RATE)))
-        end_sample = min(len(waveform), int(round(end * SAMPLE_RATE)))
-        if end_sample <= start_sample:
-            raise ValueError("annotated turn produced an empty audio crop")
-        crop = np.ascontiguousarray(waveform[start_sample:end_sample], dtype=np.float32)
+    checked_segments = contract_validate_segments(segments, duration_seconds)
+    classification = contract_classify_segments(checked_segments)
+    selected_by_track = {
+        TRACK_A: set(classification["non_overlap"]),
+        TRACK_B: set(classification["overlap"]),
+    }
+    samples = {track: [] for track in TRACK_NAMES}
+    overlap_turn_seconds = 0.0
+
+    for segment in checked_segments:
+        index = int(segment["index"])
+        start = float(segment["start_time"])
+        end = float(segment["end_time"])
+        reference = str(segment["transcript"])
+        if index in selected_by_track[TRACK_B]:
+            overlap_turn_seconds += end - start
+            track = TRACK_B
+        else:
+            track = TRACK_A
+
+        first, last = contract_crop_bounds(
+            start,
+            end,
+            actual_duration,
+            sample_rate=SAMPLE_RATE,
+            padding_seconds=TURN_CONTEXT_PADDING_SECONDS,
+        )
+        crop = np.ascontiguousarray(waveform[first:last], dtype=np.float32)
         if crop.size == 0:
             raise ValueError("annotated turn produced an empty audio crop")
         crop_sha = hashlib.sha256(crop.astype("<f4", copy=False).tobytes()).hexdigest()
@@ -249,7 +268,7 @@ def build_turn_crops(
             DATASET_ID, DATASET_REVISION, language, recording_id, sample_id, str(index)
         ))
         crop_key = hashlib.sha256(key_material.encode("utf-8")).hexdigest()
-        crops.append({
+        samples[track].append({
             "crop_key": crop_key,
             "crop_sha256": crop_sha,
             "recording_id": recording_id,
@@ -259,11 +278,13 @@ def build_turn_crops(
             "audio": crop,
             "audio_seconds": crop.size / SAMPLE_RATE,
         })
-    return crops, {
-        "annotated_turns": len(segments),
-        "overlap_excluded_turns": len(excluded),
-        "overlap_excluded_turn_seconds": overlap_seconds,
-        "retained_turns": len(crops),
+
+    return samples, {
+        "annotated_turns": len(checked_segments),
+        "overlap_excluded_turns": len(selected_by_track[TRACK_B]),
+        "overlap_turn_seconds": overlap_turn_seconds,
+        "track_a_non_overlap_turns": len(samples[TRACK_A]),
+        "track_b_overlap_turns": len(samples[TRACK_B]),
     }
 
 
