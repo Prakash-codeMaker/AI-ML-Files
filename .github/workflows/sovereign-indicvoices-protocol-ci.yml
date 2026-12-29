@@ -10,6 +10,7 @@ on:
       - "sovereign_speech_lab/audit_indicvoices_splits.py"
       - "sovereign_speech_lab/validate_prism_dama_matrix.py"
       - "sovereign_speech_lab/inspect_indicvoices_schema.py"
+      - "sovereign_speech_lab/sumra_basis.py"
       - "sovereign_speech_lab/test_indicvoices_*.py"
       - "experiments/indicvoices_prism_dama_matrix.json"
       - ".github/workflows/sovereign-indicvoices-protocol-ci.yml"
@@ -44,7 +45,9 @@ jobs:
             sovereign_speech_lab/validate_prism_dama_matrix.py \
             sovereign_speech_lab/inspect_indicvoices_schema.py \
             sovereign_speech_lab/test_indicvoices_speaker_split.py \
-            sovereign_speech_lab/test_indicvoices_protocol.py
+            sovereign_speech_lab/test_indicvoices_protocol.py \\
+            sovereign_speech_lab/test_indicvoices_sumra_basis.py \\
+            sovereign_speech_lab/stage_common_voice_v28.py
       - name: Unit and synthetic leakage tests
         run: python -m unittest discover -s sovereign_speech_lab -p "test_indicvoices*.py" -v
       - name: Validate research matrix structure (execution remains gated)
