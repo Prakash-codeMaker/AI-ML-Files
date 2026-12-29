@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Metadata-only preflight for the locked all-22-language Indic DiarBench corpus.
+"""Metadata-only preflight for the locked Indic DiarBench test corpus.
 
-Only Hub config/split metadata is inspected. No split rows are streamed; no
-audio bytes, transcripts, recording IDs, speaker IDs, or demographics are read.
+This tool inspects dataset config names, split metadata and feature metadata.
+It deliberately never iterates a split, downloads Parquet rows, decodes audio,
+or reads transcript/sample/recording/speaker values.
 """
 from __future__ import annotations
 
@@ -14,97 +15,110 @@ from typing import Any, Mapping
 DATASET_ID = "sarvamai/indic-diarbench"
 DATASET_REVISION = "2edac741ebf5aa3b669dfef9a584ddb344d210e4"
 LICENSE = "CC-BY-4.0"
+
 LANGUAGES = (
     "Assamese", "Bengali", "Bodo", "Dogri", "Gujarati", "Hindi",
     "Kannada", "Kashmiri", "Konkani", "Maithili", "Malayalam", "Manipuri",
     "Marathi", "Nepali", "Odia", "Punjabi", "Sanskrit", "Santali",
     "Sindhi", "Tamil", "Telugu", "Urdu",
 )
+TARGET_LANGUAGES = ("Assamese", "Bengali", "Hindi", "Odia")
+
 EXPECTED_ROW_FIELDS = {
-    "audio", "recording_id", "language", "annotated_transcript",
-    "dataset_type", "sample_id", "num_speakers", "num_segments", "duration_seconds",
+    "audio",
+    "recording_id",
+    "language",
+    "annotated_transcript",
+    "dataset_type",
+    "sample_id",
+    "num_speakers",
+    "num_segments",
+    "duration_seconds",
 }
-EXPECTED_CONDITIONS = {"near field", "far field", "in the wild"}
-SPLIT_POLICY = "metadata only; no train, validation or test split rows are read"
+EXPECTED_SEGMENT_FIELDS = {
+    "speaker_id",
+    "transcript",
+    "start_time",
+    "end_time",
+}
 
 
-def _seconds(value: Any) -> float:
-    if isinstance(value, (int, float)):
-        result = float(value)
-    else:
-        parts = str(value or "").strip().split(":")
-        if len(parts) == 1:
-            result = float(parts[0])
-        elif len(parts) == 3:
-            result = float(parts[0]) * 3600 + float(parts[1]) * 60 + float(parts[2])
-        else:
-            raise ValueError("unsupported timestamp format")
-    if result < 0 or result == float("inf") or result != result:
-        raise ValueError("timestamp must be finite and non-negative")
-    return result
-
-
-def inspect_row(row: Mapping[str, Any]) -> dict[str, Any]:
-    """Synthetic-fixture row validator. Never called on publisher TEST rows."""
-    missing = sorted(EXPECTED_ROW_FIELDS - set(row.keys()))
+def validate_config_names(config_names: list[str] | tuple[str, ...]) -> list[str]:
+    """Return canonical config names in project order, failing on missing configs."""
+    normalized = {str(name).casefold(): str(name) for name in config_names}
+    missing = [language for language in LANGUAGES if language.casefold() not in normalized]
     if missing:
-        raise ValueError("required row fields missing: " + ",".join(missing))
-    audio = row.get("audio")
-    if not isinstance(audio, Mapping) or not (audio.get("bytes") is not None or audio.get("path")):
-        raise ValueError("audio must expose bytes or a path when decoded=False")
-    audio_size = len(audio["bytes"]) if audio.get("bytes") is not None else None
-    segments = row.get("annotated_transcript")
-    if not isinstance(segments, list) or not segments:
-        raise ValueError("annotated_transcript must be a non-empty list")
-    duration = float(row.get("duration_seconds") or 0.0)
-    if duration <= 0 or duration != duration or duration == float("inf"):
-        raise ValueError("duration_seconds must be positive and finite")
+        raise ValueError("missing language configs: " + ", ".join(missing))
+    return [normalized[language.casefold()] for language in LANGUAGES]
 
-    segment_keys, local_speakers = set(), set()
-    speaker_missing = valid = invalid = invalid_text = 0
-    for segment in segments:
-        if not isinstance(segment, Mapping):
-            raise ValueError("annotated_transcript items must be mappings")
-        segment_keys.update(str(k) for k in segment.keys())
-        if not isinstance(segment.get("transcript"), str) or not segment["transcript"].strip():
-            invalid_text += 1
-        speaker = segment.get("speaker_id")
-        if speaker is None or not str(speaker).strip():
-            speaker_missing += 1
-        else:
-            local_speakers.add(str(speaker))
-        try:
-            start, end = _seconds(segment.get("start_time")), _seconds(segment.get("end_time"))
-            if end <= start or end > duration + 1.0:
-                invalid += 1
-            else:
-                valid += 1
-        except (TypeError, ValueError):
-            invalid += 1
 
-    condition = str(row.get("dataset_type") or "").strip().casefold()
-    if condition not in EXPECTED_CONDITIONS:
-        raise ValueError("dataset_type contains an unrecognised condition")
-    if not str(row.get("recording_id") or "").strip() or not str(row.get("sample_id") or "").strip():
-        raise ValueError("recording_id or sample_id is blank")
-    if str(row.get("language") or "").strip().casefold() not in {x.casefold() for x in LANGUAGES}:
-        raise ValueError("language does not match requested configuration")
+def nested_feature_fields(feature: Any) -> list[str]:
+    """Inspect a nested HF Sequence/struct feature without reading any rows."""
+    if isinstance(feature, Mapping):
+        return sorted(str(key) for key in feature.keys())
+    inner = getattr(feature, "feature", None)
+    if isinstance(inner, Mapping):
+        return sorted(str(key) for key in inner.keys())
+    features = getattr(inner, "features", None)
+    if isinstance(features, Mapping):
+        return sorted(str(key) for key in features.keys())
+    features = getattr(feature, "features", None)
+    if isinstance(features, Mapping):
+        return sorted(str(key) for key in features.keys())
+    return []
 
+
+def _feature_type(feature: Any) -> str:
+    return type(feature).__name__
+
+
+def inspect_builder(builder: Any, language: str) -> dict[str, Any]:
+    """Inspect one config's builder.info only; no datasets or split rows are touched."""
+    info = builder.info
+    split_info = getattr(info, "splits", None)
+    if split_info is None:
+        raise ValueError(language + ": split metadata is unavailable")
+    split_names = sorted(str(name) for name in split_info.keys())
+    if split_names != ["test"]:
+        raise ValueError(
+            language + ": expected exactly the locked test split, found "
+            + (",".join(split_names) if split_names else "<none>")
+        )
+
+    features = getattr(info, "features", None)
+    if not isinstance(features, Mapping):
+        raise ValueError(language + ": Parquet feature metadata is unavailable")
+    feature_names = {str(key) for key in features.keys()}
+    missing = sorted(EXPECTED_ROW_FIELDS - feature_names)
+    if missing:
+        raise ValueError(
+            language + ": missing required top-level feature metadata: " + ",".join(missing)
+        )
+
+    nested_fields = nested_feature_fields(features["annotated_transcript"])
+    if not EXPECTED_SEGMENT_FIELDS.issubset(set(nested_fields)):
+        raise ValueError(
+            language + ": nested annotated_transcript feature metadata is incomplete; "
+            "expected " + ",".join(sorted(EXPECTED_SEGMENT_FIELDS))
+        )
+
+    audio_feature = features["audio"]
+    sampling_rate = getattr(audio_feature, "sampling_rate", None)
+    test_metadata = split_info["test"]
     return {
-        "row_fields": sorted(str(k) for k in row.keys()),
-        "segment_fields": sorted(segment_keys),
-        "audio_mapping_fields": sorted(str(k) for k in audio.keys()),
-        "audio_bytes_size": audio_size,
-        "audio_path_present": bool(audio.get("path")),
-        "duration_seconds": round(duration, 3),
-        "dataset_type": condition,
-        "segment_count": len(segments),
-        "speaker_id_present_count": len(segments) - speaker_missing,
-        "speaker_id_missing_count": speaker_missing,
-        "speaker_id_unique_local_count": len(local_speakers),
-        "valid_intervals": valid,
-        "invalid_intervals": invalid,
-        "invalid_transcript_text_count": invalid_text,
+        "config_present": True,
+        "split_names": split_names,
+        "test_split_declared": True,
+        "test_examples_from_metadata": getattr(test_metadata, "num_examples", None),
+        "test_bytes_from_metadata": getattr(test_metadata, "num_bytes", None),
+        "row_feature_names": sorted(feature_names),
+        "annotated_transcript_feature_type": _feature_type(features["annotated_transcript"]),
+        "annotated_transcript_segment_fields": nested_fields,
+        "audio_feature_type": _feature_type(audio_feature),
+        "audio_sampling_rate_metadata": sampling_rate,
+        "split_rows_read": 0,
+        "audio_payloads_read": 0,
+        "transcript_values_read": 0,
     }
 
 
@@ -112,51 +126,35 @@ def run_preflight() -> dict[str, Any]:
     try:
         from datasets import get_dataset_config_names, load_dataset_builder
     except ImportError as exc:
-        raise RuntimeError("Install datasets before running the preflight") from exc
+        raise RuntimeError(
+            "Install datasets first: python -m pip install 'datasets>=3.0,<5'"
+        ) from exc
 
     config_names = get_dataset_config_names(
         DATASET_ID,
         revision=DATASET_REVISION,
     )
-    config_set = {str(name).casefold() for name in config_names}
+    canonical_names = validate_config_names(config_names)
     results: dict[str, Any] = {}
-    missing: list[str] = []
 
-    for language in LANGUAGES:
-        if language.casefold() not in config_set:
-            missing.append(language)
-            continue
+    # Inspect all 22 configs and their split/feature metadata. load_dataset_builder
+    # does not iterate or materialize split rows.
+    for language in canonical_names:
         builder = load_dataset_builder(
             DATASET_ID,
             name=language,
             revision=DATASET_REVISION,
         )
-        split_names = sorted(str(name) for name in (builder.info.splits or {}).keys())
-        if "test" not in split_names:
-            raise ValueError(language + ": pinned dataset metadata does not expose the locked TEST split")
-        results[language] = {
-            "config_present": True,
-            "available_split_metadata": split_names,
-            "locked_test_split_present": True,
-            "split_rows_read": 0,
-            "audio_bytes_read": 0,
-            "transcripts_read": 0,
-        }
-
-    if missing:
-        raise ValueError("Pinned DiarBench revision is missing language configs: " + ", ".join(missing))
-    if len(results) != 22:
-        raise ValueError(f"Expected all 22 language configs; found {len(results)}")
+        results[language] = inspect_builder(builder, language)
 
     return {
         "status": "completed",
-        "purpose": "Hub config/split metadata preflight only; no model inference or split-row access",
+        "purpose": "metadata-only preflight; no split rows or audio/transcript values read",
         "dataset_id": DATASET_ID,
         "dataset_revision": DATASET_REVISION,
         "license": LICENSE,
         "language_config_count": len(results),
         "languages": results,
-        "split_policy": SPLIT_POLICY,
         "publisher_test_split_rows_read": False,
         "audio_downloaded_or_decoded": False,
         "transcripts_read": False,
@@ -169,9 +167,9 @@ def run_preflight() -> dict[str, Any]:
             "demographics_exported": False,
         },
         "limitations": [
-            "This is metadata-only and does not validate row-level data at runtime.",
-            "Synthetic unit tests separately validate the expected row and segment schema.",
-            "The public TEST split remains locked for a future frozen-model evaluation.",
+            "Only immutable Hub configuration, split and feature metadata are inspected.",
+            "This is not row-level validation and produces no ASR score.",
+            "The publisher TEST split remains locked for a later frozen-model evaluation.",
         ],
     }
 
