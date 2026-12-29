@@ -711,8 +711,9 @@ class FleursValidationBenchmarkTests(unittest.TestCase):
                     return False
 
         class FakeConfig:
-            def __init__(self, ts_folder):
+            def __init__(self, ts_folder, onnx_intra_op_threads=1):
                 self.ts_folder = ts_folder
+                self.onnx_intra_op_threads = onnx_intra_op_threads
 
         class FakeModel:
             def __init__(self, config):
@@ -754,6 +755,7 @@ class FleursValidationBenchmarkTests(unittest.TestCase):
                 loaded = bench._load_indicconformer_int8(offline=False)
 
         self.assertTrue(loaded.evaluated)
+        self.assertEqual(loaded.config.onnx_intra_op_threads, 1)
         self.assertEqual(calls["repo_id"], bench.MODEL_INDICCONFORMER_ID)
         self.assertEqual(calls["revision"], bench.MODEL_INDICCONFORMER_REVISION)
         self.assertEqual(calls["repo_type"], "model")
@@ -871,10 +873,25 @@ class FleursValidationBenchmarkTests(unittest.TestCase):
                 return name
 
         calls = []
+        class FakeSessionOptions:
+            def __init__(self):
+                self.intra_op_num_threads = 0
+                self.inter_op_num_threads = 0
+                self.execution_mode = None
+                self.graph_optimization_level = None
+
         class FakeOrt:
+            SessionOptions = FakeSessionOptions
+            ExecutionMode = types.SimpleNamespace(ORT_SEQUENTIAL="sequential")
+            GraphOptimizationLevel = types.SimpleNamespace(ORT_ENABLE_ALL="all")
+
             @staticmethod
-            def InferenceSession(path, providers):
-                calls.append((Path(path).name, providers))
+            def get_available_providers():
+                return ["CPUExecutionProvider"]
+
+            @staticmethod
+            def InferenceSession(path, sess_options, providers):
+                calls.append((Path(path).name, providers, sess_options))
                 return Path(path).name
 
         fake_transformers = types.ModuleType("transformers")
@@ -883,6 +900,10 @@ class FleursValidationBenchmarkTests(unittest.TestCase):
         fake_transformers.AutoModel = object()
         fake_transformers.AutoConfig = object()
         fake_ort = types.ModuleType("onnxruntime")
+        fake_ort.SessionOptions = FakeOrt.SessionOptions
+        fake_ort.ExecutionMode = FakeOrt.ExecutionMode
+        fake_ort.GraphOptimizationLevel = FakeOrt.GraphOptimizationLevel
+        fake_ort.get_available_providers = FakeOrt.get_available_providers
         fake_ort.InferenceSession = FakeOrt.InferenceSession
         fake_hub = types.ModuleType("huggingface_hub")
         fake_hub.snapshot_download = lambda **_kwargs: None
@@ -926,7 +947,7 @@ class FleursValidationBenchmarkTests(unittest.TestCase):
                 config = module.IndicASRConfig(ts_folder=tmp)
                 model = module.IndicASRModel(config)
 
-        loaded_heads = {name for name, _providers in calls
+        loaded_heads = {name for name, _providers, _options in calls
                         if name.startswith("joint_post_net_")}
         self.assertEqual(loaded_heads, {
             "joint_post_net_as.onnx", "joint_post_net_bn.onnx",
@@ -934,6 +955,15 @@ class FleursValidationBenchmarkTests(unittest.TestCase):
         })
         self.assertNotIn("joint_post_net_sat.onnx", loaded_heads)
         self.assertEqual(set(model.available_languages), {"as", "bn", "hi", "or"})
+        self.assertEqual(model.d, "cpu")
+        self.assertTrue(calls)
+        for _name, providers, options in calls:
+            self.assertEqual(providers, ["CPUExecutionProvider"])
+            self.assertEqual(options.intra_op_num_threads, 1)
+            self.assertEqual(options.inter_op_num_threads, 1)
+            self.assertEqual(options.execution_mode, "sequential")
+        with self.assertRaisesRegex(ValueError, "between 1 and 64"):
+            module.IndicASRConfig(ts_folder=tmp, onnx_intra_op_threads=0)
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
