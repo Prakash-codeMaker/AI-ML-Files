@@ -110,8 +110,8 @@ def check_module(model, module_path, torch, SumRALinear, LoRALinear):
         raise AssertionError(
             f"{module_path}: LoRA parameters {lora_parameters}, expected {expected_lora}"
         )
-    if sumra_parameters != lora_parameters:
-        raise AssertionError(f"{module_path}: SumRA/LoRA parameter count mismatch")
+    # Rectangular FFN up/down projections are not parameter-matched individually.
+    # Their paired aggregate is checked across the entire transformer block below.
     lora(hidden).sum().backward()
     if lora.B.grad is None or not bool(torch.any(lora.B.grad != 0).item()):
         raise AssertionError(f"{module_path}: LoRA B did not receive gradients")
@@ -175,8 +175,18 @@ def main() -> int:
             check_module(model, module_path, torch, SumRALinear, LoRALinear)
         )
 
+    attention_results = [x for x in module_results if ".attention." in x["module"]]
+    feed_forward_results = [x for x in module_results if ".feed_forward." in x["module"]]
     total_sumra = sum(x["sumra_trainable_parameters"] for x in module_results)
     total_lora = sum(x["lora_trainable_parameters"] for x in module_results)
+    attention_sumra = sum(x["sumra_trainable_parameters"] for x in attention_results)
+    attention_lora = sum(x["lora_trainable_parameters"] for x in attention_results)
+    feed_forward_sumra = sum(x["sumra_trainable_parameters"] for x in feed_forward_results)
+    feed_forward_lora = sum(x["lora_trainable_parameters"] for x in feed_forward_results)
+    if attention_sumra != attention_lora:
+        raise AssertionError("Attention projection aggregate SumRA/LoRA budget mismatch")
+    if feed_forward_sumra != feed_forward_lora:
+        raise AssertionError("Paired FFN up/down aggregate SumRA/LoRA budget mismatch")
     if total_sumra != total_lora:
         raise AssertionError("Layer-0 aggregate SumRA/LoRA budget mismatch")
 
@@ -200,9 +210,20 @@ def main() -> int:
         "aggregate": {
             "sumra_rank": "16 per projection",
             "lora_rank": "8 per projection",
+            "attention": {
+                "sumra_trainable_parameters": attention_sumra,
+                "lora_trainable_parameters": attention_lora,
+                "matched_parameter_count": attention_sumra == attention_lora,
+            },
+            "feed_forward_up_down_pair": {
+                "sumra_trainable_parameters": feed_forward_sumra,
+                "lora_trainable_parameters": feed_forward_lora,
+                "matched_parameter_count": feed_forward_sumra == feed_forward_lora,
+                "note": "The up and down matrices differ individually; the paired block aggregate matches exactly."
+            },
             "sumra_trainable_parameters": total_sumra,
             "lora_trainable_parameters": total_lora,
-            "matched_parameter_count": total_sumra == total_lora,
+            "matched_parameter_count_at_block_scope": total_sumra == total_lora,
             "all_zero_init_checks_passed": True,
             "all_gradient_and_freeze_checks_passed": True,
             "all_sumra_orthogonality_checks_passed": True,
@@ -222,7 +243,9 @@ def main() -> int:
         "target_module_count": len(module_results),
         "sumra_trainable_parameters": total_sumra,
         "lora_trainable_parameters": total_lora,
-        "matched_parameter_count": total_sumra == total_lora,
+        "matched_parameter_count_at_block_scope": total_sumra == total_lora,
+        "attention_parameter_count": attention_sumra,
+        "feed_forward_pair_parameter_count": feed_forward_sumra,
         "max_abs_off_diagonal_A_gram": max(
             x["sumra_max_abs_off_diagonal_A_gram"] for x in module_results
         ),
