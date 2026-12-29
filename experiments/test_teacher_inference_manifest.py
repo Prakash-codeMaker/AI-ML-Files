@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from export_teacher_reliability import build_reliability
 from run_teacher_inference_manifest import (
     generate_predictions,
     resolve_audio,
@@ -37,7 +38,8 @@ class TeacherInferenceManifestTests(unittest.TestCase):
         result = validate_manifest([self.train, self.dev])
         self.assertEqual(len(result["train"]), 1)
         self.assertEqual(len(result["dev"]), 1)
-        self.assertEqual(result["train"][0]["language"], "tamil")
+        self.assertEqual(result["train"][0]["language"], "Tamil")
+        self.assertEqual(result["train"][0]["_normalized_language"], "tamil")
 
     def test_rejects_test_split_without_reading_it(self):
         test_row = dict(self.dev, split="test")
@@ -65,13 +67,13 @@ class TeacherInferenceManifestTests(unittest.TestCase):
              patch("run_teacher_inference_manifest.read_audio", return_value=([0.0]*16000, 1.0, {})), \
              patch("run_teacher_inference_manifest.transcribe_one", return_value=("வணக்கம்", 0.1, None)):
             summary = generate_predictions([self.train, self.dev], self.root, output,
-                                           ["pravega_beam"], ["train", "dev"])
+                                           ["pravega_beam", "pravega_greedy"], ["train", "dev"])
         train_path = output / "teacher_predictions_train.jsonl"
         dev_path = output / "teacher_predictions_dev.jsonl"
         train_rows = [json.loads(x) for x in train_path.read_text(encoding="utf-8").splitlines()]
         dev_rows = [json.loads(x) for x in dev_path.read_text(encoding="utf-8").splitlines()]
-        self.assertEqual(len(train_rows), 1)
-        self.assertEqual(len(dev_rows), 1)
+        self.assertEqual(len(train_rows), 2)
+        self.assertEqual(len(dev_rows), 2)
         self.assertEqual(train_rows[0]["split"], "train")
         self.assertEqual(dev_rows[0]["split"], "dev")
         for row in train_rows + dev_rows:
@@ -81,7 +83,11 @@ class TeacherInferenceManifestTests(unittest.TestCase):
             self.assertNotIn("speaker_hmac", row)
             self.assertNotIn("audio_path", row)
         self.assertFalse(summary["test_accessed"])
-        self.assertEqual(loader.call_count, 1)
+        self.assertTrue(all(row["language"] == "Tamil" for row in train_rows + dev_rows))
+        reliability = build_reliability([self.train, self.dev], dev_rows, min_dev_clips=1)
+        self.assertIn("Tamil", reliability["by_language"])
+        self.assertEqual(set(reliability["by_language"]["Tamil"]), {"pravega_beam", "pravega_greedy"})
+        self.assertEqual(loader.call_count, 2)
 
     def test_does_not_overwrite_prediction_files(self):
         output = self.root / "predictions"
