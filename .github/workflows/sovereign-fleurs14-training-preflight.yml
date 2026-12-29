@@ -1,0 +1,33 @@
+name: SOVEREIGN FLEURS14 training preflight validation
+
+on:
+  push:
+    branches:
+      - sovereign-frontier-research-2026-12-29
+    paths:
+      - "experiments/train_fleurs14_hybrid_pilot.py"
+      - "experiments/test_train_fleurs14_hybrid_pilot.py"
+      - ".github/workflows/sovereign-fleurs14-training-preflight.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-training-guards:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install only light test dependencies
+        run: python -m pip install "numpy<2" "soundfile>=0.12,<0.14" "scipy>=1.10,<2"
+      - name: Run manifest split and leakage tests
+        run: |
+          python -m py_compile experiments/train_fleurs14_hybrid_pilot.py experiments/test_train_fleurs14_hybrid_pilot.py
+          cd experiments
+          python -m unittest -v test_train_fleurs14_hybrid_pilot
+      - name: Confirm this workflow never trains
+        run: echo "Preflight tests only. No checkpoint, dataset audio, GPU, or training job is accessed."
