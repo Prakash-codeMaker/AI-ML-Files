@@ -88,7 +88,19 @@ A current Hub metadata check found two further CC BY 4.0 datasets that are **not
 
 Mozilla Common Voice is no longer a direct public-download fallback: as of Common Voice 23.0, official downloads are exclusively through Mozilla Data Collective. The language datasets are CC0, but the account holder must review and agree to the current Data Collective conditions before staging. [Official dataset access documentation](https://common-voice.github.io/common-voice-docs/en/datasets/).
 
-**Current no-gate data decision:** the only inspected public candidate suitable for a small auxiliary ASR data-quality pilot is the full `skesiraju/Shrutilipi` corpus, limited to its eight published languages and broadcast/news domain. Its unfiltered release contains empty audio and imperfect alignments, so any trial must be bounded, score-filtered, source-recording-grouped and rights-reviewed. It cannot be the primary conversational dataset or support a 22-language claim. No Rasa, IndicVoices, IndicVoices-R, Vaani, Kathbath or Common Voice Data Collective content has been downloaded or accessed by this project.
+### 22-language aggregate corpus candidate — rejected pending source-level rights audit
+
+The public `sorika-labs/All-in-One-Speech` card advertises 88,000 utterances, 23 language splits (22 Indic language codes plus English), 11.44 GB Parquet storage and a CC BY 4.0 aggregate tag. It is **not** a clean "open data" shortcut:
+
+- Its published source breakdown explicitly includes gated `ai4bharat/Rasa` and gated `ai4bharat/Mann-ki-Baat`.
+- It also includes `ai4bharat/Rural_Women_ASR_v2`, whose upstream Hub card does not specify a license.
+- Its own card states that the rows come from upstream `train` splits and that there is no train/validation split; a held-out split must be created before training or benchmarking.
+- It is a mixed-domain aggregate: broadcast/news, TTS-related source material, rural-women speech, and English LibriSpeech. The source field must be preserved and scored separately; a simple pooled metric would obscure these domain differences.
+- Therefore, the aggregate CC BY tag does **not** clear the source-level restrictions or missing license. Do not stage, train on or redistribute it until written rights/permission for every gated or unspecified upstream source are verified and a provenance manifest is available.
+
+Sources: [All-in-One-Speech card and source breakdown](https://huggingface.co/datasets/sorika-labs/All-in-One-Speech), [Rasa](https://huggingface.co/datasets/ai4bharat/Rasa), [Mann-ki-Baat](https://huggingface.co/datasets/ai4bharat/Mann-ki-Baat), [Rural Women ASR v2](https://huggingface.co/datasets/ai4bharat/Rural_Women_ASR_v2).
+
+**Current no-gate data decision:** there is no presently verified, source-clean, 22-language natural-speech training corpus in the inspected sources. The full public `skesiraju/Shrutilipi` release is only an eight-language broadcast/news auxiliary candidate; its unfiltered release contains empty audio and imperfect alignments, so any trial must be bounded, score-filtered, source-recording-grouped and rights-reviewed. It cannot be the primary conversational dataset or support a 22-language claim. No Rasa, IndicVoices, IndicVoices-R, Vaani, Kathbath, Mann-ki-Baat, Rural Women ASR v2, Sorika All-in-One or Common Voice Data Collective content has been downloaded or accessed by this project.
 
 ## Evaluation system
 
