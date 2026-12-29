@@ -104,19 +104,19 @@ jobs:
             echo "Could not publish the hash-only ledger after five safe rebase attempts."
             exit 1
           fi
-      - name: Materialize two TRAIN examples per supported language (ephemeral only)
+      - name: Materialize 25 TRAIN examples per supported language (ephemeral only)
         run: |
           python experiments/prepare_fleurs14_manifest.py \
             --split train \
-            --max-examples-per-language 2 \
+            --max-examples-per-language 25 \
             --output-root "$RUNNER_TEMP/sovereign-fleurs14" \
             --summary-json "$RUNNER_TEMP/fleurs14-train-smoke.json" \
             --exclusion-ledger "$RUNNER_TEMP/fleurs14-exclusion-ledger.json"
-      - name: Materialize two VALIDATION examples per supported language (ephemeral only)
+      - name: Materialize 5 VALIDATION examples per supported language (ephemeral only)
         run: |
           python experiments/prepare_fleurs14_manifest.py \
             --split validation \
-            --max-examples-per-language 2 \
+            --max-examples-per-language 5 \
             --output-root "$RUNNER_TEMP/sovereign-fleurs14" \
             --summary-json "$RUNNER_TEMP/fleurs14-validation-smoke.json" \
             --exclusion-ledger "$RUNNER_TEMP/fleurs14-exclusion-ledger.json"
@@ -136,12 +136,14 @@ jobs:
               assert data["historical_publisher_test_exclusion_hash_metadata_loaded"] is True
               assert data["historical_publisher_test_audio_or_text_read"] is False
               assert len(data["languages"]) == 14
-              assert data["total_examples"] == 28
+              expected_examples = {"train": 350, "validation": 70}
+              expected_per_language = {"train": 25, "validation": 5}
+              assert data["total_examples"] == expected_examples[split]
               for lang, record in data["languages"].items():
-                  assert record["examples"] == 2, (split, lang, record)
+                  assert record["examples"] == expected_per_language[split], (split, lang, record)
                   manifest = Path(record["manifest"])
                   rows = [json.loads(line) for line in manifest.read_text(encoding="utf-8").splitlines() if line]
-                  assert len(rows) == 2, (split, lang, len(rows))
+                  assert len(rows) == expected_per_language[split], (split, lang, len(rows))
                   for row in rows:
                       assert {"audio_filepath", "duration", "text", "lang", "audio_sha256", "source_audio_sha256", "source_audio_hash_kind", "source_waveform_sha256", "exclusion_ledger_sha256"}.issubset(row)
                       assert row["source_audio_hash_kind"] in {"source_file_bytes", "normalized_16khz_waveform"}
@@ -186,4 +188,4 @@ jobs:
             --output-dir "$RUNNER_TEMP/sovereign-fleurs14/preflight-output" \
             --dry-run
       - name: Confirm ephemeral dataset/audio is not uploaded
-        run: echo "Train/dev preflight complete; --dry-run only; no model, optimizer, GPU training, audio, transcripts, or manifests uploaded."
+        run: echo "Scaled TRAIN/DEV staging preflight complete: 350 TRAIN + 70 DEV across 14 languages; --dry-run only; no model, optimizer, or GPU training."
