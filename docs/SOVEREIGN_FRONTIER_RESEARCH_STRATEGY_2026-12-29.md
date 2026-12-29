@@ -419,3 +419,19 @@ The one-time external comparison attempt [52518138479](https://github.com/Prakas
 ## Larger SraVaani INT8 replication — run 52519216815
 
 A separate CPU-only FLEURS workflow is now running 100 deterministic validation clips per language for Pravega beam+LM and the existing third-party SraVaani Sherpa-ONNX INT8 conversion. It uses 5,000 paired sentence-group bootstrap replicates and exports transcript audit text without audio. See [GitHub Actions run 52519216815](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52519216815). This isolates whether our earlier 30-clip result is stable; it does not evaluate the official gated SraVaani checkpoint or reproduce the publisher's nine-set comparison.
+
+## CPU frontier: IndicConformer-600M CTC/RNNT INT8 export (29 December 2026)
+
+A public MIT-tagged ONNX export (\`yashwork-byte/indic-conformer-600m-int8-onnx\`, revision \`9c590ef62f537c30de47df62e525539938549f13\`) completed a matched four-language FLEURS validation CPU comparison against Pravega. The ONNX encoder is dynamic INT8; the decoder heads are FP32. Exact 120-clip metrics:
+
+| Variant | Macro WER | Macro CER | Mean RTF | p50 latency |
+|---|---:|---:|---:|---:|
+| Pravega beam+LM | 20.75% | 6.81% | 0.232 | 2.66 s |
+| IndicConformer CTC | 19.53% | 6.78% | 0.081 | 0.93 s |
+| IndicConformer RNNT | 18.54% | 6.87% | 0.121 | 1.37 s |
+
+Paired sentence-group intervals for macro-WER improvement over Pravega are [-0.99, 3.16] pp for CTC and [-0.25, 4.33] pp for RNNT. Neither excludes zero. CTC is about 2.9x faster by mean RTF and has lower CER, but its Odia WER is worse than Pravega; RNNT is about 1.9x faster and has lower WER point estimates, with slightly higher macro CER. The result establishes a strong CPU candidate/Pareto trade-off, not a confirmed accuracy victory.
+
+Artifacts: [run 52516353699](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52516353699) and [rebase run 52515351774](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52515351774). The data is FLEURS read-speech DEV; no reliable speaker IDs, so no speaker-disjoint claim.
+
+Strategic implication: retain CTC and RNNT as separate candidate heads. Test a language-wise selector only if its improvements survive a speaker-disjoint multi-domain set. The model is promising for a CPU-first release, but must not be marketed as the best model until uncertainty and out-of-domain behaviour are addressed.
