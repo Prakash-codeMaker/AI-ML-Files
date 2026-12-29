@@ -155,7 +155,7 @@
         "source_url": "https://objectstore.e2enetworks.net/indicconformer/models/indicconformer_stt_multi_hybrid_rnnt_600m.nemo",
         "sha256": "5d33cd4c21b5ec60c51e292b9d8af065b67ad1e80135266a0546ec5c60148426",
         "bytes": 2519951360,
-        "inspection_run": 52554714253,
+        "inspection_run": 52555212679,
         "model_class": "nemo.collections.asr.models.hybrid_rnnt_ctc_bpe_models.EncDecHybridRNNTCTCBPEModel",
         "encoder": {
           "layers": 24,
@@ -191,8 +191,10 @@
           "te",
           "ur"
         ],
-        "verification": "archive and embedded config inspected; no tensors loaded, no inference or training; NeMo restore/forward compatibility still pending",
-        "report": "docs/SOVEREIGN_INDICCONFORMER_600M_CHECKPOINT_INSPECTION_2026-12-29.md"
+        "verification": "official .nemo archive successfully inspected; metadata artifact downloaded and verified; no tensors loaded, no inference or training; NeMo restore/forward compatibility still pending",
+        "report": "docs/SOVEREIGN_INDICCONFORMER_600M_CHECKPOINT_INSPECTION_2026-12-29.md",
+        "metadata_artifact_id": 18159141497,
+        "metadata_artifact_name": "sovereign-indicconformer-600m-metadata-inspection"
       }
     },
     {
