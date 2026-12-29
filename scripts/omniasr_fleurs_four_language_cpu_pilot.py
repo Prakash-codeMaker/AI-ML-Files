@@ -171,7 +171,7 @@ def inspect_linear_targets(model, torch) -> dict[str, Any]:
             rank for rank in ranks
             if rank <= svd_components and svd_components % rank == 0
         ]
-        layer_match = re.search(r"\\.layers\\.(\\d+)\\.", name)
+        layer_match = re.search(r"\.layers\.(\d+)\.", name)
         layer_index = int(layer_match.group(1)) if layer_match else None
         if layer_index is not None:
             layer_indices.add(layer_index)
