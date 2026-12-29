@@ -87,7 +87,7 @@ class Fleurs14ContractTests(unittest.TestCase):
             "schema_version": "1.0",
             "dataset_id": DATASET_ID,
             "dataset_revision": DATASET_REVISION,
-            "validation_exposed_audio_sha256_by_language": {"as": [digest]},
+            "validation_exposed_audio_hashes_by_language": {"as": [digest]},
             "publisher_test_exposed_audio_sha256_by_language": {"or": ["b" * 64]},
         }
         with tempfile.TemporaryDirectory() as tmp:
@@ -98,18 +98,27 @@ class Fleurs14ContractTests(unittest.TestCase):
         self.assertEqual(validation["as"], {digest})
         self.assertEqual(publisher_test["or"], {"b" * 64})
 
+    def test_legacy_waveform_hash_is_also_excluded(self):
+        waveform_hash = "9" * 64
+        self.assertEqual(
+            is_excluded_source_audio(
+                "8" * 64, waveform_hash, {waveform_hash}, set()
+            ),
+            "previous_validation",
+        )
+
     def test_validation_and_publisher_test_hashes_are_both_excluded(self):
         validation_hash = "c" * 64
         test_hash = "d" * 64
         self.assertEqual(
-            is_excluded_source_audio(validation_hash, {validation_hash}, {test_hash}),
+            is_excluded_source_audio(validation_hash, "f" * 64, {validation_hash}, {test_hash}),
             "previous_validation",
         )
         self.assertEqual(
-            is_excluded_source_audio(test_hash, {validation_hash}, {test_hash}),
+            is_excluded_source_audio(test_hash, "f" * 64, {validation_hash}, {test_hash}),
             "publisher_test",
         )
-        self.assertIsNone(is_excluded_source_audio("e" * 64, {validation_hash}, {test_hash}))
+        self.assertIsNone(is_excluded_source_audio("e" * 64, "f" * 64, {validation_hash}, {test_hash}))
 
 
 if __name__ == "__main__":
