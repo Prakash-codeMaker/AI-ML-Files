@@ -81,6 +81,17 @@ python sovereign_fast/transcribe.py recording.wav --language Assamese --mode ind
 
 The mode is opt-in and is not yet accuracy- or memory-benchmarked against the 600M CTC/RNNT export. The matched FLEURS CPU workflow is configured separately; promotion depends on measured WER/CER, cold-start, RSS/peak memory and RTF. Preserve the upstream AI4Bharat attribution required by CC BY 4.0.
 
+
+## Speaker-clustered natural speech: IndicContextEval
+
+A speaker-balanced evaluation of 228 segments from 79 speakers across Bengali, Hindi and Odia found IndicConformer INT8 RNNT at **17.06% macro native WER**, versus 18.30% for Pravega beam+LM. The paired speaker-cluster bootstrap estimates a +1.26 pp improvement (95% CI +0.42 to +2.08 pp). The gain is supported in Bengali and Hindi; Odia did not improve, and Assamese is not in this dataset. IndicConformer CTC had the best CER and lower latency, but its macro-WER interval crosses zero. SraVaani Q8_0 was faster but materially worse in native WER/CER. See the [speaker-clustered report](docs/SOVEREIGN_INDICCONTEXTEVAL_SPEAKER_CLUSTERED_RESULTS_2026-12-29.md).
+
+The CPU CLI now exposes an explicit, experimental `indiccontext-preview` mode: RNNT for Bengali/Hindi and Pravega beam fallback for Assamese/Odia. It does **not** change the default route. The parser, tests and CLI workflow are aligned; the model-free CLI checks passed in [Actions run 52553595932](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52553595932).
+
+## First four-language CPU student training pilot
+
+The first Whisper-Tiny CPU fine-tuning smoke test reduced macro WER from 120.90% to 99.23% and macro CER from 140.46% to 86.42% on 64 previously unexposed DEV clips. That is a useful training-pipeline milestone, but the final WER remains unusable for practical transcription. The checkpoint stays **experimental and not routeable**. See the [full Whisper-Tiny pilot report](docs/SOVEREIGN_WHISPER_TINY_FOUR_LANGUAGE_CPU_PILOT_2026-12-29.md) and [training run 52530861487](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52530861487).
+
 ## Important limits
 This is a development validation experiment, not a final leaderboard. FLEURS test remains untouched. Pravega's model card states its beam-LM fusion weights were tuned on the FLEURS validation set; therefore beam+LM results on this split are development evidence, not an independent final estimate. A frozen evaluation on untouched test data is still required.
 Bootstrap intervals resample speaker clusters within language when the pinned data supplies speaker IDs, and otherwise resample clips. Router cross-validation holds speakers out between folds when IDs are available, with an explicit clip-level fallback otherwise.
