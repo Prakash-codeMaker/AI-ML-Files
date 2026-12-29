@@ -756,12 +756,13 @@
         "model_id": "gemini-3.5-transcribe",
         "api": "Google GenAI GenerateContent API",
         "sdk": "google-genai>=3.8.0,<4",
-        "auth": "Google Cloud Application Default Credentials",
+        "auth": "Google Cloud API key (GOOGLE_API_KEY or GEMINI_API_KEY) for testing, or Application Default Credentials with GOOGLE_CLOUD_PROJECT and optional GOOGLE_CLOUD_LOCATION",
         "required_environment_variables": [
-          "GOOGLE_CLOUD_PROJECT"
+          "GOOGLE_API_KEY or GOOGLE_CLOUD_PROJECT"
         ],
         "optional_environment_variables": {
-          "GOOGLE_CLOUD_LOCATION": "global"
+          "GOOGLE_CLOUD_PROJECT": "Required for standard project-bound API key or ADC; optional for express-mode key",
+          "GOOGLE_CLOUD_LOCATION": "global by default"
         },
         "mode": "VERBATIM",
         "language_codes": {
@@ -772,13 +773,22 @@
         },
         "file_handling": "selected short FLEURS clips sent as inline audio bytes; no Files API upload",
         "explicit_opt_in_flag": "--allow-gemini-api",
-        "requests_send_audio_to_provider": true
+        "requests_send_audio_to_provider": true,
+        "billing_estimate": {
+          "measured_audio_minutes": 23.925,
+          "sample": "Pinned FLEURS sample: 120 clips, 30 each across Assamese/Bengali/Hindi/Odia; measured from existing metrics artifact",
+          "current_published_blended_price_usd_per_audio_minute": 0.0051,
+          "estimated_total_usd": 0.1220175,
+          "checked_on": "2026-12-29",
+          "source": "https://cloud.google.com/model-garden/pricing",
+          "caveat": "Estimate from published blended rate; actual billing may differ due token consumption, taxes, currency conversion, discounts or pricing changes."
+        }
       },
       "source_urls": [
         "https://docs.cloud.google.com/gemini/platform/models/gemini/3-5-transcribe",
         "https://deepmind.google/models/model-cards/gemini-3-5-transcribe/"
       ],
-      "next_action": "After Google Cloud project and ADC are configured and external API opt-in is passed, compare on the exact deterministic FLEURS validation clips as Pravega; report readiness labels, latency, paired sentence-group intervals and dated provider alias."
+      "next_action": "The runner accepts GOOGLE_API_KEY/GEMINI_API_KEY (key-based test) or GOOGLE_CLOUD_PROJECT plus ADC. A manual GitHub Actions job is prepared to use GOOGLE_API_KEY repository secret after explicit run_gemini_external_api=true opt-in; compare identical FLEURS clips and record actual billing/metrics."
     }
   ],
   "required_protocol": [
