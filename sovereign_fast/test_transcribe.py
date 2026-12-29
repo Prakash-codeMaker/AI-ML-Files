@@ -408,7 +408,7 @@ class IndicConformer120MTests(unittest.TestCase):
                 target = root / filename
                 target.parent.mkdir(parents=True, exist_ok=True)
                 if filename.endswith("vocab.json"):
-                    target.write_text(json.dumps(["▁hi", "nam", "▁or", "iya"]), encoding="utf-8")
+                    target.write_text(json.dumps(["▁hi", "▁nam", "▁or", "▁iya"]), encoding="utf-8")
                 else:
                     target.write_bytes(b"onnx-test-placeholder")
                 calls.append(("download", filename))
