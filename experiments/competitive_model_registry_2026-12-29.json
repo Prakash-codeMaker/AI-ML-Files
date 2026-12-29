@@ -1107,7 +1107,7 @@
         },
         "interpretation": "Both heads have better four-language macro WER point estimates than Pravega with 1.9-2.9x lower mean RTF on this sample, but paired intervals cross zero. CTC has lower CER than Pravega; RNNT has slightly higher macro CER. Odia is a CTC weak spot; RNNT improves it. Not a statistically decisive universal winner."
       },
-      "next_action": "Main FLEURS matched screen is promising and the tiny natural-speech screen favours CTC on aggregate. Confirm on IndicContextEval multi-speaker recordings and independent conversational sources before any model promotion. Do not fit language routing or fine-tune from this 41-segment sample.",
+      "next_action": "Replicate on at least 10-20 independent source recordings per language and an independent spontaneous/call-center dataset, and add an Odia conversation dataset before claiming broad conversational superiority.",
       "implemented_adapter": {
         "benchmark_runner": "experiments/run_fleurs_validation_four_language.py",
         "local_cpu_cli": "sovereign_fast/transcribe.py",
@@ -1242,6 +1242,76 @@
           "pravega_beam": 0.2529
         },
         "interpretation": "CTC leads the point estimates; RNNT has better Bengali/Hindi WER but worse Odia. One recording per language, no confidence intervals. Treat as preliminary conversational evidence."
+      },
+      "observed_humyn_multispeaker": {
+        "workflow_run": 52527909740,
+        "dataset": "humyn-labs/Indic-High-Fidelity-MultiSpeaker-ASR",
+        "revision": "2e4879d569bd57f675c227a41fecf4a2e56f467c",
+        "split": "single publisher train split; diagnostic evaluation only",
+        "license": "CC-BY-4.0",
+        "sample_count_per_language": 20,
+        "target_languages": [
+          "Assamese",
+          "Bengali",
+          "Hindi"
+        ],
+        "recordings_per_language": 2,
+        "total_recordings_selected": 6,
+        "bootstrap_clusters": "source recordings within language",
+        "bootstrap_replicates": 5000,
+        "macro_WER_percent": {
+          "pravega_beam": 37.3398,
+          "indicconformer_ctc": 37.04,
+          "indicconformer_rnnt": 35.9637
+        },
+        "macro_CER_percent": {
+          "pravega_beam": 30.0721,
+          "indicconformer_ctc": 29.6871,
+          "indicconformer_rnnt": 30.1025
+        },
+        "micro_WER_percent": {
+          "pravega_beam": 37.6623,
+          "indicconformer_ctc": 37.1985,
+          "indicconformer_rnnt": 36.1781
+        },
+        "micro_CER_percent": {
+          "pravega_beam": 31.3157,
+          "indicconformer_ctc": 30.8321,
+          "indicconformer_rnnt": 31.1656
+        },
+        "mean_RTF": {
+          "pravega_beam": 0.1804,
+          "indicconformer_ctc": 0.1095,
+          "indicconformer_rnnt": 0.1291
+        },
+        "median_latency_seconds": {
+          "pravega_beam": 0.9974,
+          "indicconformer_ctc": 0.6774,
+          "indicconformer_rnnt": 0.7459
+        },
+        "paired_macro_WER_improvement_vs_pravega_pp": {
+          "ctc": {
+            "point": 0.2998,
+            "ci95": [
+              -0.6953,
+              1.7865
+            ]
+          },
+          "rnnt": {
+            "point": 1.3761,
+            "ci95": [
+              0.0659,
+              3.3461
+            ]
+          }
+        },
+        "caveats": [
+          "No Odia examples; natural track is three languages only.",
+          "Only two source recordings per language and the publisher exposes a single train split; not speaker-disjoint or publisher-held-out.",
+          "Recording-cluster bootstrap intervals are coarse.",
+          "No model promotion or automatic language router should be based on this run alone."
+        ],
+        "interpretation": "RNNT is the current quality-first point estimate on this sample with a recording-cluster interval just favouring RNNT; CTC is fastest and best CER. Retain both CPU options; no default route change."
       }
     },
     {
@@ -1474,6 +1544,72 @@
         "uncertainty": "descriptive, one recording per language; not speaker-disjoint"
       },
       "next_action": "Retain as current local CPU baseline while expanding recording-disjoint conversational data; do not infer streaming performance from this beam+LM batch result."
+    },
+    {
+      "id": "indicconformer-120m-ctc-onnx-per-language",
+      "model_ids": [
+        "sulabhkatiyar/indicconformer-120m-onnx"
+      ],
+      "family": "IndicConformer 120M per-language CTC ONNX exports",
+      "role": [
+        "lightweight_cpu_challenger",
+        "per_language_asr_candidate",
+        "low_memory_release_reference"
+      ],
+      "architecture": "AI4Bharat IndicConformer hybrid CTC/RNNT models exported to independent per-language CTC-only ONNX models.",
+      "parameters": "~120M per language",
+      "coverage": {
+        "languages": 12,
+        "detail": "Assamese (as), Bengali (bn), Gujarati (gu), Hindi (hi), Kannada (kn), Malayalam (ml), Marathi (mr), Odia (or), Punjabi (pa), Tamil (ta), Telugu (te), Urdu (ur)."
+      },
+      "outputs": [
+        "native_script_ctc"
+      ],
+      "capabilities": [
+        "onnxruntime",
+        "cpu",
+        "per_language_weights",
+        "ctc",
+        "native_script"
+      ],
+      "license": {
+        "declared": "CC-BY-4.0",
+        "category": "attribution",
+        "access": "Public Hugging Face repository; files are one model.onnx (~470MB) and vocab.json per language.",
+        "project_decision": "Eligible as a separately identified CPU challenger with CC-BY attribution and provenance to AI4Bharat; no original .nemo weights are accessed."
+      },
+      "pinned_revision": "16f1697d0631c9bb88e371fca24577efe0aa8617",
+      "source_urls": [
+        "https://huggingface.co/sulabhkatiyar/indicconformer-120m-onnx",
+        "https://huggingface.co/sulabhkatiyar/indicconformer-120m-onnx/commit/16f1697d0631c9bb88e371fca24577efe0aa8617"
+      ],
+      "publisher_claims": {
+        "status": "publisher_model_card_not_independently_reproduced",
+        "model_parameters_per_language": 120,
+        "onnx_file_size_mb_approx": 470,
+        "device": "ONNX Runtime supports CPU; SOVEREIGN forces CPUExecutionProvider",
+        "preprocessor": "NeMo-compatible log-mel: preemphasis 0.97; n_fft 512; hop 160; win 400; 80 mel bins; Slaney norm; power 2; log(mel+2^-24); per-feature mean/std ddof=1",
+        "blank_id": "len(vocab)",
+        "subsampling_factor_approx": 4,
+        "outputs": "float32 CTC logits [B,T,V+1]"
+      },
+      "implementation": {
+        "status": "research adapter to be added next; not yet benchmarked",
+        "cli_mode": "indicconformer-120m",
+        "required_optional_packages": [
+          "librosa",
+          "onnxruntime",
+          "huggingface_hub"
+        ],
+        "languages": [
+          "as",
+          "bn",
+          "hi",
+          "or"
+        ],
+        "model_loading": "lazy per-language ONNX session, release previous session on language switch to cap resident memory"
+      },
+      "next_action": "Implement a pinned lazy-loading CPU adapter and exact NeMo preprocessor, then evaluate against Pravega and IndicConformer-600M on the same audio hashes. Measure RSS, cold-start, model download size, RTF and latency. Do not assume 120M has better accuracy or lower resident memory until measured."
     }
   ],
   "required_protocol": [
