@@ -71,6 +71,44 @@ class HumynMultiSpeakerNaturalBenchmarkTests(unittest.TestCase):
                 "hindi": {"Hindi_1.wav": [], "Hindi_2.wav": []},
             }, sample_count=2, seed=1)
 
+    def test_balanced_sampler_discards_recordings_without_two_local_speakers(self):
+        candidates = {}
+        for language in TARGET_LANGUAGES:
+            candidates[language] = {
+                "one_speaker.wav": [
+                    {
+                        "language": language,
+                        "recording_id": "one_speaker.wav",
+                        "speaker_local": "Speaker 1",
+                        "audio": np.zeros(1600, dtype=np.float32),
+                        "audio_seconds": 0.1,
+                        "reference": "single speaker",
+                    }
+                    for _ in range(5)
+                ],
+            }
+            for recording in ("recording_1.wav", "recording_2.wav"):
+                candidates[language][recording] = [
+                    {
+                        "language": language,
+                        "recording_id": recording,
+                        "speaker_local": f"Speaker {i % 2 + 1}",
+                        "audio": np.zeros(1600, dtype=np.float32),
+                        "audio_seconds": 0.1,
+                        "reference": f"utterance {i}",
+                    }
+                    for i in range(6)
+                ]
+        selected, diagnostics = balanced_recording_sample(candidates, 4, 17)
+        for language in TARGET_LANGUAGES:
+            self.assertEqual(len(selected[language]), 4)
+            self.assertNotIn(
+                "one_speaker.wav",
+                {item["recording_id"] for item in selected[language]},
+            )
+            self.assertEqual(diagnostics[language]["available_two_speaker_recordings"], 2)
+            self.assertEqual(diagnostics[language]["selected_recording_count"], 2)
+
     def test_balanced_sampler_round_robins_across_recordings(self):
         candidates = {}
         for language in TARGET_LANGUAGES:
