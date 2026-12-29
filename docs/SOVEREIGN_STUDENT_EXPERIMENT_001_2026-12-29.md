@@ -1,10 +1,10 @@
 # SOVEREIGN Student Experiment 001 — Matched S0/S1/S2 Ablation
 
-**Status:** Experiment runner and tests implemented. No model training has been launched because the rights-checked speaker-disjoint dataset export and pinned student checkpoint are not yet available.
+**Status:** Generic Hugging Face CTC compatibility ablation only. It is not the final SOVEREIGN architecture or the main competitive model path. No training has launched because the speaker-disjoint data export and selected, legally usable checkpoint are not available. See the [North Star competitive programme](SOVEREIGN_NORTH_STAR_COMPETITIVE_PROGRAMME_2026-12-29.md).
 
 ## Research question
 
-Does adding accepted multi-teacher sequence targets improve a student CTC model over supervised-only training, and does confidence weighting improve over treating all accepted targets equally?
+Within a compatible generic CTC baseline, does adding accepted multi-teacher sequence targets improve supervised training, and does confidence weighting improve over treating all accepted targets equally? This result is one ablation input to the broader search, not proof that CTC is the winning architecture.
 
 ## Three matched arms
 
@@ -96,3 +96,8 @@ Interpretation:
 - The compatible CTC student model and immutable 40-character model revision must be selected and pinned.
 
 No training metrics are claimed by this specification. The new tests validate orchestration, provenance checks, path/hash integrity, matched run arguments and paired metric calculations; they do not establish ASR quality.
+
+
+## Position in the competitive programme
+
+This experiment must not lock SOVEREIGN into the current generic `AutoModelForCTC` interface. The competitive search also includes multilingual hybrid CTC+RNNT/TDT Conformer systems and FastConformer encoder-decoder systems with language/script control. Select a legally usable backbone only after the same-audio, speaker-disjoint baseline sweep. Reuse this S0/S1/S2 protocol only where the selected model architecture and trainer support a fair matched ablation.
