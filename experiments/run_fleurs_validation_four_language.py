@@ -691,12 +691,13 @@ def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, 
 
     scored = {model: [] for model in models}
     model_load_seconds = defaultdict(dict)
+    model_runtime_details = {}
     prediction_path = output_dir / "prediction_metrics.jsonl"
     handle = prediction_path.open("w", encoding="utf-8")
     try:
         for name in models:
             if name in {"omniasr_ctc_300m_v2", "whisper_large_v3_turbo", "vakya_hima_asr", "gemini_transcribe_1",
-                        "indicconformer_int8_ctc", "indicconformer_int8_rnnt"}:
+                        "indicconformer_int8_ctc", "indicconformer_int8_rnnt", "sravaani15_gguf_q8"}:
                 started = time.perf_counter()
                 if name == "omniasr_ctc_300m_v2":
                     model_pack = _load_omniasr(offline)
@@ -706,9 +707,20 @@ def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, 
                     model_pack = _load_vakya(offline)
                 elif name in {"indicconformer_int8_ctc", "indicconformer_int8_rnnt"}:
                     model_pack = _load_indicconformer_int8(offline)
+                elif name == "sravaani15_gguf_q8":
+                    model_pack = _load_sravaani15_gguf(offline, threads)
                 else:
                     model_pack = _load_gemini()
                 model_load_seconds[name]["all_languages"] = time.perf_counter() - started
+                if name == "sravaani15_gguf_q8":
+                    model_runtime_details[name] = {
+                        "model_path": model_pack["model_path"],
+                        "model_file_sha256": model_pack["model_sha256"],
+                        "backend": model_pack["backend"],
+                        "transcribe_cpp_version": model_pack["library_version"],
+                        "transcribe_cpp_commit": model_pack["library_commit"],
+                        "threads": threads,
+                    }
                 for language, items in samples.items():
                     if name == "whisper_large_v3_turbo" and language not in WHISPER_LANGUAGE_PROMPTS:
                         continue
@@ -727,6 +739,10 @@ def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, 
                             decoding = "ctc" if name.endswith("_ctc") else "rnnt"
                             hypothesis, elapsed = _transcribe_indicconformer_int8(
                                 model_pack, item["audio"], language, decoding,
+                            )
+                        elif name == "sravaani15_gguf_q8":
+                            hypothesis, elapsed = _transcribe_sravaani15_gguf(
+                                model_pack, item["audio"],
                             )
                         else:
                             hypothesis, elapsed = _transcribe_gemini(
@@ -748,6 +764,9 @@ def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, 
                             "reference": item["reference"], "hypothesis": hypothesis, **counts,
                             "latency_seconds": elapsed, "audio_seconds": item["audio_seconds"],
                         }) + "\n")
+                if name == "sravaani15_gguf_q8":
+                    model_pack["session"].close()
+                    model_pack["model"].close()
                 del model_pack
                 continue
 
@@ -812,9 +831,22 @@ def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, 
             "gemini_transcribe_1": MODEL_GEMINI_ID + " (provider-managed API alias; no downloadable revision)",
             "indicconformer_int8_ctc": MODEL_INDICCONFORMER_REVISION,
             "indicconformer_int8_rnnt": MODEL_INDICCONFORMER_REVISION,
+            "sravaani15_gguf_q8": MODEL_SRAVAANI15_GGUF_REVISION,
         },
         "models": models, "metrics": metrics,
+        "model_runtime_details": model_runtime_details,
         "model_source_details": {
+            "sravaani15_gguf_q8": {
+                "repo_id": MODEL_SRAVAANI15_GGUF_ID,
+                "revision": MODEL_SRAVAANI15_GGUF_REVISION,
+                "filename": MODEL_SRAVAANI15_GGUF_FILE,
+                "quantization": "GGUF Q8_0",
+                "source_model": "ARTPARK-IISc/SraVaani-1.5",
+                "license_metadata": "MIT metadata on the public conversion and official source; preserve ARTPARK-IISc attribution",
+                "language_detection": "automatic; no per-clip language argument",
+                "tested_target_languages": sorted(SRAVAANI15_GGUF_TARGET_LANGUAGE_CODES),
+                "model_file_sha256": model_runtime_details.get("sravaani15_gguf_q8", {}).get("model_file_sha256"),
+            } if "sravaani15_gguf_q8" in models else None,
             "sravaani_int8": {
                 "repo_id": "blackorbs/sravaani-1.5-sherpa-onnx",
                 "revision": SRAVAANI_REV,
@@ -856,6 +888,20 @@ def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, 
             } if "gemini_transcribe_1" in models else None,
         },
         "model_language_coverage": {
+            "sravaani15_gguf_q8": {
+                "scheduled_language_codes_declared_by_conversion": list(
+                    SRAVAANI15_GGUF_SCHEDULED_LANGUAGE_CODES
+                ),
+                "tested_target_languages": sorted(SRAVAANI15_GGUF_TARGET_LANGUAGE_CODES),
+                "tested_target_language_codes": SRAVAANI15_GGUF_TARGET_LANGUAGE_CODES,
+                "coverage_complete": True,
+                "language_detection": "automatic",
+                "limitations_from_conversion_card": [
+                    "punctuation and capitalization are not emitted",
+                    "Urdu and Kashmiri may be rendered in Devanagari in this port",
+                    "longer audio may use local attention and differ from the original implementation",
+                ],
+            } if "sravaani15_gguf_q8" in models else None,
             "sravaani_int8": {
                 "supported_languages": sorted(SRAVAANI_LANGUAGES),
                 "tested_target_languages": sorted(
