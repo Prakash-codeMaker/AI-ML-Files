@@ -12,6 +12,7 @@ import hashlib
 import io
 import json
 import math
+import os
 import random
 import statistics
 import sys
@@ -38,6 +39,19 @@ MODEL_OMNI_ID = "hf-audio/omniasr-ctc-300m-v2"
 MODEL_OMNI_REVISION = "fb9c4942543c9f3dbfa09df7d448618dd47cd1b5"
 MODEL_WHISPER_ID = "openai/whisper-large-v3-turbo"
 MODEL_WHISPER_REVISION = "41f01f3fe87f28c78e2fbf8b568835947dd65ed9"
+MODEL_GEMINI_ID = "gemini-transcribe-1"
+GEMINI_LANGUAGE_CODES = {
+    "assamese": "as-IN",
+    "bengali": "bn-IN",
+    "hindi": "hi-IN",
+    "odia": "or-IN",
+}
+GEMINI_LANGUAGE_READINESS = {
+    "assamese": "experimental",
+    "bengali": "experimental",
+    "hindi": "supported",
+    "odia": "experimental",
+}
 MODEL_VAKYA_ID = "ashishkblink/vakya-asr"
 MODEL_VAKYA_REVISION = "3841cd6e8b38a7f1866a4be6bb5e5baa6ccbf2e0"
 VAKYA_LANGUAGE_CODES = {
@@ -64,7 +78,7 @@ LANGUAGES = {
 }
 MODEL_NAMES = (
     "pravega_beam", "sravaani_int8", "omniasr_ctc_300m_v2",
-    "whisper_large_v3_turbo", "vakya_hima_asr",
+    "whisper_large_v3_turbo", "vakya_hima_asr", "gemini_transcribe_1",
 )
 DEFAULT_MODEL_NAMES = (
     "pravega_beam", "sravaani_int8", "omniasr_ctc_300m_v2",
@@ -387,6 +401,60 @@ def _transcribe_whisper(model_pack, audio, language: str):
     return str(text), time.perf_counter() - started
 
 
+def _load_gemini():
+    """Create an explicitly opted-in Gemini API client; this is not an open model."""
+    api_key = os.environ.get("GEMINI_API_KEY")
+    if not api_key:
+        raise RuntimeError("Set GEMINI_API_KEY after enabling the paid external API benchmark.")
+    try:
+        from google import genai
+        from google.genai import types
+    except ImportError as exc:
+        raise RuntimeError(
+            "Install the optional dependency with: pip install -r experiments/requirements-gemini-api.txt"
+        ) from exc
+    return genai.Client(api_key=api_key), types
+
+
+def _transcribe_gemini(model_pack, audio, language: str):
+    """Run verbatim, language-hinted batch transcription on one public FLEURS clip."""
+    if language not in GEMINI_LANGUAGE_CODES:
+        raise ValueError(f"Gemini Transcribe 1 does not list support for {language}")
+    import soundfile
+    client, types = model_pack
+    wav_buffer = io.BytesIO()
+    soundfile.write(wav_buffer, audio, SAMPLE_RATE, format="WAV", subtype="PCM_16")
+    config = types.GenerateContentConfig(
+        audio_transcription_config=types.AudioTranscriptionConfig(
+            mode="VERBATIM",
+            language_codes=[GEMINI_LANGUAGE_CODES[language]],
+        ),
+    )
+    started = time.perf_counter()
+    response = client.models.generate_content(
+        model=MODEL_GEMINI_ID,
+        contents=[types.Part.from_bytes(data=wav_buffer.getvalue(), mime_type="audio/wav")],
+        config=config,
+    )
+    hypothesis = str(getattr(response, "text", "") or "").strip()
+    if not hypothesis:
+        parts = getattr(response, "parts", []) or []
+        recovered = []
+        for part in parts:
+            text = getattr(part, "text", None)
+            if text:
+                recovered.append(str(text))
+                continue
+            audio_transcription = getattr(part, "audio_transcription", None)
+            text = getattr(audio_transcription, "text", None) if audio_transcription else None
+            if text:
+                recovered.append(str(text))
+        hypothesis = " ".join(recovered).strip()
+    if not hypothesis:
+        raise RuntimeError("Gemini Transcribe 1 returned an empty transcript")
+    return hypothesis, time.perf_counter() - started
+
+
 def _load_vakya(offline: bool):
     """Load the pinned Hima/Vakya ASR checkpoint; caller must review Gemma terms."""
     import torch
@@ -422,9 +490,16 @@ def _transcribe_vakya(model, audio, language: str):
 
 def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, *, sample_count, seed,
                   threads=4, offline=False, bootstrap_replicates=2000,
-                  allow_gemma_derived_vakya=False):
+                  allow_gemma_derived_vakya=False, allow_gemini_api=False):
     if not models or len(set(models)) != len(models) or set(models) - set(MODEL_NAMES):
         raise ValueError("models must be a unique non-empty subset of MODEL_NAMES")
+    if "gemini_transcribe_1" in models and not allow_gemini_api:
+        raise ValueError(
+            "Gemini Transcribe 1 is a paid external API, not an open/downloadable model. "
+            "Review API billing and data-handling terms, then pass --allow-gemini-api explicitly."
+        )
+    if "gemini_transcribe_1" in models and not os.environ.get("GEMINI_API_KEY"):
+        raise ValueError("GEMINI_API_KEY is required for Gemini Transcribe 1 benchmarking")
     if "vakya_hima_asr" in models and not allow_gemma_derived_vakya:
         raise ValueError(
             "Vakya/Hima includes a Gemma 3 270M model derivative. Review Google Gemma Terms "
@@ -474,14 +549,16 @@ def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, 
     handle = prediction_path.open("w", encoding="utf-8")
     try:
         for name in models:
-            if name in {"omniasr_ctc_300m_v2", "whisper_large_v3_turbo", "vakya_hima_asr"}:
+            if name in {"omniasr_ctc_300m_v2", "whisper_large_v3_turbo", "vakya_hima_asr", "gemini_transcribe_1"}:
                 started = time.perf_counter()
                 if name == "omniasr_ctc_300m_v2":
                     model_pack = _load_omniasr(offline)
                 elif name == "whisper_large_v3_turbo":
                     model_pack = _load_whisper(offline)
-                else:
+                elif name == "vakya_hima_asr":
                     model_pack = _load_vakya(offline)
+                else:
+                    model_pack = _load_gemini()
                 model_load_seconds[name]["all_languages"] = time.perf_counter() - started
                 for language, items in samples.items():
                     if name == "whisper_large_v3_turbo" and language not in WHISPER_LANGUAGE_PROMPTS:
@@ -493,8 +570,12 @@ def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, 
                             hypothesis, elapsed = _transcribe_whisper(
                                 model_pack, item["audio"], language,
                             )
-                        else:
+                        elif name == "vakya_hima_asr":
                             hypothesis, elapsed = _transcribe_vakya(
+                                model_pack, item["audio"], language,
+                            )
+                        else:
+                            hypothesis, elapsed = _transcribe_gemini(
                                 model_pack, item["audio"], language,
                             )
                         counts = score_pair(item["reference"], hypothesis)
@@ -509,7 +590,8 @@ def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, 
                         handle.write(json.dumps({
                             "model": name, "language": language,
                             "sentence_group_id": item["sentence_group_id"],
-                            "audio_sha256": item["audio_sha256"], **counts,
+                            "audio_sha256": item["audio_sha256"],
+                            "reference": item["reference"], "hypothesis": hypothesis, **counts,
                             "latency_seconds": elapsed, "audio_seconds": item["audio_seconds"],
                         }) + "\n")
                 del model_pack
@@ -541,7 +623,8 @@ def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, 
                         handle.write(json.dumps({
                             "model": name, "language": language,
                             "sentence_group_id": item["sentence_group_id"],
-                            "audio_sha256": item["audio_sha256"], **counts,
+                            "audio_sha256": item["audio_sha256"],
+                            "reference": item["reference"], "hypothesis": hypothesis, **counts,
                             "latency_seconds": elapsed, "audio_seconds": item["audio_seconds"],
                         }) + "\n")
                 finally:
@@ -572,6 +655,7 @@ def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, 
             "omniasr_ctc_300m_v2": MODEL_OMNI_REVISION,
             "whisper_large_v3_turbo": MODEL_WHISPER_REVISION,
             "vakya_hima_asr": MODEL_VAKYA_REVISION,
+            "gemini_transcribe_1": MODEL_GEMINI_ID + " (provider-managed API alias; no downloadable revision)",
         },
         "models": models, "metrics": metrics,
         "terms_review": {
@@ -581,7 +665,23 @@ def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, 
             ),
             "notice": VAKYA_LICENSE_NOTICE if "vakya_hima_asr" in models else None,
         },
+        "external_api_disclosure": {
+            "gemini_transcribe_1": {
+                "selected": "gemini_transcribe_1" in models,
+                "model_id": MODEL_GEMINI_ID,
+                "paid_external_api": True,
+                "requires_user_api_key": True,
+                "open_weights": False,
+                "mode": "VERBATIM",
+                "audio_sent_to_google": "only when explicitly selected and --allow-gemini-api is passed",
+            } if "gemini_transcribe_1" in models else None,
+        },
         "model_language_coverage": {
+            "gemini_transcribe_1": {
+                "supported_languages": sorted(GEMINI_LANGUAGE_CODES),
+                "language_codes": GEMINI_LANGUAGE_CODES,
+                "publisher_readiness": GEMINI_LANGUAGE_READINESS,
+            } if "gemini_transcribe_1" in models else None,
             "whisper_large_v3_turbo": {
                 "supported_languages": sorted(WHISPER_LANGUAGE_PROMPTS),
                 "unsupported_languages": list(WHISPER_UNSUPPORTED_LANGUAGES),
@@ -620,6 +720,10 @@ def main() -> int:
         "--allow-gemma-derived-vakya", action="store_true",
         help="Operator attests that the current Gemma Terms and model NOTICE have been reviewed; required to load Vakya/Hima.",
     )
+    parser.add_argument(
+        "--allow-gemini-api", action="store_true",
+        help="Explicitly authorizes paid Google API requests for the public FLEURS clips; requires GEMINI_API_KEY.",
+    )
     parser.add_argument("--sample-count-per-language", type=int, default=30)
     parser.add_argument("--seed", type=int, default=20261229)
     parser.add_argument("--threads", type=int, default=4)
@@ -633,6 +737,7 @@ def main() -> int:
         threads=args.threads, offline=args.offline,
         bootstrap_replicates=args.bootstrap_replicates,
         allow_gemma_derived_vakya=args.allow_gemma_derived_vakya,
+        allow_gemini_api=args.allow_gemini_api,
     )
     result["dataset"]["publisher_rows_seen"] = publisher_rows_seen
     (args.out_dir / "summary.json").write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
