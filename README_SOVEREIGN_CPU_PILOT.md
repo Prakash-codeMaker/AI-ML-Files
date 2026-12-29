@@ -47,6 +47,12 @@ A public community GGUF Q8_0 conversion of SraVaani 1.5 was tested on the same 1
 
 The WER point estimate is effectively tied (paired 95% sentence-group CI for improvement: [-1.64,+1.83] pp), but GGUF is ~2.14× faster by mean RTF and ~2.18× faster by median latency. Its CER is materially worse in every tested language, so keep it as a compact latency-first option, not an accuracy default. It is a community conversion, distinct from the gated official checkpoint and the Sherpa INT8 export. Full report: [SraVaani GGUF Q8 CPU results](docs/SOVEREIGN_SRAVAANI15_GGUF_Q8_CPU_RESULTS_2026-12-29.md).
 
+## New evidence: natural speech and 100-clip Sherpa replication
+
+The 100-clip-per-language FLEURS replication found that the third-party SraVaani Sherpa INT8 conversion is about 2.13× faster than Pravega, but **3.88 WER points worse** on the matched Bengali/Hindi overlap (95% sentence-group CI for Pravega minus SraVaani: [-6.03,-1.93]). It should remain a latency baseline, not an accuracy teacher. This result applies only to the third-party Sherpa INT8 conversion, not official SraVaani 1.5 weights or the Q8_0 GGUF conversion. [Full replication report](docs/SOVEREIGN_SRAVAANI15_SHERPA_INT8_100_CLIP_REPLICATION_2026-12-29.md).
+
+A separate 41-segment natural conversational pilot (one source recording per language) found IndicConformer CTC at 55.80% macro WER / 40.52% CER versus Pravega at 63.44% / 51.98%. This is descriptive only: no independent speaker/recording split exists, and the sample is too small to represent real-world Indic conversational speech. Latin-script-containing segments remain difficult for all models. [Full natural-speech report](docs/SOVEREIGN_NATURAL_INDIC_CONVERSATIONAL_PILOT_2026-12-29.md).
+
 ## Important limits
 This is a development validation experiment, not a final leaderboard. FLEURS test remains untouched. Pravega's model card states its beam-LM fusion weights were tuned on the FLEURS validation set; therefore beam+LM results on this split are development evidence, not an independent final estimate. A frozen evaluation on untouched test data is still required.
 Bootstrap intervals resample speaker clusters within language when the pinned data supplies speaker IDs, and otherwise resample clips. Router cross-validation holds speakers out between folds when IDs are available, with an explicit clip-level fallback otherwise.
