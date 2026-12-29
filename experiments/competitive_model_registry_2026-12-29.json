@@ -2955,7 +2955,7 @@
       "synthetic_ci_status": "success",
       "manual_locked_workflow": ".github/workflows/sovereign-indic-diarbench-locked-evaluation.yml",
       "manual_confirmation_input": "RUN_ONCE",
-      "latest_evaluator_code_commit": "9262eab9c605a1ff4e602f844c59fdab7816d251",
+      "latest_evaluator_code_commit": "26f64b3e857979f2785b56b4374535b33763d040",
       "latest_test_file_blob": "2c954fbfcde57242d6e2a2bd08fc945f5ad9134c",
       "first_pass_model_matrix": {
         "pravega_beam": {
@@ -3022,12 +3022,15 @@
       "model_cache_preflight_workflow": ".github/workflows/sovereign-indic-diarbench-model-preflight.yml",
       "latest_evaluator_script_blob": "36cb37b18d3b64cf1bb6ca22014d4df9da108860",
       "latest_test_file_commit": "16acaaef910ff67d89d4cd8e39a9ca0bf01b2178",
-      "model_cache_preflight_status": "success",
+      "model_cache_preflight_status": "success_synthetic_silence_only",
       "model_cache_preflight_latest_run": 52575295100,
       "cer_unit": "Unicode extended grapheme clusters via regex \\\\X after NFC/casefold/punctuation normalization",
       "cpu_runtime": "torch==2.6.0+cpu; four threads; CUDA not built or available; all 27 active ONNX sessions use exactly CPUExecutionProvider",
       "model_cache_preflight_artifact": 18168230772,
-      "locked_test_authorization": "manual-only RUN_ONCE; not dispatched"
+      "locked_test_authorization": "manual-only RUN_ONCE; not dispatched",
+      "model_preflight_source_commit": "9262eab9c605a1ff4e602f844c59fdab7816d251",
+      "model_preflight_evaluator_blob_matches_current": "36cb37b18d3b64cf1bb6ca22014d4df9da108860",
+      "model_preflight_evaluator_sha256": "59e50dde87809ff3637527e0ae78ac9329817b092c18be4add9d24f7d46de9f2"
     },
     "publisher_test_rows_opened": false,
     "model_cache_preflight": {
