@@ -8,6 +8,7 @@ import json
 import random
 import re
 import statistics
+import time
 import unicodedata
 from collections import defaultdict
 from pathlib import Path
@@ -20,11 +21,14 @@ from sovereign_fast.transcribe import (
 )
 
 LANGUAGES = ("assamese", "bengali", "hindi", "odia")
-MODELS = ("pravega_beam", "pravega_greedy", "sravaani_int8")
+OMNIASR_MODEL_ID = "hf-audio/omniasr-ctc-300m-v2"
+OMNIASR_REVISION = "fb9c4942543c9f3dbfa09df7d448618dd47cd1b5"
+MODELS = ("pravega_beam", "pravega_greedy", "sravaani_int8", "omniasr_ctc_300m_v2")
 REVISIONS = {
     "pravega_beam": PRAVEGA_REV,
     "pravega_greedy": PRAVEGA_REV,
     "sravaani_int8": SRAVAANI_REV,
+    "omniasr_ctc_300m_v2": OMNIASR_REVISION,
 }
 REQUIRED = (
     "audio_sha256", "language", "audio_path", "speaker_hmac", "transcript",
@@ -104,7 +108,8 @@ def validate_manifest(rows: list[dict[str, Any]], audio_root: Path,
 
     prepared = []
     seen_audio, speakers = set(), defaultdict(set)
-    dataset_revisions, licenses, license_sources = set(), set(), set()
+    dataset_ids, dataset_revisions = set(), set()
+    licenses, license_sources = set(), set()
     counts = defaultdict(int)
     for i, raw in enumerate(rows, 1):
         missing = [key for key in REQUIRED if not str(raw.get(key) or "").strip()]
@@ -133,8 +138,8 @@ def validate_manifest(rows: list[dict[str, Any]], audio_root: Path,
             raise FileNotFoundError(f"row {i}: audio file not found")
         if sha256_file(path) != audio_hash:
             raise ValueError(f"row {i}: audio SHA-256 mismatch")
-        dataset_revisions.add((str(raw["dataset_id"]).strip(),
-                               str(raw["dataset_revision"]).strip()))
+        dataset_ids.add(str(raw["dataset_id"]).strip())
+        dataset_revisions.add(str(raw["dataset_revision"]).strip())
         licenses.add(str(raw["license"]).strip())
         license_sources.add(str(raw["license_source"]).strip())
         speakers[language].add(speaker)
@@ -150,8 +155,8 @@ def validate_manifest(rows: list[dict[str, Any]], audio_root: Path,
     if overlap:
         raise ValueError(f"TRAIN/DEV speaker HMAC overlap: {len(overlap)}")
     if len(dataset_revisions) != 1:
-        raise ValueError("all DEV clips must use one dataset ID and immutable revision")
-    dataset_id, revision = next(iter(dataset_revisions))
+        raise ValueError("all DEV clips must use one dataset revision; per-language release IDs may differ")
+    revision = next(iter(dataset_revisions))
     if revision.lower() in {"main", "master", "latest", "stable", "unknown", "tbd"}:
         raise ValueError("dataset_revision must be immutable, not a moving branch/tag")
     missing_languages = sorted(set(LANGUAGES) - set(counts))
@@ -161,7 +166,8 @@ def validate_manifest(rows: list[dict[str, Any]], audio_root: Path,
     if small:
         raise ValueError(f"each language needs at least two held-out speakers: {small}")
     return prepared, {
-        "dataset_id": dataset_id, "dataset_revision": revision,
+        "dataset_id": next(iter(dataset_ids)) if len(dataset_ids) == 1 else None,
+        "dataset_ids": sorted(dataset_ids), "dataset_revision": revision,
         "licenses": sorted(licenses), "license_sources": sorted(license_sources),
         "split": "dev", "languages": list(LANGUAGES), "rows": len(prepared),
         "per_language_rows": dict(sorted(counts.items())),
@@ -183,7 +189,43 @@ def load_benchmark_model(name: str, language: str, threads: int, offline: bool):
             raise ValueError(f"SraVaani INT8 does not declare support for {language}")
         model, _ = load_sravaani(threads, offline)
         return model, {"backend": "sravaani_int8", "decoder": "greedy", "language": language}, SRAVAANI_REV
+    if name == "omniasr_ctc_300m_v2":
+        try:
+            import torch
+            from transformers import AutoModelForCTC, AutoProcessor
+        except ImportError as exc:
+            raise RuntimeError(
+                "OmniASR requires CPU PyTorch and Transformers. Install the pinned "
+                "benchmark extras from experiments/requirements-competitive-asr.txt"
+            ) from exc
+        processor = AutoProcessor.from_pretrained(
+            OMNIASR_MODEL_ID, revision=OMNIASR_REVISION,
+            local_files_only=offline,
+        )
+        model = AutoModelForCTC.from_pretrained(
+            OMNIASR_MODEL_ID, revision=OMNIASR_REVISION,
+            dtype=torch.float32, low_cpu_mem_usage=True,
+            local_files_only=offline,
+        ).to("cpu")
+        model.eval()
+        return (model, processor), {
+            "backend": "omniasr_ctc", "decoder": "greedy", "language": "multilingual",
+        }, OMNIASR_REVISION
     raise ValueError(f"unknown model: {name}")
+
+
+def transcribe_candidate(model, route, audio, duration):
+    if route["backend"] != "omniasr_ctc":
+        return transcribe_one(model, route, audio, duration)
+    import torch
+    recognizer, processor = model
+    inputs = processor(audio, sampling_rate=16_000, return_tensors="pt")
+    started = time.perf_counter()
+    with torch.inference_mode():
+        logits = recognizer(**inputs).logits
+        token_ids = torch.argmax(logits, dim=-1)
+        hypothesis = processor.batch_decode(token_ids, skip_special_tokens=True)[0]
+    return str(hypothesis), time.perf_counter() - started, None
 
 
 def aggregate(scored: list[dict[str, Any]]) -> dict[str, Any]:
@@ -316,6 +358,28 @@ def run_benchmark(rows, audio_root, train_speakers, out_dir, models,
     try:
         with tmp.open("w", encoding="utf-8") as handle:
             for name in models:
+                if name == "omniasr_ctc_300m_v2":
+                    model, route, revision = load_benchmark_model(name, "hindi", threads, offline)
+                    try:
+                        for row in selected:
+                            audio, duration, _ = read_audio(row["audio_path"])
+                            hypothesis, latency, _ = transcribe_candidate(model, route, audio, duration)
+                            handle.write(json.dumps({
+                                "audio_sha256": row["audio_sha256"], "language": row["language"],
+                                "model": name, "model_revision": revision,
+                                "decoder": route["decoder"], "hypothesis": hypothesis,
+                                "latency_seconds": latency, "audio_seconds": duration,
+                            }, ensure_ascii=False, sort_keys=True) + "\n")
+                            scored[name].append({
+                                **score_pair(row["transcript"], hypothesis),
+                                "audio_sha256": row["audio_sha256"], "language": row["language"],
+                                "speaker_hmac": row["speaker_hmac"],
+                                "latency_seconds": latency, "audio_seconds": duration,
+                            })
+                            coverage[name][row["language"]] = "evaluated"
+                    finally:
+                        del model
+                    continue
                 for lang in LANGUAGES:
                     if name == "sravaani_int8" and lang not in SRAVAANI_LANGUAGES:
                         coverage[name][lang] = "unsupported"
@@ -326,7 +390,7 @@ def run_benchmark(rows, audio_root, train_speakers, out_dir, models,
                             if row["language"] != lang:
                                 continue
                             audio, duration, _ = read_audio(row["audio_path"])
-                            hypothesis, latency, _ = transcribe_one(model, route, audio, duration)
+                            hypothesis, latency, _ = transcribe_candidate(model, route, audio, duration)
                             handle.write(json.dumps({
                                 "audio_sha256": row["audio_sha256"], "language": lang,
                                 "model": name, "model_revision": revision,
@@ -389,7 +453,7 @@ def run_benchmark(rows, audio_root, train_speakers, out_dir, models,
         "# SOVEREIGN Four-Language ASR Baseline Sweep", "",
         "**Boundary:** labelled DEV only. TEST is rejected and is not accessed.",
         "**Interpretation:** baseline selection only; this is not a claim of superiority.", "",
-        f"- Dataset: {dataset['dataset_id']} revision {dataset['dataset_revision']}",
+        f"- Dataset releases: {', '.join(dataset['dataset_ids'])} revision {dataset['dataset_revision']}",
         f"- Clips scored: {len(selected)}; smoke-limited: {limit_per_language is not None}",
         f"- Languages: {', '.join(LANGUAGES)}", "",
         "| Model | Languages | Macro WER %* | Micro WER % | Macro CER %* | Micro CER % |",
@@ -419,6 +483,7 @@ def run_benchmark(rows, audio_root, train_speakers, out_dir, models,
         lines.append(f"| {name} | {fmt(lat['mean'])} | {fmt(lat['p50'])} | {fmt(lat['p90'])} | {fmt(rtf['mean'])} |")
     lines += ["", "## Safeguards", "",
               "- SraVaani INT8 is scored only for Bengali and Hindi; unsupported languages are not imputed.",
+              "- OmniASR CTC 300M v2 is pinned to its immutable Apache-2.0 checkpoint revision and runs without a language hint.",
               "- OIWER is not reported because this benchmark has one reference per clip.",
               "- Bootstrap intervals describe DEV uncertainty, not locked-TEST confirmation.",
               "- Smoke-limited runs are pipeline checks only and must not support quality claims.",
