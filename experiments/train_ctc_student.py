@@ -76,8 +76,9 @@ def load_audio(path: str, sample_rate: int) -> np.ndarray:
 
 
 class AudioTextDataset(Dataset):
-    def __init__(self, rows: list[dict[str, Any]], processor, sample_rate: int, train: bool):
+    def __init__(self, rows: list[dict[str, Any]], processor, sample_rate: int, train: bool, uniform_weights: bool = False):
         self.rows, self.processor, self.sample_rate, self.train = rows, processor, sample_rate, train
+        self.uniform_weights = uniform_weights
 
     def __len__(self):
         return len(self.rows)
@@ -93,7 +94,7 @@ class AudioTextDataset(Dataset):
         token_ids = self.processor.tokenizer(str(target), add_special_tokens=False).input_ids
         if not token_ids:
             raise ValueError(f"Tokenizer produced an empty CTC target for audio {row['audio_sha256']}")
-        weight = float(row.get("target_confidence", 1.0)) if self.train else 1.0
+        weight = float(row.get("target_confidence", 1.0)) if self.train and not self.uniform_weights else 1.0
         weight = min(1.0, max(0.1, weight))
         return {"input_values": values, "labels": token_ids, "sample_weight": weight,
                 "audio_sha256": row["audio_sha256"], "reference": str(target)}
@@ -174,6 +175,8 @@ def main() -> int:
     parser.add_argument("--sample-rate", type=int, default=16000)
     parser.add_argument("--device", choices=("cpu", "cuda"), default="cpu")
     parser.add_argument("--seed", type=int, default=29)
+    parser.add_argument("--ground-truth-only", action="store_true", help="Supervised-only ablation; drop teacher pseudo-label rows.")
+    parser.add_argument("--uniform-target-weights", action="store_true", help="Disable confidence weighting as an ablation.")
     args = parser.parse_args()
 
     if args.epochs < 1 or args.batch_size < 1 or args.learning_rate <= 0 or args.max_steps < 0:
@@ -184,6 +187,10 @@ def main() -> int:
 
     train_rows, dev_rows = read_jsonl(args.train_manifest), read_jsonl(args.dev_manifest)
     validate_split(train_rows, "train", require_target=True)
+    if args.ground_truth_only:
+        train_rows = [row for row in train_rows if row.get("target_source") == "ground_truth"]
+        if not train_rows:
+            raise ValueError("--ground-truth-only selected but the training manifest has no ground-truth rows")
     validate_split(dev_rows, "dev", require_target=False)
     train_speakers = {str(x["speaker_hmac"]) for x in train_rows}
     dev_speakers = {str(x["speaker_hmac"]) for x in dev_rows}
@@ -208,7 +215,7 @@ def main() -> int:
 
     device = torch.device(args.device)
     model.to(device)
-    train_dataset = AudioTextDataset(train_rows, processor, args.sample_rate, train=True)
+    train_dataset = AudioTextDataset(train_rows, processor, args.sample_rate, train=True, uniform_weights=args.uniform_target_weights)
     collator = CTCBatchCollator(processor)
     loader = DataLoader(train_dataset, batch_size=args.batch_size, shuffle=True,
                         collate_fn=collator, num_workers=0)
@@ -259,7 +266,8 @@ def main() -> int:
                 "global_step": global_step, "dev_metrics": dev_metrics,
                 "train_examples": len(train_rows), "dev_examples": len(dev_rows),
                 "test_accessed": False, "objective": "confidence-weighted sequence-level CTC pseudo-label/supervised training",
-                "posterior_kd_enabled": False,
+                "posterior_kd_enabled": False, "ground_truth_only": args.ground_truth_only,
+                "uniform_target_weights": args.uniform_target_weights,
             }, indent=2), encoding="utf-8")
         if args.max_steps and global_step >= args.max_steps:
             break
@@ -269,7 +277,9 @@ def main() -> int:
                "wall_seconds": time.perf_counter() - started_all,
                "test_accessed": False, "device": str(device),
                "note": "Sequence-level teacher pseudo-label training; no cross-model logits were averaged.",
-               "posterior_kd": "not enabled; requires identical tokenizer hash and exact frame alignment"}
+               "posterior_kd": "not enabled; requires identical tokenizer hash and exact frame alignment",
+               "ground_truth_only": args.ground_truth_only,
+               "uniform_target_weights": args.uniform_target_weights}
     (args.output_dir / "training_summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps(summary, ensure_ascii=False), flush=True)
     return 0
