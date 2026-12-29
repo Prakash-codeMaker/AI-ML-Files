@@ -554,17 +554,18 @@ The shared contract, evaluator and synthetic tests are implemented:
 - Runner: `experiments/indic_diarbench_evaluator.py`.
 - Synthetic tests: `experiments/test_indic_diarbench_evaluator.py`.
 - Synthetic-only CI: `.github/workflows/sovereign-indic-diarbench-evaluator-tests.yml`.
+- Manual synthetic-silence model-cache preflight: `.github/workflows/sovereign-indic-diarbench-model-preflight.yml`.
 - Manual locked-test workflow: `.github/workflows/sovereign-indic-diarbench-locked-evaluation.yml`.
 
 The evaluator implements two distinct scoring tracks. Track A is the primary non-overlapping ASR track, with 150 ms context padding. Track B scores cross-speaker-overlapping turns as a separate stress test; it is never pooled into Track A. Both tracks use matched crop hashes, per-language/per-condition aggregates and paired recording-cluster bootstrap intervals. The first runnable model matrix is Pravega beam+LM plus the third-party public IndicConformer INT8 ONNX CTC/RNNT export; this is not the official NeMo checkpoint or a complete publisher comparator matrix.
 
-**The synthetic CI run is pending.** No model-cache preflight has been run, and the publisher TEST rows remain unopened.
+**Synthetic-only CI passed** in [Actions run 52573243547](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52573243547): compilation, 19 synthetic tests and the no-dataset/no-model-network guard. Audio crops now use a temporary disk spool and are loaded one at a time, with cleanup on success or failure. The separate synthetic-silence model-cache preflight has not yet run. Publisher TEST rows remain unopened.
 
 ## Current strategic priority
 
-1. Obtain a green synthetic-only CI result. Resolve any crop, bootstrap, coverage or privacy test failures without opening the publisher TEST rows.
-2. Once synthetic CI is green, review the first-pass model revisions/runtime against the competitive registry and run the synthetic-silence model-cache preflight. This downloads and smoke-tests model assets without loading the locked dataset.
-3. Only after the exact model-preflight manifest and evaluator-script hash match, intentionally dispatch the manual-only workflow with `RUN_ONCE` for the one-time full 273-clip test. Do not dispatch during code validation.
+1. Review the first-pass model revisions/runtime against the competitive registry and run the manual synthetic-silence model-cache workflow. It downloads and smoke-tests only model assets and never loads the locked dataset.
+2. Inspect the resulting model-preflight manifest, pinned revisions, CPU providers, latency and peak RSS. The manifest is bound to the exact source commit and evaluator-script SHA-256.
+3. Only after that manifest is reviewed, intentionally dispatch the manual-only evaluation workflow with `RUN_ONCE` for the one-time full 273-clip test. Do not dispatch during code validation.
 4. Preserve Track A as the primary score and Track B as a separate overlap stress result. Report per-language/per-condition denominators, recording-cluster intervals, overlap exclusions, RTF, p50/p90 latency and peak RSS. Do not use the results for tuning, model selection or default routing.
 5. Continue student work only from the legal/data provenance gate and DEV protocol. The Whisper-Tiny experiment is a plumbing smoke test, not a competitive model; the S0/S1/S2 multi-teacher ablation remains blocked on its speaker-disjoint training manifest.
 
