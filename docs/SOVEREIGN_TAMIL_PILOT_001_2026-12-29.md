@@ -24,7 +24,7 @@ It does **not** open `test.tsv`, `validated.tsv`, or `invalidated.tsv`. The `sen
 Speaker handling:
 - The existing Common Voice `client_id` value is treated only as an opaque grouping value; the script does not attempt to identify a person.
 - It is immediately transformed with HMAC-SHA256 using a private key from an environment variable. Raw `client_id` values and the key are never written to manifests or logs.
-- A deterministic 10% speaker holdout is selected from labelled TRAIN/DEV speakers. All labelled rows from those speakers form DEV.
+- Every publisher DEV speaker remains held out. A deterministic 10% of the remaining publisher TRAIN speakers is additionally held out to strengthen DEV. All labelled rows from held-out speakers form DEV; no publisher DEV row is moved into TRAIN.
 - Unlabelled `other.tsv` clips from DEV speakers are excluded. Other unlabelled speakers are assigned to TRAIN.
 - Train/dev speaker overlap is checked to be zero.
 - Audio paths must remain within the extracted corpus directory, each file must exist, and its exact bytes are hashed.
@@ -79,7 +79,7 @@ There are two separate engineering paths, and they must not be conflated:
 `0xanto/eg2-tamil` is an open Apache-2.0 Tamil CTC model with about 70.6M trainable parameters. Its published model card reports 31.6% WER / 13.8% CER on FLEURS Tamil with its 4-gram language model, and 21.7% WER / 3.8% CER on IISc-MILE with that LM. The author reports 11–16× real-time CPU inference on an 8-core laptop. These are publisher-reported results, not results independently reproduced by SOVEREIGN.
 
 Model: https://huggingface.co/0xanto/eg2-tamil  
-Training/inference code: https://github.com/0xAnto/eg2-tamil
+Training/inference code: https://github.com/0xAnto/eg2-tamil\n\nThe current model repository revision is pinned to `14c6f023d69ef33134993ff6b5a75b9cfffb6eb0`. The separate `google/embeddinggemma-2` base encoder revision must also be pinned and its compatibility checked before training.
 
 Important compatibility note: this is a custom Gemma-audio-encoder + CTC-reader architecture. It is **not** a Hugging Face `AutoModelForCTC` checkpoint, so the current generic `train_ctc_student.py` / `run_student_ablation.py` cannot train it unchanged. Its upstream recipe uses a custom trainer, an EmbeddingGemma 2 encoder and one NVIDIA L4 with BF16. The sensible route is to benchmark it as a compact candidate and integrate its custom trainer deliberately if selected; do not pass it into the generic trainer and claim it is compatible.
 
