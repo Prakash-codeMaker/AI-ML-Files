@@ -46,10 +46,7 @@ MODEL_INDICCONFORMER_REVISION = "9c590ef62f537c30de47df62e525539938549f13"
 INDICCONFORMER_LANGUAGE_CODES = {
     "assamese": "as", "bengali": "bn", "hindi": "hi", "odia": "or",
 }
-INDICCONFORMER_ALL_LANGUAGE_CODES = (
-    "as", "bn", "brx", "doi", "gu", "hi", "kn", "kok", "ks", "mai", "ml",
-    "mni", "mr", "ne", "or", "pa", "sa", "sat", "sd", "ta", "te", "ur",
-)
+INDICCONFORMER_REQUIRED_LANGUAGE_CODES = tuple(INDICCONFORMER_LANGUAGE_CODES.values())
 MODEL_GEMINI_ID = "gemini-transcribe-1"
 GEMINI_LANGUAGE_CODES = {
     "assamese": "as-IN",
@@ -535,7 +532,7 @@ def _load_indicconformer_int8(offline: bool):
         "preprocessor.ts", "vocab.json", "language_masks.json", "encoder.onnx",
         "ctc_decoder.onnx", "rnnt_decoder.onnx", "joint_enc.onnx",
         "joint_pred.onnx", "joint_pre_net.onnx",
-        *[f"joint_post_net_{code}.onnx" for code in INDICCONFORMER_ALL_LANGUAGE_CODES],
+        *[f"joint_post_net_{code}.onnx" for code in INDICCONFORMER_REQUIRED_LANGUAGE_CODES],
     ]
     missing = [name for name in required_assets if not (assets / name).is_file()]
     if missing:
