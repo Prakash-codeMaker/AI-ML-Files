@@ -59,6 +59,7 @@ IndicVoices is the better central dataset hypothesis because it matches the real
 ### Additional datasets and their roles
 
 - Common Voice 28 Tamil: retain as a small, clean, controlled read-speech and preprocessing smoke test. It is not the central source for a multilingual conversational model.
+- Common Voice 28 Assamese, Bengali, Hindi and Odia: add a four-language controlled read-speech benchmark. The implementation stages publisher `train.tsv` only, creates a global speaker-HMAC 80/10/10 internal TRAIN/DEV/held-out TEST split, and never opens publisher DEV/TEST or `other.tsv`. This is a controlled read-speech baseline, not conversational evidence or a fully independent final test. Current MCD cards report validated audio hours of about 2.87 (Assamese), 49.31 (Bengali), 15.33 (Hindi) and 2.82 (Odia); the language volumes are heavily imbalanced and the Bengali archive is very large. Report counts per language and do not treat pooled scores as a representative Indic benchmark.
 - Nirantar: 3,240 hours of transcribed extempore/conversational speech across 22 languages and 208 districts. Its manifests document speaker IDs and episode train/valid/replay splits. The public repository inspected in this scan did not declare a dataset licence; do not train on or redistribute its data until the rights holder provides clear written permission and provenance.
 - FLEURS: controlled multilingual benchmark and comparability set; not sufficient for conversational claims.
 - Other read-speech, noise, telephony, regional, domain and code-switch corpora: ingest only after a per-source legal and speaker audit.
@@ -129,10 +130,12 @@ First benchmark frozen pretrained candidates. Then choose the best legally usabl
 ## 7. Updated execution order
 
 ### Stage A — competitive baseline sweep
-1. Freeze the same speaker-disjoint evaluation clips and reference protocol for a four-language quick sweep (Assamese, Bengali, Hindi, Odia) that aligns with the recent independent IndicVoices study.
-2. Add Indic-Transcribe Core/Flex, IndicConformer-600M, official SraVaani (where gated terms are approved), Pravega, Whisper/BuzzASR, OmniASR and Qwen3-ASR (Hindi only) to the baseline matrix.
-3. Expand to all 22 scheduled languages and dialects as each system supports them.
-4. Record model revisions, licenses, hardware, preprocessing, output mode, latency and per-language results.
+1. Run the implemented Common Voice 28 four-language read-speech baseline on an internal speaker-HMAC DEV split derived only from publisher TRAIN; keep the internal held-out TEST untouched. Use identical clips for every compatible model.
+2. Compare pinned Pravega beam/greedy, SraVaani INT8 only where supported, and OmniASR CTC-300M v2. The runner reports partial coverage; SraVaani is not a four-language system.
+3. Add Indic-Transcribe Core/Flex, IndicConformer-600M and official SraVaani only after the account holder reviews current access gates and exact licence terms.
+4. Add other public challengers, including Qwen3-ASR for Hindi only on the supported-language intersection, plus Whisper/BuzzASR and authorised commercial systems.
+5. Expand the controlled read-speech comparison across all 22 scheduled languages as lawful data and compatible systems become available; create separate natural/conversational and code-switch tracks rather than extrapolating from Common Voice.
+6. Record immutable model/data revisions, licence status, audio hashes, text normalisation, hardware, output mode, latency and per-language results.
 
 ### Stage B — data access and mixture
 5. Account holder reviews and accepts IndicVoices current dataset terms. Do not accept the gate on the user's behalf.
@@ -153,8 +156,9 @@ First benchmark frozen pretrained candidates. Then choose the best legally usabl
 
 ## 8. What changes in the existing project immediately
 
-- Keep the completed Common Voice 28 Tamil intake and teacher-inference pipeline as a useful controlled test. Do not delete it.
-- Do not launch a long Tamil-only student training run yet. The 234-hour validated read-speech pool is insufficient to serve as the main foundation for the stated frontier goal.
+- Keep the Common Voice 28 Tamil intake as a controlled smoke track, and add the four-language Common Voice 28 pipeline in `docs/SOVEREIGN_FOUR_LANGUAGE_BASELINE_PROTOCOL_2026-12-29.md`. Its stager reads publisher TRAIN only and keeps the internal held-out TEST sealed.
+- The integrated first sweep includes Pravega beam/greedy, SraVaani INT8 on its actual two-language overlap, and pinned OmniASR CTC-300M v2. CI validates software safeguards only; no actual Common Voice corpus benchmark has yet been run.
+- Do not launch a long Tamil-only student training run yet. Controlled read-speech is not the main foundation for the conversational frontier goal.
 - Prioritise IndicVoices as the first large-scale data track after rights and schema review.
 - Add Indic-Transcribe Core/Flex as the most important new challenger; its model card says it is ready for commercial use, but its separate Indic Open Model License imposes attribution, share-alike, hosted-service permission and scale conditions. It is a benchmark target until the full licence is reviewed, not an assumed permissive base.
 - The existing generic `AutoModelForCTC` trainer remains a compatibility baseline only. It is not a complete route to the best model because the strongest candidates are hybrid CTC/RNNT or encoder-decoder systems.
