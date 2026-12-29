@@ -124,6 +124,30 @@ Prediction artifacts may contain opaque sample hashes, language, condition, erro
 
 Indic DiarBench is one of the final release gates, not the entire definition of "best". Passing it does not establish performance on every accent, every district or every conversational setting. A release candidate must also pass the separately maintained language-balanced training/dev programme and all other declared SOVEREIGN gates.
 
+## 10. SOVEREIGN evaluator implementation status
+
+The metadata-only preflight passed before the evaluator was started:
+- [Preflight workflow run 52566974313](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52566974313), artifact `18163564528`.
+- All 22 language configurations were found and all expose only the locked `test` split.
+- The four target-language Parquet footers confirm 27 Assamese, 104 Bengali, 94 Hindi and 48 Odia clips (273 total) across four files and 32 row groups. No row batches, audio payloads or transcript values were read.
+
+Implementation files:
+- Shared contract: `experiments/indic_diarbench_contract.py`.
+- Frozen evaluator: `experiments/indic_diarbench_evaluator.py`.
+- Synthetic tests: `experiments/test_indic_diarbench_evaluator.py`.
+- Synthetic-only CI: `.github/workflows/sovereign-indic-diarbench-evaluator-tests.yml`.
+- Manual-only locked evaluation: `.github/workflows/sovereign-indic-diarbench-locked-evaluation.yml`.
+
+The evaluator is designed for two distinct ASR-only tracks:
+- **Track A:** cross-speaker non-overlapping turns, fixed 150 ms context padding, primary WER/CER.
+- **Track B:** turns overlapping another speaker, same crop policy, reported only as a stress test and never pooled with Track A.
+- Each turn is cropped from the original 16 kHz mono timeline after decode/downmix/resampling. Model comparisons assert identical crop keys and waveform hashes. Paired bootstrap resamples complete `recording_id` clusters within language.
+- The only implemented first-pass model matrix is Pravega v1 beam+LM and the third-party public IndicConformer-600M INT8 ONNX export in CTC/RNNT modes. Do not describe this as the official NeMo checkpoint or as a complete reproduction of the publisher comparator table.
+- The model-cache preflight uses synthetic silence only and pins the dataset/model revisions, source commit and evaluator-script SHA. The actual evaluation requires that manifest and runs model loading offline.
+- The only evaluation artifact is the aggregate `summary.json`; it does not export row-level predictions, audio, text, sample IDs, recording IDs or speaker IDs.
+
+**Current status:** evaluator code and synthetic tests have been added; synthetic CI is pending. The model-cache preflight has not been run and the publisher TEST rows remain unopened. The locked evaluation workflow is manual-only and requires the explicit `RUN_ONCE` input; do not dispatch it until the synthetic CI is green and all model pins/settings have been reviewed.
+
 ## Sources
 
 - Dataset card and schema: https://huggingface.co/datasets/sarvamai/indic-diarbench
