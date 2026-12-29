@@ -5,7 +5,7 @@ on:
     branches:
       - sovereign-whisper-tiny-fleurs-pilot-2026-12-29
     paths:
-      - "experiments/sovereign-whisper-tiny-python-source.zip"
+      - "experiments/whisper_tiny_source_parts/*.b64"
       - ".github/workflows/sovereign-whisper-tiny-fleurs-pilot.yml"
       - "docs/SOVEREIGN_WHISPER_TINY_FLEURS_PILOT_2026-12-29.md"
   workflow_dispatch:
@@ -51,10 +51,15 @@ jobs:
             "accelerate>=1.2,<2" \
             "safetensors>=0.4,<1" \
             "tiktoken>=0.7,<1"
-      - name: Unpack the source bundle
+      - name: Assemble and verify the source archive
         run: |
+          cat experiments/whisper_tiny_source_parts/*.b64 > /tmp/sovereign-whisper-source.zip.b64
+          test "$(wc -c < /tmp/sovereign-whisper-source.zip.b64)" -eq 10840
+          base64 --decode /tmp/sovereign-whisper-source.zip.b64 > /tmp/sovereign-whisper-source.zip
+          echo "da3200e12c1b96a3b2649bbfa8f5cdcb3412063bb091d151db2273ca434ecfe1  /tmp/sovereign-whisper-source.zip" | sha256sum --check -
+          unzip -tq /tmp/sovereign-whisper-source.zip
           mkdir -p /tmp/sovereign-whisper-src
-          unzip -q experiments/sovereign-whisper-tiny-python-source.zip -d /tmp/sovereign-whisper-src
+          unzip -q /tmp/sovereign-whisper-source.zip -d /tmp/sovereign-whisper-src
       - name: Compile and run deterministic pilot tests
         run: |
           python -m py_compile /tmp/sovereign-whisper-src/run_whisper_tiny_fleurs_pilot.py /tmp/sovereign-whisper-src/test_whisper_tiny_fleurs_pilot.py
