@@ -253,6 +253,14 @@ class Fleurs14TrainingPreflightTests(unittest.TestCase):
                 self._validate(train, dev, ledger)
 
 
+    def test_training_records_matched_baseline_before_optimizer_updates(self):
+        script_path = Path(__file__).with_name("train_fleurs14_hybrid_pilot.py")
+        code = script_path.read_text(encoding="utf-8")
+        self.assertIn("baseline_rows = trainer.validate(model, verbose=False)", code)
+        self.assertIn('"baseline_val_wer": baseline_val_wer', code)
+        self.assertIn('"best_minus_baseline_val_wer": (', code)
+        self.assertLess(code.index("baseline_rows = trainer.validate"), code.index("trainer.fit(model)"))
+
     def test_kaggle_notebook_reinstalls_and_verifies_pyarrow_hotfix(self):
         notebook_path = Path(__file__).with_name("kaggle_free_gpu_fleurs14_600m_smoke.ipynb")
         notebook = json.loads(notebook_path.read_text(encoding="utf-8"))
