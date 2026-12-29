@@ -246,6 +246,7 @@ def processor_inputs(processor, row: dict[str, Any], *, include_text: bool):
 
 
 def train_adapter(method: str, train_rows, dev_rows, processor, torch, regex):
+    import numpy as np
     from sovereign_speech_lab.omniasr_adapter_injection import inject_omniasr_adapters
 
     random.seed(TRAINING_SEED)
