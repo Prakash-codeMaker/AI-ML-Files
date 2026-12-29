@@ -324,7 +324,7 @@ def _transcribe_omniasr(model_pack, audio):
     return str(text), time.perf_counter() - started
 
 
-def run_benchmark(samples_by_language, output_dir, models, *, sample_count, seed,
+def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, *, sample_count, seed,
                   threads=4, offline=False, bootstrap_replicates=2000):
     if not models or len(set(models)) != len(models) or set(models) - set(MODEL_NAMES):
         raise ValueError("models must be a unique non-empty subset of MODEL_NAMES")
@@ -345,7 +345,7 @@ def run_benchmark(samples_by_language, output_dir, models, *, sample_count, seed
 
     samples = {}
     for language in LANGUAGES.values():
-        display_name = language["name"].title()
+        display_name = language["name"]
         if display_name not in samples_by_language or len(samples_by_language[display_name]) != sample_count:
             raise ValueError(f"Expected exactly {sample_count} validation samples for {display_name}")
         selected = []
@@ -483,7 +483,7 @@ def main() -> int:
     args = parser.parse_args()
     samples, publisher_rows_seen = load_fleurs_samples(args.sample_count_per_language, args.seed)
     result = run_benchmark(
-        samples, args.out_dir, args.models,
+        samples, publisher_rows_seen, args.out_dir, args.models,
         sample_count=args.sample_count_per_language, seed=args.seed,
         threads=args.threads, offline=args.offline,
         bootstrap_replicates=args.bootstrap_replicates,
