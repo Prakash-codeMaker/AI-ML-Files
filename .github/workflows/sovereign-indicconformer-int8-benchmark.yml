@@ -34,7 +34,7 @@ jobs:
       OMP_NUM_THREADS: "4"
       MKL_NUM_THREADS: "4"
       CUDA_VISIBLE_DEVICES: ""
-      HF_HUB_DISABLE_TELEMETRY: "1"
+      HF_HUB_DISABLE_TELEMETRY: 1
       TOKENIZERS_PARALLELISM: "false"
     steps:
       - name: Checkout isolated research branch
@@ -47,7 +47,16 @@ jobs:
       - name: Install CPU-only PyTorch
         run: |
           python -m pip install --upgrade pip
-          python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.6,<3"
+          # IndicConformer ships a TorchScript preprocessor.ts. PyTorch 2.16
+          # removed torch.jit.load, so retain the compatible 2.15 API for this
+          # pinned legacy export until its preprocessor is migrated to ONNX.
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.6,<2.16"
+          python - <<'PY'
+          import torch
+          print(f"PyTorch version: {torch.__version__}")
+          if not hasattr(torch.jit, "load"):
+              raise SystemExit("IndicConformer requires torch.jit.load; install a compatible PyTorch release")
+          PY
       - name: Install benchmark and ONNX Runtime CPU dependencies
         run: |
           python -m pip install \
