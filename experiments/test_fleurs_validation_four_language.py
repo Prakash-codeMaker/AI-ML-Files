@@ -33,8 +33,8 @@ class FleursValidationBenchmarkTests(unittest.TestCase):
             "assamese": "assamese",
             "bengali": "bengali",
             "hindi": "hindi",
-            "odia": "oriya",
         })
+        self.assertEqual(bench.WHISPER_UNSUPPORTED_LANGUAGES, ("odia",))
         self.assertIn("whisper_large_v3_turbo", bench.MODEL_NAMES)
 
     def test_normalization_and_error_counts(self):
