@@ -1,0 +1,93 @@
+name: SOVEREIGN Humyn multi-speaker Indic conversational CPU benchmark
+
+on:
+  push:
+    branches:
+      - sovereign-frontier-research-2026-12-29
+    paths:
+      - ".github/workflows/sovereign-humyn-multispeaker-natural-benchmark.yml"
+      - "experiments/run_humyn_multispeaker_natural_benchmark.py"
+      - "experiments/test_humyn_multispeaker_natural_benchmark.py"
+      - "experiments/run_fleurs_validation_four_language.py"
+      - "sovereign_fast/transcribe.py"
+      - "sovereign_fast/indicconformer_model_onnx.py"
+  workflow_dispatch:
+    inputs:
+      clips_per_language:
+        description: "Balanced segments per target language (10-50)"
+        required: true
+        default: "20"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sovereign-humyn-natural-${{ github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  conversational-cpu-benchmark:
+    if: ${{ (github.event_name == 'push' && github.event.head_commit.message == 'RUN SOVEREIGN HUMYN MULTISPEAKER NATURAL CPU PILOT') || github.event_name == 'workflow_dispatch' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      OMP_NUM_THREADS: "4"
+      MKL_NUM_THREADS: "4"
+      CUDA_VISIBLE_DEVICES: ""
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      TOKENIZERS_PARALLELISM: "false"
+      CLIPS_PER_LANGUAGE: ${{ inputs.clips_per_language || '20' }}
+    steps:
+      - name: Checkout isolated research branch
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+      - name: Install CPU-only PyTorch compatible with the pinned TorchScript preprocessor
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.6,<2.16"
+      - name: Install dataset and local CPU ASR dependencies
+        run: |
+          python -m pip install \
+            "numpy>=2" \
+            "soundfile>=0.13.1" \
+            "datasets>=3.0,<5" \
+            "transformers==5.27.1" \
+            "accelerate>=1.2,<2" \
+            "safetensors>=0.4,<1" \
+            "huggingface_hub>=2.4,<3" \
+            "sentencepiece>=0.2" \
+            "lhotse>=1.30,<2" \
+            "sherpa-onnx==1.13.0" \
+            "onnxruntime>=1.20,<2"
+      - name: Validate bounded sample size
+        run: |
+          python - <<'PY'
+          import os
+          count = int(os.environ["CLIPS_PER_LANGUAGE"])
+          if count < 10 or count > 50:
+              raise SystemExit("clips_per_language must be between 10 and 50")
+          print(f"Using {count} recording-balanced clips per language")
+          PY
+      - name: Run pinned multi-speaker natural Indic CPU comparison
+        run: |
+          python experiments/run_humyn_multispeaker_natural_benchmark.py \
+            --out-dir /tmp/sovereign-humyn-natural \
+            --clips-per-language "$CLIPS_PER_LANGUAGE" \
+            --seed 20261229 \
+            --threads 4 \
+            --bootstrap-replicates 5000
+      - name: Upload privacy-preserving metrics only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sovereign-humyn-multispeaker-natural-metrics
+          path: |
+            /tmp/sovereign-humyn-natural/summary.json
+            /tmp/sovereign-humyn-natural/prediction_metrics.jsonl
+          if-no-files-found: ignore
+          retention-days: 30
