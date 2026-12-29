@@ -95,6 +95,67 @@ class NaturalSpeechPilotTests(unittest.TestCase):
         self.assertTrue(row["reference_has_latin_script"])
         self.assertEqual(row["audio_sha256"], "a" * 64)
 
+    def test_natural_aggregate_uses_segment_counts_and_reports_code_switch_slices(self):
+        rows = [
+            {
+                "language": "assamese",
+                "sentence_group_id": "SEG-001",
+                "reference_has_latin_script": False,
+                "wer_errors": 1, "wer_units": 10,
+                "cer_errors": 2, "cer_units": 30,
+                "latency_seconds": 0.2, "audio_seconds": 1.0,
+            },
+            {
+                "language": "assamese",
+                "sentence_group_id": "SEG-002",
+                "reference_has_latin_script": True,
+                "wer_errors": 2, "wer_units": 10,
+                "cer_errors": 4, "cer_units": 30,
+                "latency_seconds": 0.4, "audio_seconds": 1.0,
+            },
+            {
+                "language": "bengali",
+                "sentence_group_id": "SEG-003",
+                "reference_has_latin_script": False,
+                "wer_errors": 0, "wer_units": 10,
+                "cer_errors": 0, "cer_units": 30,
+                "latency_seconds": 0.3, "audio_seconds": 1.0,
+            },
+            {
+                "language": "hindi",
+                "sentence_group_id": "SEG-004",
+                "reference_has_latin_script": True,
+                "wer_errors": 3, "wer_units": 10,
+                "cer_errors": 6, "cer_units": 30,
+                "latency_seconds": 0.5, "audio_seconds": 1.0,
+            },
+            {
+                "language": "odia",
+                "sentence_group_id": "SEG-005",
+                "reference_has_latin_script": False,
+                "wer_errors": 1, "wer_units": 10,
+                "cer_errors": 2, "cer_units": 30,
+                "latency_seconds": 0.25, "audio_seconds": 1.0,
+            },
+        ]
+        result = pilot.aggregate_natural(rows)
+        self.assertEqual(result["per_language"]["assamese"]["segments"], 2)
+        self.assertNotIn("sentence_groups", result["per_language"]["assamese"])
+        self.assertEqual(
+            result["reference_script_slices"]["latin_script_present"]["segments"], 2
+        )
+        self.assertEqual(
+            result["reference_script_slices"]["no_latin_script_detected"]["segments"], 3
+        )
+        self.assertAlmostEqual(
+            result["reference_script_slices"]["latin_script_present"]["WER"],
+            0.25,
+        )
+        self.assertEqual(
+            result["per_language_reference_script_slices"]["assamese"]["latin_script_present"]["segments"],
+            1,
+        )
+
     def test_dataset_revisions_are_pinned_and_targets_are_explicit(self):
         self.assertEqual(len(pilot.DATASET_REVISION), 40)
         self.assertEqual(len(pilot.DATASET_AUDIO_REVISION), 40)
