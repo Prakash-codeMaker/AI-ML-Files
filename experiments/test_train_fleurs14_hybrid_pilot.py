@@ -262,20 +262,23 @@ class Fleurs14TrainingPreflightTests(unittest.TestCase):
         self.assertLess(code.index("baseline_rows = trainer.validate"), code.index("trainer.fit(model)"))
 
     def test_kaggle_notebook_reinstalls_and_verifies_pyarrow_hotfix(self):
-        notebook_path = Path(__file__).with_name("kaggle_free_gpu_fleurs14_600m_smoke.ipynb")
-        notebook = json.loads(notebook_path.read_text(encoding="utf-8"))
-        code = "\\n".join(
-            "".join(cell.get("source", []))
-            for cell in notebook.get("cells", [])
-            if cell.get("cell_type") == "code"
-        )
-        reinstall = 'pip_install("pyarrow-hotfix==0.7", extra_args=["--no-deps", "--force-reinstall"])'
-        self.assertIn(reinstall, code)
-        self.assertIn("import pyarrow_hotfix", code)
-        self.assertIn('importlib.metadata.version("pyarrow-hotfix") == "0.7"', code)
-        self.assertIn('assert hasattr(pyarrow, "PyExtensionType")', code)
-        self.assertLess(code.index(reinstall), code.index("version_check = r'''"))
-
+        for notebook_name in (
+            "kaggle_free_gpu_fleurs14_600m_smoke.ipynb",
+            "portable_gpu_fleurs14_600m_smoke.ipynb",
+        ):
+            notebook_path = Path(__file__).with_name(notebook_name)
+            notebook = json.loads(notebook_path.read_text(encoding="utf-8"))
+            code = "\\n".join(
+                "".join(cell.get("source", []))
+                for cell in notebook.get("cells", [])
+                if cell.get("cell_type") == "code"
+            )
+            reinstall = 'pip_install("pyarrow-hotfix==0.7", extra_args=["--no-deps", "--force-reinstall"])'
+            self.assertIn(reinstall, code, notebook_name)
+            self.assertIn("import pyarrow_hotfix", code, notebook_name)
+            self.assertIn('importlib.metadata.version("pyarrow-hotfix") == "0.7"', code, notebook_name)
+            self.assertIn('assert hasattr(pyarrow, "PyExtensionType")', code, notebook_name)
+            self.assertLess(code.index(reinstall), code.index("version_check = r'''"), notebook_name)
 
 
 if __name__ == "__main__":
