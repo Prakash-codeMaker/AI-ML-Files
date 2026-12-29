@@ -1,0 +1,597 @@
+{
+  "schema_version": "1.0",
+  "project": "SOVEREIGN IndicVoices / PRISM–DAMA controlled adaptation study",
+  "status": "protocol_only_not_executable",
+  "dataset": {
+    "id": "ai4bharat/IndicVoices",
+    "hub_revision": "c96f9088f138cf89d419da7e8e643e1f05c00a87",
+    "declared_license": "CC-BY-4.0 in public dataset-card frontmatter; account holder must inspect/accept current gated conditions",
+    "access_status": "gated_acceptance_required_account_acceptance_not_verifiable_by_connected_tool",
+    "publisher_splits": {
+      "train": "train",
+      "validation": "valid",
+      "official_test": null
+    },
+    "reference_field": "text",
+    "source_audio_status": "not_downloaded",
+    "speaker_identity_status": "speaker_id_field_present_but_cross_config_uniqueness_semantics_unverified",
+    "target_languages": [
+      "Assamese",
+      "Bengali",
+      "Hindi",
+      "Odia"
+    ],
+    "config_names_status": "verified",
+    "per_row_license_policy": "card indicates CC-BY-4.0 for dataset repo; retain explicit operator-reviewed licence provenance on each row; do not infer rights beyond card/terms",
+    "configurations": [
+      "assamese",
+      "bengali",
+      "hindi",
+      "odia"
+    ],
+    "reference_field_status": "verified_from_public_dataset_card_metadata; confirm again through authenticated schema inspection",
+    "speaker_identity_evidence": "Public dataset card lists speaker_id:string in all four target configs; no cross-config uniqueness guarantee found.",
+    "feature_schema": {
+      "audio_filepath": "audio",
+      "text": "string",
+      "duration": "float64",
+      "lang": "string",
+      "samples": "int64",
+      "verbatim": "string",
+      "normalized": "string",
+      "speaker_id": "string",
+      "scenario": "string",
+      "task_name": "string",
+      "gender": "string",
+      "age_group": "string",
+      "job_type": "string",
+      "qualification": "string",
+      "area": "string",
+      "district": "string",
+      "state": "string",
+      "occupation": "string",
+      "verification_report": "string",
+      "unsanitized_verbatim": "string",
+      "unsanitized_normalized": "string"
+    },
+    "published_split_counts": {
+      "assamese": {
+        "valid": 5062,
+        "train": 469187
+      },
+      "bengali": {
+        "valid": 4009,
+        "train": 335367
+      },
+      "hindi": {
+        "valid": 5530,
+        "train": 445160
+      },
+      "odia": {
+        "valid": 5245,
+        "train": 394263
+      }
+    },
+    "config_names_evidence": "Verified against public README dataset_info metadata at the pinned README revision; authenticated dataset stream schema remains to be rechecked after access acceptance."
+  },
+  "split": {
+    "policy": "publisher_train plus speaker-disjoint dev/test derived from publisher_valid; use a private HMAC key to pseudonymize speaker and source-row identifiers in output manifests",
+    "seed": 20261229,
+    "derived_test_fraction_of_eligible_valid_speakers": 0.5,
+    "speaker_scope": null,
+    "cross_source_overlap_policy": "keep publisher_train; exclude all publisher_valid rows for any speaker appearing in train",
+    "minimum_speakers_per_language_per_split": 1,
+    "derived_eval_names_are_official_test": false,
+    "speaker_scope_status": "pending confirmation whether speaker_id is unique globally across language configurations; global is conservative for matching ids but may conflate language-local IDs"
+  },
+  "backbone": {
+    "model_id": "hf-audio/omniasr-ctc-300m-v2",
+    "revision": "fb9c4942543c9f3dbfa09df7d448618dd47cd1b5",
+    "candidate_for_ctc_track": "hf-audio/omniasr-ctc-300m-v2",
+    "candidate_for_dama_paper_faithful_track": "openai/whisper-large-v2",
+    "rule": "The matched CTC comparison uses this exact immutable OmniASR revision. The DAMA paper-faithful Whisper-large-v2 reproduction is a separate track and must not be pooled with the OmniASR comparison."
+  },
+  "common_training_contract": {
+    "seeds": [
+      13,
+      29,
+      47
+    ],
+    "pilot_update_cap": 2000,
+    "effective_batch_size_clips": 16,
+    "optimizer": "AdamW",
+    "hyperparameter_selection": "DEV only; equal search-trial budget per arm; record all tried configurations",
+    "checkpoint_selection": "best DEV checkpoint under predeclared primary metric; TEST opened once after all arms and policies freeze",
+    "audio_sample_rate_hz": 16000,
+    "reference_field": "text",
+    "normalization_policy": "NFC; preserve native script and diacritics; freeze punctuation/number policy before training",
+    "primary_metrics": [
+      "micro_WER",
+      "macro_WER",
+      "micro_grapheme_CER",
+      "macro_grapheme_CER"
+    ],
+    "efficiency_metrics": [
+      "trainable_parameters",
+      "peak_host_RAM",
+      "peak_GPU_RAM",
+      "train_seconds",
+      "checkpoint_bytes",
+      "p50_latency",
+      "p95_latency",
+      "RTF"
+    ],
+    "uncertainty": "speaker-cluster bootstrap within language; if speaker IDs cannot be verified, stop rather than substitute utterance bootstrap for the primary CI"
+  },
+  "adapter_budget": {
+    "target_fraction_of_backbone_parameters": 0.01,
+    "relative_tolerance": 0.05,
+    "applies_to": [
+      "lora_uniform",
+      "sumra_paper_method",
+      "dama_inspired_omniasr",
+      "prism_original"
+    ],
+    "note": "Measure actual trainable parameters after module injection. Adjust rank/placement to match target within ±5%; never infer counts from rank alone."
+  },
+  "arms": [
+    {
+      "id": "frozen_base",
+      "method": "frozen_backbone",
+      "status": "pending_data_access",
+      "trainable_parameter_budget": "0"
+    },
+    {
+      "id": "full_finetune",
+      "method": "full_finetune",
+      "status": "implementation_required",
+      "trainable_parameter_budget": "all_backbone_parameters"
+    },
+    {
+      "id": "lora_uniform",
+      "method": "uniform_lora",
+      "status": "one_seed_40_update_Odia_pilot_completed_no_statistically_supported_quality_gain",
+      "trainable_parameter_budget": "matched_1_percent_target",
+      "last_pilot": {
+        "report": "docs/ODIA_SUMRA_LORA_PILOT_2026-12-29.md",
+        "run": "https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52460418517",
+        "language": "Odia",
+        "train_sentence_groups": 64,
+        "dev_sentence_groups": 24,
+        "test_recordings": 50,
+        "trainable_parameters": 3244032,
+        "steps": 40,
+        "test_wer_percent": 53.57513,
+        "base_wer_percent": 54.300518,
+        "test_grapheme_cer_percent": 20.197418,
+        "base_grapheme_cer_percent": 20.678309,
+        "paired_wer_delta_95_ci_pp": [
+          -3.075489,
+          1.557632
+        ],
+        "paired_grapheme_cer_delta_95_ci_pp": [
+          -1.911144,
+          0.956709
+        ],
+        "interpretation": "Small favourable point estimates, but paired sentence-group confidence intervals cross zero."
+      }
+    },
+    {
+      "id": "sumra_paper_method",
+      "method": "paper-aligned SumRA basis control",
+      "status": "one_seed_40_update_Odia_pilot_completed_no_quality_gain_established",
+      "trainable_parameter_budget": "matched_1_percent_target",
+      "required_components": [
+        "exact SVD of selected frozen backbone matrices",
+        "block, interleave or greedy partition of all singular directions",
+        "A_i = sum_j sqrt(sigma_j) v_j with disjoint component sets",
+        "frozen A basis and zero-initialized trainable B",
+        "adapter initialization equivalence and trainable-parameter accounting"
+      ],
+      "source": "ICLR 2026 SumRA paper; separately implemented in sovereign_speech_lab/sumra_basis.py",
+      "note": "Standalone SumRA control only; not the complete historical SOVEREIGN PRISM algorithm. Full-model zero-init injection is verified, but this first Odia training pilot did not establish a quality gain. Do not generalize from one seed.",
+      "last_pilot": {
+        "report": "docs/ODIA_SUMRA_LORA_PILOT_2026-12-29.md",
+        "run": "https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52460418517",
+        "language": "Odia",
+        "train_sentence_groups": 64,
+        "dev_sentence_groups": 24,
+        "test_recordings": 50,
+        "trainable_parameters": 3244032,
+        "steps": 40,
+        "test_wer_percent": 57.823834,
+        "base_wer_percent": 54.300518,
+        "test_grapheme_cer_percent": 22.196912,
+        "base_grapheme_cer_percent": 20.678309,
+        "interpretation": "No quality gain; SumRA point estimates worse than frozen base; one seed and low update budget."
+      }
+    },
+    {
+      "id": "dama_inspired_omniasr",
+      "method": "DAMA-inspired U-shaped adaptation on the OmniASR CTC backbone",
+      "status": "full_model_uniform_and_u_injection_verified_training_pending",
+      "trainable_parameter_budget": "matched_approximately_1_percent_target",
+      "required_components": [
+        "24-block U-shaped rank schedule: SumRA 16 / LoRA 8 on outer 19 blocks",
+        "lower middle ranks: SumRA 8 / LoRA 4 on blocks 9–13",
+        "same target modules and frozen CTC head as uniform controls",
+        "actual trainable-parameter count verified after full model injection"
+      ],
+      "note": "Cross-architecture DAMA-inspired ablation only; not a paper-faithful reproduction."
+    },
+    {
+      "id": "dama_paper_method",
+      "method": "DAMA faithful reproduction",
+      "status": "blocked_until_backbone_and_method_details_frozen",
+      "trainable_parameter_budget": "matched_1_percent_target",
+      "required_components": [
+        "U-shaped depth-aware rank schedule",
+        "SVD-based middle-layer initialization",
+        "basis-protected projection with frozen middle basis"
+      ],
+      "paper_backbone": "openai/whisper-large-v2",
+      "note": "A port to a different encoder/CTC backbone must be labelled DAMA-inspired, not paper-faithful."
+    },
+    {
+      "id": "prism_original",
+      "method": "original SOVEREIGN PRISM kernel",
+      "status": "blocked_missing_original_0_2_6_kernel",
+      "trainable_parameter_budget": "matched_1_percent_target",
+      "required_source": "SOVEREIGN PRISM 0.2.6 exact kernel/source archive, including SVD-summed adapter, adaptive rank, language routing, residual-informed policy, dynamic routing, and factorized blank/nonblank CTC KD implementation",
+      "note": "Do not replace with standard LoRA, a hand-written SVD variant or an approximation and call it PRISM.",
+      "described_method_components": [
+        "adaptive rank allocation",
+        "language-conditioned routing",
+        "residual-informed sampling based on DEV grapheme substitution/deletion/insertion patterns",
+        "calibrated dynamic routing",
+        "factorized blank/nonblank CTC knowledge-distillation term",
+        "optional teacher-consensus pseudo-labels with abstention and capped influence"
+      ],
+      "required_ablations": [
+        "E03",
+        "E04",
+        "E05",
+        "E06",
+        "E07"
+      ]
+    }
+  ],
+  "readiness_gates": [
+    "dataset gate accepted by account holder and exact data terms reviewed",
+    "dataset revision SHA pinned and source schema inspected",
+    "speaker_id scope/semantics verified in accepted IndicVoices export",
+    "speaker-disjoint manifests generated and independently audited",
+    "reference field and normalization frozen",
+    "one common immutable backbone selected and verified for every compared arm",
+    "DAMA method specification transcribed from paper and implementation reviewed",
+    "original PRISM 0.2.6 kernel restored and unit-tested",
+    "matched training/parameter budget and three seeds frozen"
+  ],
+  "sources": {
+    "indicvoices": "https://huggingface.co/datasets/ai4bharat/IndicVoices",
+    "indicvoices_speaker_disjoint_asr_paper": "https://aclanthology.org/2026.aacl-srw.38/",
+    "dama_paper": "https://aclanthology.org/2026.findings-acl.827/",
+    "omnilingual_ctc_candidate": "https://huggingface.co/hf-audio/omniasr-ctc-300m-v2"
+  },
+  "prism_reference_protocol": {
+    "source_release": "SOVEREIGN_PRISM_0_2_8_RESEARCH_HARNESS",
+    "source_role": "companion experiment harness and protocol only; not the original 0.2.6 training kernel",
+    "full_method_components": [
+      "adaptive rank allocation",
+      "language-conditioned routing",
+      "residual-informed sampling based on DEV grapheme substitution/deletion/insertion patterns",
+      "calibrated dynamic routing",
+      "factorized blank/nonblank CTC knowledge-distillation term",
+      "optional teacher-consensus pseudo-labels with abstention and capped influence"
+    ],
+    "required_ablations": [
+      {
+        "id": "E03",
+        "name": "PRISM fixed rank",
+        "change": "disable adaptive rank only"
+      },
+      {
+        "id": "E04",
+        "name": "PRISM no residual sampler",
+        "change": "disable residual-driven example weighting"
+      },
+      {
+        "id": "E05",
+        "name": "PRISM no blank/nonblank KD",
+        "change": "remove factorized CTC distillation term"
+      },
+      {
+        "id": "E06",
+        "name": "PRISM no dynamic routing",
+        "change": "always execute full encoder path"
+      },
+      {
+        "id": "E07",
+        "name": "Teacher-consensus pseudo-labels",
+        "change": "independent-family consensus with abstention and capped pseudo-label weight"
+      }
+    ],
+    "acceptance_rules": [
+      "paired prediction identity by audio SHA-256 and exact reference",
+      "pre-registered primary metric and confidence interval supporting improvement",
+      "per-language disclosure and no hidden severe regression",
+      "three predeclared seeds or explicitly preliminary claims",
+      "report speed only on identical hardware/timing boundaries"
+    ],
+    "kernel_recovery_status": "not_found_in_recovered_archives_or_full_library_scan",
+    "caution": "Do not assume the companion harness completely specifies the original SVD-summed PRISM kernel. Restore original source or obtain its complete versioned mathematical spec before claiming implementation fidelity."
+  },
+  "omniasr_adapter_plan": {
+    "status": "full_model_uniform_and_u_injection_verified_training_pending",
+    "model_id": "hf-audio/omniasr-ctc-300m-v2",
+    "model_revision": "fb9c4942543c9f3dbfa09df7d448618dd47cd1b5",
+    "loaded_parameter_count": 325982768,
+    "observed_linear_modules": 146,
+    "observed_transformer_blocks": 24,
+    "linear_modules_per_transformer_block": 6,
+    "trainable_target_scope": "24 audio-tower transformer blocks only; q_proj, k_proj, v_proj, out_proj, intermediate_dense, output_dense",
+    "frozen_scope": [
+      "ctc_head",
+      "model.audio_tower.subsampling.projection",
+      "all embeddings and non-target modules"
+    ],
+    "uniform_matched_control": {
+      "excluded_middle_layers": [
+        11,
+        12
+      ],
+      "selected_layers": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23
+      ],
+      "sumra_rank": 16,
+      "lora_rank": 8,
+      "sumra_trainable_parameters": 3244032,
+      "lora_trainable_parameters": 3244032,
+      "percentage_of_full_model": 0.9951544432557244
+    },
+    "dama_inspired_u_schedule": {
+      "high_capacity_layers": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23
+      ],
+      "high_capacity_sumra_rank": 16,
+      "high_capacity_lora_rank": 8,
+      "middle_layers": [
+        9,
+        10,
+        11,
+        12,
+        13
+      ],
+      "middle_sumra_rank": 8,
+      "middle_lora_rank": 4,
+      "sumra_trainable_parameters": 3170304,
+      "lora_trainable_parameters": 3170304,
+      "percentage_of_full_model": 0.9725372968180944,
+      "label": "DAMA-inspired OmniASR adaptation; not a faithful reproduction of the Whisper-large-v2 DAMA paper"
+    },
+    "note": "Counts are calculated from the audited module dimensions and checked against runtime injection before any arm is marked ready. No complete model adapter has yet been trained.",
+    "real_weight_block0_adapter_smoke": {
+      "status": "PASS",
+      "run_url": "https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52455898621",
+      "artifact_id": 18117501956,
+      "model_revision": "fb9c4942543c9f3dbfa09df7d448618dd47cd1b5",
+      "target_block": 0,
+      "target_modules": [
+        "attention.q_proj",
+        "attention.k_proj",
+        "attention.v_proj",
+        "attention.out_proj",
+        "feed_forward.intermediate_dense",
+        "feed_forward.output_dense"
+      ],
+      "sumra_rank": 16,
+      "lora_rank": 8,
+      "sumra_trainable_parameters": 147456,
+      "lora_trainable_parameters": 147456,
+      "matched_at_transformer_block_aggregate": true,
+      "sumra_exact_svd_seconds_total": 2.472298,
+      "max_abs_off_diagonal_A_gram": 0.000025033950805664062,
+      "zero_init_full_module_checks": true,
+      "gradient_and_freeze_checks": true,
+      "full_model_injection_verified": false,
+      "training_performed": false,
+      "note": "For the two rectangular FFN projections, SumRA and LoRA do not match individually; their paired up/down projection count matches exactly. Attention projection counts match individually."
+    },
+    "uniform_full_model_injection": {
+      "status": "PASS",
+      "run_url": "https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52456122639",
+      "artifact_id": 18117687748,
+      "schedule": "uniform_matched",
+      "selected_layers": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23
+      ],
+      "target_modules_per_method": 132,
+      "sumra_rank": 16,
+      "lora_rank": 8,
+      "sumra_trainable_parameters": 3244032,
+      "lora_trainable_parameters": 3244032,
+      "percentage_of_full_model": 0.9951544432557244,
+      "sumra_injection_seconds": 47.45751501500001,
+      "lora_injection_seconds": 0.017073279000015873,
+      "max_abs_full_model_logit_difference_sumra": 0,
+      "max_abs_full_model_logit_difference_lora": 0,
+      "ctc_head_frozen": true,
+      "subsampling_projection_frozen": true,
+      "all_non_adapter_parameters_frozen": true,
+      "unexpected_trainable_parameters": [],
+      "synthetic_forward_fixture_only": true,
+      "training_performed": false,
+      "real_audio_loaded": false,
+      "note": "Full-model insertion and zero-init equivalence verified for the uniform controls. The DAMA-inspired U schedule has separate matched counts and is awaiting its own full-model injection check."
+    },
+    "dama_inspired_u_full_model_injection": {
+      "status": "PASS",
+      "run_url": "https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52456569389",
+      "artifact_id": 18117831311,
+      "schedule": "dama_inspired_u",
+      "selected_layers": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23
+      ],
+      "target_modules_per_method": 144,
+      "high_capacity_layers": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23
+      ],
+      "middle_layers": [
+        9,
+        10,
+        11,
+        12,
+        13
+      ],
+      "sumra_ranks": {
+        "outer_layers": 16,
+        "middle_layers": 8
+      },
+      "lora_ranks": {
+        "outer_layers": 8,
+        "middle_layers": 4
+      },
+      "sumra_trainable_parameters": 3170304,
+      "lora_trainable_parameters": 3170304,
+      "percentage_of_full_model": 0.9725372968180944,
+      "sumra_injection_seconds": 30.805804221000017,
+      "lora_injection_seconds": 0.017378250000007256,
+      "max_abs_full_model_logit_difference_sumra": 0,
+      "max_abs_full_model_logit_difference_lora": 0,
+      "ctc_head_frozen": true,
+      "subsampling_projection_frozen": true,
+      "all_non_adapter_parameters_frozen": true,
+      "unexpected_trainable_parameters": [],
+      "synthetic_forward_fixture_only": true,
+      "training_performed": false,
+      "real_audio_loaded": false,
+      "note": "A DAMA-inspired U-shaped OmniASR adaptation control; not a faithful reproduction of the Whisper-large-v2 DAMA paper."
+    }
+  },
+  "secondary_read_speech_baseline": {
+    "dataset_id": "google/fleurs",
+    "revision": "70bb2e84b976b7e960aa89f1c648e09c59f894dd",
+    "licence": "CC-BY-4.0",
+    "split": "test",
+    "configurations": [
+      "as_in",
+      "bn_in",
+      "hi_in",
+      "or_in"
+    ],
+    "sample_per_language": 50,
+    "baseline_run": "https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52450495634",
+    "result_document": "docs/OMNIASR_FLEURS_FOUR_LANGUAGE_BASELINE_2026-12-29.md",
+    "scope": "read-speech frozen-base pilot only; converted schema has no speaker_id; not the natural-speech training corpus"
+  },
+  "evidence": [
+    {
+      "id": "odia_sumra_lora_first_real_training_pilot",
+      "status": "completed_no_quality_gain_established",
+      "report": "docs/ODIA_SUMRA_LORA_PILOT_2026-12-29.md",
+      "run": "https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52460418517",
+      "caveat": "One seed, 40 updates per arm, FLEURS read speech, previously inspected publisher TEST sample, sentence-group not speaker-group bootstrap. Not a PRISM result."
+    }
+  ]
+}

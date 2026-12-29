@@ -1,0 +1,400 @@
+#!/usr/bin/env python3
+"""Run a small, frozen-base OmniASR CTC smoke test on official Hindi FLEURS TEST.
+
+This is a real inference/preflight run, not fine-tuning or a PRISM evaluation.
+Only the publisher TEST split is read. No train/validation examples, speaker
+identities, language hints, external teachers or paid services are used.
+"""
+from __future__ import annotations
+
+import io
+import json
+import math
+import os
+import random
+import statistics
+import sys
+import time
+import unicodedata
+from pathlib import Path
+from typing import Any
+
+REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
+if str(REPOSITORY_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPOSITORY_ROOT))
+
+MODEL_ID = "hf-audio/omniasr-ctc-300m-v2"
+MODEL_REVISION = "fb9c4942543c9f3dbfa09df7d448618dd47cd1b5"
+DATASET_ID = "google/fleurs"
+DATASET_CONFIG = "hi_in"
+DATASET_SPLIT = "test"
+DATASET_REVISION = "70bb2e84b976b7e960aa89f1c648e09c59f894dd"
+DATASET_LICENSE = "CC-BY-4.0"
+SAMPLE_COUNT = 12
+SAMPLE_SEED = 20261229
+SAMPLE_RATE = 16_000
+REPORT_PATH = Path("reports/omniasr_fleurs_hi_cpu_smoke.json")
+
+
+def normalize_text(value: str) -> str:
+    """NFC/casefold and remove punctuation; preserve Indic letters and marks."""
+    value = unicodedata.normalize("NFC", str(value)).casefold()
+    output = []
+    for char in value:
+        if unicodedata.category(char).startswith("P"):
+            continue
+        output.append(" " if char.isspace() else char)
+    return " ".join("".join(output).split())
+
+
+def levenshtein(reference: list[str], hypothesis: list[str]) -> int:
+    if len(reference) < len(hypothesis):
+        reference, hypothesis = hypothesis, reference
+    previous = list(range(len(hypothesis) + 1))
+    for i, ref_token in enumerate(reference, 1):
+        current = [i]
+        for j, hyp_token in enumerate(hypothesis, 1):
+            substitution = previous[j - 1] + (ref_token != hyp_token)
+            insertion = current[j - 1] + 1
+            deletion = previous[j] + 1
+            current.append(min(substitution, insertion, deletion))
+        previous = current
+    return previous[-1]
+
+
+def unicode_codepoints(value: str) -> list[str]:
+    # Explicitly code-point CER; it is not advertised as grapheme-cluster CER.
+    return list(unicodedata.normalize("NFC", value))
+
+
+def word_tokens(value: str) -> list[str]:
+    normalized = normalize_text(value)
+    return normalized.split() if normalized else []
+
+
+def percentile(values: list[float], q: float) -> float:
+    if not values:
+        return 0.0
+    ordered = sorted(values)
+    if len(ordered) == 1:
+        return ordered[0]
+    position = (len(ordered) - 1) * q
+    lower = math.floor(position)
+    upper = math.ceil(position)
+    if lower == upper:
+        return ordered[lower]
+    fraction = position - lower
+    return ordered[lower] * (1 - fraction) + ordered[upper] * fraction
+
+
+def run_sumra_component_selfcheck(torch) -> dict[str, Any]:
+    """Exercise the separately implemented SumRA linear adapter on synthetic weights."""
+    from sovereign_speech_lab.sumra_basis import SumRALinear
+
+    strategy_results = {}
+    for index, strategy in enumerate(("block", "interleave", "greedy")):
+        torch.manual_seed(20261229 + index)
+        base = torch.nn.Linear(8, 8, bias=True, dtype=torch.float32)
+        inputs = torch.randn(4, 8, dtype=torch.float32)
+        baseline = base(inputs).detach().clone()
+        adapter = SumRALinear(base, rank=2, strategy=strategy)
+
+        with torch.inference_mode():
+            adapted = adapter(inputs)
+        if not torch.equal(adapted, baseline):
+            raise AssertionError(f"{strategy}: zero-initialized SumRA changed base output")
+
+        gram = adapter.A @ adapter.A.transpose(0, 1)
+        off_diagonal = gram - torch.diag(torch.diagonal(gram))
+        max_off_diagonal = float(off_diagonal.abs().max().item())
+        if max_off_diagonal > 1e-4:
+            raise AssertionError(
+                f"{strategy}: frozen SumRA basis rows are not orthogonal "
+                f"(max off-diagonal={max_off_diagonal})"
+            )
+        if adapter.A.requires_grad:
+            raise AssertionError(f"{strategy}: SumRA A basis unexpectedly trainable")
+        if any(parameter.requires_grad for parameter in adapter.base_layer.parameters()):
+            raise AssertionError(f"{strategy}: base Linear parameters were not frozen")
+        if any(name == "A" for name, _ in adapter.named_parameters()):
+            raise AssertionError(f"{strategy}: A basis must be a buffer, not a parameter")
+
+        adapter(inputs).sum().backward()
+        if adapter.B.grad is None or not bool(torch.any(adapter.B.grad != 0).item()):
+            raise AssertionError(f"{strategy}: trainable B did not receive a gradient")
+        if any(parameter.grad is not None for parameter in adapter.base_layer.parameters()):
+            raise AssertionError(f"{strategy}: frozen base parameters received gradients")
+
+        strategy_results[strategy] = {
+            "zero_init_preserves_base_output": True,
+            "A_is_frozen_buffer": True,
+            "base_layer_is_frozen": True,
+            "B_receives_gradient": True,
+            "max_abs_off_diagonal_A_gram": max_off_diagonal,
+            "row_singular_value_loads": adapter.metadata["row_singular_value_loads"],
+        }
+
+    return {
+        "status": "PASS",
+        "scope": "synthetic 8x8 torch.nn.Linear only; not inserted into OmniASR",
+        "rank": 2,
+        "strategies": strategy_results,
+    }
+
+
+def audio_to_array(audio: dict[str, Any], soundfile):
+    raw = audio.get("bytes")
+    path = audio.get("path")
+    if raw is not None:
+        array, sample_rate = soundfile.read(io.BytesIO(raw), dtype="float32")
+    elif path:
+        array, sample_rate = soundfile.read(path, dtype="float32")
+    else:
+        raise ValueError("FLEURS audio row has neither embedded bytes nor a readable path")
+
+    if getattr(array, "ndim", 1) == 2:
+        # FLEURS is expected to be mono; averaging channels is safe if stereo occurs.
+        array = array.mean(axis=1)
+    if int(sample_rate) != SAMPLE_RATE:
+        raise ValueError(
+            f"Expected FLEURS {SAMPLE_RATE} Hz audio, received {sample_rate} Hz. "
+            "Refusing an unrecorded resampling change."
+        )
+    if len(array) == 0:
+        raise ValueError("Encountered empty FLEURS audio")
+    return array
+
+
+def deterministic_reservoir(dataset, count: int, seed: int) -> list[dict[str, Any]]:
+    rng = random.Random(seed)
+    reservoir: list[dict[str, Any]] = []
+    seen = 0
+    for row in dataset:
+        if not isinstance(row.get("audio"), dict):
+            raise ValueError("FLEURS row does not expose the expected audio dictionary")
+        if not row.get("transcription"):
+            raise ValueError(f"FLEURS row {row.get('id')} has an empty transcription")
+        if seen < count:
+            reservoir.append(row)
+        else:
+            slot = rng.randrange(seen + 1)
+            if slot < count:
+                reservoir[slot] = row
+        seen += 1
+    if len(reservoir) < count:
+        raise ValueError(f"Expected at least {count} FLEURS TEST rows; found {seen}")
+    # Fix inference order by publisher row id after deterministic sampling.
+    reservoir.sort(key=lambda row: int(row["id"]))
+    return reservoir
+
+
+def main() -> int:
+    import numpy as np
+    import soundfile
+    import torch
+    import regex
+    from datasets import Audio, load_dataset
+    from transformers import AutoModelForCTC, AutoProcessor
+
+    torch.set_num_threads(max(1, int(os.environ.get("OMP_NUM_THREADS", "4"))))
+    torch.set_num_interop_threads(1)
+    torch.manual_seed(SAMPLE_SEED)
+    np.random.seed(SAMPLE_SEED)
+    REPORT_PATH.parent.mkdir(parents=True, exist_ok=True)
+    sumra_selfcheck = run_sumra_component_selfcheck(torch)
+
+    environment = {
+        "python": sys.version.split()[0],
+        "torch": torch.__version__,
+        "transformers": __import__("transformers").__version__,
+        "datasets": __import__("datasets").__version__,
+        "soundfile": soundfile.__version__,
+        "regex": regex.__version__,
+        "numpy": np.__version__,
+        "device": "cpu",
+        "torch_num_threads": torch.get_num_threads(),
+    }
+
+    print("Loading official FLEURS Hindi TEST stream...", flush=True)
+    dataset = load_dataset(
+        DATASET_ID,
+        DATASET_CONFIG,
+        split=DATASET_SPLIT,
+        revision=DATASET_REVISION,
+        streaming=True,
+    )
+    dataset = dataset.cast_column("audio", Audio(decode=False))
+    samples = deterministic_reservoir(dataset, SAMPLE_COUNT, SAMPLE_SEED)
+    print(f"Selected {len(samples)} deterministic TEST recordings.", flush=True)
+
+    print("Loading pinned OmniASR CTC model and processor...", flush=True)
+    processor = AutoProcessor.from_pretrained(
+        MODEL_ID, revision=MODEL_REVISION
+    )
+    model = AutoModelForCTC.from_pretrained(
+        MODEL_ID,
+        revision=MODEL_REVISION,
+        dtype=torch.float32,
+        low_cpu_mem_usage=True,
+    )
+    model.to("cpu")
+    model.eval()
+
+    # One warm-up pass is excluded from latency statistics.
+    warmup_audio = audio_to_array(samples[0]["audio"], soundfile)
+    warmup_inputs = processor(
+        warmup_audio,
+        sampling_rate=SAMPLE_RATE,
+        return_tensors="pt",
+    )
+    with torch.inference_mode():
+        _ = model(**warmup_inputs).logits
+
+    results: list[dict[str, Any]] = []
+    inference_seconds: list[float] = []
+    total_word_errors = total_reference_words = 0
+    total_codepoint_errors = total_reference_codepoints = 0
+    total_audio_seconds = 0.0
+
+    for index, row in enumerate(samples, 1):
+        waveform = audio_to_array(row["audio"], soundfile)
+        duration = len(waveform) / SAMPLE_RATE
+        inputs = processor(
+            waveform,
+            sampling_rate=SAMPLE_RATE,
+            return_tensors="pt",
+        )
+        start = time.perf_counter()
+        with torch.inference_mode():
+            logits = model(**inputs).logits
+            predicted_ids = torch.argmax(logits, dim=-1)
+            prediction = processor.batch_decode(
+                predicted_ids, skip_special_tokens=True
+            )[0]
+        elapsed = time.perf_counter() - start
+        inference_seconds.append(elapsed)
+        total_audio_seconds += duration
+
+        reference = str(row["transcription"])
+        ref_words = word_tokens(reference)
+        hyp_words = word_tokens(prediction)
+        ref_codepoints = unicode_codepoints(normalize_text(reference))
+        hyp_codepoints = unicode_codepoints(normalize_text(prediction))
+        word_errors = levenshtein(ref_words, hyp_words)
+        codepoint_errors = levenshtein(ref_codepoints, hyp_codepoints)
+        total_word_errors += word_errors
+        total_reference_words += len(ref_words)
+        total_codepoint_errors += codepoint_errors
+        total_reference_codepoints += len(ref_codepoints)
+
+        # Actual Unicode extended grapheme clusters, using the regex \X rule.
+        ref_graphemes = regex.findall(r"\X", normalize_text(reference))
+        hyp_graphemes = regex.findall(r"\X", normalize_text(prediction))
+        grapheme_errors = levenshtein(ref_graphemes, hyp_graphemes)
+
+        results.append({
+            "publisher_test_id": int(row["id"]),
+            "reference": reference,
+            "prediction": prediction,
+            "duration_seconds": round(duration, 6),
+            "inference_seconds": round(elapsed, 6),
+            "wer": word_errors / max(1, len(ref_words)),
+            "codepoint_cer": codepoint_errors / max(1, len(ref_codepoints)),
+            "grapheme_cer": grapheme_errors / max(1, len(ref_graphemes)),
+            "reference_word_count": len(ref_words),
+            "reference_codepoint_count": len(ref_codepoints),
+            "reference_grapheme_count": len(ref_graphemes),
+        })
+        print(
+            f"[{index}/{SAMPLE_COUNT}] id={row['id']} "
+            f"duration={duration:.2f}s inference={elapsed:.2f}s",
+            flush=True,
+        )
+
+    total_reference_graphemes = sum(
+        r["reference_grapheme_count"] for r in results
+    )
+    total_grapheme_errors = sum(
+        round(r["grapheme_cer"] * max(1, r["reference_grapheme_count"]))
+        for r in results
+    )
+    # Recompute aggregate grapheme edits exactly from stored result-level rates
+    # is not possible after rounding; retain exact per-sample integer counts below.
+    # Instead the aggregate is calculated from saved internal values below.
+    exact_grapheme_errors = 0
+    for row, result in zip(samples, results):
+        ref = regex.findall(r"\X", normalize_text(str(row["transcription"])))
+        hyp = regex.findall(r"\X", normalize_text(result["prediction"]))
+        exact_grapheme_errors += levenshtein(ref, hyp)
+
+    report = {
+        "status": "PASS",
+        "experiment_type": "frozen_base_cpu_smoke_test_only",
+        "dataset": {
+            "id": DATASET_ID,
+            "config": DATASET_CONFIG,
+            "split": DATASET_SPLIT,
+            "revision": DATASET_REVISION,
+            "license": DATASET_LICENSE,
+            "publisher_test_rows": 418,
+            "sampling": "seeded reservoir sample of publisher TEST only",
+            "sample_seed": SAMPLE_SEED,
+            "sample_count": len(results),
+            "sample_ids": [r["publisher_test_id"] for r in results],
+        },
+        "model": {
+            "id": MODEL_ID,
+            "revision": MODEL_REVISION,
+            "parameters": 325_982_768,
+            "license": "Apache-2.0",
+            "architecture": "OmniASRForCTC",
+            "language_hint": None,
+        },
+        "environment": environment,
+        "sumra_component_synthetic_selfcheck": sumra_selfcheck,
+        "metrics": {
+            "corpus_micro_wer": total_word_errors / max(1, total_reference_words),
+            "corpus_micro_codepoint_cer": total_codepoint_errors / max(1, total_reference_codepoints),
+            "corpus_micro_grapheme_cer": exact_grapheme_errors / max(1, total_reference_graphemes),
+            "total_word_errors": total_word_errors,
+            "total_reference_words": total_reference_words,
+            "total_grapheme_errors": exact_grapheme_errors,
+            "total_reference_graphemes": total_reference_graphemes,
+            "median_inference_seconds": statistics.median(inference_seconds),
+            "p95_inference_seconds": percentile(inference_seconds, 0.95),
+            "audio_hours_evaluated": total_audio_seconds / 3600,
+            "model_inference_rtf": sum(inference_seconds) / max(1e-9, total_audio_seconds),
+        },
+        "results": results,
+        "limitations": [
+            "Twelve-utterance smoke test only; not a publication-quality benchmark.",
+            "Frozen base inference only; no training, fine-tuning or adapter was applied to OmniASR.",
+            "The SumRA component self-check used synthetic 8x8 Linear layers only; it is not an OmniASR adapter experiment.",
+            "FLEURS is read speech, not conversational or spontaneous speech.",
+            "FLEURS converted schema does not expose row-level speaker IDs; no speaker-cluster confidence interval is claimed.",
+            "Only the official publisher TEST split was read; no train or validation data was used.",
+            "WER uses NFC/casefold/punctuation removal and whitespace words; grapheme CER uses Unicode extended grapheme clusters.",
+            "OmniASR CTC emits lowercase without punctuation and accepts no language hint.",
+        ],
+        "attribution": (
+            "Google FLEURS dataset, CC-BY-4.0; OmniASR CTC checkpoint, Apache-2.0."
+        ),
+    }
+    REPORT_PATH.write_text(
+        json.dumps(report, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    print(json.dumps({
+        "status": report["status"],
+        "sample_count": len(results),
+        "corpus_micro_wer": report["metrics"]["corpus_micro_wer"],
+        "corpus_micro_grapheme_cer": report["metrics"]["corpus_micro_grapheme_cer"],
+        "median_inference_seconds": report["metrics"]["median_inference_seconds"],
+        "model_inference_rtf": report["metrics"]["model_inference_rtf"],
+        "report": str(REPORT_PATH),
+    }, ensure_ascii=False, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

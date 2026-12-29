@@ -1,0 +1,76 @@
+name: SOVEREIGN IndicVoices protocol CI
+
+on:
+  push:
+    branches:
+      - sovereign-indicvoices-speaker-disjoint-prism-dama-2026-12-29
+    paths:
+      - "sovereign_speech_lab/indicvoices_speaker_split.py"
+      - "sovereign_speech_lab/stage_common_voice_v28.py"
+      - "sovereign_speech_lab/audit_indicvoices_splits.py"
+      - "sovereign_speech_lab/validate_prism_dama_matrix.py"
+      - "sovereign_speech_lab/inspect_indicvoices_schema.py"
+      - "sovereign_speech_lab/sumra_basis.py"
+      - "sovereign_speech_lab/lora_basis.py"
+      - "sovereign_speech_lab/omniasr_adapter_injection.py"
+      - "sovereign_speech_lab/test_indicvoices_*.py"
+      - "scripts/bootstrap_fleurs_sentence_groups.py"
+      - "scripts/omniasr_odia_adapter_training_pilot.py"
+      - "scripts/omniasr_odia_dev_lr_sensitivity.py"
+      - ".github/workflows/sovereign-omniasr-odia-training-pilot.yml"
+      - ".github/workflows/sovereign-odia-dev-lr-sensitivity.yml"
+      - "experiments/indicvoices_prism_dama_matrix.json"
+      - ".github/workflows/sovereign-indicvoices-protocol-ci.yml"
+  pull_request:
+    paths:
+      - "sovereign_speech_lab/indicvoices_speaker_split.py"
+      - "sovereign_speech_lab/stage_common_voice_v28.py"
+      - "sovereign_speech_lab/audit_indicvoices_splits.py"
+      - "sovereign_speech_lab/validate_prism_dama_matrix.py"
+      - "sovereign_speech_lab/inspect_indicvoices_schema.py"
+      - "sovereign_speech_lab/test_indicvoices_*.py"
+      - "experiments/indicvoices_prism_dama_matrix.json"
+      - ".github/workflows/sovereign-indicvoices-protocol-ci.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  protocol:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install pinned Unicode grapheme segmenter for baseline uncertainty tests
+        run: python -m pip install regex==2026.12.31
+      - name: Compile protocol code
+        run: |
+          python -m py_compile \
+            sovereign_speech_lab/indicvoices_speaker_split.py \
+            sovereign_speech_lab/audit_indicvoices_splits.py \
+            sovereign_speech_lab/validate_prism_dama_matrix.py \
+            sovereign_speech_lab/inspect_indicvoices_schema.py \
+            sovereign_speech_lab/sumra_basis.py \
+            sovereign_speech_lab/lora_basis.py \
+            sovereign_speech_lab/omniasr_adapter_injection.py \
+            sovereign_speech_lab/test_indicvoices_speaker_split.py \
+            sovereign_speech_lab/test_indicvoices_protocol.py \
+            sovereign_speech_lab/test_indicvoices_sumra_basis.py \
+            sovereign_speech_lab/test_indicvoices_adapter_injection.py \
+            sovereign_speech_lab/stage_common_voice_v28.py \
+            sovereign_speech_lab/test_indicvoices_fleurs_bootstrap.py \
+            scripts/bootstrap_fleurs_sentence_groups.py \
+            scripts/omniasr_odia_adapter_training_pilot.py \
+            sovereign_speech_lab/test_indicvoices_odia_training_pilot.py \
+            sovereign_speech_lab/test_indicvoices_odia_dev_lr_sensitivity.py \
+            scripts/omniasr_odia_dev_lr_sensitivity.py
+      - name: Unit and synthetic leakage tests
+        run: python -m unittest discover -s sovereign_speech_lab -p "test_indicvoices*.py" -v
+      - name: Validate research matrix structure (execution remains gated)
+        run: |
+          python sovereign_speech_lab/validate_prism_dama_matrix.py \
+            --config experiments/indicvoices_prism_dama_matrix.json \
+            --report reports/indicvoices_matrix_readiness.json
