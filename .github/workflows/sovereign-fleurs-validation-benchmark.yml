@@ -71,7 +71,7 @@ jobs:
             "sherpa-onnx==1.13.0"
       - name: Validate requested sample size
         env:
-          SAMPLE_COUNT: ${{ inputs.sample_count_per_language || '30' }}
+          SAMPLE_COUNT: ${{ github.event_name == 'push' && github.event.head_commit.message == 'RUN SOVEREIGN INDICCONFORMER CPU 100-CLIP BENCHMARK' && '100' || inputs.sample_count_per_language || '30' }}
         run: |
           python - <<'PY'
           import os
@@ -170,7 +170,7 @@ jobs:
           retention-days: 30
 
   indicconformer-cpu-comparison:
-    if: ${{ (github.event_name == 'workflow_dispatch' && inputs.run_indicconformer_cpu_models == true) || (github.event_name == 'push' && github.event.head_commit.message == 'RUN SOVEREIGN INDICCONFORMER CPU BENCHMARK') }}
+    if: ${{ (github.event_name == 'workflow_dispatch' && inputs.run_indicconformer_cpu_models == true) || (github.event_name == 'push' && github.event.head_commit.message == 'RUN SOVEREIGN INDICCONFORMER CPU 100-CLIP BENCHMARK') }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
