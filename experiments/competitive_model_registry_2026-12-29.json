@@ -2401,7 +2401,26 @@
         "sa",
         "sat"
       ],
-      "source_url": "https://huggingface.co/datasets/google/fleurs"
+      "source_url": "https://huggingface.co/datasets/google/fleurs",
+      "smoke_validation": {
+        "workflow_run": 52558363069,
+        "status": "success",
+        "split": "train",
+        "examples": 28,
+        "examples_per_language": 2,
+        "languages": 14,
+        "audio_hours": 0.092216,
+        "pinned_revision": "70bb2e84b976b7e960aa89f1c648e09c59f894dd",
+        "checks": [
+          "all 14 language configs resolved",
+          "audio decoded and resampled to 16 kHz",
+          "NeMo language key in each manifest",
+          "all WAV paths exist",
+          "publisher test split not accessed",
+          "no audio or transcript artifacts uploaded"
+        ],
+        "interpretation": "data path smoke only; not full dataset ingestion, training, or model-quality evidence"
+      }
     }
   ]
 }
