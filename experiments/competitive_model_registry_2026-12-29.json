@@ -1,0 +1,940 @@
+{
+  "schema_version": "1.0",
+  "as_of": "2026-12-29",
+  "scope": "Indian multilingual ASR frontier benchmark",
+  "rule": "A publisher-reported result is a hypothesis to reproduce, not a SOVEREIGN result.",
+  "candidates": [
+    {
+      "id": "indic-transcribe-core",
+      "model_ids": [
+        "bodhan-ai/indic-transcribe-core"
+      ],
+      "family": "Indic-Transcribe",
+      "role": [
+        "primary_indic_challenger",
+        "teacher_candidate"
+      ],
+      "architecture": "FastConformer encoder + 24-layer Transformer decoder",
+      "parameters": "1.2B",
+      "coverage": {
+        "languages": 25,
+        "detail": "22 scheduled Indian languages, Indian-accented English, Bhojpuri and Bhili"
+      },
+      "outputs": [
+        "native_script"
+      ],
+      "capabilities": [
+        "code_switching",
+        "language_identification",
+        "noisy_audio",
+        "long_form_chunked"
+      ],
+      "publisher_claims": {
+        "benchmark": "Voice of India",
+        "metric": "OIWER",
+        "average_percent": 8.7,
+        "language_count_in_displayed_table": 15,
+        "status": "publisher_reported_unverified_by_SOVEREIGN"
+      },
+      "license": {
+        "declared": "Indic Open Model License v1",
+        "category": "conditional_share_alike",
+        "access": "Hugging Face gate; user must review and accept",
+        "restrictions_summary": [
+          "attribution required",
+          "derivative model distributions and services carry the same license",
+          "hosting as an API for others requires written sign-off, subject to stated exceptions",
+          "prohibited use restrictions apply",
+          "scale thresholds trigger separate commercial license"
+        ],
+        "project_decision": "benchmark_only_until_full_license_review"
+      },
+      "source_urls": [
+        "https://huggingface.co/bodhan-ai/indic-transcribe-core",
+        "https://ai4bharat.iitm.ac.in/static-blogs/bodhan-asr/bodhan-asr.html",
+        "https://github.com/Bodhan-AI/bodhan-model-info/blob/main/licenses/indic-open-model-license/v1/Indic_Open_Model_License.md"
+      ],
+      "next_action": "Add to common-audio 4-language pilot after account holder accepts gate; measure same audio and report OIWER + strict WER/CER."
+    },
+    {
+      "id": "indic-transcribe-flex",
+      "model_ids": [
+        "spark-ux/indic-transcribe-flex",
+        "bodhan-ai/indic-transcribe-flex"
+      ],
+      "family": "Indic-Transcribe",
+      "role": [
+        "code_switch_output_challenger",
+        "teacher_candidate"
+      ],
+      "architecture": "FastConformer encoder + 24-layer Transformer decoder",
+      "parameters": "1.2B",
+      "coverage": {
+        "languages": 27,
+        "detail": "Indic languages plus English, Haryanvi, Chhattisgarhi, Bhojpuri and Bhili; verify exact checkpoint release"
+      },
+      "outputs": [
+        "native_script",
+        "mixed_script",
+        "romanized"
+      ],
+      "capabilities": [
+        "code_switching",
+        "language_identification",
+        "output_mode_control"
+      ],
+      "publisher_claims": {
+        "benchmark": "Voice of India",
+        "metric": "OIWER",
+        "average_percent": 11.3,
+        "language_count_in_displayed_table": 15,
+        "status": "publisher_reported_unverified_by_SOVEREIGN"
+      },
+      "license": {
+        "declared": "Indic Open Model License v1",
+        "category": "conditional_share_alike",
+        "access": "Hugging Face gate; user must review and accept",
+        "project_decision": "benchmark_only_until_full_license_review"
+      },
+      "source_urls": [
+        "https://huggingface.co/spark-ux/indic-transcribe-flex",
+        "https://ai4bharat.iitm.ac.in/static-blogs/bodhan-asr/bodhan-asr.html"
+      ],
+      "next_action": "Evaluate native, mixed and romanized modes separately; do not pool mode-specific metrics."
+    },
+    {
+      "id": "indic-conformer-600m",
+      "model_ids": [
+        "ai4bharat/indic-conformer-600m-multilingual"
+      ],
+      "family": "IndicConformer",
+      "role": [
+        "primary_open_model_baseline",
+        "student_initialization_candidate",
+        "teacher_candidate"
+      ],
+      "architecture": "Hybrid multilingual Conformer CTC + RNNT",
+      "parameters": "600M",
+      "coverage": {
+        "languages": 22,
+        "detail": "22 scheduled Indian languages"
+      },
+      "outputs": [
+        "native_script"
+      ],
+      "capabilities": [
+        "ctc",
+        "rnnt"
+      ],
+      "publisher_claims": {
+        "benchmark": "AACL 2026 speaker-disjoint IndicVoices study",
+        "languages_reported": [
+          "Assamese",
+          "Bengali",
+          "Hindi",
+          "Odia"
+        ],
+        "result": "strongest overall unfine-tuned system among eight models in that study",
+        "status": "paper_reported_reproduce_independently"
+      },
+      "license": {
+        "declared": "MIT",
+        "category": "permissive",
+        "access": "Hugging Face access gate; user must review and accept",
+        "project_decision": "promising_base_candidate_after_access_and_revision_pin"
+      },
+      "source_urls": [
+        "https://huggingface.co/ai4bharat/indic-conformer-600m-multilingual",
+        "https://aclanthology.org/2026.aacl-srw.38/"
+      ],
+      "next_action": "Add to matched four-language pilot and then expand to all supported scheduled languages."
+    },
+    {
+      "id": "sravaani-1.5-official",
+      "model_ids": [
+        "ARTPARK-IISc/SraVaani-1.5"
+      ],
+      "family": "SraVaani 1.5",
+      "role": [
+        "top_priority_indic_open_teacher",
+        "primary_four_language_challenger",
+        "cpu_deployment_reference"
+      ],
+      "architecture": "458M-parameter FastConformer encoder with hybrid TDT/RNNT and CTC decoder; FP16 TorchScript export ~940 MB; official INT8 ONNX export reported ~590 MB.",
+      "parameters": "~458M",
+      "coverage": {
+        "languages": 67,
+        "detail": "Includes all 22 scheduled Indian languages and 45 additional languages/dialects. The four SOVEREIGN pilot languages Assamese, Bengali, Hindi and Odia are all listed."
+      },
+      "outputs": [
+        "native_script"
+      ],
+      "capabilities": [
+        "multilingual",
+        "code_switching",
+        "automatic_language_identification",
+        "native_scripts",
+        "word_timestamps",
+        "cpu_inference",
+        "mobile_inference",
+        "torchscript",
+        "onnx_fp32",
+        "onnx_int8"
+      ],
+      "publisher_claims": {
+        "status": "publisher_evaluation_not_independently_reproduced_by_SOVEREIGN",
+        "evaluated": "December 2026; same nine public/research test sets for all compared systems; 18 languages counted equally; per-language scores average only datasets available for the compared systems.",
+        "average_WER_percent": {
+          "sravaani_1_5": 20.1,
+          "gemini_3_5_transcribe": 35.7,
+          "sarvam_saaras_v4": 20.9,
+          "sravaani_1_0": 22.3,
+          "bodhan_ai_core": 22.4,
+          "bodhan_ai_flex_cs": 27
+        },
+        "pilot_language_WER_percent": {
+          "assamese": {
+            "sravaani_1_5": 13.7,
+            "gemini_3_5_transcribe": 20.9
+          },
+          "bengali": {
+            "sravaani_1_5": 14.49,
+            "gemini_3_5_transcribe": 17.09
+          },
+          "hindi": {
+            "sravaani_1_5": 11.73,
+            "gemini_3_5_transcribe": 12.14
+          },
+          "odia": {
+            "sravaani_1_5": 22.33,
+            "gemini_3_5_transcribe": 28.74
+          }
+        },
+        "claimed_relative_comparison": "SraVaani 1.5 had lower published WER than Gemini 3.5 in all four SOVEREIGN pilot languages and 15.6 percentage points lower on the published 18-language equally-weighted average.",
+        "training_audio_hours_transcribed": 39000,
+        "cpu_mobile": "publisher says model runs on CPUs/mobile; provides FP16 TorchScript and INT8 ONNX releases.",
+        "caveat": "These are publisher-reported cross-dataset averages, not SOVEREIGN's matched FLEURS validation scores; use as a priority challenger, not as our own benchmark result."
+      },
+      "license": {
+        "declared": "MIT",
+        "category": "permissive_if_confirmed",
+        "access": "Hugging Face repo is gated for agreement to share user information; account holder must review/accept current access conditions before downloading. Additional official ONNX exports are distributed through access-controlled Google Drive.",
+        "project_decision": "prioritize for benchmark after gate review; no official checkpoint weights accessed in this project."
+      },
+      "source_urls": [
+        "https://vaani.iisc.ac.in/models/sravaani-1.5",
+        "https://huggingface.co/ARTPARK-IISc/SraVaani-1.5"
+      ],
+      "next_action": "Highest-priority next teacher. After account-holder review of the Hugging Face gate, download the exact official 458M checkpoint, pin revision and hashes, evaluate it on the exact same FLEURS audio hashes, then compare with its official INT8 ONNX export and the already-tested third-party Sherpa INT8 conversion. Investigate the discrepancy between official FLEURS per-language numbers and SOVEREIGN's small DEV sample.",
+      "observed_dev_screen": {
+        "dataset": "google/fleurs",
+        "revision": "70bb2e84b976b7e960aa89f1c648e09c59f894dd",
+        "split": "validation",
+        "sample_clips_per_language": 30,
+        "evaluated_representation": "third-party Sherpa-ONNX INT8 conversion blackorbs/sravaani-1.5-sherpa-onnx, not the official gated checkpoint",
+        "coverage": [
+          "Bengali",
+          "Hindi"
+        ],
+        "per_language_WER_percent": {
+          "bengali": 23.8318,
+          "hindi": 16.877
+        },
+        "matched_pravega_result_percent": {
+          "bengali": 21.4953,
+          "hindi": 15.9306
+        },
+        "shared_language_macro_delta_pravega_minus_sravaani_pp": -1.6414,
+        "interpretation": "This third-party INT8 validation result is 1.64 pp worse than Pravega on the small two-language matched subset; paired interval crosses zero. It must not be conflated with the official FP16 TorchScript checkpoint or publisher's multi-dataset evaluation."
+      }
+    },
+    {
+      "id": "sravaani-1.5-sherpa-int8",
+      "model_ids": [
+        "blackorbs/sravaani-1.5-sherpa-onnx"
+      ],
+      "family": "SraVaani",
+      "role": [
+        "cpu_latency_baseline",
+        "teacher_candidate"
+      ],
+      "architecture": "Sherpa-ONNX INT8 transducer",
+      "parameters": null,
+      "coverage": {
+        "languages": 8,
+        "detail": "Bengali, Hindi, Kannada, Malayalam, Marathi, Punjabi, Tamil, Telugu"
+      },
+      "outputs": [
+        "native_script"
+      ],
+      "capabilities": [
+        "cpu",
+        "int8"
+      ],
+      "license": {
+        "declared": "MIT (recheck exact repository snapshot)",
+        "category": "permissive_if_confirmed",
+        "access": "public"
+      },
+      "pinned_revision": "be1c9942037af4589e4355af90bb525ac609e483",
+      "source_urls": [
+        "https://huggingface.co/blackorbs/sravaani-1.5-sherpa-onnx"
+      ],
+      "next_action": "Keep as fast CPU baseline; do not infer quality on its eight-language subset as all-22 coverage."
+    },
+    {
+      "id": "pravega-streaming",
+      "model_ids": [
+        "dheeyantra/pravega-streaming-asr-v1"
+      ],
+      "family": "Pravega",
+      "role": [
+        "streaming_baseline",
+        "accuracy_teacher_candidate"
+      ],
+      "architecture": "Zipformer2/RNN-T",
+      "parameters": "297.6M (previous project metadata)",
+      "coverage": {
+        "languages": 12,
+        "detail": "SOVEREIGN FLEURS pilot languages"
+      },
+      "outputs": [
+        "native_script"
+      ],
+      "capabilities": [
+        "streaming",
+        "greedy",
+        "beam_lm"
+      ],
+      "license": {
+        "declared": "CC-BY-4.0 weights and LMs; Apache-2.0 inference code (recheck files before redistribution)",
+        "category": "attribution"
+      },
+      "pinned_revision": "5c3ef886ca037b9b5d0df62348796ce2dcdca69c",
+      "source_urls": [
+        "https://huggingface.co/dheeyantra/pravega-streaming-asr-v1"
+      ],
+      "next_action": "Retain as latency/streaming and FLEURS baseline."
+    },
+    {
+      "id": "qwen3-asr",
+      "model_ids": [
+        "Qwen/Qwen3-ASR-1.7B",
+        "Qwen/Qwen3-ASR-0.6B"
+      ],
+      "family": "Qwen3-ASR",
+      "role": [
+        "global_multilingual_baseline",
+        "hindi_baseline"
+      ],
+      "architecture": "Audio-language ASR foundation model",
+      "parameters": "1.7B / 0.6B",
+      "coverage": {
+        "languages": 30,
+        "detail": "Documented list includes Hindi; not a complete 22-language Indian ASR model"
+      },
+      "outputs": [
+        "language_conditioned_text"
+      ],
+      "capabilities": [
+        "offline",
+        "streaming",
+        "language_identification",
+        "long_audio"
+      ],
+      "license": {
+        "declared": "Apache-2.0",
+        "category": "permissive",
+        "access": "public"
+      },
+      "source_urls": [
+        "https://github.com/QwenLM/Qwen3-ASR",
+        "https://huggingface.co/Qwen/Qwen3-ASR-1.7B"
+      ],
+      "next_action": "Run on Hindi subset; use other languages only if exact model card support is confirmed."
+    },
+    {
+      "id": "omnilingual-asr",
+      "model_ids": [
+        "facebook/omnilingual-asr-ctc-300m",
+        "hf-audio/omniasr-ctc-300m-v2"
+      ],
+      "family": "Meta Omnilingual ASR",
+      "role": [
+        "broad_coverage_baseline",
+        "low_resource_baseline"
+      ],
+      "architecture": "Multilingual wav2vec2-style CTC; separate LLM-ASR family also available",
+      "parameters": "300M CTC family; LLM family up to 7B",
+      "coverage": {
+        "languages": 1600,
+        "detail": "Publisher-reported family coverage; exact support and checkpoint variant must be verified per language"
+      },
+      "outputs": [
+        "character_or_script_specific"
+      ],
+      "capabilities": [
+        "low_resource",
+        "zero_shot_or_few_shot_extension"
+      ],
+      "license": {
+        "declared": "facebook/omnilingual-asr checkpoint terms vary; hf-audio/omniasr-ctc-300m-v2 is Apache-2.0",
+        "category": "checkpoint_revision_specific",
+        "access": "public artifacts"
+      },
+      "implemented_adapter": {
+        "runner": "experiments/run_competitive_asr_benchmark.py",
+        "model_id": "hf-audio/omniasr-ctc-300m-v2",
+        "pinned_revision": "fb9c4942543c9f3dbfa09df7d448618dd47cd1b5",
+        "status": "tested_on_small_fleurs_validation_development_screen",
+        "languages_in_initial_common_voice_sweep": [
+          "Assamese",
+          "Bengali",
+          "Hindi",
+          "Odia"
+        ]
+      },
+      "source_urls": [
+        "https://github.com/facebookresearch/omnilingual-asr",
+        "https://huggingface.co/hf-audio/omniasr-ctc-300m-v2",
+        "https://ai.meta.com/research/publications/omnilingual-asr-open-source-speech-recognition-for-1600-languages/"
+      ],
+      "next_action": "Retain as an open multilingual coverage baseline; focus accuracy development on better matched Indic models and repeat on a locked larger validation set.",
+      "observed_dev_screen": {
+        "dataset": "google/fleurs",
+        "revision": "70bb2e84b976b7e960aa89f1c648e09c59f894dd",
+        "split": "validation",
+        "clips_per_language": 30,
+        "total_clips": 120,
+        "macro_WER_percent": 43.0793,
+        "micro_WER_percent": 42.3729,
+        "paired_macro_WER_improvement_vs_pravega_percentage_points": -22.3261,
+        "paired_sentence_group_bootstrap_95_ci_percentage_points": [
+          -25.4757,
+          -19.5235
+        ],
+        "limitations": "Small read-speech screen; sentence-group uncertainty only, not speaker-disjoint. Not a universal quality judgment."
+      }
+    },
+    {
+      "id": "buzzasr-indic-specialists",
+      "model_ids": [
+        "BuzzASR/hindi",
+        "BuzzASR/tamil"
+      ],
+      "family": "BuzzASR",
+      "role": [
+        "per_language_specialist_baseline"
+      ],
+      "architecture": "Whisper-large-v3 fine-tuned per language",
+      "parameters": "Whisper-large-v3 scale",
+      "coverage": {
+        "languages": 2,
+        "detail": "Specific Hindi and Tamil checkpoints identified; inventory other Indic checkpoints at run time"
+      },
+      "outputs": [
+        "native_script"
+      ],
+      "capabilities": [
+        "monolingual_specialization",
+        "tokenizer_adaptation_in_some_languages"
+      ],
+      "license": {
+        "declared": "verify exact model card and base-model terms",
+        "category": "requires_revision_level_review"
+      },
+      "source_urls": [
+        "https://huggingface.co/BuzzASR/hindi",
+        "https://huggingface.co/BuzzASR/tamil",
+        "https://arxiv.org/abs/2609.09554"
+      ],
+      "next_action": "Benchmark as per-language specialists, with matching normalization and exact test split."
+    },
+    {
+      "id": "whisper-large-v3",
+      "model_ids": [
+        "openai/whisper-large-v3"
+      ],
+      "family": "Whisper",
+      "role": [
+        "global_baseline",
+        "teacher_candidate"
+      ],
+      "architecture": "Multilingual encoder-decoder Transformer",
+      "parameters": null,
+      "coverage": {
+        "languages": 99,
+        "detail": "Verify exact supported script/language quality; support list is not a quality guarantee"
+      },
+      "outputs": [
+        "native_script"
+      ],
+      "capabilities": [
+        "multilingual",
+        "zero_shot"
+      ],
+      "license": {
+        "declared": "Apache-2.0 (verify exact repository revision and upstream attribution)",
+        "category": "permissive_if_confirmed"
+      },
+      "source_urls": [
+        "https://huggingface.co/openai/whisper-large-v3",
+        "https://huggingface.co/openai/whisper-large-v3-turbo"
+      ],
+      "next_action": "Run all supported languages and include BuzzASR derivatives as a separate specialist track."
+    },
+    {
+      "id": "whisper-large-v3-turbo",
+      "model_ids": [
+        "openai/whisper-large-v3-turbo"
+      ],
+      "family": "Whisper",
+      "role": [
+        "global_multilingual_baseline",
+        "same-audio-challenger"
+      ],
+      "architecture": "Pruned multilingual encoder-decoder Transformer",
+      "parameters": "808.9M",
+      "coverage": {
+        "languages": 99,
+        "detail": "Upstream tokenizer includes Assamese, Bengali and Hindi; it does not include an Odia/Oriya language token. Only score on the supported-language intersection."
+      },
+      "outputs": [
+        "native_script"
+      ],
+      "capabilities": [
+        "multilingual",
+        "language_conditioned_transcription",
+        "reduced_decoder_depth"
+      ],
+      "license": {
+        "declared": "MIT",
+        "category": "permissive",
+        "access": "public"
+      },
+      "pinned_revision": "41f01f3fe87f28c78e2fbf8b568835947dd65ed9",
+      "implemented_adapter": {
+        "runner": "experiments/run_fleurs_validation_four_language.py",
+        "status": "adapter_implemented_ci_tested_inference_pending",
+        "supported_languages_in_initial_screen": [
+          "Assamese",
+          "Bengali",
+          "Hindi"
+        ],
+        "unsupported_languages_in_initial_screen": [
+          "Odia"
+        ],
+        "generation": "greedy decoding with explicit per-language transcription prompt"
+      },
+      "source_urls": [
+        "https://huggingface.co/openai/whisper-large-v3-turbo",
+        "https://github.com/openai/whisper/blob/main/whisper/tokenizer.py",
+        "https://github.com/openai/whisper/blob/main/README.md"
+      ],
+      "next_action": "Run on the same FLEURS validation recordings as Pravega across its three supported target languages; then evaluate on an independent non-FLEURS read-speech and natural-speech track.",
+      "observed_dev_screen": {
+        "dataset": "google/fleurs",
+        "revision": "70bb2e84b976b7e960aa89f1c648e09c59f894dd",
+        "split": "validation",
+        "clips_per_language": 30,
+        "total_scored_clips": 90,
+        "supported_languages": [
+          "Assamese",
+          "Bengali",
+          "Hindi"
+        ],
+        "unsupported_languages": [
+          "Odia"
+        ],
+        "per_language_WER_percent": {
+          "assamese": 126.7399,
+          "bengali": 90.4984,
+          "hindi": 34.5426
+        },
+        "covered_language_macro_WER_percent": 83.926985,
+        "micro_WER_percent": 81.888035,
+        "paired_pravega_minus_whisper_WER_percentage_points": -64.1867,
+        "paired_sentence_group_bootstrap_95_ci_percentage_points": [
+          -76.9883,
+          -54.4845
+        ],
+        "status": "unexpectedly_poor_result_requires_transcript_prompt_and_tokenizer_diagnostic",
+        "limitations": "Small read-speech DEV screen; no speaker IDs; previous artifact omitted transcript text, so failure mechanism is unresolved. Do not promote as a teacher."
+      }
+    },
+    {
+      "id": "vakya-hima-asr",
+      "model_ids": [
+        "ashishkblink/vakya-asr",
+        "Prahaladha/hima-asr"
+      ],
+      "family": "Vakya / Hima-ASR",
+      "role": [
+        "primary_indic_four_language_challenger",
+        "teacher_candidate"
+      ],
+      "architecture": "Qwen3-ASR audio encoder + projector + Gemma 3 270M text decoder; greedy transcription",
+      "parameters": "~0.46B",
+      "coverage": {
+        "languages": 12,
+        "detail": "Assamese, Bengali, Gujarati, Hindi, Kannada, Malayalam, Marathi, Odia, Punjabi, Tamil, Telugu and English"
+      },
+      "outputs": [
+        "native_script",
+        "mixed_script"
+      ],
+      "capabilities": [
+        "multilingual_indic",
+        "code_switching",
+        "language_conditioning",
+        "cpu_onnx_quantized_variants"
+      ],
+      "publisher_claims": {
+        "benchmark": "FLEURS 12-language TEST",
+        "metric": "WER",
+        "average_percent": 12.7,
+        "status": "publisher_reported_self_evaluation_not_reproduced_by_SOVEREIGN",
+        "note": "Do not compare this publisher test-set number directly to SOVEREIGN's validation metrics."
+      },
+      "license": {
+        "declared": "Apache-2.0 components plus Gemma 3 270M model derivative",
+        "category": "conditional_gemma_terms",
+        "access": "public checkpoint; custom remote code required",
+        "restrictions_summary": [
+          "Hima/Vakya projector, training changes and inference code are Apache-2.0",
+          "Audio encoder initialised from Apache-2.0 Qwen3-ASR",
+          "Text decoder derives from Gemma 3 270M and must comply with Google Gemma Terms and prohibited-use policy",
+          "Do not redistribute, fine-tune for release or deploy commercially without reviewing the Gemma Terms, NOTICE and all applicable restrictions",
+          "Gemma NOTICE states that Section 3.2 use restrictions (Gemma Prohibited Use Policy) apply to the model-derivative writer."
+        ],
+        "project_decision": "benchmark_only_after_account_holder_gemma_terms_review; no automatic workflow download"
+      },
+      "pinned_revision": "3841cd6e8b38a7f1866a4be6bb5e5baa6ccbf2e0",
+      "implemented_adapter": {
+        "runner": "experiments/run_fleurs_validation_four_language.py",
+        "status": "implemented_unit_tested_terms_guarded_real_inference_not_yet_authorized",
+        "supported_languages": [
+          "Assamese",
+          "Bengali",
+          "Hindi",
+          "Odia"
+        ],
+        "language_codes": [
+          "as",
+          "bn",
+          "hi",
+          "or"
+        ],
+        "output_style": "native",
+        "decision_head_used": false,
+        "custom_code": "trust_remote_code=True; source inspected at pinned revision",
+        "explicit_opt_in_flag": "--allow-gemma-derived-vakya"
+      },
+      "source_urls": [
+        "https://huggingface.co/ashishkblink/vakya-asr/tree/3841cd6e8b38a7f1866a4be6bb5e5baa6ccbf2e0",
+        "https://huggingface.co/ashishkblink/vakya-asr/blob/3841cd6e8b38a7f1866a4be6bb5e5baa6ccbf2e0/modeling_hima_asr.py",
+        "https://huggingface.co/Prahaladha/hima-asr/blob/main/NOTICE",
+        "https://ai.google.dev/gemma/terms",
+        "https://github.com/Prahaladha-Reddy/hima",
+        "https://ai.google.dev/gemma/prohibited_use_policy"
+      ],
+      "next_action": "After the account holder reviews and accepts the Gemma Terms and model NOTICE for this use, run the pinned ASR-only adapter on the same four-language FLEURS validation clips and report full coverage, paired sentence-group intervals and CPU RTF."
+    },
+    {
+      "id": "phi4-mm",
+      "model_ids": [
+        "microsoft/Phi-4-multimodal-instruct"
+      ],
+      "family": "Phi-4 multimodal",
+      "role": [
+        "audio_language_model_baseline"
+      ],
+      "architecture": "Multimodal language model",
+      "parameters": null,
+      "coverage": {
+        "languages": 4,
+        "detail": "AACL study evaluated Assamese, Bengali, Hindi and Odia"
+      },
+      "outputs": [
+        "text"
+      ],
+      "capabilities": [
+        "audio_language_model"
+      ],
+      "license": {
+        "declared": "Microsoft model terms; review before redistribution",
+        "category": "custom_terms"
+      },
+      "source_urls": [
+        "https://aclanthology.org/2026.aacl-srw.38/"
+      ],
+      "next_action": "Include only with exact inference and fine-tuning settings; report fine-tuned and zero-shot separately."
+    },
+    {
+      "id": "saaras-v3",
+      "model_ids": [],
+      "family": "Saaras",
+      "role": [
+        "commercial_indic_challenger"
+      ],
+      "architecture": "Proprietary ASR service/model",
+      "parameters": null,
+      "coverage": {
+        "languages": "verify current service list",
+        "detail": "Publisher-reported results appear in Voice of India"
+      },
+      "outputs": [
+        "verify"
+      ],
+      "capabilities": [
+        "commercial_api"
+      ],
+      "license": {
+        "declared": "proprietary_service_terms",
+        "category": "commercial"
+      },
+      "source_urls": [
+        "https://www.sarvam.ai/"
+      ],
+      "next_action": "Evaluate only through authorized API/demo; record date, endpoint, price and version."
+    },
+    {
+      "id": "gemini-transcribe-1",
+      "model_ids": [
+        "gemini-transcribe-1",
+        "gemini-transcribe-live-1"
+      ],
+      "family": "Google Gemini Transcribe",
+      "role": [
+        "previous_generation_commercial_comparator",
+        "external_reference_only"
+      ],
+      "architecture": "Hosted audio-to-text model; provider-managed API",
+      "parameters": null,
+      "coverage": {
+        "languages": 93,
+        "detail": "Google publishes 93 languages for the batch model. SOVEREIGN pilot support: Assamese as-IN (experimental), Bengali India bn-IN (experimental), Hindi hi-IN (supported), Oriya/Odia or-IN (experimental)."
+      },
+      "outputs": [
+        "text_transcription",
+        "optional_word_timestamps",
+        "optional_speaker_diarization"
+      ],
+      "capabilities": [
+        "hosted_api",
+        "verbatim_and_smart_modes",
+        "language_hints",
+        "code_switching",
+        "long_form_audio",
+        "word_timestamps",
+        "speaker_diarization"
+      ],
+      "publisher_claims": {
+        "benchmark": "Google product/model documentation",
+        "result": "93-language batch transcription; up to 8 hours of audio for transcription and word timestamps; diarization supports up to 8 speakers on recordings up to 15 minutes",
+        "status": "publisher_documentation_not_independently_reproduced_by_SOVEREIGN"
+      },
+      "license": {
+        "declared": "Google hosted API terms",
+        "category": "proprietary_service",
+        "access": "External hosted API; user API key required; requests may incur charges depending on account tier and billing configuration.",
+        "project_decision": "comparison_only; not an open-weight base, offline runtime, or default distillation teacher"
+      },
+      "pinned_revision": null,
+      "implemented_adapter": {
+        "runner": "experiments/run_fleurs_validation_four_language.py",
+        "status": "implemented_and_unit_tested; external API execution not yet run",
+        "api": "Gemini API v1beta Interactions API",
+        "sdk": "google-genai>=3.8.0,<4",
+        "mode": "VERBATIM",
+        "language_codes": {
+          "Assamese": "as-IN",
+          "Bengali": "bn-IN",
+          "Hindi": "hi-IN",
+          "Odia": "or-IN"
+        },
+        "file_handling": "Upload selected clip via Files API; attempt immediate deletion after transcription",
+        "storage": "store=false; background=false for interaction",
+        "explicit_opt_in_flag": "--allow-gemini-api",
+        "required_environment_variable": "GEMINI_API_KEY",
+        "requests_send_audio_to_provider": true
+      },
+      "source_urls": [
+        "https://docs.cloud.google.com/gemini/platform/models/gemini/transcribe-1?hl=en",
+        "https://deepmind.google/models/model-cards/gemini-transcribe-1/",
+        "https://blog.google/innovation-and-ai/models-and-research/gemini-models/gemini-transcribe-1/"
+      ],
+      "next_action": "Retain only as a previous-generation secondary comparator; prioritize the current gemini-3.5-transcribe GA model for the primary frontier comparison."
+    },
+    {
+      "id": "gemini-3.5-transcribe",
+      "model_ids": [
+        "gemini-3.5-transcribe",
+        "gemini-3.5-transcribe-live"
+      ],
+      "family": "Google Gemini 3.5 Transcribe",
+      "role": [
+        "current_commercial_frontier_indic_comparator",
+        "external_reference_only"
+      ],
+      "architecture": "Hosted synchronous speech transcription model; separate Live streaming endpoint",
+      "parameters": null,
+      "coverage": {
+        "languages": "85+",
+        "detail": "The publisher language table lists Assamese as-IN (experimental), Bengali India bn-IN (experimental), Hindi hi-IN (supported), and Oriya/Odia or-IN (experimental)."
+      },
+      "outputs": [
+        "verbatim_transcript",
+        "smart_transcript",
+        "optional_word_timestamps",
+        "optional_speaker_diarization"
+      ],
+      "capabilities": [
+        "hosted_generate_content_api",
+        "live_streaming_endpoint",
+        "verbatim_and_smart_modes",
+        "language_hints",
+        "code_switching",
+        "custom_vocabulary",
+        "word_timestamps",
+        "speaker_diarization"
+      ],
+      "publisher_claims": {
+        "benchmark": "Google Cloud Gemini 3.5 Transcribe model documentation",
+        "result": "GA model for synchronous prerecorded audio transcription; separate Live endpoint for streaming; up to 15 minutes file processing (shorter feature-specific limits apply); 85+ language auto-detection",
+        "status": "publisher_documentation_not_independently_reproduced_by_SOVEREIGN"
+      },
+      "license": {
+        "declared": "Google Cloud hosted API terms",
+        "category": "proprietary_service",
+        "access": "Google Cloud GenAI API, Vertex AI enterprise client, pay-as-you-go",
+        "project_decision": "external comparator only; not open weights, offline runtime or default distillation teacher"
+      },
+      "pinned_revision": null,
+      "implemented_adapter": {
+        "runner": "experiments/run_fleurs_validation_four_language.py",
+        "status": "implemented_and_unit_tested; external API execution not yet run",
+        "model_id": "gemini-3.5-transcribe",
+        "api": "Google GenAI GenerateContent API",
+        "sdk": "google-genai>=3.8.0,<4",
+        "auth": "Google Cloud API key (GOOGLE_API_KEY or GEMINI_API_KEY) for testing, or Application Default Credentials with GOOGLE_CLOUD_PROJECT and optional GOOGLE_CLOUD_LOCATION",
+        "required_environment_variables": [
+          "GOOGLE_API_KEY or GOOGLE_CLOUD_PROJECT"
+        ],
+        "optional_environment_variables": {
+          "GOOGLE_CLOUD_PROJECT": "Required for standard project-bound API key or ADC; optional for express-mode key",
+          "GOOGLE_CLOUD_LOCATION": "global by default"
+        },
+        "mode": "VERBATIM",
+        "language_codes": {
+          "Assamese": "as-IN",
+          "Bengali": "bn-IN",
+          "Hindi": "hi-IN",
+          "Odia": "or-IN"
+        },
+        "file_handling": "selected short FLEURS clips sent as inline audio bytes; no Files API upload",
+        "explicit_opt_in_flag": "--allow-gemini-api",
+        "requests_send_audio_to_provider": true,
+        "billing_estimate": {
+          "measured_audio_minutes": 23.925,
+          "sample": "Pinned FLEURS sample: 120 clips, 30 each across Assamese/Bengali/Hindi/Odia; measured from existing metrics artifact",
+          "current_published_blended_price_usd_per_audio_minute": 0.0051,
+          "estimated_total_usd": 0.1220175,
+          "checked_on": "2026-12-29",
+          "source": "https://cloud.google.com/model-garden/pricing",
+          "caveat": "Estimate from published blended rate; actual billing may differ due token consumption, taxes, currency conversion, discounts or pricing changes."
+        }
+      },
+      "source_urls": [
+        "https://docs.cloud.google.com/gemini/platform/models/gemini/3-5-transcribe",
+        "https://deepmind.google/models/model-cards/gemini-3-5-transcribe/"
+      ],
+      "next_action": "The runner accepts GOOGLE_API_KEY/GEMINI_API_KEY (key-based test) or GOOGLE_CLOUD_PROJECT plus ADC. A manual GitHub Actions job is prepared to use GOOGLE_API_KEY repository secret after explicit run_gemini_external_api=true opt-in; compare identical FLEURS clips and record actual billing/metrics."
+    },
+    {
+      "id": "qwen3-asr-indic-22lang-lora-interim",
+      "model_ids": [
+        "inspiredclone101/qwen3-asr-indic-22lang-lora-v1",
+        "Qwen/Qwen3-ASR-1.7B-hf"
+      ],
+      "family": "Community Qwen3-ASR Indic 22-language LoRA",
+      "role": [
+        "secondary_open_multilingual_teacher_candidate",
+        "indic_coverage_research_candidate"
+      ],
+      "architecture": "Single shared rank-16 LoRA adapter on Qwen3-ASR-1.7B base; adapter targets q_proj/v_proj; base ~1.7B, adapter ~19 MB.",
+      "parameters": "1.7B base + ~19 MB adapter",
+      "coverage": {
+        "languages": 22,
+        "detail": "Claims 22 Indic languages including Assamese, Bengali, Hindi and Odia."
+      },
+      "outputs": [
+        "native_script_transcription"
+      ],
+      "capabilities": [
+        "multilingual",
+        "forced_language_prompt",
+        "offline_inference",
+        "Apache_2_license"
+      ],
+      "publisher_claims": {
+        "status": "community_publisher_interim_checkpoint_not_independently_reproduced",
+        "checkpoint": "step 60,000 of planned 142,137 (approximately 42% of training run)",
+        "training_claim": "Approximately 35,200 hours of multi-source speech across 22 Indic languages.",
+        "per_language_heldout_WER_CER": {
+          "hindi": {
+            "n": 40,
+            "wer": 20.3,
+            "cer": 8.8
+          },
+          "bengali": {
+            "n": 40,
+            "wer": 24,
+            "cer": 7.9
+          },
+          "assamese": {
+            "n": 40,
+            "wer": 35.7,
+            "cer": 21
+          },
+          "odia": {
+            "n": 40,
+            "wer": 41.5,
+            "cer": 17.8
+          }
+        },
+        "average_22_language_WER_percent": 38.7,
+        "claimed_base_average_22_language_WER_percent": 92.4,
+        "caveats": [
+          "Interim checkpoint, not final.",
+          "Only 38–40 held-out clips per language, small evaluation.",
+          "Training-data source composition and per-source licensing require audit before reuse/redistribution.",
+          "Hugging Face page currently shows a PEFT configuration parsing warning (peft.task_type must be a string); run a reproducibility/loader test before using it.",
+          "Requires the 1.7B Qwen base; not a normal 8 GB CPU target unless memory and quantization are separately validated."
+        ]
+      },
+      "license": {
+        "declared": "Apache-2.0 (publisher metadata)",
+        "category": "permissive_if_base_model_and_training_data_rights_confirmed",
+        "access": "Public Hugging Face adapter; requires Qwen3-ASR 1.7B base weights.",
+        "project_decision": "secondary candidate only; verify adapter config, exact base revision, tokenizer, training-data provenance and redistribution rights before production use."
+      },
+      "source_urls": [
+        "https://huggingface.co/inspiredclone101/qwen3-asr-indic-22lang-lora-v1",
+        "https://huggingface.co/Qwen/Qwen3-ASR-1.7B-hf",
+        "https://github.com/QwenLM/Qwen3-ASR"
+      ],
+      "next_action": "Add a loader smoke test and evaluate on exact same FLEURS audio hashes after SraVaani official challenger. Require pinned base and adapter commits; record RAM, cold-start, per-language latency and CPU RTF. Do not promote based on its small publisher test set."
+    }
+  ],
+  "required_protocol": [
+    "Same exact audio recordings and references for each paired comparison.",
+    "Speaker-disjoint development and hidden test splits, preserving official source split semantics.",
+    "Report OIWER only on multi-reference benchmark with its approved normalizer; also report strict WER and CER.",
+    "Report per-language macro/micro results and confidence intervals clustered by speaker where possible.",
+    "Record exact model, processor, dataset revisions, inference settings, hardware and output mode.",
+    "Separate publisher claims from SOVEREIGN-reproduced results.",
+    "Do not use access-gated assets until account-holder review and acceptance; do not treat conditional licenses as permissive.",
+    "Do not select on TEST; use DEV only for teacher calibration and model selection."
+  ]
+}
