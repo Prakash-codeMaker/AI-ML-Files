@@ -14,7 +14,11 @@ class CommonVoice28PreparationTests(unittest.TestCase):
         self.key = b"unit-test-speaker-hmac-key-32-bytes!"
         self.speakers = [f"opaque-client-{i:02d}" for i in range(12)]
         self.hmacs = {x: opaque_speaker_hmac(x, self.key) for x in self.speakers}
-        self.publisher_dev_speakers = {self.hmacs[x] for x in self.speakers[6:]}\n        self.additional_dev_speakers = _speaker_split({self.hmacs[x] for x in self.speakers[:6]}, 25.0, 29)\n        self.dev_speakers = self.publisher_dev_speakers | self.additional_dev_speakers\n        self.train_speaker = next(x for x in self.speakers[:6] if self.hmacs[x] not in self.dev_speakers)\n        self.dev_speaker = self.speakers[6]
+        self.publisher_dev_speakers = {self.hmacs[x] for x in self.speakers[6:]}
+        self.additional_dev_speakers = _speaker_split({self.hmacs[x] for x in self.speakers[:6]}, 25.0, 29)
+        self.dev_speakers = self.publisher_dev_speakers | self.additional_dev_speakers
+        self.train_speaker = next(x for x in self.speakers[:6] if self.hmacs[x] not in self.dev_speakers)
+        self.dev_speaker = self.speakers[6]
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -84,7 +88,12 @@ class CommonVoice28PreparationTests(unittest.TestCase):
     def test_rejects_path_traversal(self):
         self.write_sources()
         # Change a labelled path to an escaping path. The file must fail closed.
-        rows = [\n            {"client_id": self.speakers[0], "path": "../../escape.mp3",\n             "sentence": "text", "up_votes": "2", "down_votes": "0"},\n            self.good_row(self.speakers[1], "additional-train.mp3", "another transcript"),\n        ]\n        self.write_tsv("train.tsv", rows)
+        rows = [
+            {"client_id": self.speakers[0], "path": "../../escape.mp3",
+             "sentence": "text", "up_votes": "2", "down_votes": "0"},
+            self.good_row(self.speakers[1], "additional-train.mp3", "another transcript"),
+        ]
+        self.write_tsv("train.tsv", rows)
         with self.assertRaisesRegex(ValueError, "Unsafe Common Voice audio path|escapes corpus root"):
             prepare(self.root, "Tamil", "ta", "cv28-tamil-test", "cv-corpus-28.0-2026-12-04",
                     "https://example.invalid/common-voice", self.key, dev_percent=25.0, seed=29)
