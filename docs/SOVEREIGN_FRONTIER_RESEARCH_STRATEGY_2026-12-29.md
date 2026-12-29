@@ -511,12 +511,48 @@ The strict natural-speech sampler requires two-speaker source recordings, at lea
 
 The strict-sampler retry [52527909740](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52527909740) is the authoritative run; 20 segments per language, 5,000 recording-group bootstrap replicates. The older three-language run [52527241826](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52527241826) used an earlier sampler and is preliminary only. The main CPU CI [52527763686](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52527763686) passed 112 tests after adding the strict sampler and language-coverage safeguards.
 
-## Speaker-clustered IndicContextEval — RNNT is the lead Bengali/Hindi CPU candidate
+## Speaker-clustered IndicContextEval — clean rerun confirms a narrow RNNT lead
 
-The first matched CPU run [52524831906](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52524831906) scored 228 evaluation-only segments from 30 Bengali, 30 Hindi and 19 Odia speakers. It stratifies available code-mixing × speech-style utterances and uses a paired speaker-cluster bootstrap (2,000 replicates).
+The corrected clean rerun [52551984895](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52551984895) completed every step and uploaded artifact `18158193378`. It supersedes the initial formatter-failed run [52524831906](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52524831906). The protocol and selected sample are unchanged: 228 evaluation-only segments from 30 Bengali, 30 Hindi and 19 Odia speakers, with a paired 2,000-replicate speaker-cluster bootstrap.
 
-Native-script macro WER: Pravega 18.30%; IndicConformer CTC 17.78%; IndicConformer RNNT 17.06%; SraVaani 1.5 Q8 GGUF 24.02%. RNNT's improvement over Pravega is +1.26 pp (95% speaker-cluster interval +0.42 to +2.08), excluding zero. Per-language it improves Bengali by +2.38 pp (CI +1.03 to +3.82) and Hindi by +2.00 pp (CI +0.84 to +3.18). Odia does not improve by point estimate, with uncertainty crossing zero. CTC is the lowest-latency and lowest-CER point estimate, but its aggregate WER interval crosses zero. The community Q8 GGUF conversion is significantly worse than Pravega on all three languages.
+Clean rerun native-script metrics:
 
-**Routing recommendation:** introduce a preview policy, not a global default: IndicConformer RNNT for Bengali/Hindi; retain Pravega beam for Odia and Assamese pending evidence. Keep CTC available for explicit low-latency selection. Do not route by the Q8 GGUF conversion for transcript accuracy. Full report: [speaker-clustered result](SOVEREIGN_INDICCONTEXTEVAL_SPEAKER_CLUSTERED_RESULTS_2026-12-29.md).
+| System | Macro WER | Micro WER | Macro CER | Mean RTF | p50 latency |
+|---|---:|---:|---:|---:|---:|
+| Pravega beam+LM | 18.30% | 17.84% | 5.47% | 0.138 | 1.58 s |
+| IndicConformer INT8 CTC | 17.78% | 17.19% | **5.01%** | **0.075** | **0.87 s** |
+| IndicConformer INT8 RNNT | **17.22%** | **16.49%** | 5.08% | 0.107 | 1.22 s |
+| SraVaani 1.5 Q8 GGUF | 24.13% | 24.03% | 17.08% | 0.096 | 1.16 s |
 
-This is not a four-language evaluation: Assamese is absent. It is a deterministic speaker-balanced subset of language-named evaluation splits, not a separate benchmark test split. The normalization is SOVEREIGN's own implementation and the SraVaani model used auto language detection. A same-protocol rerun is being used to validate the CLI formatter fix before the result is treated as release evidence.
+RNNT improves over Pravega by **1.10 WER percentage points** (paired speaker-cluster 95% CI **[+0.25, +1.92]**), with the interval excluding zero. The gain is concentrated in Bengali (+1.59 pp; CI [+0.32,+2.91]) and Hindi (+2.30 pp; CI [+1.11,+3.46]). Odia does not improve by point estimate (-0.61 pp; CI [-2.37,+1.20]). CTC is the fastest and lowest-CER point estimate, but its aggregate WER interval [-0.45,+1.40] crosses zero. The community Q8 GGUF conversion is materially worse than Pravega in native WER/CER.
+
+**Decision:** keep `indiccontext-preview` as an explicit opt-in research route: RNNT for Bengali/Hindi, Pravega beam fallback for Odia and Assamese. Keep CTC available for latency-sensitive experiments. Do not alter the default route, and do not report this as a four-language win: IndicContextEval has no Assamese. See [the clean speaker-clustered report](SOVEREIGN_INDICCONTEXTEVAL_SPEAKER_CLUSTERED_RESULTS_2026-12-29.md).
+
+## Next locked external test — Indic DiarBench
+
+The next external natural-speech gate is the public `sarvamai/indic-diarbench` test set, pinned to revision `2edac741ebf5aa3b669dfef9a584ddb344d210e4`, with declared CC BY 4.0. It has 22 language configurations and a single test split, with 1,164 clips from 590 source recordings. The four SOVEREIGN pilot languages provide approximately 27.9 hours: Assamese 1.5, Bengali 12.6, Hindi 10.7 and Odia 3.1. The target-language test shards are approximately 3.12 GB in total. The dataset exposes source `recording_id`, a time-aligned `annotated_transcript`, and `dataset_type` (near-field, far-field, in-the-wild). See [the locked evaluation protocol](SOVEREIGN_INDIC_DIARBENCH_LOCKED_TEST_PROTOCOL_2026-12-29.md).
+
+Important constraints:
+- This is the locked test set. Do not train, tune, pseudo-label, calibrate or select model variants on these rows.
+- Aggregate and bootstrap by `recording_id`, never by clip. Multiple clips from the same recording are dependent.
+- The current SOVEREIGN backends output text but not diarization. The first planned score is ASR-only oracle-turn crop WER/CER on non-overlapping speaker turns. It must not be labelled DER, cpWER, WDER or full speaker-attributed ASR.
+- Exclude overlapping turns from the primary turn-crop score and report overlap exclusions. Do not pretend local in-the-wild speaker labels are stable across recordings.
+- Keep results separate by language and acoustic condition. Never fill missing condition/language scores.
+- No audio, transcript text, sample IDs, recording IDs, speaker IDs or demographics may be included in GitHub artifacts.
+
+A streaming metadata-only preflight has been added:
+- `experiments/indic_diarbench_preflight.py`
+- `experiments/test_indic_diarbench_preflight.py`
+- `.github/workflows/sovereign-indic-diarbench-preflight.yml`
+
+It inspects at most three rows per language configuration with audio decoding disabled and emits only schema/count/timestamp diagnostics. The preflight must pass before the evaluator or any model inference is implemented. The dataset README contains an inconsistent usage alias (`sarvam/indic-diarbench-new`); the canonical repository is `sarvamai/indic-diarbench`, and the pipeline deliberately fails closed rather than silently switching repository IDs.
+
+## Current strategic priority
+
+1. Close the Indic DiarBench metadata preflight and inspect the exact transcript/audio schema before writing the evaluator.
+2. Freeze all model revisions, normalization, oracle-turn crop logic, overlap exclusion, and recording-cluster bootstrap before using the locked test.
+3. Run the same local CPU backends on identical turn crops and publish per-language/per-condition WER/CER, recording-cluster intervals, RTF, latency and RSS.
+4. Do not modify default CLI routing using the locked test results. A later model improvement requires a fresh independent test set.
+5. Continue student work only from the legal/data provenance gate and DEV protocol. The Whisper-Tiny experiment is a plumbing smoke test, not a competitive model; the S0/S1/S2 multi-teacher ablation remains blocked on its speaker-disjoint training manifest.
+
+No global superiority claim against Sarvam, Gemini or all 22-language systems follows from the current evidence. All changes remain on the isolated research branch; `main` is untouched.
