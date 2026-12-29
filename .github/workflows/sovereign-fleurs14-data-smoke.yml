@@ -100,7 +100,10 @@ jobs:
                   rows = [json.loads(line) for line in manifest.read_text(encoding="utf-8").splitlines() if line]
                   assert len(rows) == 2, (split, lang, len(rows))
                   for row in rows:
-                      assert {"audio_filepath", "duration", "text", "lang", "audio_sha256", "source_audio_sha256", "source_waveform_sha256", "exclusion_ledger_sha256"}.issubset(row)
+                      assert {"audio_filepath", "duration", "text", "lang", "audio_sha256", "source_audio_sha256", "source_audio_hash_kind", "source_waveform_sha256", "exclusion_ledger_sha256"}.issubset(row)
+                      assert row["source_audio_hash_kind"] in {"source_file_bytes", "normalized_16khz_waveform"}
+                      if row["source_audio_hash_kind"] == "normalized_16khz_waveform":
+                          assert row["source_audio_sha256"] == row["source_waveform_sha256"]
                       assert row["lang"] == lang, (split, lang, row["lang"])
                       assert row["source_split"] == split
                       assert row["dataset_revision"] == data["revision"]
