@@ -206,7 +206,7 @@ class IndicConformer120MCPU:
         self.load_language(language)
         assert self.session is not None and self.vocab is not None
         mel = nemo_mel_spectrogram(audio, self._librosa, self._np, sample_rate=16000)
-        mel_batch = mel[np_newaxis := None] if False else mel[None, :, :]
+        mel_batch = mel[None, :, :]
         mel_length = self._np.asarray([mel.shape[1]], dtype=self._np.int64)
         logits = self.session.run(
             None,
