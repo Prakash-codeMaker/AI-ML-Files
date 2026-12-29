@@ -42,9 +42,9 @@ The API endpoint is provider-managed and does not expose an immutable downloadab
 
 ## 3. Deliberate cost, credentials and data-transfer gates
 
-This is a paid external API comparator. The adapter:
+This is an external hosted API comparator; requests may incur charges depending on the account tier and billing configuration. The adapter:
 - is excluded from the default local benchmark model list;
-- requires an explicit `--allow-gemini-api` command-line flag;
+- requires an explicit `--allow-gemini-api` command-line flag (the API may incur charges);
 - requires `GEMINI_API_KEY`;
 - uses `google-genai>=3.8.0,<4` and `client.interactions.create` on API version `v1beta`;
 - uploads each selected FLEURS clip via the Files API, requests `mode={"type":"verbatim"}` with its BCP-47 language code, and deletes the uploaded file resource after transcription where supported;
@@ -82,7 +82,7 @@ python experiments/run_fleurs_validation_four_language.py \
 
 On PowerShell, set the environment variable with `$env:GEMINI_API_KEY="..."`.
 
-The 120-call pilot may incur API charges and sends the selected public FLEURS audio to Google. Review Google's current API terms, data handling and billing before running. SOVEREIGN does not accept terms, create a billing account, or use credentials on the account holder's behalf.
+The 120-call pilot sends the selected public FLEURS audio to Google and may incur API charges depending on the account tier. Each clip is uploaded through the Files API and the adapter attempts immediate deletion after transcription; review the provider's current retention policy before running. Review Google's current API terms, data handling and billing before running. SOVEREIGN does not accept terms, create a billing account, or use credentials on the account holder's behalf.
 
 ## 4. Reporting requirements
 
