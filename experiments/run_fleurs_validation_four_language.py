@@ -42,8 +42,8 @@ WHISPER_LANGUAGE_PROMPTS = {
     "assamese": "assamese",
     "bengali": "bengali",
     "hindi": "hindi",
-    "odia": "oriya",
 }
+WHISPER_UNSUPPORTED_LANGUAGES = ("odia",)
 LANGUAGES = {
     "as_in": {"name": "assamese", "display_name": "Assamese", "model_code": "asm"},
     "bn_in": {"name": "bengali", "display_name": "Bengali", "model_code": "ben"},
@@ -424,6 +424,8 @@ def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, 
                 )
                 model_load_seconds[name]["all_languages"] = time.perf_counter() - started
                 for language, items in samples.items():
+                    if name == "whisper_large_v3_turbo" and language not in WHISPER_LANGUAGE_PROMPTS:
+                        continue
                     for item in items:
                         if name == "omniasr_ctc_300m_v2":
                             hypothesis, elapsed = _transcribe_omniasr(model_pack, item["audio"])
@@ -507,6 +509,12 @@ def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, 
             "whisper_large_v3_turbo": MODEL_WHISPER_REVISION,
         },
         "models": models, "metrics": metrics,
+        "model_language_coverage": {
+            "whisper_large_v3_turbo": {
+                "supported_languages": sorted(WHISPER_LANGUAGE_PROMPTS),
+                "unsupported_languages": list(WHISPER_UNSUPPORTED_LANGUAGES),
+            } if "whisper_large_v3_turbo" in models else None,
+        },
         "model_load_seconds": dict(model_load_seconds),
         "paired_sentence_group_bootstrap": bootstrap,
         "test_accessed": False,
