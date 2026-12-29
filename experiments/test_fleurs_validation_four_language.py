@@ -207,6 +207,50 @@ class FleursValidationBenchmarkTests(unittest.TestCase):
         self.assertIn("vakya_hima_asr", bench.MODEL_NAMES)
         self.assertNotIn("vakya_hima_asr", bench.DEFAULT_MODEL_NAMES)
 
+    def test_vakya_loader_pins_revision_and_uses_trusted_remote_code(self):
+        class FakeTorch:
+            float32 = object()
+
+        class FakeModel:
+            def __init__(self):
+                self.to_device = None
+                self.evaluated = False
+
+            def to(self, device):
+                self.to_device = device
+                return self
+
+            def eval(self):
+                self.evaluated = True
+                return self
+
+        class FakeAutoModel:
+            called = None
+            model = FakeModel()
+
+            @classmethod
+            def from_pretrained(cls, model_id, **kwargs):
+                cls.called = (model_id, kwargs)
+                return cls.model
+
+        fake_transformers = SimpleNamespace(AutoModel=FakeAutoModel)
+        with patch.dict("sys.modules", {
+            "torch": FakeTorch,
+            "transformers": fake_transformers,
+        }):
+            loaded = bench._load_vakya(offline=True)
+
+        self.assertIs(loaded, FakeModel.model)
+        self.assertEqual(loaded.to_device, "cpu")
+        self.assertTrue(loaded.evaluated)
+        model_id, kwargs = FakeAutoModel.called
+        self.assertEqual(model_id, bench.MODEL_VAKYA_ID)
+        self.assertEqual(kwargs["revision"], bench.MODEL_VAKYA_REVISION)
+        self.assertTrue(kwargs["trust_remote_code"])
+        self.assertIs(kwargs["dtype"], FakeTorch.float32)
+        self.assertTrue(kwargs["low_cpu_mem_usage"])
+        self.assertTrue(kwargs["local_files_only"])
+
     def test_vakya_inference_uses_native_script_and_explicit_language(self):
         import numpy as np
 
