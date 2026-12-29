@@ -12,7 +12,12 @@ import json
 import os
 import statistics
 import time
+import sys
 from pathlib import Path
+
+REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
+if str(REPOSITORY_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPOSITORY_ROOT))
 
 MODEL_ID = "hf-audio/omniasr-ctc-300m-v2"
 MODEL_REVISION = "fb9c4942543c9f3dbfa09df7d448618dd47cd1b5"
