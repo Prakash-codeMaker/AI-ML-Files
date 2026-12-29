@@ -937,6 +937,12 @@ def _score_all_models(samples_by_track, *, threads: int, offline: bool):
     return scored_by_track, model_load_seconds, matched_by_track
 
 
+def _bootstrap_estimable(rows: list[dict[str, Any]]) -> tuple[bool, dict[str, int]]:
+    groups = _grouped(rows)
+    counts = {language: len(group_ids) for language, group_ids in groups.items()}
+    return bool(counts) and all(count >= 2 for count in counts.values()), counts
+
+
 def run_locked_evaluation(
     *,
     model_preflight_path: Path,
@@ -948,35 +954,74 @@ def run_locked_evaluation(
     if not source_commit:
         raise ValueError("source commit SHA is required")
     if not 1 <= threads <= 16:
-        raise ValueError("threads must be between 1 and 16")
+        raise ValueError("CPU thread count must be between 1 and 16")
+    if bootstrap_replicates < 1000:
+        raise ValueError("at least 1000 recording-cluster bootstrap replicates are required")
     verify_model_preflight(model_preflight_path, source_commit)
     output_dir = Path(output_dir)
     if output_dir.exists() and any(output_dir.iterdir()):
         raise FileExistsError("output directory must be empty")
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    # Test data is opened only after model pins and evaluator script are frozen
-    # and a successful synthetic-audio model preflight has been supplied.
-    samples_by_language, dataset_diagnostics = iter_locked_samples()
-    scored, model_load_seconds, matched = _score_all_models(
-        samples_by_language, threads=threads, offline=True,
+    # Test data is opened only after model pins, the segment/crop policy and
+    # evaluator source hash are frozen and the synthetic model preflight passed.
+    samples_by_track, dataset_diagnostics = iter_locked_samples()
+    scored_by_track, model_load_seconds, matched_by_track = _score_all_models(
+        samples_by_track, threads=threads, offline=True,
     )
-    matched = verify_matched_crop_sets(scored)
-    metrics = {
-        name: aggregate_model(rows)
-        for name, rows in scored.items()
-    }
-    bootstrap = paired_recording_bootstrap(
-        scored,
-        baseline=PRIMARY_BASELINE,
-        replicates=bootstrap_replicates,
-        seed=BOOTSTRAP_SEED,
-    )
+
+    metrics: dict[str, Any] = {}
+    bootstrap: dict[str, Any] = {}
+    bootstrap_cluster_counts: dict[str, Any] = {}
+    for track in TRACK_NAMES:
+        rows = scored_by_track[track][PRIMARY_BASELINE]
+        if not rows:
+            metrics[track] = {
+                "status": "not_available",
+                "reason": "no reference turns in this track",
+                "models": {},
+            }
+            bootstrap[track] = {
+                "status": "not_estimable",
+                "reason": "no turns were available",
+            }
+            continue
+        metrics[track] = {
+            "status": "completed",
+            "models": {
+                name: aggregate_model(model_rows)
+                for name, model_rows in scored_by_track[track].items()
+            },
+        }
+        estimable, group_counts = _bootstrap_estimable(rows)
+        bootstrap_cluster_counts[track] = group_counts
+        if estimable:
+            bootstrap[track] = {
+                "status": "completed",
+                **paired_recording_bootstrap(
+                    scored_by_track[track],
+                    baseline=PRIMARY_BASELINE,
+                    replicates=bootstrap_replicates,
+                    seed=BOOTSTRAP_SEED,
+                ),
+            }
+        else:
+            bootstrap[track] = {
+                "status": "not_estimable",
+                "reason": "at least one covered language has fewer than two recording clusters",
+                "recording_groups_by_language": group_counts,
+            }
+
     total_test_clips = sum(item["test_clips_read"] for item in dataset_diagnostics.values())
-    total_turns = sum(len(samples) for samples in samples_by_language.values())
+    total_track_a_turns = sum(
+        len(samples_by_track[TRACK_A][language]) for language in TARGET_LANGUAGES
+    )
+    total_track_b_turns = sum(
+        len(samples_by_track[TRACK_B][language]) for language in TARGET_LANGUAGES
+    )
     summary = {
         "status": "completed",
-        "protocol": "SOVEREIGN Indic DiarBench locked-test ASR-only oracle-turn evaluation",
+        "protocol": "SOVEREIGN Indic DiarBench locked-test CPU evaluation",
         "source_commit": source_commit,
         "dataset": {
             "id": DATASET_ID,
@@ -993,25 +1038,46 @@ def run_locked_evaluation(
             "raw_or_pseudonymous_identifiers_exported": False,
         },
         "models": MODEL_SET,
+        "track_definitions": {
+            TRACK_A: {
+                "name": "Track A — non-overlapping ASR",
+                "role": "primary ASR-only oracle-turn evaluation",
+                "eligible_turns": total_track_a_turns,
+                "crop_policy": "exact segment bounds with fixed 150 ms context padding on each side, clipped to clip bounds",
+                "overlap_policy": "exclude a turn when it overlaps a different speaker's turn",
+            },
+            TRACK_B: {
+                "name": "Track B — overlapping speech stress test",
+                "role": "separate stress-test result; never pooled with Track A",
+                "eligible_turns": total_track_b_turns,
+                "crop_policy": "same fixed 150 ms context padding as Track A",
+                "overlap_policy": "include only turns overlapping a different speaker's turn",
+            },
+            "future_speaker_attributed_track": {
+                "status": "not_implemented",
+                "metrics": ["cpWER", "WDER", "DER"],
+                "reason": "current SOVEREIGN decoders do not emit speaker identities",
+            },
+        },
         "evaluation_contract": {
-            "task": "ASR-only oracle reference-turn crop transcription",
-            "decoding": "local CPU inference only",
-            "reference": "annotated_transcript[].transcript",
-            "normalization": "NFC + casefold; retain Unicode letters/numbers/marks; map other punctuation to spaces",
-            "crop": "exact annotated start_time/end_time with no added context",
-            "overlap": "exclude both turns when different-speaker intervals overlap by more than 1 microsecond",
-            "resampling": "decode to mono and resample to 16 kHz before exact timestamp crop",
-            "uncertainty": "paired recording-cluster bootstrap within language; all conditions from a sampled recording stay together",
-            "primary_aggregate": "unweighted macro WER/CER over the four target languages; all available conditions pooled within language",
+            "reference": "annotated_transcript[].transcript exactly as published; parenthetical text retained",
+            "normalization": "NFC + casefold; retain Unicode letters/numbers/marks; punctuation becomes spaces; no transliteration",
+            "resampling": "decode audio, downmix to mono and resample to 16 kHz before turn cropping",
+            "uncertainty": "paired bootstrap resampling complete recording_id clusters within language; all condition and turn rows from a sampled recording travel together",
+            "primary_aggregate": "unweighted macro WER/CER over covered languages; micro metrics over all eligible turns",
+            "condition_slices": "report only conditions present; each condition macro score lists its covered languages",
             "cpu_threads": threads,
             "onnx_provider": "CPUExecutionProvider",
+            "publisher_test_used_for_training": False,
             "publisher_test_used_for_tuning": False,
             "publisher_test_used_for_model_selection": False,
+            "test_split_opened_after_frozen_model_preflight": True,
         },
         "dataset_diagnostics": dataset_diagnostics,
-        "matched_crop_set": matched,
-        "metrics": metrics,
-        "paired_recording_cluster_bootstrap": bootstrap,
+        "matched_crop_sets": matched_by_track,
+        "metrics_by_track": metrics,
+        "paired_recording_cluster_bootstrap_by_track": bootstrap,
+        "bootstrap_recording_groups_by_track": bootstrap_cluster_counts,
         "model_load_seconds": model_load_seconds,
         "runtime": {
             "torch_threads": torch.get_num_threads(),
@@ -1020,14 +1086,16 @@ def run_locked_evaluation(
             "bootstrap_seed": BOOTSTRAP_SEED,
         },
         "limitations": [
-            "ASR-only oracle-turn results; not DER, cpWER, WDER or diarized speaker-attributed ASR.",
-            "All model comparisons use the same non-overlapping oracle turn crops and pinned CPU backends.",
-            "Cross-speaker overlap turns are excluded from primary WER/CER and separately counted.",
-            "Results are one-time locked-test evidence; do not use for training, tuning, prompt choice, threshold calibration or default router selection.",
+            "Track A and Track B are separate ASR-only oracle-turn-crop metrics; they are not DER, cpWER, WDER or diarized speaker-attributed ASR.",
+            "Track A excludes cross-speaker overlaps. Track B is a stress test and must never be combined into the primary score.",
+            "All candidates process identical crop hashes within each track.",
+            "Results are one-time public-test evidence; do not use for training, tuning, prompt choice, threshold calibration, language routing or default route selection.",
+            "Indic DiarBench is public; this is a SOVEREIGN-held-out evaluation, not a secret or globally uncontaminated benchmark.",
+            "This first local comparison includes Pravega beam and a third-party public IndicConformer INT8 ONNX export; it is not the complete publisher-comparator matrix.",
             "Per-condition macro scores use only languages present in that condition and explicitly state coverage.",
         ],
     }
-    # One sanitized aggregate artifact only. Never write prediction-level rows.
+    # One aggregate artifact only. Never write prediction-level rows or text.
     temp_path = output_dir / "summary.json.tmp"
     final_path = output_dir / "summary.json"
     temp_path.write_text(
