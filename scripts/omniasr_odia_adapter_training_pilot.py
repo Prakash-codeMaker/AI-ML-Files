@@ -28,6 +28,8 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from sovereign_speech_lab.omniasr_adapter_injection import inject_omniasr_adapters
+
 MODEL_ID = "hf-audio/omniasr-ctc-300m-v2"
 MODEL_REVISION = "fb9c4942543c9f3dbfa09df7d448618dd47cd1b5"
 DATASET_ID = "google/fleurs"
@@ -44,7 +46,7 @@ MAX_GRAD_NORM = 1.0
 TRAINING_SEED = 13
 TRAIN_SAMPLE_SEED = 20261229
 DEV_SAMPLE_SEED = 20261258
-TEST_SAMPLE_SEED = 20264356  # identical to the earlier 4-language baseline's Odia sample
+TEST_SAMPLE_SEED = 20264256  # 20261229 + 3 * 1009, matching the pinned four-language Odia sample
 BOOTSTRAP_REPS = 2_000
 REPORT_DIR = Path("reports/omniasr_odia_adapter_training_pilot")
 
@@ -247,8 +249,6 @@ def processor_inputs(processor, row: dict[str, Any], *, include_text: bool):
 
 def train_adapter(method: str, train_rows, dev_rows, processor, torch, regex):
     import numpy as np
-    from sovereign_speech_lab.omniasr_adapter_injection import inject_omniasr_adapters
-
     random.seed(TRAINING_SEED)
     np.random.seed(TRAINING_SEED)
     torch.manual_seed(TRAINING_SEED)
