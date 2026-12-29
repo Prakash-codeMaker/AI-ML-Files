@@ -70,6 +70,7 @@ All model revisions and runtime commits must be copied from the competitive regi
 - Preflight inspects only the immutable repository/config metadata and Parquet feature metadata via the dataset builder. It verifies all 22 language configuration names, the four target configurations, that the only declared split is `test`, the required top-level features, the nested speaker-attributed transcript fields and the audio feature metadata. It does **not** iterate the test split, read test rows, decode audio, or materialize transcript values.
 - The preflight must pass before an evaluator is written or any model inference begins. The public card declares a test-only split; do not invent or fall back to a `train` split. If the pinned feature metadata differs from the documented card, update the protocol and tests first; do not read rows to patch around the mismatch or switch revisions.
 - Unit tests use synthetic feature metadata and verify that no row values or identifiers are emitted. The GitHub artifact stores only configuration names, feature names/types, declared split names and metadata-level counts/bytes.
+- The metadata-only preflight is gated to the exact commit message `RUN SOVEREIGN DIARBENCH METADATA PREFLIGHT` or manual dispatch; this protocol update triggers the check.
 
 ## Decision rule
 
