@@ -1,0 +1,177 @@
+# SOVEREIGN North Star — Competitive Speech Model Programme
+**Date:** 29 December 2026  
+**Research scope:** Automatic speech recognition (ASR), with Indian multilingual speech as the first frontier and global multilingual expansion as a later track.  
+**Status:** Competitive strategy and test contract. No new SOVEREIGN quality claim is made here.
+
+## 1. The goal
+
+Build a SOVEREIGN speech-recognition model family that can independently outperform the strongest available alternatives on real Indian speech, and then expand the same research programme to broader multilingual ASR.
+
+"Best" must mean more than one low WER on one clean benchmark. The system must lead on a reproducible scorecard covering:
+- all 22 constitutionally recognised Indian languages, plus Bhojpuri, Bhili, Haryanvi and Chhattisgarhi where data and evaluation permit;
+- read, extempore, conversational, code-switched, noisy, telephony and long-form speech;
+- native-script, mixed-script and romanized output modes;
+- recognition quality, language identification, streaming responsiveness, latency, memory, model size and deployability.
+
+We will not claim to beat every speech model in existence until we have compared against the strongest models that actually support the same language, task, audio and evaluation protocol. The immediate measurable ambition is to beat the best public and accessible commercial systems on independent Indian-language test sets, language by language, without hiding regressions behind an aggregate average.
+
+## 2. The frontier moved — benchmark the strongest challengers first
+
+The prior Pravega/SraVaani-only matrix is no longer adequate. The current leading challenger is AI4Bharat/Bodhan's Indic-Transcribe family.
+
+### Primary Indian-language ASR challengers
+
+| Candidate | Publicly documented capability | Why it matters | Current project treatment |
+|---|---|---|---|
+| `bodhan-ai/indic-transcribe-core` | 1.2B parameters; 25 languages; native-script output; code-mixing and automatic language ID; publisher reports 8.7 average OIWER on its Voice of India table | Strongest direct Indian-language comparator found in this scan | Must benchmark. Its Indic Open Model License is conditional/share-alike; gated download and full legal review required. Do not adopt as SOVEREIGN's base or redistribute derivatives until reviewed. |
+| `bodhan-ai/indic-transcribe-flex` | Same 1.2B backbone family; 27 languages; native, mixed-script and romanized output; publisher reports 11.3 OIWER on the same table | Tests whether flexible transcription modes can be supported without giving away too much native-script accuracy | Benchmark separately from Core; same licensing gate and restrictions. |
+| `ai4bharat/indic-conformer-600m-multilingual` | 600M multilingual hybrid CTC+RNNT model; 22 scheduled languages; MIT-tagged | Major reproducible open-model baseline; potential initialisation or architecture reference | Benchmark all supported languages; account holder must review current Hugging Face access gate before download. |
+| `ARTPARK-IISc/SraVaani-1.5` | Official multilingual TDT model, broad Indic coverage; source model tagged MIT in prior audit | Strong speed and accuracy challenger | Test official checkpoint if access is approved; separately report the eight-language Sherpa-ONNX INT8 conversion already in the CLI. Never claim the conversion covers all 22. |
+| `dheeyantra/pravega-streaming-asr-v1` | Multilingual Zipformer2/RNNT system; greedy, streaming and beam+LM paths | Existing reproducible CPU and streaming baseline | Retain as a core baseline and latency reference. |
+| `ai4bharat/IndicASR` and related checkpoints | IndicVoices-trained multilingual systems; full language and checkpoint coverage must be audited by exact revision | Important in-domain family and data-aligned baseline | Inspect exact checkpoints, benchmark and record licence before use. |
+| Saaras V3 | Strong commercial Indian-language comparator in publisher-reported Voice of India results | Prevents an open-only result from being called best available | Evaluate via an authorized API/demo if terms and budget permit; timestamp results and record API version. |
+| Gemini 3 Pro / Flash and Phi-4-Multimodal-Instruct | General audio-language model comparators reported in recent Indian ASR studies | Checks whether a general audio-language model can beat specialised ASR | Include where API or checkpoint access is lawful and reproducible; report price, latency and exact model version. |
+
+### Broader multilingual challengers
+
+- `Qwen/Qwen3-ASR-1.7B` and `Qwen/Qwen3-ASR-0.6B`: streaming/offline recognition; the documented language list includes Hindi but not all major Indian languages. The model family is Apache-2.0. Treat it as a Hindi-capable/global comparator, not an all-Indic solution.
+- Meta Omnilingual ASR: a family spanning compact 300M models through a 7B LLM-ASR model and more than 1,600 languages. Include its CTC and LLM variants as coverage/generalisation comparators; verify the exact checkpoint licence and its performance on each Indic language.
+- BuzzASR: 102 language-specialised Whisper fine-tunes. Include the Hindi and Tamil checkpoints and any other Indian-language checkpoints actually available at the pinned revision.
+- Whisper large-v3 / large-v3-turbo, NVIDIA Canary-1B-v2, Parakeet-TDT-0.6B-v3 and other high-performing general ASR systems: evaluate only on the supported language/task intersection.
+- The current Open ASR Leaderboard is a useful broad sanity check, but its top-line mean-WER ranking is not a substitute for Indian-language testing. It must not be used to infer a model is best on Tamil, Odia or other Indic languages.
+
+### Evidence quality — what the scan actually establishes
+
+1. The Indic-Transcribe model card reports a 15-language Voice of India OIWER table with average values: Core 8.7, Saaras V3 10.7, Flex 11.3 and IndicConformer 17.8. Core's displayed per-language results are lowest on that table. This is publisher-reported evidence, not an independent reproduction by SOVEREIGN.
+2. A recent AACL 2026 study evaluated eight model families on speaker-disjoint IndicVoices Assamese, Bengali, Hindi and Odia. It reports IndicConformer-600M without fine-tuning as the strongest overall system on those four languages. Among fine-tuned audio-language models, Phi-4-Multimodal-Instruct led three of the four languages and beat the strongest fine-tuned traditional baseline on WER in all four. That study does not evaluate Indic-Transcribe; its findings are evidence of benchmark sensitivity, not a contradiction we can resolve by comparing unrelated test protocols.
+3. The 2026 Spashta Audio-Bench work evaluates models over seven corpora spanning 22 Indian languages and Indian-accented English. It explicitly finds that single-corpus and single-metric rankings hide domain sensitivity.
+
+**Decision:** every number is a lead to reproduce, not a result we inherit. The benchmark registry in `experiments/competitive_model_registry_2026-12-29.json` tracks the candidates, source claims, exact access/terms blockers and next action.
+
+## 3. Data strategy reset
+
+### Main training target: IndicVoices, not Common Voice Tamil alone
+
+The current Hugging Face IndicVoices card reports 23.7K hours of speech, 11.2K hours transcribed, 51K speakers, 400+ districts and 22 Indian languages. Its mix is reported as 8% read, 76% extempore and 15% conversational. The dataset card declares CC BY 4.0, but the files are access-gated and require the account holder to review and accept its current conditions. Full audio is reported at approximately 745 GB.
+
+IndicVoices is the better central dataset hypothesis because it matches the real-world speech distribution we need to win on. Before using it, we must inspect the exact current revision, split structure, speaker-ID semantics, row-level fields, licence/consent provenance, audio access mapping and transcript versions. The 2025 dataset card's statistics must be pinned to the exact release we actually obtain.
+
+### Additional datasets and their roles
+
+- Common Voice 28 Tamil: retain as a small, clean, controlled read-speech and preprocessing smoke test. It is not the central source for a multilingual conversational model.
+- Nirantar: 3,240 hours of transcribed extempore/conversational speech across 22 languages and 208 districts. Its manifests document speaker IDs and episode train/valid/replay splits. The public repository inspected in this scan did not declare a dataset licence; do not train on or redistribute its data until the rights holder provides clear written permission and provenance.
+- FLEURS: controlled multilingual benchmark and comparability set; not sufficient for conversational claims.
+- Other read-speech, noise, telephony, regional, domain and code-switch corpora: ingest only after a per-source legal and speaker audit.
+
+### Data rules
+
+1. Preserve official train splits. Use only verified speaker IDs for speaker-disjoint DEV and TEST.
+2. Keep TEST sealed. Never use a test transcript to train, select, calibrate teachers, tune prompts, thresholds or normalization.
+3. Deduplicate exact audio hashes and near-duplicates across every source before splitting.
+4. Store audio hash, dataset ID, immutable revision, source file/row, source licence, transcript kind, language, script, speaker HMAC, domain, region (where permitted) and preprocessing version for each recording.
+5. Balance language, dialect, district, speaker, domain and recording channel. Do not let abundant Hindi or clean read speech dominate low-resource languages or spontaneous speech.
+6. Use transcript verification, model disagreement and acoustic confidence to create a human review queue. Never turn noisy audio into "ground truth" by simply taking a teacher majority vote.
+7. Treat mined, synthetic and TTS data as separately tagged. Keep natural speech as the anchor and evaluate gains on naturally collected speaker-disjoint data.
+8. Review dataset and model licenses before using a model's output as pseudo-labels or distributing derived weights.
+
+## 4. Build a benchmark that can actually prove a win
+
+### Benchmark tracks
+
+| Track | Required conditions | Primary metrics |
+|---|---|---|
+| Controlled read speech | FLEURS, Common Voice and permitted read datasets | micro/macro WER, CER and language-wise scores |
+| Natural conversational speech | IndicVoices / verified Nirantar evaluation portions | multi-reference OIWER plus strict WER/CER |
+| Code-switching | Hindi-English, Tamil-English and other naturally mixed utterances | language-span accuracy, native/mixed/romanized mode quality, named entities and code-switch boundary errors |
+| Dialects and regional diversity | rural/urban, district, accent and dialect strata | speaker-cluster macro score and worst-slice error |
+| Noisy and telephony | real channel degradation, phone-band audio, background noise, clipping and reverberation | WER/CER by SNR/channel; hallucinated insertion rate |
+| Long-form and multi-speaker | long recordings, overlaps and turn changes | transcript quality, diarization/turn-attribution error and omission rate |
+| Streaming | incremental input and constrained CPU | first-partial latency, final latency, RTF, partial revision stability |
+| General multilingual | supported FLEURS/MLS/Common Voice intersections | language coverage, per-language WER/CER and RTF |
+
+### Metric and scoring rules
+
+- Report OIWER only where the benchmark provides verified multi-reference spelling/transliteration variants. Always report strict single-reference WER/CER alongside it.
+- Report both micro and macro averages. Macro-language average stops high-volume languages from hiding poor low-resource performance.
+- Score native-script, mixed-script and romanized output separately. Never compare different scripts as though they were identical normalization choices.
+- Report insertion/deletion/substitution counts, hallucinations on silence/non-speech, language-ID confusion, code-switch boundary errors and named-entity accuracy.
+- Use speaker-cluster bootstrap confidence intervals. Clip bootstrap is permitted only when speaker IDs are genuinely unavailable, and must be labelled weaker.
+- Use exact identical recordings, audio hashes, language metadata, preprocessing, decoding budgets and transcript references for every pairwise comparison.
+- Pin every model checkpoint and processor to immutable revisions. For APIs, record provider, endpoint/model version, date, parameters and price.
+- Publish the full per-language table, not only one average.
+
+## 5. Explicit win conditions
+
+These are proposed SOVEREIGN release gates, not existing results:
+
+1. **Independent quality lead:** on a locked, speaker-disjoint multi-domain test, achieve at least 10% relative improvement in macro OIWER versus the strongest reproducible permitted baseline over the declared 22-language coverage, with paired confidence intervals supporting the gain.
+2. **Breadth:** beat the strongest matched baseline on at least 18 of 22 languages; publish the remaining languages as explicit gaps instead of hiding them in a macro score.
+3. **Worst-language protection:** no language may regress by more than 1.0 absolute OIWER point versus its strongest baseline without a documented mitigation and a deliberate product trade-off.
+4. **Natural speech:** show improvement separately on extempore/conversational speech, not only on read speech.
+5. **Code-switch quality:** show measurable improvement on a curated, multi-reference code-switch test and retain native-script fidelity.
+6. **Efficiency frontier:** publish the quality/latency/size Pareto frontier. At least one variant must be suitable for local CPU/edge use; the high-accuracy model must disclose hardware requirements.
+7. **Reproducibility:** repeat with at least three independent training seeds, freeze the model and decoder before final TEST access, and release scripts, revision hashes, score outputs and licence inventory.
+
+A model need not dominate every other model on every possible recording. The SOVEREIGN family must instead be the strongest end-to-end choice across the declared Indian-language workload and offer clearly measured high-accuracy, streaming and edge profiles.
+
+## 6. Architecture hypotheses — test, do not assume
+
+The old compact CTC-only Tamil student is no longer the main architecture target. Keep it as a small-model/ablation candidate.
+
+Candidate architecture families:
+- Hybrid CTC + RNNT/TDT multilingual Conformer/FastConformer, with a CTC path for efficient decoding/distillation and a transducer path for streaming.
+- Encoder-decoder FastConformer + Transformer with one shared multilingual script-capable tokenizer and task/language control tokens; Indic-Transcribe demonstrates why decoder/output design is central for code-switching and script control.
+- Shared acoustic encoder plus small language/script/domain adapters or conditional experts, where controlled ablations show real gains.
+- Optional external LM/rescoring with a strict hallucination and domain-factuality audit.
+
+First benchmark frozen pretrained candidates. Then choose the best legally usable warm-start. Only then decide whether to continue it, distil it or train a new SOVEREIGN backbone. Do not train a 1B+ model from scratch just to have an original architecture name.
+
+## 7. Updated execution order
+
+### Stage A — competitive baseline sweep
+1. Freeze the same speaker-disjoint evaluation clips and reference protocol for a four-language quick sweep (Assamese, Bengali, Hindi, Odia) that aligns with the recent independent IndicVoices study.
+2. Add Indic-Transcribe Core/Flex, IndicConformer-600M, official SraVaani (where gated terms are approved), Pravega, Whisper/BuzzASR, OmniASR and Qwen3-ASR (Hindi only) to the baseline matrix.
+3. Expand to all 22 scheduled languages and dialects as each system supports them.
+4. Record model revisions, licenses, hardware, preprocessing, output mode, latency and per-language results.
+
+### Stage B — data access and mixture
+5. Account holder reviews and accepts IndicVoices current dataset terms. Do not accept the gate on the user's behalf.
+6. Inspect exact dataset schema, speaker-ID semantics and full audio mapping; create a speaker-safe canonical manifest.
+7. Obtain clear rights for Nirantar before using any of its audio; retain its documented speaker IDs and episode manifests for planning.
+8. Build a language/domain balanced training subset and a separately locked final test set.
+
+### Stage C — teacher and student development
+9. Calibrate teacher reliability on DEV only, per language, domain and channel.
+10. Generate candidate transcripts on TRAIN, cross-check with multiple recognizers, human-review uncertain cases, and retain only accepted training targets.
+11. Compare three model-development paths: fine-tune the best legally usable multilingual checkpoint; train a compact student by sequence distillation; and build a hybrid CTC+RNNT/TDT architecture. Use matched budgets/seeds.
+12. Run supervised-only, sequence-distilled, confidence-weighted and domain-balanced ablations.
+
+### Stage D — release engineering
+13. Freeze decoding, text normalization and adapters before TEST. Run independent test exactly once per release candidate.
+14. Export high-accuracy, streaming and edge variants only where a real Pareto advantage is measured.
+15. Release model cards, attribution, licences, evaluation data lineage, reproducible commands and failure analysis.
+
+## 8. What changes in the existing project immediately
+
+- Keep the completed Common Voice 28 Tamil intake and teacher-inference pipeline as a useful controlled test. Do not delete it.
+- Do not launch a long Tamil-only student training run yet. The 234-hour validated read-speech pool is insufficient to serve as the main foundation for the stated frontier goal.
+- Prioritise IndicVoices as the first large-scale data track after rights and schema review.
+- Add Indic-Transcribe Core/Flex as the most important new challenger; its model card says it is ready for commercial use, but its separate Indic Open Model License imposes attribution, share-alike, hosted-service permission and scale conditions. It is a benchmark target until the full licence is reviewed, not an assumed permissive base.
+- The existing generic `AutoModelForCTC` trainer remains a compatibility baseline only. It is not a complete route to the best model because the strongest candidates are hybrid CTC/RNNT or encoder-decoder systems.
+- Keep PR #4 unmerged, `main` unchanged, and all experiments on isolated branches until the competitive baseline, licensing and independent evaluation gates are satisfied.
+
+## 9. References checked on 29 December 2026
+
+- Indic-Transcribe family and architecture: https://ai4bharat.iitm.ac.in/static-blogs/bodhan-asr/bodhan-asr.html
+- Indic-Transcribe Core model card and Voice of India results: https://huggingface.co/bodhan-ai/indic-transcribe-core
+- Indic Open Model License: https://github.com/Bodhan-AI/bodhan-model-info/blob/main/licenses/indic-open-model-license/v1/Indic_Open_Model_License.md
+- IndicVoices current dataset card: https://huggingface.co/datasets/ai4bharat/IndicVoices
+- Nirantar corpus, speaker metadata and episodes: https://github.com/AI4Bharat/Nirantar
+- Independent speaker-disjoint IndicVoices model study (AACL 2026): https://aclanthology.org/2026.aacl-srw.38/
+- Spashta Audio-Bench (Interspeech 2026): https://www.isca-archive.org/interspeech_2026/dutta26_interspeech.pdf
+- Qwen3-ASR model and supported languages: https://github.com/QwenLM/Qwen3-ASR
+- Meta Omnilingual ASR: https://ai.meta.com/research/publications/omnilingual-asr-open-source-speech-recognition-for-1600-languages/
+- BuzzASR, 102 language-specific models: https://arxiv.org/abs/2609.09554
+- Open ASR Leaderboard: https://huggingface.co/datasets/hf-audio/open-asr-leaderboard
+
+**North-star decision:** SOVEREIGN is now an Indian multilingual, real-world speech frontier programme first — not a Tamil-only CTC project. We will earn the word "best" with direct, fair, speaker-disjoint, multi-domain results, then extend the strongest verified system to broader multilingual speech.
