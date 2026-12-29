@@ -68,3 +68,7 @@ The rebase run [52515351774](https://github.com/Prakash-codeMaker/AI-ML-Files/ac
 - No independent final test or product-wide superiority claim.
 - Encoder-only INT8 quantization; decoder heads remain FP32.
 - Performance and latency depend on CPU, thread count, memory, I/O and ONNX Runtime version.
+
+## 100-clip-per-language replication launched
+
+A second matched CPU run is configured to evaluate Pravega beam+LM and both IndicConformer INT8 heads on 100 FLEURS validation clips per language (400 clips total), with 5,000 paired sentence-group bootstrap replicates. It uses the same pinned validation revision and does not access the publisher TEST split. The results will be appended here after the metrics artifact is available.
