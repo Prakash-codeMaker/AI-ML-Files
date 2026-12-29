@@ -1,18 +1,20 @@
 #!/usr/bin/env python3
-"""Verify SumRA and LoRA wrappers against an actual pinned OmniASR weight.
+"""Verify matched SumRA/LoRA wrappers against all six real OmniASR block linears.
 
-Only one copied 1024x1024 attention projection is used. The loaded backbone is
-not modified; no audio, training data, optimizer step or fine-tuning is involved.
+Only copied projection modules from transformer block 0 are wrapped. The
+backbone is not modified; no audio, training data, optimizer step or fine-tuning
+is involved. This extends the prior q_proj-only check to attention and FFN
+matrices (including the 4096x1024 / 1024x4096 projections).
 """
 from __future__ import annotations
 
 import copy
+import gc
 import hashlib
 import json
 import os
-import statistics
-import time
 import sys
+import time
 from pathlib import Path
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
@@ -21,14 +23,127 @@ if str(REPOSITORY_ROOT) not in sys.path:
 
 MODEL_ID = "hf-audio/omniasr-ctc-300m-v2"
 MODEL_REVISION = "fb9c4942543c9f3dbfa09df7d448618dd47cd1b5"
-TARGET_MODULE = "model.audio_tower.layers.0.attention.q_proj"
+TARGET_MODULES = (
+    "model.audio_tower.layers.0.attention.q_proj",
+    "model.audio_tower.layers.0.attention.k_proj",
+    "model.audio_tower.layers.0.attention.v_proj",
+    "model.audio_tower.layers.0.attention.out_proj",
+    "model.audio_tower.layers.0.feed_forward.intermediate_dense",
+    "model.audio_tower.layers.0.feed_forward.output_dense",
+)
 REPORT = Path("reports/omniasr_real_weight_adapter_smoke.json")
 
 
 def tensor_sha256(tensor) -> str:
-    import numpy as np
     array = tensor.detach().cpu().contiguous().numpy()
     return hashlib.sha256(array.tobytes()).hexdigest()
+
+
+def check_module(model, module_path, torch, SumRALinear, LoRALinear):
+    base_layer = model.get_submodule(module_path)
+    if not isinstance(base_layer, torch.nn.Linear):
+        raise TypeError(f"{module_path} is not nn.Linear")
+
+    in_features = int(base_layer.in_features)
+    out_features = int(base_layer.out_features)
+    rank_sumra = 16
+    rank_lora = 8
+    if min(in_features, out_features) < rank_sumra:
+        raise ValueError(f"Target dimension too small for rank 16: {module_path}")
+
+    hidden = torch.randn(2, 3, in_features, dtype=base_layer.weight.dtype)
+    with torch.inference_mode():
+        reference_output = base_layer(hidden)
+    weight_hash = tensor_sha256(base_layer.weight)
+
+    sumra_base = copy.deepcopy(base_layer)
+    start = time.perf_counter()
+    sumra = SumRALinear(sumra_base, rank=rank_sumra, strategy="greedy")
+    svd_seconds = time.perf_counter() - start
+    with torch.inference_mode():
+        sumra_output = sumra(hidden)
+    if not torch.equal(reference_output, sumra_output):
+        raise AssertionError(f"{module_path}: zero-init SumRA changed base output")
+
+    gram = sumra.A @ sumra.A.transpose(0, 1)
+    off_diagonal = gram - torch.diag(torch.diagonal(gram))
+    max_off_diagonal = float(off_diagonal.abs().max().item())
+    if max_off_diagonal > 1e-4:
+        raise AssertionError(f"{module_path}: SumRA basis rows are not orthogonal")
+    if sumra.A.requires_grad:
+        raise AssertionError(f"{module_path}: SumRA A must be a frozen buffer")
+    if any(p.requires_grad for p in sumra.base_layer.parameters()):
+        raise AssertionError(f"{module_path}: SumRA base parameters must be frozen")
+    sumra_parameters = sum(
+        int(p.numel()) for p in sumra.parameters() if p.requires_grad
+    )
+    expected_sumra = out_features * rank_sumra
+    if sumra_parameters != expected_sumra:
+        raise AssertionError(
+            f"{module_path}: SumRA parameters {sumra_parameters}, expected {expected_sumra}"
+        )
+    sumra(hidden).sum().backward()
+    if sumra.B.grad is None or not bool(torch.any(sumra.B.grad != 0).item()):
+        raise AssertionError(f"{module_path}: SumRA B did not receive gradients")
+    if any(p.grad is not None for p in sumra.base_layer.parameters()):
+        raise AssertionError(f"{module_path}: frozen SumRA base received gradients")
+
+    del sumra
+    del sumra_base
+    gc.collect()
+
+    lora_base = copy.deepcopy(base_layer)
+    lora = LoRALinear(lora_base, rank=rank_lora)
+    with torch.inference_mode():
+        lora_output = lora(hidden)
+    if not torch.equal(reference_output, lora_output):
+        raise AssertionError(f"{module_path}: zero-init LoRA changed base output")
+    if not lora.A.requires_grad or not lora.B.requires_grad:
+        raise AssertionError(f"{module_path}: LoRA A and B must be trainable")
+    if any(p.requires_grad for p in lora.base_layer.parameters()):
+        raise AssertionError(f"{module_path}: LoRA base parameters must be frozen")
+    lora_parameters = sum(
+        int(p.numel()) for p in lora.parameters() if p.requires_grad
+    )
+    expected_lora = (in_features + out_features) * rank_lora
+    if lora_parameters != expected_lora:
+        raise AssertionError(
+            f"{module_path}: LoRA parameters {lora_parameters}, expected {expected_lora}"
+        )
+    if sumra_parameters != lora_parameters:
+        raise AssertionError(f"{module_path}: SumRA/LoRA parameter count mismatch")
+    lora(hidden).sum().backward()
+    if lora.B.grad is None or not bool(torch.any(lora.B.grad != 0).item()):
+        raise AssertionError(f"{module_path}: LoRA B did not receive gradients")
+    if any(p.grad is not None for p in lora.base_layer.parameters()):
+        raise AssertionError(f"{module_path}: frozen LoRA base received gradients")
+
+    result = {
+        "module": module_path,
+        "weight_shape": [out_features, in_features],
+        "weight_sha256": weight_hash,
+        "sumra_rank": rank_sumra,
+        "sumra_trainable_parameters": sumra_parameters,
+        "sumra_exact_svd_seconds": svd_seconds,
+        "sumra_zero_init_preserves_base_output": True,
+        "sumra_A_is_frozen_buffer": True,
+        "sumra_base_is_frozen": True,
+        "sumra_B_receives_gradient": True,
+        "sumra_max_abs_off_diagonal_A_gram": max_off_diagonal,
+        "lora_rank": rank_lora,
+        "lora_trainable_parameters": lora_parameters,
+        "lora_zero_init_preserves_base_output": True,
+        "lora_A_and_B_are_trainable": True,
+        "lora_base_is_frozen": True,
+        "lora_B_receives_gradient": True,
+        "matched_parameter_count": sumra_parameters == lora_parameters,
+    }
+    del lora
+    del lora_base
+    del hidden
+    del reference_output
+    gc.collect()
+    return result
 
 
 def main() -> int:
@@ -53,79 +168,22 @@ def main() -> int:
     model.eval()
     parameter_count = sum(int(p.numel()) for p in model.parameters())
 
-    real_layer = model.get_submodule(TARGET_MODULE)
-    if not isinstance(real_layer, torch.nn.Linear):
-        raise TypeError(f"{TARGET_MODULE} is not nn.Linear")
-    if tuple(real_layer.weight.shape) != (1024, 1024):
-        raise ValueError(
-            f"Unexpected target shape: {tuple(real_layer.weight.shape)}; "
-            "the pinned checkpoint/module contract changed."
+    module_results = []
+    for index, module_path in enumerate(TARGET_MODULES, 1):
+        print(f"[{index}/{len(TARGET_MODULES)}] Checking {module_path}...", flush=True)
+        module_results.append(
+            check_module(model, module_path, torch, SumRALinear, LoRALinear)
         )
-    real_weight_sha256 = tensor_sha256(real_layer.weight)
 
-    # Identical deterministic hidden states are used for both controls.
-    hidden = torch.randn(2, 24, 1024, dtype=torch.float32)
-    with torch.inference_mode():
-        reference_output = real_layer(hidden)
-
-    # SumRA exact-SVD basis on an independently copied, actual pretrained matrix.
-    sumra_base = copy.deepcopy(real_layer)
-    start = time.perf_counter()
-    sumra = SumRALinear(sumra_base, rank=16, strategy="greedy")
-    sumra_svd_seconds = time.perf_counter() - start
-    with torch.inference_mode():
-        sumra_initial_output = sumra(hidden)
-    if not torch.equal(reference_output, sumra_initial_output):
-        raise AssertionError("Zero-initialized real-weight SumRA changed base output")
-
-    sumra_gram = sumra.A @ sumra.A.transpose(0, 1)
-    sumra_off_diag = sumra_gram - torch.diag(torch.diagonal(sumra_gram))
-    sumra_max_off_diag = float(sumra_off_diag.abs().max().item())
-    if sumra_max_off_diag > 1e-4:
-        raise AssertionError("Real-weight SumRA basis rows are not numerically orthogonal")
-    if sumra.A.requires_grad:
-        raise AssertionError("SumRA A must remain a frozen buffer")
-    if any(p.requires_grad for p in sumra.base_layer.parameters()):
-        raise AssertionError("SumRA base-layer parameters must remain frozen")
-    sumra_parameters = sum(
-        int(p.numel()) for p in sumra.parameters() if p.requires_grad
-    )
-    if sumra_parameters != 16_384:
-        raise AssertionError(f"Unexpected SumRA parameter count: {sumra_parameters}")
-    sumra(hidden).sum().backward()
-    if sumra.B.grad is None or not bool(torch.any(sumra.B.grad != 0).item()):
-        raise AssertionError("SumRA trainable B did not receive a gradient")
-    if any(p.grad is not None for p in sumra.base_layer.parameters()):
-        raise AssertionError("Frozen SumRA base parameters received gradients")
-
-    # Standard LoRA rank 8 has the same A+B parameter count on a square layer.
-    lora_base = copy.deepcopy(real_layer)
-    lora = LoRALinear(lora_base, rank=8)
-    with torch.inference_mode():
-        lora_initial_output = lora(hidden)
-    if not torch.equal(reference_output, lora_initial_output):
-        raise AssertionError("Zero-initialized LoRA changed base output")
-    if not lora.A.requires_grad or not lora.B.requires_grad:
-        raise AssertionError("LoRA A and B must both be trainable")
-    if any(p.requires_grad for p in lora.base_layer.parameters()):
-        raise AssertionError("LoRA base-layer parameters must remain frozen")
-    lora_parameters = sum(
-        int(p.numel()) for p in lora.parameters() if p.requires_grad
-    )
-    if lora_parameters != 16_384:
-        raise AssertionError(f"Unexpected LoRA parameter count: {lora_parameters}")
-    if lora_parameters != sumra_parameters:
-        raise AssertionError("SumRA/LoRA parameter counts must match exactly")
-    lora(hidden).sum().backward()
-    if lora.B.grad is None or not bool(torch.any(lora.B.grad != 0).item()):
-        raise AssertionError("LoRA trainable B did not receive a gradient")
-    if any(p.grad is not None for p in lora.base_layer.parameters()):
-        raise AssertionError("Frozen LoRA base parameters received gradients")
+    total_sumra = sum(x["sumra_trainable_parameters"] for x in module_results)
+    total_lora = sum(x["lora_trainable_parameters"] for x in module_results)
+    if total_sumra != total_lora:
+        raise AssertionError("Layer-0 aggregate SumRA/LoRA budget mismatch")
 
     REPORT.parent.mkdir(parents=True, exist_ok=True)
     report = {
         "status": "PASS",
-        "scope": "single real pretrained OmniASR projection; wrapper self-check only",
+        "scope": "all six real pretrained OmniASR block-0 linears; copied wrappers only",
         "model": {
             "id": MODEL_ID,
             "revision": MODEL_REVISION,
@@ -136,37 +194,24 @@ def main() -> int:
             "cuda_available": bool(torch.cuda.is_available()),
             "cpu_threads": torch.get_num_threads(),
         },
-        "target": {
-            "module": TARGET_MODULE,
-            "weight_shape": list(real_layer.weight.shape),
-            "weight_sha256": real_weight_sha256,
+        "target_block": 0,
+        "target_module_count": len(module_results),
+        "modules": module_results,
+        "aggregate": {
+            "sumra_rank": "16 per projection",
+            "lora_rank": "8 per projection",
+            "sumra_trainable_parameters": total_sumra,
+            "lora_trainable_parameters": total_lora,
+            "matched_parameter_count": total_sumra == total_lora,
+            "all_zero_init_checks_passed": True,
+            "all_gradient_and_freeze_checks_passed": True,
+            "all_sumra_orthogonality_checks_passed": True,
         },
-        "sumra": {
-            "rank": 16,
-            "strategy": "greedy",
-            "trainable_parameters": sumra_parameters,
-            "exact_svd_seconds": sumra_svd_seconds,
-            "zero_init_preserves_base_output": True,
-            "A_is_frozen_buffer": True,
-            "base_layer_is_frozen": True,
-            "B_receives_gradient": True,
-            "max_abs_off_diagonal_A_gram": sumra_max_off_diag,
-            "svd_components": sumra.metadata["svd_components"],
-        },
-        "lora": {
-            "rank": 8,
-            "trainable_parameters": lora_parameters,
-            "zero_init_preserves_base_output": True,
-            "A_and_B_are_trainable": True,
-            "base_layer_is_frozen": True,
-            "B_receives_gradient": True,
-        },
-        "matched_parameter_count": True,
         "original_model_modified": False,
         "training_performed": False,
         "audio_loaded": False,
         "limitations": [
-            "Only one copied attention projection was wrapped; no full-model injection was run.",
+            "Six copied block-0 projections only; no full-model adapter injection was run.",
             "No optimizer step, fine-tuning, ASR inference or quality gain was measured.",
             "The SumRA adapter is a separate paper-aligned control, not the missing original PRISM 0.2.6 kernel.",
         ],
@@ -174,13 +219,13 @@ def main() -> int:
     REPORT.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(json.dumps({
         "status": report["status"],
-        "target": TARGET_MODULE,
-        "sumra_rank": 16,
-        "lora_rank": 8,
-        "sumra_parameters": sumra_parameters,
-        "lora_parameters": lora_parameters,
-        "svd_seconds": round(sumra_svd_seconds, 4),
-        "max_abs_off_diagonal_A_gram": sumra_max_off_diag,
+        "target_module_count": len(module_results),
+        "sumra_trainable_parameters": total_sumra,
+        "lora_trainable_parameters": total_lora,
+        "matched_parameter_count": total_sumra == total_lora,
+        "max_abs_off_diagonal_A_gram": max(
+            x["sumra_max_abs_off_diagonal_A_gram"] for x in module_results
+        ),
         "report": str(REPORT),
     }, indent=2))
     return 0
