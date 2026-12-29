@@ -99,6 +99,35 @@ class MatrixTests(unittest.TestCase):
         self.assertTrue(any("PRISM" in x for x in report["blockers"]))
         self.assertTrue(any("DAMA" in x for x in report["blockers"]))
 
+    def test_omniasr_adapter_plan_has_exact_matched_budgets(self):
+        config = json.loads(
+            (ROOT / "experiments" / "indicvoices_prism_dama_matrix.json").read_text(
+                encoding="utf-8"))
+        plan = config["omniasr_adapter_plan"]
+        self.assertEqual(plan["model_id"], config["backbone"]["model_id"])
+        self.assertEqual(plan["model_revision"], config["backbone"]["revision"])
+        self.assertEqual(plan["observed_transformer_blocks"], 24)
+        self.assertEqual(plan["observed_linear_modules"], 146)
+        uniform = plan["uniform_matched_control"]
+        u_schedule = plan["dama_inspired_u_schedule"]
+        self.assertEqual(uniform["sumra_trainable_parameters"], 3_244_032)
+        self.assertEqual(uniform["lora_trainable_parameters"], 3_244_032)
+        self.assertEqual(u_schedule["sumra_trainable_parameters"], 3_170_304)
+        self.assertEqual(u_schedule["lora_trainable_parameters"], 3_170_304)
+        self.assertAlmostEqual(
+            uniform["percentage_of_full_model"],
+            uniform["sumra_trainable_parameters"] / plan["loaded_parameter_count"] * 100,
+            places=10,
+        )
+        self.assertAlmostEqual(
+            u_schedule["percentage_of_full_model"],
+            u_schedule["sumra_trainable_parameters"] / plan["loaded_parameter_count"] * 100,
+            places=10,
+        )
+        arm_ids = {arm["id"] for arm in config["arms"]}
+        self.assertIn("dama_paper_method", arm_ids)
+        self.assertIn("dama_inspired_omniasr", arm_ids)
+
     def test_sumra_control_is_separate_from_original_prism(self):
         config = json.loads(
             (ROOT / "experiments" / "indicvoices_prism_dama_matrix.json").read_text(
