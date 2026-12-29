@@ -150,6 +150,20 @@ class IndicContextEvalPilotTests(unittest.TestCase):
         for language in pilot.TARGET_LANGUAGES:
             self.assertEqual(result["candidate"]["per_language"][language]["speakers"], 10)
 
+    def test_repeatability_summary_counts_matches_without_retaining_transcripts(self):
+        summary = {}
+        pilot._record_repeatability(summary, "indicconformer_int8_ctc", "bengali",
+                                    "sample transcript", "sample transcript")
+        pilot._record_repeatability(summary, "indicconformer_int8_ctc", "bengali",
+                                    "different transcript", "another transcript")
+        self.assertEqual(
+            summary["indicconformer_int8_ctc"]["bengali"],
+            {"tested": 2, "exact_matches": 1, "mismatches": 1},
+        )
+        serialized = json.dumps(summary)
+        self.assertNotIn("sample transcript", serialized)
+        self.assertNotIn("different transcript", serialized)
+
     def test_prediction_jsonl_omits_speaker_ids_transcripts_and_hypotheses(self):
         class FakeTorch:
             @staticmethod
