@@ -325,15 +325,35 @@
         "runner": "experiments/run_competitive_asr_benchmark.py",
         "model_id": "hf-audio/omniasr-ctc-300m-v2",
         "pinned_revision": "fb9c4942543c9f3dbfa09df7d448618dd47cd1b5",
-        "status": "adapter_implemented_ci_pending_real_data_evaluation",
-        "languages_in_initial_common_voice_sweep": ["Assamese", "Bengali", "Hindi", "Odia"]
+        "status": "tested_on_small_fleurs_validation_development_screen",
+        "languages_in_initial_common_voice_sweep": [
+          "Assamese",
+          "Bengali",
+          "Hindi",
+          "Odia"
+        ]
       },
       "source_urls": [
         "https://github.com/facebookresearch/omnilingual-asr",
         "https://huggingface.co/hf-audio/omniasr-ctc-300m-v2",
         "https://ai.meta.com/research/publications/omnilingual-asr-open-source-speech-recognition-for-1600-languages/"
       ],
-      "next_action": "Run the pinned CTC 300M adapter on the same speaker-disjoint four-language Common Voice DEV set; then expand to 22 scheduled languages."
+      "next_action": "Retain as an open multilingual coverage baseline; focus accuracy development on better matched Indic models and repeat on a locked larger validation set.",
+      "observed_dev_screen": {
+        "dataset": "google/fleurs",
+        "revision": "70bb2e84b976b7e960aa89f1c648e09c59f894dd",
+        "split": "validation",
+        "clips_per_language": 30,
+        "total_clips": 120,
+        "macro_WER_percent": 43.0793,
+        "micro_WER_percent": 42.3729,
+        "paired_macro_WER_improvement_vs_pravega_percentage_points": -22.3261,
+        "paired_sentence_group_bootstrap_95_ci_percentage_points": [
+          -25.4757,
+          -19.5235
+        ],
+        "limitations": "Small read-speech screen; sentence-group uncertainty only, not speaker-disjoint. Not a universal quality judgment."
+      }
     },
     {
       "id": "buzzasr-indic-specialists",
@@ -372,8 +392,7 @@
     {
       "id": "whisper-large-v3",
       "model_ids": [
-        "openai/whisper-large-v3",
-        "openai/whisper-large-v3-turbo"
+        "openai/whisper-large-v3"
       ],
       "family": "Whisper",
       "role": [
@@ -402,6 +421,56 @@
         "https://huggingface.co/openai/whisper-large-v3-turbo"
       ],
       "next_action": "Run all supported languages and include BuzzASR derivatives as a separate specialist track."
+    },
+    {
+      "id": "whisper-large-v3-turbo",
+      "model_ids": [
+        "openai/whisper-large-v3-turbo"
+      ],
+      "family": "Whisper",
+      "role": [
+        "global_multilingual_baseline",
+        "same-audio-challenger"
+      ],
+      "architecture": "Pruned multilingual encoder-decoder Transformer",
+      "parameters": "808.9M",
+      "coverage": {
+        "languages": 99,
+        "detail": "Upstream tokenizer includes Assamese, Bengali and Hindi; it does not include an Odia/Oriya language token. Only score on the supported-language intersection."
+      },
+      "outputs": [
+        "native_script"
+      ],
+      "capabilities": [
+        "multilingual",
+        "language_conditioned_transcription",
+        "reduced_decoder_depth"
+      ],
+      "license": {
+        "declared": "MIT",
+        "category": "permissive",
+        "access": "public"
+      },
+      "pinned_revision": "41f01f3fe87f28c78e2fbf8b568835947dd65ed9",
+      "implemented_adapter": {
+        "runner": "experiments/run_fleurs_validation_four_language.py",
+        "status": "adapter_implemented_ci_tested_inference_pending",
+        "supported_languages_in_initial_screen": [
+          "Assamese",
+          "Bengali",
+          "Hindi"
+        ],
+        "unsupported_languages_in_initial_screen": [
+          "Odia"
+        ],
+        "generation": "greedy decoding with explicit per-language transcription prompt"
+      },
+      "source_urls": [
+        "https://huggingface.co/openai/whisper-large-v3-turbo",
+        "https://github.com/openai/whisper/blob/main/whisper/tokenizer.py",
+        "https://github.com/openai/whisper/blob/main/README.md"
+      ],
+      "next_action": "Run on the same FLEURS validation recordings as Pravega across its three supported target languages; then evaluate on an independent non-FLEURS read-speech and natural-speech track."
     },
     {
       "id": "phi4-mm",
