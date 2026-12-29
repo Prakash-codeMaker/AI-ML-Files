@@ -2363,7 +2363,7 @@
       "source_url": "https://huggingface.co/datasets/google/fleurs",
       "end_to_end_smoke": {
         "workflow_run": 52559475927,
-        "status": "success",
+        "status": "historical_pre_exclusion_ledger_pass",
         "revision": "70bb2e84b976b7e960aa89f1c648e09c59f894dd",
         "languages": 14,
         "train": {
@@ -2381,7 +2381,46 @@
         "guarded_launcher_dry_run": "preflight_status=passed",
         "publisher_test_split_accessed": false,
         "training_performed": false,
-        "interpretation": "complete data-to-launcher smoke only; no checkpoint loaded, no model updates, no ASR metric"
+        "interpretation": "The 28+28 train/validation data-to-launcher dry run passed before historical validation/publisher-test exposure hashes were added. Retain as a plumbing milestone only; the current release/training gate is the stricter hash-ledger workflow.",
+        "superseded_by_exclusion_ledger": true
+      },
+      "current_exclusion_ledger_pipeline": {
+        "ledger_builder": "experiments/build_fleurs14_exclusion_ledger.py",
+        "materializer": "experiments/prepare_fleurs14_manifest.py",
+        "training_guard": "experiments/train_fleurs14_hybrid_pilot.py",
+        "ledger_artifacts": [
+          18123245169,
+          18142783056,
+          18143543024,
+          18146547760,
+          18144178910,
+          18145769175,
+          18084641179,
+          18143520615,
+          18144343574,
+          18117346362
+        ],
+        "exclusion_types": [
+          "original_source_file_sha256",
+          "normalized_16khz_waveform_sha256"
+        ],
+        "scope": "per-language and global across all 14 FLEURS configurations",
+        "publisher_test_policy": "no publisher TEST split audio/text is newly materialized; historical hash-only metadata from prior TEST evaluation artifacts is read for exclusion",
+        "launcher_checks": [
+          "verify supplied ledger file SHA-256 matches every manifest row",
+          "validate pinned FLEURS dataset ID and revision in ledger",
+          "require all three row hash representations",
+          "reject historical validation/publisher-test hashes even in hand-edited manifests",
+          "reject TRAIN/DEV duplicates by staged WAV, source-file, and normalized waveform hashes",
+          "reject mixed ledger versions"
+        ],
+        "workflows": {
+          "data_smoke": 52563581709,
+          "training_guard_tests": 52563581726,
+          "status": "queued_as_of_2026-12-29"
+        },
+        "training_performed": false,
+        "interpretation": "stricter leakage-safe pipeline; awaiting CI execution"
       }
     },
     {
