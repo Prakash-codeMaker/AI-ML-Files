@@ -122,13 +122,13 @@ Paired bootstrap resamples DEV speaker clusters and uses the same draws across m
 
 ## Supplementary fast validation track — FLEURS
 
-A separate CPU runner, `experiments/run_fleurs_validation_four_language.py`, samples 30 FLEURS **validation** clips per language (Assamese, Bengali, Hindi, Odia) using deterministic reservoir sampling at dataset revision `70bb2e84b976b7e960aa89f1c648e09c59f894dd`. It compares Pravega beam+LM, SraVaani INT8 on Bengali/Hindi only, and OmniASR CTC-300M v2 on all four languages. All supported systems receive the exact same audio hashes within each language.
+A separate CPU runner, `experiments/run_fleurs_validation_four_language.py`, samples 30 FLEURS **validation** clips per language (Assamese, Bengali, Hindi, Odia) using deterministic reservoir sampling at dataset revision `70bb2e84b976b7e960aa89f1c648e09c59f894dd`. It compares Pravega beam+LM, SraVaani INT8 on Bengali/Hindi only, OmniASR CTC-300M v2 on all four languages, and Whisper large-v3-turbo on Assamese/Bengali/Hindi only. The OpenAI Whisper tokenizer has no Odia/Oriya language token, so it is explicitly marked partial coverage and never scored for Odia. All supported systems receive the exact same audio hashes within each language.
 
 Run:
 
     python experiments/run_fleurs_validation_four_language.py \
       --out-dir runs/fleurs-validation-four-language \
-      --models pravega_beam sravaani_int8 omniasr_ctc_300m_v2 \
+      --models pravega_beam sravaani_int8 omniasr_ctc_300m_v2 whisper_large_v3_turbo \
       --sample-count-per-language 30 \
       --seed 20261229 \
       --threads 4 \
@@ -137,3 +137,22 @@ Run:
 This is a supplementary development smoke/benchmark track, not the primary speaker-safe data protocol. The converted FLEURS rows in this project do not expose reliable speaker IDs. Its paired bootstrap clusters by publisher sentence-group IDs, which are not speakers; report it as sentence-group uncertainty only. Do not describe it as speaker-disjoint. It is read speech and provides no conversational or noisy-speech evidence. The runner uses the publisher validation split only and never loads FLEURS TEST.
 
 The manually reproducible GitHub Actions CPU workflow is `.github/workflows/sovereign-fleurs-validation-benchmark.yml`. It stores only JSON score summaries and per-clip metric counts; no audio, reference transcripts, model weights or raw predictions are uploaded as workflow artifacts. The workflow pins model/data revisions and defaults to 30 clips per language.
+
+
+### First completed FLEURS validation screen — 29 December 2026
+
+GitHub Actions run [52466906772](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52466906772) completed successfully. It evaluated 30 identical validation recordings per language (120 total) with pinned Pravega, SraVaani INT8 and OmniASR CTC-300M v2 revisions. This is a small development screen; FLEURS rows did not provide speaker IDs, so the intervals below are sentence-group bootstrap intervals, not speaker-cluster confidence intervals.
+
+| Model | Assamese WER | Bengali WER | Hindi WER | Odia WER | Four-language macro WER |
+|---|---:|---:|---:|---:|---:|
+| Pravega beam+LM | 21.79% | 21.50% | 15.93% | 23.79% | **20.75%** |
+| OmniASR CTC-300M v2 | 44.51% | 40.50% | 28.39% | 58.92% | 43.08% |
+| SraVaani INT8 | not supported | 23.83% | 16.88% | not supported | not reported |
+
+Pravega's micro WER was 20.59%, micro CER 6.73%, macro CER 6.81%, and average inference RTF about 0.112 on the CI CPU. SraVaani's matched Bengali/Hindi macro WER was 1.64 percentage points worse than Pravega on those same 60 clips; paired sentence-group bootstrap 95% interval for `Pravega WER − SraVaani WER` was −3.99 to +0.64 points, so there is no decisive gain. OmniASR's four-language macro WER was 22.33 points worse than Pravega; its paired 95% interval was −25.48 to −19.52 points. This does not mean OmniASR is globally weak; it says this checkpoint/decoding path was not competitive on this particular four-language read-speech sample.
+
+**Current decision:** keep Pravega beam+LM as the best measured baseline for this FLEURS screen. Retain SraVaani as a two-language efficiency/teacher comparator, not a four-language accuracy leader. Retain OmniASR as a broad-coverage baseline, but do not prioritize it as the leading accuracy backbone for this track. These small results must be reproduced on a larger locked split before model selection or a public superiority claim.
+
+### Next challenger: Whisper large-v3-turbo
+
+The runner now includes `openai/whisper-large-v3-turbo` at immutable revision `41f01f3fe87f28c78e2fbf8b568835947dd65ed9` (MIT). It is an approximately 809M-parameter multilingual encoder-decoder and runs on the same four-language FLEURS validation reservoir, but only on Assamese, Bengali and Hindi because the upstream Whisper tokenizer does not include Odia/Oriya. Its partial-coverage output must be compared only on those three shared languages; no four-language macro is reported. The model adapter explicitly supplies Whisper's language and transcription-task prompt.
