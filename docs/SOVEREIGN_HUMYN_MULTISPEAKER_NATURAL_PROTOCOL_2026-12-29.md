@@ -91,3 +91,10 @@ The production sampler now:
 - requires at least two selected recordings per language and at least two speaker turns from every selected recording.
 
 This avoids a small sample accidentally dropping one of the two speakers or allowing a single long recording to dominate the language sample. The metrics report both the total number of eligible recordings and the number actually selected. The macro-WER/CER fields are explicitly named as three-language natural-track macros; the common FLEURS four-language macro is not reused.
+
+## 9. Execution history (29 December 2026)
+
+- First workflow attempt [52526282888](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52526282888) iterated the pinned release and stopped before model inference because no usable Odia source recordings existed. The release tags and row scan support Assamese, Bengali and Hindi only for this track; no metrics artifact was created.
+- The subsequent three-language run [52527241826](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52527241826) used the corrected target-language declaration but preceded the stricter two-speaker recording eligibility sampler. Any result from it is retained as preliminary only.
+- The strict-sampler retry [52527909740](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52527909740) uses three target languages, 20 clips each, at least two independent two-speaker source recordings per language, and 5,000 recording-group bootstrap replicates. It is the run to use for the current report; no metrics are claimed until its artifact completes and is inspected.
+- The latest full regression suite [52527763686](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52527763686) passed all 112 tests, including the three-language coverage and stricter two-speaker recording-selection cases.
