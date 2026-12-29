@@ -136,6 +136,7 @@ jobs:
             --train-manifest-dir "$RUNNER_TEMP/sovereign-fleurs14/manifests/train" \
             --validation-manifest-dir "$RUNNER_TEMP/sovereign-fleurs14/manifests/validation" \
             --audio-root "$RUNNER_TEMP/sovereign-fleurs14/audio" \
+            --exclusion-ledger "$RUNNER_TEMP/fleurs14-exclusion-ledger.json" \
             --output-dir "$RUNNER_TEMP/sovereign-fleurs14/preflight-output" \
             --dry-run
       - name: Confirm ephemeral dataset/audio is not uploaded
