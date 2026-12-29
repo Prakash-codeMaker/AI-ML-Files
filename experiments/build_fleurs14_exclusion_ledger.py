@@ -297,6 +297,21 @@ def reconstruct_first_row_cli_integration_hashes() -> dict[str, set[str]]:
     return result
 
 
+def validate_required_exposure_languages(
+    validation: dict[str, set[str]],
+    publisher_test: dict[str, set[str]],
+) -> None:
+    """Fail closed unless every previously benchmarked FLEURS language has hashes."""
+    required = {"as", "bn", "hi", "or"}
+    missing_validation = sorted(lang for lang in required if not validation.get(lang))
+    missing_test = sorted(lang for lang in required if not publisher_test.get(lang))
+    if missing_validation or missing_test:
+        raise RuntimeError(
+            "Incomplete historical exclusions: "
+            f"validation missing={missing_validation}, publisher-test missing={missing_test}"
+        )
+
+
 def build_ledger(token: str, *, reconstruct_odia: bool = True) -> dict:
     validation: dict[str, set[str]] = defaultdict(set)
     test: dict[str, set[str]] = defaultdict(set)
@@ -351,12 +366,7 @@ def build_ledger(token: str, *, reconstruct_odia: bool = True) -> dict:
     validation = {lang: values for lang, values in sorted(validation.items()) if lang in EXPECTED_LANGS}
     test = {lang: values for lang, values in sorted(test.items()) if lang in EXPECTED_LANGS}
 
-    missing_validation = sorted({"as", "bn", "hi", "or"} - set(validation))
-    missing_test = sorted({"as", "bn", "hi", "or"} - set(test))
-    if missing_validation or missing_test:
-        raise RuntimeError(
-            f"Incomplete historical exclusions: validation missing={missing_validation}, test missing={missing_test}"
-        )
+    validate_required_exposure_languages(validation, test)
 
     return {
         "schema_version": "1.0",
