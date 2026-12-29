@@ -1,0 +1,112 @@
+import hashlib
+import random
+import unittest
+
+import run_fleurs_validation_four_language as bench
+
+
+def make_scored(model, language, index, errors):
+    return {
+        "wer_errors": errors,
+        "wer_units": 10,
+        "cer_errors": errors,
+        "cer_units": 100,
+        "language": language,
+        "sentence_group_id": str(index),
+        "audio_sha256": hashlib.sha256(f"{language}-{index}".encode()).hexdigest(),
+        "latency_seconds": 0.1,
+        "audio_seconds": 1.0,
+    }
+
+
+class FleursValidationBenchmarkTests(unittest.TestCase):
+    def test_split_is_validation_and_model_revisions_are_pinned(self):
+        self.assertEqual(bench.DATASET_SPLIT, "validation")
+        self.assertEqual(len(bench.DATASET_REVISION), 40)
+        self.assertEqual(len(bench.MODEL_OMNI_REVISION), 40)
+        self.assertNotIn("test", bench.DATASET_SPLIT.lower())
+
+    def test_normalization_and_error_counts(self):
+        self.assertEqual(bench.normalize_text("  HELLO, World! "), "hello world")
+        result = bench.score_pair("hello world", "hello word")
+        self.assertEqual(result["wer_errors"], 1)
+        self.assertEqual(result["wer_units"], 2)
+        self.assertEqual(result["cer_errors"], 1)
+        self.assertEqual(result["cer_units"], len("hello world"))
+
+    def test_reservoir_is_reproducible_and_does_not_exceed_count(self):
+        rows = [
+            {"id": i // 2, "transcription": f"sentence {i // 2}",
+             "audio": {"bytes": f"audio-{i}".encode()}}
+            for i in range(50)
+        ]
+        first, seen = bench.deterministic_reservoir(iter(rows), 12, 99)
+        second, seen_again = bench.deterministic_reservoir(iter(rows), 12, 99)
+        self.assertEqual(seen, 50)
+        self.assertEqual(seen_again, 50)
+        self.assertEqual(
+            [bench.source_audio_sha256(x["audio"]) for x in first],
+            [bench.source_audio_sha256(x["audio"]) for x in second],
+        )
+        with self.assertRaisesRegex(ValueError, "found only"):
+            bench.deterministic_reservoir(iter(rows), 60, 99)
+
+    def test_aggregate_full_coverage_and_partial_coverage(self):
+        full_rows = []
+        for language in bench.LANGUAGES.values():
+            for i in range(2):
+                full_rows.append(make_scored("m", language["name"], i, 1))
+        summary = bench.aggregate(full_rows)
+        self.assertTrue(summary["coverage_complete"])
+        self.assertEqual(set(summary["coverage_languages"]),
+                         {x["name"] for x in bench.LANGUAGES.values()})
+        self.assertIsNotNone(summary["macro_WER"])
+
+        partial = [x for x in full_rows if x["language"] in {"bengali", "hindi"}]
+        partial_summary = bench.aggregate(partial)
+        self.assertFalse(partial_summary["coverage_complete"])
+        self.assertIsNone(partial_summary["macro_WER"])
+        self.assertIsNotNone(partial_summary["macro_WER_on_covered_languages"])
+
+    def test_paired_sentence_bootstrap_is_deterministic(self):
+        baseline, candidate = [], []
+        for language in bench.LANGUAGES.values():
+            for i in range(4):
+                baseline.append(make_scored("base", language["name"], i, 2))
+                candidate.append(make_scored("candidate", language["name"], i, 1))
+        args = ({"pravega_beam": baseline, "omniasr": candidate},
+                "pravega_beam", 100, 2026)
+        first = bench.paired_sentence_bootstrap(*args)
+        self.assertEqual(first, bench.paired_sentence_bootstrap(*args))
+        comp = first["comparisons"]["omniasr"]
+        self.assertEqual(comp["paired_clips"], 16)
+        self.assertEqual(comp["shared_languages"], [
+            "assamese", "bengali", "hindi", "odia"
+        ])
+        self.assertAlmostEqual(comp["macro_improvement_percentage_points"], 10.0)
+        low, high = comp["paired_sentence_group_bootstrap_improvement_pp_95_ci"]
+        self.assertAlmostEqual(low, 10.0)
+        self.assertAlmostEqual(high, 10.0)
+        self.assertIn("not speakers", comp["method"])
+
+    def test_partial_coverage_has_only_shared_language_comparison(self):
+        baseline, candidate = [], []
+        for language in bench.LANGUAGES.values():
+            for i in range(3):
+                baseline.append(make_scored("base", language["name"], i, 2))
+                if language["name"] in {"bengali", "hindi"}:
+                    candidate.append(make_scored("candidate", language["name"], i, 1))
+        result = bench.paired_sentence_bootstrap(
+            {"pravega_beam": baseline, "sravaani": candidate},
+            "pravega_beam", 100, 99
+        )
+        comp = result["comparisons"]["sravaani"]
+        self.assertIsNone(comp["macro_improvement_percentage_points"])
+        self.assertEqual(comp["shared_languages"], ["bengali", "hindi"])
+        self.assertAlmostEqual(
+            comp["shared_language_macro_improvement_percentage_points"], 10.0
+        )
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
