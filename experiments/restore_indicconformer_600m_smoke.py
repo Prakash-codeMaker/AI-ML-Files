@@ -107,12 +107,18 @@ def main() -> None:
         )
         # Exercise the ordinary inference joint, not the fused training loss/WER path.
         # The latter requires a transcript-length and loss/metric training context.
-        model.joint._fuse_loss_wer = False
-        rnnt_logits = model.joint(
-            encoder_outputs=encoded,
-            decoder_outputs=decoder_output,
-            language_ids=language_ids,
-        )
+        # Restore the in-memory setting after the smoke so the checkpoint config
+        # is left untouched even if the forward call raises.
+        original_fused_mode = bool(model.joint._fuse_loss_wer)
+        try:
+            model.joint._fuse_loss_wer = False
+            rnnt_logits = model.joint(
+                encoder_outputs=encoded,
+                decoder_outputs=decoder_output,
+                language_ids=language_ids,
+            )
+        finally:
+            model.joint._fuse_loss_wer = original_fused_mode
         ctc_logits = model.ctc_decoder(
             encoder_output=encoded,
             language_ids=language_ids,
@@ -158,6 +164,9 @@ def main() -> None:
         "rnnt_logits_finite": rnnt_finite,
         "ctc_logits_shape": list(ctc_logits.shape),
         "ctc_logits_finite": ctc_finite,
+        "rnnt_joint_test_mode": "non_fused_inference_only",
+        "rnnt_joint_original_fuse_loss_wer": original_fused_mode,
+        "rnnt_joint_fuse_loss_wer_restored": bool(model.joint._fuse_loss_wer) == original_fused_mode,
         "synthetic_target_language": "hi",
         "synthetic_target_token_count": len(synthetic_target_ids),
         "tokenizer_language_count": len(languages),
