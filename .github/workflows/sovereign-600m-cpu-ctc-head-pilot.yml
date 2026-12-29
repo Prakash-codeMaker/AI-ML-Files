@@ -84,7 +84,7 @@ jobs:
         run: |
           python experiments/prepare_fleurs14_manifest.py \
             --split train \
-            --max-examples-per-language 32 \
+            --max-examples-per-language 64 \
             --output-root "$RUNNER_TEMP/fleurs14" \
             --summary-json "$RUNNER_TEMP/fleurs14/train_summary.json" \
             --exclusion-ledger experiments/fleurs14_exclusion_ledger_2026-12-29.json
@@ -92,7 +92,7 @@ jobs:
         run: |
           python experiments/prepare_fleurs14_manifest.py \
             --split validation \
-            --max-examples-per-language 16 \
+            --max-examples-per-language 32 \
             --output-root "$RUNNER_TEMP/fleurs14" \
             --summary-json "$RUNNER_TEMP/fleurs14/dev_summary.json" \
             --exclusion-ledger experiments/fleurs14_exclusion_ledger_2026-12-29.json
@@ -100,8 +100,8 @@ jobs:
         run: |
           cat "$RUNNER_TEMP"/fleurs14/manifests/train/*.jsonl > "$RUNNER_TEMP/fleurs14/train.jsonl"
           cat "$RUNNER_TEMP"/fleurs14/manifests/validation/*.jsonl > "$RUNNER_TEMP/fleurs14/dev.jsonl"
-          test "$(wc -l < "$RUNNER_TEMP/fleurs14/train.jsonl")" -ge 200
-          test "$(wc -l < "$RUNNER_TEMP/fleurs14/dev.jsonl")" -ge 100
+          test "$(wc -l < "$RUNNER_TEMP/fleurs14/train.jsonl")" -ge 800
+          test "$(wc -l < "$RUNNER_TEMP/fleurs14/dev.jsonl")" -ge 400
       - name: Download and verify the official 600M checkpoint
         env:
           CHECKPOINT_URL: https://objectstore.e2enetworks.net/indicconformer/models/indicconformer_stt_multi_hybrid_rnnt_600m.nemo
@@ -120,14 +120,14 @@ jobs:
             --audio-root "$RUNNER_TEMP/fleurs14/audio" \
             --exclusion-ledger experiments/fleurs14_exclusion_ledger_2026-12-29.json \
             --output-dir "$RUNNER_TEMP/sovereign-600m-cpu-ctc-head" \
-            --steps 100 \
+            --steps 500 \
             --learning-rate 1e-5 \
             --seed 20261229
       - name: Upload only adapter, metrics and data counts
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: sovereign-600m-ctc-head-cpu-pilot
+          name: sovereign-600m-ctc-head-cpu-pilot-v2
           path: |
             ${{ runner.temp }}/sovereign-600m-cpu-ctc-head/training_summary.json
             ${{ runner.temp }}/sovereign-600m-cpu-ctc-head/sovereign_indicconformer_600m_ctc_head_cpu_adapter.pt
