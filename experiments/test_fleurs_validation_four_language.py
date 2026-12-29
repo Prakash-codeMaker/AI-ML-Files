@@ -542,6 +542,7 @@ class FleursValidationBenchmarkTests(unittest.TestCase):
             tempfile.TemporaryDirectory() as tmp,
             patch.dict("sys.modules", {"torch": FakeTorch, "soundfile": SimpleNamespace()}),
             patch.object(bench, "audio_to_array", return_value=np.zeros(16000, dtype=np.float32)),
+            patch.object(bench, "transcribe_one", return_value=("sample transcript", 0.1, None)),
             patch.object(bench, "load_pravega", return_value=(object(), "local")) as load_pravega,
             patch.object(bench, "_load_sravaani15_gguf", return_value=pack) as load_gguf,
             patch.object(
