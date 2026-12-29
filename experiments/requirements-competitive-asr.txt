@@ -1,0 +1,5 @@
+# Install CPU-only PyTorch separately from the official CPU wheel index.
+transformers==5.27.1
+accelerate>=1.2,<2
+safetensors>=0.4,<1
+huggingface_hub>=0.27,<2
