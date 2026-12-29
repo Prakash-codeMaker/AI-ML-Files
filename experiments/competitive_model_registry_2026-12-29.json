@@ -470,7 +470,36 @@
         "https://github.com/openai/whisper/blob/main/whisper/tokenizer.py",
         "https://github.com/openai/whisper/blob/main/README.md"
       ],
-      "next_action": "Run on the same FLEURS validation recordings as Pravega across its three supported target languages; then evaluate on an independent non-FLEURS read-speech and natural-speech track."
+      "next_action": "Run on the same FLEURS validation recordings as Pravega across its three supported target languages; then evaluate on an independent non-FLEURS read-speech and natural-speech track.",
+      "observed_dev_screen": {
+        "dataset": "google/fleurs",
+        "revision": "70bb2e84b976b7e960aa89f1c648e09c59f894dd",
+        "split": "validation",
+        "clips_per_language": 30,
+        "total_scored_clips": 90,
+        "supported_languages": [
+          "Assamese",
+          "Bengali",
+          "Hindi"
+        ],
+        "unsupported_languages": [
+          "Odia"
+        ],
+        "per_language_WER_percent": {
+          "assamese": 126.7399,
+          "bengali": 90.4984,
+          "hindi": 34.5426
+        },
+        "covered_language_macro_WER_percent": 83.926985,
+        "micro_WER_percent": 81.888035,
+        "paired_pravega_minus_whisper_WER_percentage_points": -64.1867,
+        "paired_sentence_group_bootstrap_95_ci_percentage_points": [
+          -76.9883,
+          -54.4845
+        ],
+        "status": "unexpectedly_poor_result_requires_transcript_prompt_and_tokenizer_diagnostic",
+        "limitations": "Small read-speech DEV screen; no speaker IDs; previous artifact omitted transcript text, so failure mechanism is unresolved. Do not promote as a teacher."
+      }
     },
     {
       "id": "vakya-hima-asr",
@@ -607,6 +636,70 @@
         "https://www.sarvam.ai/"
       ],
       "next_action": "Evaluate only through authorized API/demo; record date, endpoint, price and version."
+    },
+    {
+      "id": "gemini-transcribe-1",
+      "model_ids": [
+        "gemini-transcribe-1",
+        "gemini-transcribe-live-1"
+      ],
+      "family": "Google Gemini Transcribe",
+      "role": [
+        "commercial_frontier_indic_comparator",
+        "external_reference_only"
+      ],
+      "architecture": "Hosted audio-to-text model adapted from Gemini 3 Pro; provider-managed API",
+      "parameters": null,
+      "coverage": {
+        "languages": 93,
+        "detail": "Google publishes 93 languages for the batch model. SOVEREIGN pilot support: Assamese as-IN (experimental), Bengali India bn-IN (experimental), Hindi hi-IN (supported), Oriya/Odia or-IN (experimental)."
+      },
+      "outputs": [
+        "text_transcription",
+        "optional_word_timestamps",
+        "optional_speaker_diarization"
+      ],
+      "capabilities": [
+        "hosted_api",
+        "verbatim_and_smart_modes",
+        "language_hints",
+        "code_switching",
+        "long_form_audio",
+        "word_timestamps",
+        "speaker_diarization"
+      ],
+      "publisher_claims": {
+        "benchmark": "Google product/model documentation",
+        "result": "93-language batch transcription; up to 8 hours of audio for transcription and word timestamps; diarization supports up to 8 speakers on recordings up to 15 minutes",
+        "status": "publisher_documentation_not_independently_reproduced_by_SOVEREIGN"
+      },
+      "license": {
+        "declared": "Google hosted API terms",
+        "category": "proprietary_service",
+        "access": "Paid external API; user API key and billing required",
+        "project_decision": "comparison_only; not an open-weight base, offline runtime, or default distillation teacher"
+      },
+      "pinned_revision": null,
+      "implemented_adapter": {
+        "runner": "experiments/run_fleurs_validation_four_language.py",
+        "status": "implemented_unit_tested_external_api_execution_not_yet_run",
+        "mode": "VERBATIM",
+        "language_codes": {
+          "Assamese": "as-IN",
+          "Bengali": "bn-IN",
+          "Hindi": "hi-IN",
+          "Odia": "or-IN"
+        },
+        "explicit_opt_in_flag": "--allow-gemini-api",
+        "required_environment_variable": "GEMINI_API_KEY",
+        "requests_send_audio_to_provider": true
+      },
+      "source_urls": [
+        "https://docs.cloud.google.com/gemini/platform/models/gemini/transcribe-1?hl=en",
+        "https://deepmind.google/models/model-cards/gemini-transcribe-1/",
+        "https://blog.google/innovation-and-ai/models-and-research/gemini-models/gemini-transcribe-1/"
+      ],
+      "next_action": "After user reviews current API billing and data-handling terms and explicitly enables the paid API, compare on the exact same deterministic FLEURS clips as Pravega; report readiness labels, latency, paired sentence-group intervals and dated provider alias."
     }
   ],
   "required_protocol": [
