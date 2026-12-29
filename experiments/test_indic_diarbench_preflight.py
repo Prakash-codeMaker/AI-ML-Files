@@ -1,73 +1,73 @@
 import unittest
-from indic_diarbench_preflight import LANGUAGES, PREFLIGHT_SPLIT, inspect_row
+from types import SimpleNamespace
 
-def make_row(**overrides):
-    item = {
-        "audio": {"path": "opaque.wav", "bytes": b"RIFF-test"},
-        "recording_id": "hindi_nf_003",
-        "language": "Hindi",
-        "annotated_transcript": [
-            {"speaker_id": "Speaker 1", "transcript": "नमस्ते", "start_time": 0.2, "end_time": 1.4},
-            {"speaker_id": "Speaker 2", "transcript": "हाँ", "start_time": 1.5, "end_time": 2.1},
-        ],
-        "dataset_type": "Near field",
-        "sample_id": "hindi_001",
-        "num_speakers": 2,
-        "num_segments": 2,
-        "duration_seconds": 3.0,
-    }
-    item.update(overrides)
-    return item
+from indic_diarbench_preflight import (
+    EXPECTED_ROW_FIELDS,
+    EXPECTED_SEGMENT_FIELDS,
+    LANGUAGES,
+    TARGET_LANGUAGES,
+    inspect_builder,
+    nested_feature_fields,
+    validate_config_names,
+)
 
-class IndicDiarBenchPreflightTests(unittest.TestCase):
-    def test_preflight_covers_all_22_scheduled_languages_on_train_only(self):
-        self.assertEqual(len(LANGUAGES), 22)
-        self.assertEqual(PREFLIGHT_SPLIT, "train")
-        self.assertIn("Bodo", LANGUAGES)
-        self.assertIn("Dogri", LANGUAGES)
-        self.assertIn("Sanskrit", LANGUAGES)
-        self.assertIn("Santali", LANGUAGES)
 
-    def test_inspector_returns_only_sanitized_diagnostics(self):
-        result = inspect_row(make_row())
-        for private in ("hindi_nf_003", "Speaker 1", "नमस्ते", "hindi_001"):
-            self.assertNotIn(private, str(result))
-        self.assertEqual(result["dataset_type"], "near field")
-        self.assertEqual(result["segment_count"], 2)
-        self.assertEqual(result["speaker_id_unique_local_count"], 2)
-        self.assertEqual(result["valid_intervals"], 2)
-        self.assertEqual(result["invalid_intervals"], 0)
+class FakeSequence:
+    def __init__(self, feature):
+        self.feature = feature
 
-    def test_overlapping_intervals_are_valid_annotations_not_automatic_errors(self):
-        segments = [
-            {"speaker_id":"Speaker 1","transcript":"alpha","start_time":0.0,"end_time":1.5},
-            {"speaker_id":"Speaker 2","transcript":"beta","start_time":1.0,"end_time":2.0},
-        ]
-        result = inspect_row(make_row(annotated_transcript=segments))
-        self.assertEqual(result["valid_intervals"], 2)
 
-    def test_missing_speaker_ids_are_counted_not_fabricated(self):
-        result = inspect_row(make_row(annotated_transcript=[
-            {"transcript":"hello","start_time":0.2,"end_time":1.0}
-        ]))
-        self.assertEqual(result["speaker_id_present_count"], 0)
-        self.assertEqual(result["speaker_id_missing_count"], 1)
+class IndicDiarBenchMetadataPreflightTests(unittest.TestCase):
+    def make_builder(self, split_names=("test",), row_fields=None, segment_fields=None):
+        row_fields = row_fields or set(EXPECTED_ROW_FIELDS)
+        segment_fields = segment_fields or set(EXPECTED_SEGMENT_FIELDS)
+        features = {name: object() for name in row_fields}
+        features["audio"] = SimpleNamespace(sampling_rate=16000)
+        features["annotated_transcript"] = FakeSequence({name: object() for name in segment_fields})
+        splits = {name: SimpleNamespace(num_examples=10, num_bytes=100) for name in split_names}
+        return SimpleNamespace(info=SimpleNamespace(features=features, splits=splits))
 
-    def test_invalid_interval_is_reported(self):
-        result = inspect_row(make_row(annotated_transcript=[
-            {"speaker_id":"s1","transcript":"hello","start_time":2.0,"end_time":1.0}
-        ]))
-        self.assertEqual(result["invalid_intervals"], 1)
+    def test_all_22_config_names_are_required(self):
+        names = list(LANGUAGES)
+        self.assertEqual(len(validate_config_names(names)), 22)
+        with self.assertRaisesRegex(ValueError, "missing language configs"):
+            validate_config_names(names[:-1])
 
-    def test_unknown_condition_fails_closed(self):
-        with self.assertRaisesRegex(ValueError, "unrecognised condition"):
-            inspect_row(make_row(dataset_type="Broadcast"))
+    def test_target_languages_are_exact_four_requested_languages(self):
+        self.assertEqual(TARGET_LANGUAGES, ("Assamese", "Bengali", "Hindi", "Odia"))
 
-    def test_missing_contract_field_fails_closed(self):
-        item = make_row()
-        item.pop("recording_id")
-        with self.assertRaisesRegex(ValueError, "required row fields missing"):
-            inspect_row(item)
+    def test_nested_feature_fields_are_extracted_without_rows(self):
+        self.assertEqual(
+            nested_feature_fields(FakeSequence({name: object() for name in EXPECTED_SEGMENT_FIELDS})),
+            sorted(EXPECTED_SEGMENT_FIELDS),
+        )
+
+    def test_metadata_contract_reports_test_split_but_no_rows_read(self):
+        result = inspect_builder(self.make_builder(), "Hindi")
+        self.assertEqual(result["split_names"], ["test"])
+        self.assertEqual(result["test_rows_read"], 0)
+        self.assertEqual(result["audio_payloads_read"], 0)
+        self.assertEqual(result["transcript_values_read"], 0)
+        self.assertEqual(set(result["row_feature_names"]), EXPECTED_ROW_FIELDS)
+        self.assertEqual(set(result["annotated_transcript_segment_fields"]), EXPECTED_SEGMENT_FIELDS)
+        self.assertEqual(result["audio_sampling_rate_metadata"], 16000)
+
+    def test_any_train_or_validation_split_fails_closed(self):
+        with self.assertRaisesRegex(ValueError, "expected exactly the locked test split"):
+            inspect_builder(self.make_builder(split_names=("train", "test")), "Hindi")
+
+    def test_missing_row_feature_fails_closed(self):
+        fields = set(EXPECTED_ROW_FIELDS)
+        fields.remove("recording_id")
+        with self.assertRaisesRegex(ValueError, "missing required feature metadata"):
+            inspect_builder(self.make_builder(row_fields=fields), "Hindi")
+
+    def test_missing_nested_transcript_feature_fails_closed(self):
+        fields = set(EXPECTED_SEGMENT_FIELDS)
+        fields.remove("speaker_id")
+        with self.assertRaisesRegex(ValueError, "annotated_transcript feature metadata"):
+            inspect_builder(self.make_builder(segment_fields=fields), "Hindi")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
