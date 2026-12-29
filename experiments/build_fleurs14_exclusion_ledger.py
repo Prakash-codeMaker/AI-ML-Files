@@ -172,7 +172,12 @@ def download_artifact_zip(artifact_id: int, token: str) -> bytes:
 
 
 def hashes_from_undecoded_audio(audio: dict, *, allow_resample: bool) -> set[str]:
-    """Return source-file SHA (when available) and legacy 16-kHz waveform SHA."""
+    """Return source-file SHA when readable, plus the canonical waveform SHA.
+
+    Streaming Audio(decode=False) rows can expose a relative archive path that
+    is not a local file. In that case, use the decoded array's waveform identity
+    rather than treating the relative path as a local file.
+    """
     raw = audio.get("bytes")
     audio_path = audio.get("path")
     source_hash = None
@@ -180,7 +185,7 @@ def hashes_from_undecoded_audio(audio: dict, *, allow_resample: bool) -> set[str
         raw = bytes(raw)
         source_hash = hashlib.sha256(raw).hexdigest()
         waveform, sample_rate = sf.read(io.BytesIO(raw), dtype="float32")
-    elif audio_path:
+    elif audio_path and Path(str(audio_path)).is_file():
         source_hasher = hashlib.sha256()
         with Path(str(audio_path)).open("rb") as handle:
             for block in iter(lambda: handle.read(1024 * 1024), b""):
@@ -191,7 +196,9 @@ def hashes_from_undecoded_audio(audio: dict, *, allow_resample: bool) -> set[str
         waveform = np.asarray(audio["array"], dtype=np.float32)
         sample_rate = int(audio.get("sampling_rate", 16000))
     else:
-        raise RuntimeError("Historical FLEURS row has no source bytes, path or decoded array")
+        raise RuntimeError(
+            "Historical FLEURS row has no readable source bytes/path or decoded array"
+        )
 
     waveform = np.asarray(waveform, dtype=np.float32)
     if waveform.ndim == 2:
@@ -261,7 +268,7 @@ def reconstruct_historical_odia_validation_hashes() -> set[str]:
 
 
 def reconstruct_first_row_cli_integration_hashes() -> dict[str, set[str]]:
-    """Reproduce test_fast_model_integration.first_audio() for its four languages."""
+    """Reproduce test_fast_model_integration.first_audio() and hash decoded audio safely."""
     try:
         from datasets import Audio, load_dataset
     except ImportError as exc:
@@ -277,7 +284,7 @@ def reconstruct_first_row_cli_integration_hashes() -> dict[str, set[str]]:
             revision=DATASET_REVISION,
             streaming=True,
         )
-        dataset = dataset.cast_column("audio", Audio(sampling_rate=16000, decode=False))
+        dataset = dataset.cast_column("audio", Audio(sampling_rate=16000))
         found = False
         for row in dataset:
             if not (row.get("transcription") or row.get("raw_transcription")):
@@ -401,7 +408,7 @@ def build_ledger(token: str, *, reconstruct_odia: bool = True) -> dict:
             "language_keys": sorted(first_row_cli_reconstruction),
             "clips": len(first_row_cli_reconstruction),
             "hash_entries": sum(len(values) for values in first_row_cli_reconstruction.values()),
-            "selection": "exact reproduction of old test_fast_model_integration.first_audio(): first validation row with a transcription for as_in, gu_in, ur_pk and or_in; both source-file and decoded-waveform hashes stored",
+            "selection": "exact reproduction of old test_fast_model_integration.first_audio(): first validation row with a transcription for as_in, gu_in, ur_pk and or_in; source-file hashes are stored when locally readable and decoded-waveform hashes are always stored",
         },
         "counts": {
             "validation_metric_rows_parsed": validation_rows,
