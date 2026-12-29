@@ -274,3 +274,16 @@ Train on a balanced 14-language mixture with NeMo's manifest `lang` values match
 ### What this enables and what it does not
 
 FLEURS supplies a no-gate supervised starting point and clean TRAIN/DEV separation. It makes a first 14-language SOVEREIGN fine-tune feasible from a data perspective. Training is still blocked on a successful NeMo restore/forward test and a suitable GPU environment. No GPU is currently verified, and no paid compute has been launched.
+## Immediate FLEURS14 implementation track
+
+FLEURS is the first permitted multi-language supervised track to stage while gated data rights are unresolved.
+
+- Dataset: `google/fleurs`, immutable revision `70bb2e84b976b7e960aa89f1c648e09c59f894dd`, declared CC BY 4.0.
+- The publisher states each language's train split provides about 10 hours of supervision and train speakers differ from dev/test speakers.
+- SOVEREIGN currently stages the 14 supported Indian languages: Assamese (`as_in`), Bengali (`bn_in`), Gujarati (`gu_in`), Hindi (`hi_in`), Kannada (`kn_in`), Malayalam (`ml_in`), Marathi (`mr_in`), Nepali (`ne_np`), Odia (`or_in`), Punjabi (`pa_in`), Sindhi (`sd_in`), Tamil (`ta_in`), Telugu (`te_in`), Urdu (`ur_pk`).
+- Missing from the 22 scheduled languages: Bodo, Dogri, Konkani, Kashmiri, Maithili, Manipuri, Sanskrit and Santali. FLEURS14 alone must never be described as a 22-language training corpus.
+- The manifest builder only permits publisher `train` and `validation`; publisher `test` cannot be staged by the code. It normalizes audio to 16 kHz, validates transcripts and duration, removes exact duplicate audio hashes, and records the short language key required by the multilingual NeMo model.
+- Current smoke target: two `train` examples per language (28 total) on an ephemeral runner, with no audio/manifest upload. This verifies configuration and data plumbing only; it is not training and does not produce a model.
+- Before actual fine-tuning, build a larger streaming manifest from the full publisher `train` split and a bounded speaker-disjoint `validation` manifest. Keep all official `test` examples untouched. Apply FLEURS attribution and preserve the exact dataset revision.
+
+Implementation files: `experiments/fleurs14_manifest_contract.py`, `experiments/prepare_fleurs14_manifest.py`, `experiments/test_fleurs14_manifest_contract.py`; CI: `.github/workflows/sovereign-fleurs14-data-smoke.yml`.
