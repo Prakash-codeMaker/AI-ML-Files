@@ -540,19 +540,19 @@ Important constraints:
 - Keep results separate by language and acoustic condition. Never fill missing condition/language scores.
 - No audio, transcript text, sample IDs, recording IDs, speaker IDs or demographics may be included in GitHub artifacts.
 
-A streaming metadata-only preflight has been added:
-- `experiments/indic_diarbench_preflight.py`
-- `experiments/test_indic_diarbench_preflight.py`
-- `.github/workflows/sovereign-indic-diarbench-preflight.yml`
-
-It inspects at most three rows per language configuration with audio decoding disabled and emits only schema/count/timestamp diagnostics. The preflight must pass before the evaluator or any model inference is implemented. The dataset README contains an inconsistent usage alias (`sarvam/indic-diarbench-new`); the canonical repository is `sarvamai/indic-diarbench`, and the pipeline deliberately fails closed rather than silently switching repository IDs.
+A metadata-only preflight has passed:
+- Runner: [Actions run 52566974313](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52566974313), artifact `18163564528`.
+- Code: `experiments/indic_diarbench_preflight.py`; tests: `experiments/test_indic_diarbench_preflight.py`; workflow: `.github/workflows/sovereign-indic-diarbench-preflight.yml`.
+- All 22 language configs declare the locked `test` split. The four target Parquet footer schemas were checked with HTTP range reads, with zero row batches/audio/transcript values read. All 12 unit tests passed.
+- Footer metadata reports 27 Assamese, 104 Bengali, 94 Hindi and 48 Odia test clips (273 total) across four Parquet files and 32 row groups. It confirms the required source `recording_id` and nested `speaker_id`, `transcript`, `start_time`, `end_time` fields. Audio is a Parquet struct containing `bytes` and `path`.
+- The dataset README's usage snippet has an inconsistent alias (`sarvam/indic-diarbench-new`); use only the canonical repository `sarvamai/indic-diarbench` and pinned revision above.
 
 ## Current strategic priority
 
-1. Close the Indic DiarBench metadata preflight and inspect the exact transcript/audio schema before writing the evaluator.
-2. Freeze all model revisions, normalization, oracle-turn crop logic, overlap exclusion, and recording-cluster bootstrap before using the locked test.
-3. Run the same local CPU backends on identical turn crops and publish per-language/per-condition WER/CER, recording-cluster intervals, RTF, latency and RSS.
-4. Do not modify default CLI routing using the locked test results. A later model improvement requires a fresh independent test set.
+1. Freeze the evaluator specification, all model/runtime revisions, CPU thread settings, text normalization, oracle-turn crop logic, overlap exclusion, and recording-cluster bootstrap before opening any TEST row.
+2. Implement and test the evaluator using synthetic audio/turn fixtures. Assert stable crop hashes, matched crop sets, recording-group aggregation, and privacy-safe artifacts.
+3. Only after the evaluator and all local checkpoints are frozen, perform the one-time locked TEST inference on the same turn crops; report per-language/per-condition WER/CER, recording-cluster intervals, overlap exclusions, RTF, latency and RSS.
+4. Do not use the locked test for model choice, tuning or router changes. Do not modify default CLI routing using these results; a later model improvement requires fresh independent evidence.
 5. Continue student work only from the legal/data provenance gate and DEV protocol. The Whisper-Tiny experiment is a plumbing smoke test, not a competitive model; the S0/S1/S2 multi-teacher ablation remains blocked on its speaker-disjoint training manifest.
 
 No global superiority claim against Sarvam, Gemini or all 22-language systems follows from the current evidence. All changes remain on the isolated research branch; `main` is untouched.
