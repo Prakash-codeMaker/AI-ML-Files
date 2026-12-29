@@ -18,12 +18,17 @@ class IndicASRConfig(PretrainedConfig):
     
     def __init__(self, ts_folder: str = "path", BLANK_ID: int = 256, RNNT_MAX_SYMBOLS: int = 10,
                  PRED_RNN_LAYERS: int = 2, PRED_RNN_HIDDEN_DIM: int = 640, SOS: int = 5632,
-                 device: str = "cpu", **kwargs):
+                 device: str = "cpu", onnx_intra_op_threads: int = 1,
+                 **kwargs):
         super().__init__(**kwargs)
         if str(device).lower() != "cpu":
             raise ValueError("SOVEREIGN IndicConformer runtime is explicitly CPU-only")
+        if not 1 <= int(onnx_intra_op_threads) <= 64:
+            raise ValueError("onnx_intra_op_threads must be between 1 and 64")
         self.ts_folder = ts_folder
         self.device = "cpu"
+        self.onnx_intra_op_threads = int(onnx_intra_op_threads)
+        self.onnx_inter_op_threads = 1
         self.BLANK_ID = BLANK_ID
         self.RNNT_MAX_SYMBOLS = RNNT_MAX_SYMBOLS
         self.PRED_RNN_LAYERS = PRED_RNN_LAYERS
@@ -61,6 +66,12 @@ class IndicASRModel(PreTrainedModel):
         if 'CPUExecutionProvider' not in ort.get_available_providers():
             raise RuntimeError('ONNX Runtime CPUExecutionProvider is unavailable')
         providers = ['CPUExecutionProvider']
+        session_options = ort.SessionOptions()
+        session_options.intra_op_num_threads = config.onnx_intra_op_threads
+        session_options.inter_op_num_threads = config.onnx_inter_op_threads
+        session_options.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
+        session_options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+        self.onnx_session_options = session_options
         preprocessor_path = f'{assets_dir}/preprocessor.ts'
         if not os.path.isfile(preprocessor_path):
             raise FileNotFoundError(f'Missing IndicConformer preprocessor: {preprocessor_path}')
@@ -79,6 +90,7 @@ class IndicASRModel(PreTrainedModel):
                 raise FileNotFoundError(f'Missing IndicConformer component: {component_path}')
             self.models[name] = ort.InferenceSession(
                 component_path,
+                sess_options=session_options,
                 providers=providers,
             )
 
@@ -90,6 +102,7 @@ class IndicASRModel(PreTrainedModel):
                 continue
             self.models[f'joint_post_net_{language_code}'] = ort.InferenceSession(
                 component_path,
+                sess_options=session_options,
                 providers=providers,
             )
             self.available_languages.append(language_code)
