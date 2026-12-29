@@ -32,6 +32,19 @@ A 100-clip-per-language matched FLEURS validation replication compared Pravega b
 
 A first eQOURSE natural-speech screen compared Pravega, both IndicConformer heads and a SraVaani Q8 GGUF conversion on 41 segments. IndicConformer CTC led the aggregate point estimates (55.80% macro WER / 40.52% macro CER) and had mean RTF 0.154; Pravega beam+LM was 63.44% / 51.98% and mean RTF 0.253. This is preliminary: there was only one source recording per language, and the collection declares no train/dev/test split. No speaker-generalisation or confidence-interval claim is made. See [natural conversational pilot report](docs/SOVEREIGN_NATURAL_CONVERSATIONAL_SPEECH_PILOT_2026-12-29.md).
 
+## Optional 120M CPU candidate
+
+A separate public CTC ONNX export of AI4Bharat IndicConformer has approximately 120M parameters per language, covers 12 Indic languages and uses one ~470 MB ONNX file per language. SOVEREIGN has an optional CPU-only CLI backend with lazy one-language-at-a-time loading. It is pinned to revision `16f1697d0631c9bb88e371fca24577efe0aa8617`, declared CC BY 4.0, and requires attribution.
+
+Run (after installing the optional requirements):
+
+```powershell
+python -m pip install -r sovereign_fast/requirements-indicconformer-120m.txt
+python sovereign_fast/transcribe.py recording.wav --language Hindi --mode indicconformer-120m
+```
+
+Its matched 120-clip FLEURS comparison is currently running; accuracy, speed and peak-memory results are pending. Full details: [120M CPU candidate](docs/SOVEREIGN_INDICCONFORMER_120M_CPU_CANDIDATE_2026-12-29.md).
+
 ## Multi-speaker code-mixed IndicContextEval result
 
 A speaker-balanced CPU evaluation covered 30 Bengali speakers, 30 Hindi speakers and 19 Odia speakers (228 segments). IndicConformer RNNT achieved 17.06% native-script macro WER versus Pravega beam+LM at 18.30%; its paired speaker-cluster 95% improvement interval was +0.42 to +2.08 WER points. The improvement was positive for Bengali and Hindi; Odia did not improve. CTC reached 17.78% macro WER but its aggregate interval crossed zero. The SraVaani Q8 GGUF conversion reached 24.02% and was significantly worse.
