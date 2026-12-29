@@ -9,6 +9,8 @@ on:
       - "experiments/ctc_distillation.py"
       - "experiments/train_ctc_student.py"
       - "experiments/test_distillation_v1.py"
+      - "experiments/export_teacher_reliability.py"
+      - "experiments/test_export_teacher_reliability.py"
       - "experiments/teacher_complementarity.py"
       - "experiments/requirements-distillation.txt"
       - ".github/workflows/sovereign-distillation-v1.yml"
@@ -47,6 +49,9 @@ jobs:
           python -m py_compile experiments/teacher_complementarity.py
           python -m py_compile experiments/distillation_data.py experiments/ctc_distillation.py
           python -m py_compile experiments/train_ctc_student.py experiments/test_distillation_v1.py
+          python -m py_compile experiments/export_teacher_reliability.py experiments/test_export_teacher_reliability.py
+      - name: Run DEV reliability exporter tests
+        run: python -m unittest discover -s experiments -p "test_export_teacher_reliability.py" -v
       - name: Run distillation and CTC loss tests
         run: python -m unittest discover -s experiments -p "test_distillation_v1.py" -v
       - name: Re-run teacher complementarity regression tests
