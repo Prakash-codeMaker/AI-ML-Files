@@ -2862,16 +2862,28 @@
     "cluster_policy": "recording_id; clips from one source recording are correlated. In-the-wild speaker labels are not a cross-recording identity key.",
     "planned_metric": "ASR-only oracle-turn crop native-script WER/CER on temporally non-overlapping annotated turns; recording-cluster paired bootstrap within language and acoustic condition",
     "out_of_scope": "DER/cpWER/WDER until a diarization/speaker-attribution output exists; do not claim full joint speaker-attributed ASR from text-only SOVEREIGN decoders.",
-    "evaluator_status": "metadata_preflight_implemented_not_yet_run",
+    "evaluator_status": "metadata_only_preflight_implemented_not_yet_run",
     "preflight": {
       "script": "experiments/indic_diarbench_preflight.py",
       "tests": "experiments/test_indic_diarbench_preflight.py",
       "workflow": ".github/workflows/sovereign-indic-diarbench-preflight.yml",
-      "max_rows_per_language_default": 3,
-      "audio_decode": false,
-      "artifact_policy": "field names, counts, durations and validation diagnostics only; no audio, transcript strings, sample/recording/speaker IDs or demographics"
+      "inspect_scope": "dataset config names, split metadata and Parquet feature metadata only",
+      "all_22_configs_verified": true,
+      "target_configs": [
+        "Assamese",
+        "Bengali",
+        "Hindi",
+        "Odia"
+      ],
+      "expected_split": [
+        "test"
+      ],
+      "test_rows_read": 0,
+      "audio_payloads_read": 0,
+      "transcript_values_read": 0,
+      "artifact_policy": "configuration names, field names, feature types and split metadata only; no row IDs, audio, transcript strings, speakers or demographics"
     },
     "protocol_doc": "docs/SOVEREIGN_INDIC_DIARBENCH_LOCKED_TEST_PROTOCOL_2026-12-29.md",
-    "project_decision": "top_priority_locked_external_four_language_natural_multi_speaker_test; require schema preflight before evaluator implementation; no model inference yet"
+    "project_decision": "top_priority_locked_external_four_language_natural_multi_speaker_test; metadata-only preflight first; publisher TEST remains unopened until complete evaluator and models are frozen"
   }
 }
