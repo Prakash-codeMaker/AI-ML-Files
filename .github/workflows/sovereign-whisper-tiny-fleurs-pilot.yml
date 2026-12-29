@@ -1,4 +1,4 @@
-name: SOVEREIGN Whisper-Tiny four-language training pilot (CPU)
+name: SOVEREIGN Whisper-Tiny expanded four-language training pilot (CPU)
 
 on:
   push:
@@ -64,23 +64,23 @@ jobs:
         run: |
           python -m py_compile /tmp/sovereign-whisper-src/run_whisper_tiny_fleurs_pilot.py /tmp/sovereign-whisper-src/test_whisper_tiny_fleurs_pilot.py
           PYTHONPATH=/tmp/sovereign-whisper-src python -m unittest discover -s /tmp/sovereign-whisper-src -p "test_whisper_tiny_fleurs_pilot.py" -v
-      - name: Fine-tune Whisper-Tiny on FLEURS TRAIN and evaluate unexposed DEV
+      - name: Fine-tune Whisper-Tiny on expanded FLEURS TRAIN and evaluate larger unexposed DEV
         run: |
           python /tmp/sovereign-whisper-src/run_whisper_tiny_fleurs_pilot.py \
             --out-dir /tmp/sovereign-whisper-tiny-fleurs-pilot \
-            --train-clips-per-language 64 \
-            --dev-clips-per-language 16 \
-            --steps 80 \
+            --train-clips-per-language 256 \
+            --dev-clips-per-language 64 \
+            --steps 320 \
             --batch-size 4 \
             --learning-rate 2e-5 \
             --max-new-tokens 96 \
             --threads 2 \
             --seed 20261229
-      - name: Upload pilot model and metrics (no audio or transcripts)
+      - name: Upload expanded pilot model and metrics (no audio or transcripts)
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: sovereign-whisper-tiny-4lang-pilot
+          name: sovereign-whisper-tiny-4lang-expanded-cpu-pilot
           path: |
             /tmp/sovereign-whisper-tiny-fleurs-pilot/summary.json
             /tmp/sovereign-whisper-tiny-fleurs-pilot/ATTRIBUTION.md
