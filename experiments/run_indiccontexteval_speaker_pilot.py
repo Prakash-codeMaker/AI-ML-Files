@@ -379,6 +379,24 @@ def _speaker_cluster_bootstrap(scored: dict[str, list[dict[str, Any]]], baseline
     return output
 
 
+def _record_repeatability(
+    summary: dict[str, dict[str, dict[str, int]]],
+    model_name: str,
+    language: str,
+    first_hypothesis: str,
+    repeated_hypothesis: str,
+) -> None:
+    """Record equality counts only; never persist either transcript."""
+    row = summary.setdefault(model_name, {}).setdefault(
+        language, {"tested": 0, "exact_matches": 0, "mismatches": 0}
+    )
+    row["tested"] += 1
+    if first_hypothesis == repeated_hypothesis:
+        row["exact_matches"] += 1
+    else:
+        row["mismatches"] += 1
+
+
 def run_benchmark(samples_by_language: dict[str, list[dict[str, Any]]], output_dir: Path,
                   models: list[str], *, threads: int, bootstrap_replicates: int,
                   seed: int, offline: bool) -> dict[str, Any]:
@@ -398,6 +416,8 @@ def run_benchmark(samples_by_language: dict[str, list[dict[str, Any]]], output_d
 
     scored: dict[str, list[dict[str, Any]]] = {model: [] for model in models}
     model_load_seconds = {}
+    repeatability: dict[str, dict[str, dict[str, int]]] = {}
+    repeatability_samples_per_language = 10
     prediction_path = output_dir / "prediction_metrics.jsonl"
     with prediction_path.open("w", encoding="utf-8") as handle:
         for name in models:
@@ -408,10 +428,15 @@ def run_benchmark(samples_by_language: dict[str, list[dict[str, Any]]], output_d
                     model_load_seconds.setdefault(name, {})[language] = time.perf_counter() - start
                     route = {"backend": "pravega", "decoder": "beam", "language": language}
                     try:
-                        for sample in samples_by_language[language]:
+                        for sample_index, sample in enumerate(samples_by_language[language]):
                             hypothesis, elapsed, _ = transcribe_one(
                                 model, route, sample["audio"], sample["audio_seconds"]
                             )
+                            if sample_index < repeatability_samples_per_language:
+                                repeated, _, _ = transcribe_one(
+                                    model, route, sample["audio"], sample["audio_seconds"]
+                                )
+                                _record_repeatability(repeatability, name, language, hypothesis, repeated)
                             counts = _score_prediction(sample, hypothesis)
                             row = {
                                 **counts,
@@ -433,15 +458,20 @@ def run_benchmark(samples_by_language: dict[str, list[dict[str, Any]]], output_d
 
             start = time.perf_counter()
             if name in {"indicconformer_int8_ctc", "indicconformer_int8_rnnt"}:
-                model = fleurs._load_indicconformer_int8(offline)
+                model = fleurs._load_indicconformer_int8(offline, threads)
                 model_load_seconds[name] = {"all_languages": time.perf_counter() - start}
                 decoder = "ctc" if name.endswith("_ctc") else "rnnt"
                 try:
                     for language in TARGET_LANGUAGES:
-                        for sample in samples_by_language[language]:
+                        for sample_index, sample in enumerate(samples_by_language[language]):
                             hypothesis, elapsed = fleurs._transcribe_indicconformer_int8(
                                 model, sample["audio"], language, decoder
                             )
+                            if sample_index < repeatability_samples_per_language:
+                                repeated, _ = fleurs._transcribe_indicconformer_int8(
+                                    model, sample["audio"], language, decoder
+                                )
+                                _record_repeatability(repeatability, name, language, hypothesis, repeated)
                             counts = _score_prediction(sample, hypothesis)
                             row = {
                                 **counts,
@@ -465,10 +495,15 @@ def run_benchmark(samples_by_language: dict[str, list[dict[str, Any]]], output_d
             model_load_seconds[name] = {"all_languages": time.perf_counter() - start}
             try:
                 for language in TARGET_LANGUAGES:
-                    for sample in samples_by_language[language]:
+                    for sample_index, sample in enumerate(samples_by_language[language]):
                         hypothesis, elapsed = fleurs._transcribe_sravaani15_gguf(
                             model_pack, sample["audio"]
                         )
+                        if sample_index < repeatability_samples_per_language:
+                            repeated, _ = fleurs._transcribe_sravaani15_gguf(
+                                model_pack, sample["audio"]
+                            )
+                            _record_repeatability(repeatability, name, language, hypothesis, repeated)
                         counts = _score_prediction(sample, hypothesis)
                         row = {
                             **counts,
@@ -518,6 +553,11 @@ def run_benchmark(samples_by_language: dict[str, list[dict[str, Any]]], output_d
         },
         "metrics": metrics,
         "paired_speaker_cluster_bootstrap": bootstrap,
+        "same_process_repeatability": {
+            "samples_per_language_cap": repeatability_samples_per_language,
+            "method": "First N selected clips per language are transcribed twice through the same loaded model session; exact string equality counts only. Transcripts are not written to artifacts.",
+            "models": repeatability,
+        },
         "model_load_seconds": model_load_seconds,
         "limitations": [
             "The benchmark contains Bengali, Hindi and Odia only; Assamese is not included.",
