@@ -41,16 +41,18 @@ jobs:
         run: |
           cd "$RUNNER_TEMP/NeMo"
           python -m pip install -e ".[asr]"
-          python -m pip install "numpy==1.26.4" "ml_dtypes==0.3.2" "onnx==1.16.2" "protobuf==4.25.3" "pytorch-lightning==2.2.2" "torchmetrics==1.3.2" "neptune>=1,<2"
+          python -m pip install "numpy==1.26.4" "ml_dtypes==0.3.2" "onnx==1.16.2" "protobuf==4.25.3" "pytorch-lightning==2.2.2" "torchmetrics==1.3.2" "neptune>=1,<2" "datasets==2.19.2" "pyarrow==15.0.2" "fsspec==2024.3.1"
           python - <<'PY'
-          import numpy, ml_dtypes, onnx, torch, pytorch_lightning, google.protobuf
+          import numpy, ml_dtypes, onnx, torch, pytorch_lightning, google.protobuf, datasets, pyarrow
           assert numpy.__version__ == "1.26.4", numpy.__version__
           assert ml_dtypes.__version__ == "0.3.2", ml_dtypes.__version__
           assert onnx.__version__ == "1.16.2", onnx.__version__
           assert google.protobuf.__version__ == "4.25.3", google.protobuf.__version__
           assert pytorch_lightning.__version__ == "2.2.2", pytorch_lightning.__version__
+          assert datasets.__version__ == "2.19.2", datasets.__version__
+          assert pyarrow.__version__ == "15.0.2", pyarrow.__version__
           from nemo.collections.asr.models import EncDecHybridRNNTCTCBPEModel
-          print({"numpy": numpy.__version__, "ml_dtypes": ml_dtypes.__version__, "onnx": onnx.__version__, "protobuf": google.protobuf.__version__, "lightning": pytorch_lightning.__version__, "torch": torch.__version__, "model_class": EncDecHybridRNNTCTCBPEModel.__name__})
+          print({"numpy": numpy.__version__, "ml_dtypes": ml_dtypes.__version__, "onnx": onnx.__version__, "protobuf": google.protobuf.__version__, "lightning": pytorch_lightning.__version__, "datasets": datasets.__version__, "pyarrow": pyarrow.__version__, "torch": torch.__version__, "model_class": EncDecHybridRNNTCTCBPEModel.__name__})
           PY
       - name: Download official public checkpoint with a hard size limit
         env:
