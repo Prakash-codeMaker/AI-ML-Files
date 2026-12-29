@@ -25,8 +25,10 @@ on:
       - "experiments/test_teacher_inference_manifest.py"
       - "sovereign_fast/transcribe.py"
       - "sovereign_fast/indicconformer_model_onnx.py"
+      - "sovereign_fast/indicconformer_120m_onnx.py"
       - "sovereign_fast/test_transcribe.py"
       - "sovereign_fast/requirements-indicconformer.txt"
+      - "sovereign_fast/requirements-indicconformer-120m.txt"
       - "third_party/indicconformer/**"
       - "sovereign_fast/requirements-base.txt"
       - "requirements.txt"
@@ -83,7 +85,7 @@ jobs:
           python -m py_compile experiments/run_fleurs_validation_four_language.py experiments/test_fleurs_validation_four_language.py
           python -m py_compile sovereign_speech_lab/stage_common_voice_v28.py sovereign_speech_lab/test_indicvoices_common_voice.py
           python -m py_compile experiments/run_teacher_inference_manifest.py experiments/test_teacher_inference_manifest.py
-          python -m py_compile sovereign_fast/transcribe.py sovereign_fast/test_transcribe.py sovereign_fast/indicconformer_model_onnx.py
+          python -m py_compile sovereign_fast/transcribe.py sovereign_fast/test_transcribe.py sovereign_fast/indicconformer_model_onnx.py sovereign_fast/indicconformer_120m_onnx.py
           python -m py_compile experiments/run_humyn_multispeaker_natural_benchmark.py experiments/test_humyn_multispeaker_natural_benchmark.py
           python -m py_compile experiments/export_teacher_reliability.py experiments/test_export_teacher_reliability.py
       - name: Run competitive model registry tests
