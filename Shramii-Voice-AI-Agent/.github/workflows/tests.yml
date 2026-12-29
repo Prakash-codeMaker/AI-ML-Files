@@ -1,17 +1,29 @@
-name: assignment-verification
+# Template only: because this project lives in a subdirectory of an existing
+# repository, GitHub will not automatically discover workflows stored here.
+# To activate, copy this file to the repository-root .github/workflows/ and
+# retain the working-directory settings below.
+name: shramii-assignment-verification
 on:
   push:
+    paths:
+      - 'Shramii-Voice-AI-Agent/**'
   pull_request:
+    paths:
+      - 'Shramii-Voice-AI-Agent/**'
   workflow_dispatch:
 jobs:
   tests:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Shramii-Voice-AI-Agent
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
           cache: pip
+          cache-dependency-path: Shramii-Voice-AI-Agent/requirements.txt
       - name: Install dependencies
         run: python -m pip install --upgrade pip && python -m pip install -r requirements.txt
       - name: Compile and test
