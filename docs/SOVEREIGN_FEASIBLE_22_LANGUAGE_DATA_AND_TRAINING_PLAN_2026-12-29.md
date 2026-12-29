@@ -377,3 +377,34 @@ This map shows how the identified data sources can cover all 22 scheduled langua
 All 22 scheduled languages now have at least one identified candidate corpus in the research registry. However, **only FLEURS14's public TRAIN split is currently the immediate, pinned, no-gate supervised path**. Vistaar component audio, RESPIN, and all LDC-IL corpora remain rights/access pending. No full 22-language mixture can be built until those rights and actual audio/transcript manifests are verified.
 
 FLEURS14 is the first fine-tuning arm, not the final data mix. Its 14 languages can improve under supervised adaptation while the existing 600M base preserves the remaining eight until separately licensed data is available. Do not claim the adapted model is an all-22 improvement until the missing six plus Sanskrit/Maithili paths are actually acquired and measured.
+## New gap-closing data inventory — seven LDC-IL languages plus Sanskrit
+
+### Sanskrit — public, declared open-license sources
+
+1. **Su-śrotā Sanskrit ASR** (`prathoshap/sushrota-sanskrit-asr-data`): 17.4 hours/6,438 train clips, 16 kHz mono WAV, Devanagari. Declared CC BY 4.0. Source breakdown: scholar 6.06 h, recitation corpus 7.59 h, consented in-the-wild flywheel 1.73 h, synthetic TTS augmentation 2.00 h. For the natural-speech primary track, use scholar + recitation + consented flywheel only; keep `tts_aug` as a separately tagged augmentation experiment. The 327-clip, approximately two-hour `in_the_wild_test` is locked final evaluation and must never be used for tuning.
+2. **Vedavani** (`sanganaka/Vedavani-Dataset`): approximately 54 hours/30,779 samples, split into 24,623 train / 3,078 validation / 3,078 test, Vedic poetry/chant from Rig Veda and Atharva Veda. The Hugging Face dataset card declares Apache-2.0. The source GitHub repository has no GitHub-recognised licence field, and the Hugging Face dataset viewer currently reports a schema mismatch; inspect the original CSV/WAV pipeline and verify audio rights before inclusion. Keep this as a separate Vedic-recitation domain, not as a substitute for conversational Sanskrit.
+
+### LDC-IL acquisition path for the other seven missing languages
+
+The catalogue provides potential speech sources for all seven remaining FLEURS gaps:
+
+| Language | Catalogue corpus | Published scale | Alignment / concern |
+|---|---|---:|---|
+| Bodo | Bodo Raw Speech (LDCIL-187) | 176 h; 77,443 segments; 456 speakers | Raw corpus; inspect transcript/audio mapping |
+| Dogri | Dogri Sentence Aligned (LDCIL-249) | 8.5 h; 5,039 segments; 61 speakers | Audio plus orthographically normalised Devanagari transcript |
+| Kashmiri | Kashmiri Raw Speech (LDCIL-224) | 28.2 h; 16,380 segments; 150 speakers | Raw corpus; inspect segment alignment and dialect tags |
+| Konkani | Konkani Sentence Aligned (LDCIL-237) | 83.3 h; 34,091 segments; 487 speakers | Sentence-aligned; record script/region; raw alternative is 156.6 h but do not double-count |
+| Maithili | Maithili Raw Speech (LDCIL-156) | 78.8 h; 45,198 segments; 306 speakers | Sotipura, Bajjika and Thethi dialects; verify text mapping |
+| Manipuri | Manipuri Sentence Aligned (LDCIL-260) | 116.6 h; 60,819 segments; 589 speakers | Meetei Mayek transcript; Bengali-script version represents the same audio and is not additional data |
+| Santali | Santali Raw Speech (LDCIL-419) | 51.0 h; 11,844 segments; 60 speakers | Includes both read and topic-prompted spontaneous recordings; verify transcript layer |
+
+These sizes must not be summed as unique usable hours without inspecting duplicate audio, alternate scripts, and sentence alignment. Prefer the sentence-aligned version where available.
+
+**Access is not open-download.** LDC-IL requires manual institutional requests and a signed commercial/non-commercial undertaking. Its non-commercial route asks for research-student/institution eligibility, student/employee ID, an HOD letter and signed undertaking. Speech corpora are transferred on physical media; the published delivery page lists ₹2,000 for 2–110 GB and ₹4,500 above 110 GB, with a possible no-media-charge route if the requester supplies an encrypted storage drive. It states non-commercial requesters may ignore the licence bill amount, but that does not remove physical-media logistics/charges. No LDC-IL request, payment, undertaking, or data download has been initiated. This access route is not counted as cleared training data until eligibility, exact terms, cost and media logistics are confirmed.
+
+### Updated 22-language coverage status
+
+- FLEURS provides the initial 14-language train/dev plumbing smoke and is the first verified no-cost source.
+- Sanskrit now has two public candidate corpora, with Su-śrotā as the preferred natural-speech training candidate and Vedavani as a separate Vedic-recitation track.
+- The remaining seven LDC-IL corpora are promising but remain access/rights blocked; do not use them until the non-commercial agreement and data delivery path are verified.
+- Keep the official 22-language IndicConformer model as the protected base. Do not claim that its eight low-resource languages have improved until those languages have legitimate train and independent dev/test audio.
