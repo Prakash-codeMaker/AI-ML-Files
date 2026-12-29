@@ -7,8 +7,19 @@ from pathlib import Path
 from fleurs14_manifest_contract import DATASET_ID, DATASET_LICENSE, DATASET_REVISION, FLEURS14_CONFIGS
 from train_fleurs14_hybrid_pilot import sha256_file, validate_pilot_manifests
 
+LEDGER_SHA = "f" * 64
 
-def write_manifest(root: Path, split: str, lang: str, digest: str) -> None:
+
+def write_manifest(
+    root: Path,
+    split: str,
+    lang: str,
+    digest: str,
+    *,
+    source_digest: str | None = None,
+    waveform_digest: str | None = None,
+    ledger_digest: str = LEDGER_SHA,
+) -> None:
     root.mkdir(parents=True, exist_ok=True)
     row = {
         "audio_filepath": "/tmp/synthetic.wav",
@@ -17,6 +28,9 @@ def write_manifest(root: Path, split: str, lang: str, digest: str) -> None:
         "lang": lang,
         "id": f"{split}-{lang}",
         "audio_sha256": digest,
+        "source_audio_sha256": source_digest or hashlib.sha256(f"source-{split}-{lang}".encode()).hexdigest(),
+        "source_waveform_sha256": waveform_digest or hashlib.sha256(f"wave-{split}-{lang}".encode()).hexdigest(),
+        "exclusion_ledger_sha256": ledger_digest,
         "dataset": DATASET_ID,
         "dataset_revision": DATASET_REVISION,
         "source_split": split,
@@ -34,13 +48,14 @@ class Fleurs14TrainingPreflightTests(unittest.TestCase):
             expected = hashlib.sha256(payload).hexdigest()
             self.assertEqual(sha256_file(path), expected)
 
-    def _dirs(self, base: Path, same_hash: bool = False):
+    def _dirs(self, base: Path, same_wav_hash: bool = False):
         train = base / "train"
         dev = base / "validation"
         for i, lang in enumerate(FLEURS14_CONFIGS.values()):
-            write_manifest(train, "train", lang, f"{i + 1:064x}")
-            digest = f"{i + 1:064x}" if same_hash else f"{i + 101:064x}"
-            write_manifest(dev, "validation", lang, digest)
+            train_digest = f"{i + 1:064x}"
+            dev_digest = train_digest if same_wav_hash else f"{i + 101:064x}"
+            write_manifest(train, "train", lang, train_digest)
+            write_manifest(dev, "validation", lang, dev_digest)
         return train, dev
 
     def test_accepts_all_fourteen_language_train_and_dev_manifests(self):
@@ -51,11 +66,55 @@ class Fleurs14TrainingPreflightTests(unittest.TestCase):
         self.assertEqual(report["train_examples"], 14)
         self.assertEqual(report["validation_examples"], 14)
         self.assertFalse(report["test_split_accessed"])
+        self.assertEqual(report["train_validation_audio_hash_overlap"], 0)
+        self.assertEqual(report["train_validation_source_hash_overlap"], 0)
+        self.assertEqual(report["train_validation_waveform_hash_overlap"], 0)
+        self.assertEqual(report["exclusion_ledger_sha256"], LEDGER_SHA)
 
-    def test_rejects_train_dev_audio_hash_overlap(self):
+    def test_rejects_staged_wav_hash_overlap_between_train_and_dev(self):
         with tempfile.TemporaryDirectory() as tmp:
-            train, dev = self._dirs(Path(tmp), same_hash=True)
+            train, dev = self._dirs(Path(tmp), same_wav_hash=True)
             with self.assertRaisesRegex(ValueError, "Audio leakage"):
+                validate_pilot_manifests(train, dev, require_audio=False)
+
+    def test_rejects_source_file_hash_overlap_when_staged_wav_differs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            train, dev = self._dirs(base)
+            train_row = json.loads((train / "as.jsonl").read_text())
+            dev_row = json.loads((dev / "as.jsonl").read_text())
+            dev_row["source_audio_sha256"] = train_row["source_audio_sha256"]
+            (dev / "as.jsonl").write_text(json.dumps(dev_row) + "\n")
+            with self.assertRaisesRegex(ValueError, "Audio leakage"):
+                validate_pilot_manifests(train, dev, require_audio=False)
+
+    def test_rejects_waveform_hash_overlap_when_other_hashes_differ(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            train, dev = self._dirs(base)
+            train_row = json.loads((train / "as.jsonl").read_text())
+            dev_row = json.loads((dev / "as.jsonl").read_text())
+            dev_row["source_waveform_sha256"] = train_row["source_waveform_sha256"]
+            (dev / "as.jsonl").write_text(json.dumps(dev_row) + "\n")
+            with self.assertRaisesRegex(ValueError, "Audio leakage"):
+                validate_pilot_manifests(train, dev, require_audio=False)
+
+    def test_rejects_different_exclusion_ledgers_between_train_and_dev(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            train, dev = self._dirs(Path(tmp))
+            row = json.loads((dev / "as.jsonl").read_text())
+            row["exclusion_ledger_sha256"] = "a" * 64
+            (dev / "as.jsonl").write_text(json.dumps(row) + "\n")
+            with self.assertRaisesRegex(ValueError, "different exclusion ledgers"):
+                validate_pilot_manifests(train, dev, require_audio=False)
+
+    def test_requires_all_three_hash_representations(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            train, dev = self._dirs(Path(tmp))
+            row = json.loads((train / "as.jsonl").read_text())
+            del row["source_waveform_sha256"]
+            (train / "as.jsonl").write_text(json.dumps(row) + "\n")
+            with self.assertRaisesRegex(ValueError, "source_waveform SHA-256"):
                 validate_pilot_manifests(train, dev, require_audio=False)
 
     def test_recomputes_audio_hash_and_rejects_paths_outside_root(self):
@@ -68,7 +127,7 @@ class Fleurs14TrainingPreflightTests(unittest.TestCase):
                     row = json.loads(manifest_path.read_text(encoding="utf-8"))
                     audio_path = audio_root / split / f"{row['lang']}.wav"
                     audio_path.parent.mkdir(parents=True, exist_ok=True)
-                    payload = f"{split}-{row['lang']}".encode("utf-8")
+                    payload = f"{split}-{row['lang']}".encode()
                     audio_path.write_bytes(payload)
                     row["audio_filepath"] = str(audio_path)
                     row["audio_sha256"] = hashlib.sha256(payload).hexdigest()
