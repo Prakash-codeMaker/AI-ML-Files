@@ -181,3 +181,11 @@ After the account holder reviews the current Gemma Terms and NOTICE for this int
       --allow-gemma-derived-vakya
 
 The gate flag is an operator attestation; it does not accept terms on the account holder's behalf. Until that review is complete, do not run this command or download/use the checkpoint.
+
+### Vakya / Hima-ASR — all-four-language adapter, explicit Gemma terms gate
+
+The runner implements `ashishkblink/vakya-asr` at immutable revision `3841cd6e8b38a7f1866a4be6bb5e5baa6ccbf2e0` for Assamese, Bengali, Hindi and Odia. It uses the model's ASR `transcribe` API with explicit language codes (`as`, `bn`, `hi`, `or`), native-script output and batch size 1; the optional speech-decision head is not invoked. The model is about 0.46B parameters and its card reports 12-language FLEURS TEST WER 12.7% as a publisher self-evaluation only, not a SOVEREIGN result.
+
+**The model cannot run by default.** The repository license is `apache-2.0-and-gemma`: the projector/training changes/inference code and Qwen3-ASR audio encoder are Apache-2.0, but the text decoder is derived from Gemma 3 270M. Its use is subject to Google Gemma Terms and the model's NOTICE, including use restrictions. The account holder must review the current terms for the intended use before running the adapter. The runner rejects Vakya unless `--allow-gemma-derived-vakya` is explicitly provided after that review; the checkpoint is not included in the automatic FLEURS workflow or default models. CI validates the adapter with mocked model/audio; it does not download the checkpoint or establish permission.
+
+The exact pinned `modeling_hima_asr.py` and configuration file were inspected. The adapter loads custom code with `trust_remote_code=True`; do not change the revision without re-inspecting the code and license. Do not redistribute weights, fine-tune for release or deploy commercially until the applicable Gemma conditions have been reviewed.
