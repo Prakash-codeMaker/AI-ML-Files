@@ -215,6 +215,47 @@ def _prediction_row(model_name: str, language: str, sample: dict[str, Any], hypo
     }
 
 
+def _error_rates(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    if not rows:
+        return {"segments": 0, "WER": None, "CER": None}
+    wer_errors = sum(row["wer_errors"] for row in rows)
+    wer_units = sum(row["wer_units"] for row in rows)
+    cer_errors = sum(row["cer_errors"] for row in rows)
+    cer_units = sum(row["cer_units"] for row in rows)
+    return {
+        "segments": len(rows),
+        "WER": wer_errors / wer_units if wer_units else None,
+        "CER": cer_errors / cer_units if cer_units else None,
+    }
+
+
+def aggregate_natural(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    """Descriptive aggregate; count segments, not speaker/sentence clusters."""
+    result = fleurs.aggregate(rows)
+    for stats in result["per_language"].values():
+        stats["segments"] = stats.pop("sentence_groups")
+    result["reference_script_slices"] = {
+        "latin_script_present": _error_rates([
+            row for row in rows if row["reference_has_latin_script"]
+        ]),
+        "no_latin_script_detected": _error_rates([
+            row for row in rows if not row["reference_has_latin_script"]
+        ]),
+    }
+    result["per_language_reference_script_slices"] = {}
+    for language in sorted({row["language"] for row in rows}):
+        language_rows = [row for row in rows if row["language"] == language]
+        result["per_language_reference_script_slices"][language] = {
+            "latin_script_present": _error_rates([
+                row for row in language_rows if row["reference_has_latin_script"]
+            ]),
+            "no_latin_script_detected": _error_rates([
+                row for row in language_rows if not row["reference_has_latin_script"]
+            ]),
+        }
+    return result
+
+
 def run_natural_pilot(samples_by_language: dict[str, list[dict[str, Any]]],
                       output_dir: Path, models: list[str], *, threads: int = 4,
                       offline: bool = False) -> dict[str, Any]:
@@ -309,7 +350,22 @@ def run_natural_pilot(samples_by_language: dict[str, list[dict[str, Any]]],
             "indicconformer_int8": fleurs.MODEL_INDICCONFORMER_REVISION,
             "sravaani15_gguf_q8": fleurs.MODEL_SRAVAANI15_GGUF_REVISION,
         },
-        "metrics": {name: fleurs.aggregate(rows) for name, rows in scored.items()},
+        "metrics": {name: aggregate_natural(rows) for name, rows in scored.items()},
+        "dataset_language_stats": {
+            language: {
+                "segments": len(samples_by_language[language]),
+                "speakers_in_memory": len({
+                    row["speaker_id"] for row in samples_by_language[language] if row["speaker_id"]
+                }),
+                "recordings": len({
+                    row["recording_id"] for row in samples_by_language[language]
+                }),
+                "reference_segments_with_latin_script": sum(
+                    row["code_switched"] for row in samples_by_language[language]
+                ),
+            }
+            for language in TARGET_LANGUAGES
+        },
         "model_load_seconds": model_load_seconds,
         "limitations": [
             "This release contains a single source recording per target language.",
