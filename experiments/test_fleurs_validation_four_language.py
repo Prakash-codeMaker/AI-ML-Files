@@ -1,4 +1,5 @@
 import hashlib
+import json
 import random
 import tempfile
 import unittest
@@ -182,6 +183,11 @@ class FleursValidationBenchmarkTests(unittest.TestCase):
                 threads=2,
                 bootstrap_replicates=100,
             )
+            prediction_path = Path(tmp) / "out" / "prediction_metrics.jsonl"
+            prediction_rows = [
+                json.loads(line)
+                for line in prediction_path.read_text(encoding="utf-8").splitlines()
+            ]
         self.assertEqual(load_whisper.call_count, 1)
         self.assertEqual(load_pravega.call_count, 4)
         self.assertEqual(len(calls), 6)
@@ -193,6 +199,9 @@ class FleursValidationBenchmarkTests(unittest.TestCase):
         comparison = result["paired_sentence_group_bootstrap"]["comparisons"]["whisper_large_v3_turbo"]
         self.assertEqual(comparison["shared_languages"], ["assamese", "bengali", "hindi"])
         self.assertIsNone(comparison["macro_improvement_percentage_points"])
+        self.assertTrue(prediction_rows)
+        self.assertEqual(prediction_rows[0]["reference"], "sample transcript")
+        self.assertEqual(prediction_rows[0]["hypothesis"], "sample transcript")
 
     def test_vakya_revision_language_codes_and_terms_guard_are_explicit(self):
         self.assertEqual(bench.MODEL_VAKYA_ID, "ashishkblink/vakya-asr")
@@ -364,6 +373,183 @@ class FleursValidationBenchmarkTests(unittest.TestCase):
             comp["shared_language_macro_improvement_percentage_points"], 10.0
         )
 
+
+    def test_gemini_transcribe_1_is_external_and_all_four_languages_are_explicit(self):
+        self.assertEqual(bench.MODEL_GEMINI_ID, "gemini-transcribe-1")
+        self.assertEqual(bench.GEMINI_LANGUAGE_CODES, {
+            "assamese": "as-IN",
+            "bengali": "bn-IN",
+            "hindi": "hi-IN",
+            "odia": "or-IN",
+        })
+        self.assertEqual(bench.GEMINI_LANGUAGE_READINESS, {
+            "assamese": "experimental",
+            "bengali": "experimental",
+            "hindi": "supported",
+            "odia": "experimental",
+        })
+        self.assertIn("gemini_transcribe_1", bench.MODEL_NAMES)
+        self.assertNotIn("gemini_transcribe_1", bench.DEFAULT_MODEL_NAMES)
+
+    def test_gemini_api_requires_explicit_external_api_opt_in(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with patch.dict("os.environ", {"GEMINI_API_KEY": "test-key"}):
+                with self.assertRaisesRegex(ValueError, "external hosted API"):
+                    bench.run_benchmark(
+                        {}, {}, Path(tmp) / "out", ["gemini_transcribe_1"],
+                        sample_count=1, seed=1,
+                    )
+
+    def test_gemini_transcribe_uses_verbatim_mode_and_indic_language_hint(self):
+        class FakeSoundFile:
+            @staticmethod
+            def write(path, audio, samplerate, format, subtype):
+                if samplerate != 16000 or format != "WAV" or subtype != "PCM_16":
+                    raise AssertionError("unexpected WAV encoding")
+                with open(path, "wb") as handle:
+                    handle.write(b"fake-wav-bytes")
+
+        class FakeFiles:
+            def __init__(self):
+                self.uploaded_path = None
+                self.deleted_name = None
+
+            def upload(self, file):
+                self.uploaded_path = file
+                if not Path(file).exists():
+                    raise AssertionError("WAV file must exist during upload")
+                return SimpleNamespace(
+                    uri="https://example.invalid/audio.wav",
+                    mime_type="audio/wav",
+                    name="files/fleurs-audio",
+                )
+
+            def delete(self, name):
+                self.deleted_name = name
+
+        class FakeInteractions:
+            def __init__(self):
+                self.args = None
+
+            def create(self, **kwargs):
+                self.args = kwargs
+                return SimpleNamespace(output_text="অসমীয়া বাক্য")
+
+        client = SimpleNamespace(files=FakeFiles(), interactions=FakeInteractions())
+        with patch.dict("sys.modules", {"soundfile": FakeSoundFile}):
+            hypothesis, elapsed = bench._transcribe_gemini(
+                client, [0.0] * 16000, "assamese"
+            )
+        self.assertEqual(hypothesis, "অসমীয়া বাক্য")
+        self.assertGreaterEqual(elapsed, 0.0)
+        self.assertEqual(client.files.deleted_name, "files/fleurs-audio")
+        args = client.interactions.args
+        self.assertEqual(args["model"], "gemini-transcribe-1")
+        self.assertFalse(args["store"])
+        self.assertFalse(args["background"])
+        self.assertEqual(args["input"], [{
+            "type": "audio",
+            "uri": "https://example.invalid/audio.wav",
+            "mime_type": "audio/wav",
+        }])
+        config = args["generation_config"]["transcription_config"]
+        self.assertEqual(config, {
+            "language_codes": ["as-IN"],
+            "mode": {"type": "verbatim"},
+        })
+
+
+
+    def test_indicconformer_checkpoint_is_pinned_and_declares_all_four_languages(self):
+        self.assertEqual(bench.MODEL_INDICCONFORMER_ID,
+                         "yashwork-byte/indic-conformer-600m-int8-onnx")
+        self.assertEqual(len(bench.MODEL_INDICCONFORMER_REVISION), 40)
+        self.assertEqual(bench.INDICCONFORMER_LANGUAGE_CODES, {
+            "assamese": "as", "bengali": "bn", "hindi": "hi", "odia": "or",
+        })
+        self.assertIn("indicconformer_int8_ctc", bench.MODEL_NAMES)
+        self.assertIn("indicconformer_int8_rnnt", bench.MODEL_NAMES)
+        self.assertNotIn("indicconformer_int8_ctc", bench.DEFAULT_MODEL_NAMES)
+        self.assertNotIn("indicconformer_int8_rnnt", bench.DEFAULT_MODEL_NAMES)
+
+    def test_indicconformer_transcription_uses_language_code_and_decoder(self):
+        import numpy as np
+        import torch
+
+        class FakeModel:
+            def __init__(self):
+                self.args = None
+
+            def __call__(self, wav, lang_code, decoding):
+                self.args = (tuple(wav.shape), wav.dtype, lang_code, decoding)
+                return "ନମସ୍କାର"
+
+        model = FakeModel()
+        hypothesis, elapsed = bench._transcribe_indicconformer_int8(
+            model, np.zeros(1000, dtype=np.float32), "odia", "rnnt"
+        )
+        self.assertEqual(hypothesis, "ନମସ୍କାର")
+        self.assertEqual(model.args, ((1, 1600), torch.float32, "or", "rnnt"))
+        self.assertGreaterEqual(elapsed, 0.0)
+
+    def test_indicconformer_runner_uses_same_four_language_clips_and_both_heads(self):
+        import numpy as np
+
+        class FakeTorch:
+            @staticmethod
+            def set_num_threads(_value):
+                return None
+
+            @staticmethod
+            def set_num_interop_threads(_value):
+                return None
+
+        samples = {
+            info["name"]: [
+                {
+                    "id": i,
+                    "transcription": "sample transcript",
+                    "audio": {"bytes": f"{info['name']}-{i}".encode()},
+                }
+                for i in range(2)
+            ]
+            for info in bench.LANGUAGES.values()
+        }
+        calls = []
+        with tempfile.TemporaryDirectory() as tmp, \
+             patch.dict("sys.modules", {"torch": FakeTorch, "soundfile": SimpleNamespace()}), \
+             patch.object(bench, "audio_to_array", return_value=np.zeros(16000, dtype=np.float32)), \
+             patch.object(bench, "load_pravega", return_value=(object(), "local")) as load_pravega, \
+             patch.object(bench, "transcribe_one", return_value=("sample transcript", 0.1, None)), \
+             patch.object(bench, "_load_indicconformer_int8", return_value=object()) as load_indic, \
+             patch.object(bench, "_transcribe_indicconformer_int8",
+                          side_effect=lambda _model, _audio, lang, dec: (
+                              calls.append((lang, dec)) or ("sample transcript", 0.1)
+                          )):
+            result = bench.run_benchmark(
+                samples,
+                {language: 2 for language in samples},
+                Path(tmp) / "out",
+                ["pravega_beam", "indicconformer_int8_ctc", "indicconformer_int8_rnnt"],
+                sample_count=2,
+                seed=20261229,
+                threads=2,
+                bootstrap_replicates=100,
+            )
+        self.assertEqual(load_indic.call_count, 2)
+        self.assertEqual(load_pravega.call_count, 4)
+        self.assertEqual(len(calls), 16)
+        self.assertEqual({dec for _, dec in calls}, {"ctc", "rnnt"})
+        self.assertEqual({lang for lang, _ in calls}, {
+            "assamese", "bengali", "hindi", "odia"
+        })
+        for name in ("indicconformer_int8_ctc", "indicconformer_int8_rnnt"):
+            self.assertTrue(result["metrics"][name]["coverage_complete"])
+            self.assertEqual(result["metrics"][name]["macro_WER"], 0.0)
+            self.assertEqual(result["model_language_coverage"][name]["decoder"],
+                             "CTC" if name.endswith("_ctc") else "RNNT")
+        self.assertFalse(result["test_accessed"])
+        self.assertFalse(result["speaker_disjoint"])
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
