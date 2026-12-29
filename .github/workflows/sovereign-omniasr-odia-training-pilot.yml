@@ -1,0 +1,58 @@
+name: SOVEREIGN Odia matched SumRA-LoRA training pilot
+
+on:
+  push:
+    branches:
+      - sovereign-indicvoices-speaker-disjoint-prism-dama-2026-12-29
+    paths:
+      - "scripts/omniasr_odia_adapter_training_pilot.py"
+      - "sovereign_speech_lab/omniasr_adapter_injection.py"
+      - "sovereign_speech_lab/sumra_basis.py"
+      - "sovereign_speech_lab/lora_basis.py"
+      - ".github/workflows/sovereign-omniasr-odia-training-pilot.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  odia-adapter-training:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      HF_HOME: ${{ github.workspace }}/.hf-home
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      HF_HUB_DISABLE_IMPLICIT_TOKEN: "1"
+      OMP_NUM_THREADS: "4"
+      MKL_NUM_THREADS: "4"
+      OPENBLAS_NUM_THREADS: "1"
+      TOKENIZERS_PARALLELISM: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+      - name: Install CPU-only training dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.16.0
+          python -m pip install transformers==5.27.1 datasets==5.2.0 soundfile==0.14.0 regex
+      - name: Verify CPU-only and run matched Odia SumRA/LoRA pilot
+        run: |
+          python - <<'PY'
+          import torch, transformers, datasets
+          assert not torch.cuda.is_available(), "This experiment must remain CPU-only."
+          print("torch:", torch.__version__)
+          print("transformers:", transformers.__version__)
+          print("datasets:", datasets.__version__)
+          print("cuda_available:", torch.cuda.is_available())
+          PY
+          python -m py_compile scripts/omniasr_odia_adapter_training_pilot.py
+          python scripts/omniasr_odia_adapter_training_pilot.py
+      - name: Upload metrics and adapter-only checkpoints (no audio or base weights)
+        uses: actions/upload-artifact@v4
+        with:
+          name: sovereign-odia-matched-sumra-lora-training-pilot
+          path: reports/omniasr_odia_adapter_training_pilot/
+          if-no-files-found: error
+          retention-days: 7
