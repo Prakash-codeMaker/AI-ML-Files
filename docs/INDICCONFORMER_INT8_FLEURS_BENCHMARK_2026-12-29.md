@@ -11,9 +11,13 @@ promote the candidate automatically.
 - Base model: `ai4bharat/indic-conformer-600m-multilingual` (AI4Bharat)
 - Decoders: CTC and RNNT, evaluated as separate model variants
 - Intended coverage in this experiment: Assamese, Bengali, Hindi and Odia
+- The model card declares 12 language tags; this benchmark requests only the
+  four languages listed above and checks their actual per-language head files.
 - Checkpoint metadata declares MIT; upstream AI4Bharat model is also MIT-tagged.
   Preserve the upstream notice included with the vendored model-wiring source.
-- The runner verifies that all expected model assets exist before loading.
+- The runner verifies the shared model assets and the four target-language heads.
+  The vendored loader discovers additional heads only when both the mask and
+  corresponding ONNX asset are present, avoiding assumptions about all 22 heads.
 - The model is loaded from a pinned public export. No gated HF checkpoint is
   accessed and no account gate is accepted or bypassed.
 
