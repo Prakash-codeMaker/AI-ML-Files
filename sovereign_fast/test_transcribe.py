@@ -1,6 +1,7 @@
 import unittest
 
-from transcribe import normalize_language, resolve_engine, transcribe_one
+import transcribe as cli
+from transcribe import normalize_language, resolve_engine, transcribe_one, load_indicconformer_int8
 
 
 class LanguageResolutionTests(unittest.TestCase):
@@ -115,6 +116,144 @@ class StreamingExecutionTests(unittest.TestCase):
         self.assertIsNotNone(first_partial_ms)
         self.assertGreaterEqual(first_partial_ms, 0.0)
         self.assertGreaterEqual(elapsed * 1000.0, first_partial_ms)
+
+
+
+class IndicConformerRoutingTests(unittest.TestCase):
+    def test_explicit_indicconformer_modes_cover_only_the_four_measured_languages(self):
+        for language, code in {
+            "Assamese": "as", "Bengali": "bn", "Hindi": "hi", "Odia": "or",
+        }.items():
+            for mode, decoder in (
+                ("indicconformer-ctc", "ctc"),
+                ("indicconformer-rnnt", "rnnt"),
+            ):
+                with self.subTest(language=language, mode=mode):
+                    route = resolve_engine(language, mode)
+                    self.assertEqual(route["backend"], "indicconformer_int8")
+                    self.assertEqual(route["decoder"], decoder)
+                    self.assertEqual(route["language"], language.lower())
+        for language in ("Gujarati", "Punjabi", "Tamil", "Urdu"):
+            with self.subTest(language=language):
+                with self.assertRaisesRegex(ValueError, "supports only"):
+                    resolve_engine(language, "indicconformer-ctc")
+
+    def test_fast_and_accuracy_defaults_are_unchanged(self):
+        self.assertEqual(resolve_engine("Hindi", "fast")["backend"], "sravaani_int8")
+        self.assertEqual(resolve_engine("Odia", "fast")["backend"], "pravega")
+        self.assertEqual(resolve_engine("Hindi", "accuracy")["backend"], "pravega")
+        self.assertEqual(resolve_engine("Hindi", "accuracy")["decoder"], "beam")
+
+    def test_indicconformer_inference_passes_language_and_decoder_on_cpu_tensor(self):
+        import numpy as np
+
+        class FakeTensor:
+            def __init__(self, array):
+                self.array = array
+                self.dtype = "float32"
+                self.shape = array.shape
+
+            def float(self):
+                return self
+
+            def unsqueeze(self, axis):
+                self.shape = (1, *self.shape)
+                return self
+
+        class FakeTorch:
+            @staticmethod
+            def from_numpy(array):
+                return FakeTensor(array)
+
+            class inference_mode:
+                def __enter__(self):
+                    return self
+
+                def __exit__(self, *_args):
+                    return False
+
+        class FakeModel:
+            def __init__(self):
+                self.args = None
+
+            def __call__(self, wav, language_code, decoding):
+                self.args = (wav.shape, language_code, decoding)
+                return "नमस्कार"
+
+        model = FakeModel()
+        route = resolve_engine("Hindi", "indicconformer-ctc")
+        with patch.dict("sys.modules", {"torch": FakeTorch}):
+            text, elapsed, first_partial = transcribe_one(
+                model, route, np.zeros(1000, dtype=np.float32), duration=0.1,
+            )
+        self.assertEqual(text, "नमस्कार")
+        self.assertEqual(model.args, ((1, 1600), "hi", "ctc"))
+        self.assertIsNone(first_partial)
+        self.assertGreaterEqual(elapsed, 0.0)
+
+    def test_indicconformer_loader_pins_public_revision_and_requires_cpu_provider(self):
+        import sys
+        import tempfile
+        import types
+
+        class FakeTorch:
+            @staticmethod
+            def set_num_threads(_threads):
+                return None
+
+            @staticmethod
+            def set_num_interop_threads(_threads):
+                return None
+
+        class FakeModel:
+            def __init__(self, config):
+                self.config = config
+                self.d = "cpu"
+                self.available_languages = ["as", "bn", "hi", "or"]
+
+            def eval(self):
+                self.evaluated = True
+                return self
+
+        calls = {}
+        with tempfile.TemporaryDirectory() as tmp:
+            assets = Path(tmp) / "assets"
+            assets.mkdir()
+            for filename in cli.INDICCONFORMER_REQUIRED_ASSETS:
+                (assets / filename).write_bytes(b"test")
+
+            class FakeConfig:
+                def __init__(self, ts_folder, device):
+                    self.ts_folder, self.device = ts_folder, device
+
+            fake_vendor = types.ModuleType("indicconformer_model_onnx")
+            fake_vendor.IndicASRConfig = FakeConfig
+            fake_vendor.IndicASRModel = FakeModel
+            fake_hub = types.ModuleType("huggingface_hub")
+
+            def snapshot_download(**kwargs):
+                calls.update(kwargs)
+                return tmp
+
+            fake_hub.snapshot_download = snapshot_download
+            fake_ort = types.ModuleType("onnxruntime")
+            fake_ort.get_available_providers = lambda: ["CPUExecutionProvider"]
+            with patch.dict("sys.modules", {
+                "torch": FakeTorch,
+                "huggingface_hub": fake_hub,
+                "onnxruntime": fake_ort,
+                "indicconformer_model_onnx": fake_vendor,
+            }):
+                model, model_path = load_indicconformer_int8("ctc", threads=2, offline=True)
+
+        self.assertEqual(model_path, tmp)
+        self.assertEqual(model.config.device, "cpu")
+        self.assertTrue(model.evaluated)
+        self.assertEqual(calls["repo_id"], cli.INDICCONFORMER_REPO)
+        self.assertEqual(calls["revision"], cli.INDICCONFORMER_REV)
+        self.assertEqual(calls["allow_patterns"], ["assets/**"])
+        self.assertTrue(calls["local_files_only"])
+
 
 if __name__ == "__main__":
     unittest.main()
