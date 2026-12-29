@@ -219,6 +219,23 @@ The language table lists all four SOVEREIGN pilot languages: Assamese `as-IN`, B
 An external API call requires explicit `--allow-gemini-api` and either `GOOGLE_API_KEY`/`GEMINI_API_KEY` for testing or `GOOGLE_CLOUD_PROJECT` plus Application Default Credentials. The runner supports both. The exact 120-clip sample contains 23.925 audio minutes; at Google's current blended rate the pilot is estimated at about US$0.122, not a provider quote. It is excluded from default CI; a separate GitHub Actions job is manual, default-off, and requires the `GOOGLE_API_KEY` repository secret before any audio is sent. Do not use its outputs for SOVEREIGN training or distillation without a separate terms and data-rights review.
 
 
+
+
+## Natural conversational speech screen — evidence now favours IndicConformer CTC (29 December 2026)
+
+The first natural-speech pilot is complete: [eQOURSE CPU run 52521591730](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52521591730). It covered 41 segments across Assamese (9), Bengali (11), Hindi (12) and Odia (9), drawn from **only one recording per language**. There is no declared train/DEV/TEST split. Therefore this is descriptive evidence only—not 41 independent speakers, not a speaker-disjoint result, and not a confidence-interval benchmark.
+
+| System | Macro WER | Macro CER | Mean RTF | p50 latency |
+|---|---:|---:|---:|---:|
+| Pravega beam+LM | 63.44% | 51.98% | 0.253 | 1.151 s |
+| IndicConformer INT8 CTC | **55.80%** | **40.52%** | 0.154 | 0.762 s |
+| IndicConformer INT8 RNNT | 56.67% | 42.98% | 0.218 | 0.999 s |
+| SraVaani 1.5 community Q8 GGUF | 69.75% | 64.90% | 0.113 | 0.524 s |
+
+This confirms the direction of the read-speech CPU result: IndicConformer CTC is the strongest aggregate point estimate among the tested CPU paths on this tiny conversational sample, while the Q8 GGUF SraVaani export is fastest but substantially worse in WER/CER. CTC is also materially faster than Pravega beam+LM here. Bengali and Hindi remain very difficult for all systems, and Odia remains a weakness for the CTC/RNNT heads. Do not promote a default on this sample; the one-recording-per-language design is too clustered.
+
+**Decision:** keep IndicConformer CTC as the first natural-speech candidate to scale; keep RNNT separate for Bengali/Hindi exploration; remove SraVaani Q8 from any accuracy-oriented routing. Next gate: the multi-speaker IndicContextEval pilot and at least one additional conversational source. Full methods and exact language numbers: [natural-speech pilot report](SOVEREIGN_NATURAL_CONVERSATIONAL_SPEECH_PILOT_2026-12-29.md).
+
 ### The open Indic frontier is already ahead of Gemini in publisher-reported evaluations
 
 A December 2026 Project Vaani/IISc evaluation reports that **SraVaani 1.5 (open, ~458M parameters, MIT)** averaged **20.1% WER across 18 Indian languages**, compared with **35.7% for Gemini 3.5 Transcribe** on the same nine public/research test sets. The same publisher table reports lower SraVaani WER than Gemini in all four SOVEREIGN pilot languages:
