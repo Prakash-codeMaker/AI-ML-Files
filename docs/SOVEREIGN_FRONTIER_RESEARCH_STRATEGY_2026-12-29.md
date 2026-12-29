@@ -318,3 +318,32 @@ A further Phase 4 safeguard was added: `experiments/export_teacher_reliability.p
 
 
 **Latest Phase 4 CI:** GitHub Actions run [52448994851](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52448994851) completed successfully, including all three DEV-reliability-exporter tests, nine distillation/CTC tests, seven teacher-complementarity regression tests, static compilation and dependency installation. The subsequent lightweight workflow run [52449120184](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52449120184) also completed successfully against the final branch revision after removing the unused Transformers stack from unit-test CI.
+
+
+## 7. Latest reproducibility and Student Experiment 001 update (2026-12-29)
+
+The expanded CPU teacher-complementarity reproduction completed successfully in GitHub Actions run [52447185990](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52447185990). It generated 960 prediction records for 360 exact-matched FLEURS validation clips across Assamese, Bengali, Gujarati, Hindi, Kannada, Malayalam, Marathi, Odia, Punjabi, Tamil, Telugu and Urdu. The pinned dataset revision was `70bb2e84b976b7e960aa89f1c648e09c59f894dd`. Speaker IDs were unavailable and the test split was not accessed.
+
+On this run:
+- Pravega beam: 22.071% micro-WER / 8.748% micro-CER, 360 clips.
+- Pravega greedy: 25.448% / 9.916%, 360 clips.
+- SraVaani INT8: 26.209% / 17.509%, 240 clips over its eight-language overlap.
+- Five-fold WER-weighted ROVER: 22.056% / 8.985%. Its paired WER confidence interval versus the fold-selected single-teacher baseline crosses zero. This does not justify a production router.
+- The reference-informed oracle floor is 19.168% WER / 7.496% CER and is not deployable.
+
+These remain clip-level FLEURS validation development results. They are useful for teacher complementarity and experiment design, not a replacement for speaker-disjoint spontaneous-speech validation.
+
+### Student Experiment 001 is implemented
+
+The branch now includes:
+- `experiments/run_student_ablation.py` — runs three matched arms: S0 ground-truth-only, S1 ground truth plus accepted multi-teacher pseudo-labels with uniform weights, and S2 the exact same target rows with confidence weights;
+- `experiments/test_student_ablation.py` — validates speaker/audio leakage checks, actual audio SHA-256 integrity, path containment, revision consistency, matched run arguments and paired DEV comparisons;
+- `docs/SOVEREIGN_STUDENT_EXPERIMENT_001_2026-12-29.md` — protocol and commands for a 20-update smoke run followed by a 100-update, three-seed comparison.
+
+The runner records manifest/trainer fingerprints, reports per-seed and per-language DEV WER/CER, uses paired seed differences, and never accepts TEST input. It explicitly notes that S0 has fewer distinct examples than S1/S2, so the comparison matches optimizer updates rather than unique-example exposure.
+
+Latest branch CI [52455324015](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52455324015) passed all 29 unit/regression tests (10 ablation, 3 reliability-exporter, 9 distillation/CTC and 7 teacher-complementarity tests).
+
+### Current execution gate
+
+No student training has launched. The next valid action is still to create the canonical rights-checked TRAIN/DEV export with immutable revision, row-level licence source, audio hashes and HMAC speaker pseudonyms; generate the DEV-only teacher reliability table; then select and pin a compatible multilingual CTC student checkpoint. The current FLEURS benchmark cannot supply speaker-disjoint reliability because speaker IDs were not available. Do not use its references to construct TRAIN pseudo-labels or treat clip folds as speaker folds.
