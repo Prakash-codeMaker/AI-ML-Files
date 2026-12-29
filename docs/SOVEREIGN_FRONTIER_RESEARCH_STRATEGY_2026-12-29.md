@@ -547,12 +547,25 @@ A metadata-only preflight has passed:
 - Footer metadata reports 27 Assamese, 104 Bengali, 94 Hindi and 48 Odia test clips (273 total) across four Parquet files and 32 row groups. It confirms the required source `recording_id` and nested `speaker_id`, `transcript`, `start_time`, `end_time` fields. Audio is a Parquet struct containing `bytes` and `path`.
 - The dataset README's usage snippet has an inconsistent alias (`sarvam/indic-diarbench-new`); use only the canonical repository `sarvamai/indic-diarbench` and pinned revision above.
 
+## Frozen evaluator and next gate
+
+The shared contract, evaluator and synthetic tests are implemented:
+- Contract: `experiments/indic_diarbench_contract.py`.
+- Runner: `experiments/indic_diarbench_evaluator.py`.
+- Synthetic tests: `experiments/test_indic_diarbench_evaluator.py`.
+- Synthetic-only CI: `.github/workflows/sovereign-indic-diarbench-evaluator-tests.yml`.
+- Manual locked-test workflow: `.github/workflows/sovereign-indic-diarbench-locked-evaluation.yml`.
+
+The evaluator implements two distinct scoring tracks. Track A is the primary non-overlapping ASR track, with 150 ms context padding. Track B scores cross-speaker-overlapping turns as a separate stress test; it is never pooled into Track A. Both tracks use matched crop hashes, per-language/per-condition aggregates and paired recording-cluster bootstrap intervals. The first runnable model matrix is Pravega beam+LM plus the third-party public IndicConformer INT8 ONNX CTC/RNNT export; this is not the official NeMo checkpoint or a complete publisher comparator matrix.
+
+**The synthetic CI run is pending.** No model-cache preflight has been run, and the publisher TEST rows remain unopened.
+
 ## Current strategic priority
 
-1. Freeze the evaluator specification, all model/runtime revisions, CPU thread settings, text normalization, oracle-turn crop logic, overlap exclusion, and recording-cluster bootstrap before opening any TEST row.
-2. Implement and test the evaluator using synthetic audio/turn fixtures. Assert stable crop hashes, matched crop sets, recording-group aggregation, and privacy-safe artifacts.
-3. Only after the evaluator and all local checkpoints are frozen, perform the one-time locked TEST inference on the same turn crops; report per-language/per-condition WER/CER, recording-cluster intervals, overlap exclusions, RTF, latency and RSS.
-4. Do not use the locked test for model choice, tuning or router changes. Do not modify default CLI routing using these results; a later model improvement requires fresh independent evidence.
+1. Obtain a green synthetic-only CI result. Resolve any crop, bootstrap, coverage or privacy test failures without opening the publisher TEST rows.
+2. Once synthetic CI is green, review the first-pass model revisions/runtime against the competitive registry and run the synthetic-silence model-cache preflight. This downloads and smoke-tests model assets without loading the locked dataset.
+3. Only after the exact model-preflight manifest and evaluator-script hash match, intentionally dispatch the manual-only workflow with `RUN_ONCE` for the one-time full 273-clip test. Do not dispatch during code validation.
+4. Preserve Track A as the primary score and Track B as a separate overlap stress result. Report per-language/per-condition denominators, recording-cluster intervals, overlap exclusions, RTF, p50/p90 latency and peak RSS. Do not use the results for tuning, model selection or default routing.
 5. Continue student work only from the legal/data provenance gate and DEV protocol. The Whisper-Tiny experiment is a plumbing smoke test, not a competitive model; the S0/S1/S2 multi-teacher ablation remains blocked on its speaker-disjoint training manifest.
 
 No global superiority claim against Sarvam, Gemini or all 22-language systems follows from the current evidence. All changes remain on the isolated research branch; `main` is untouched.
