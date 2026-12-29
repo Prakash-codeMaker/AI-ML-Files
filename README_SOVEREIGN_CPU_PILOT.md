@@ -97,9 +97,14 @@ The mode is opt-in and is not yet accuracy- or memory-benchmarked against the 60
 
 ## Speaker-clustered natural speech: IndicContextEval
 
-A speaker-balanced evaluation of 228 segments from 79 speakers across Bengali, Hindi and Odia found IndicConformer INT8 RNNT at **17.06% macro native WER**, versus 18.30% for Pravega beam+LM. The paired speaker-cluster bootstrap estimates a +1.26 pp improvement (95% CI +0.42 to +2.08 pp). The gain is supported in Bengali and Hindi; Odia did not improve, and Assamese is not in this dataset. IndicConformer CTC had the best CER and lower latency, but its macro-WER interval crosses zero. SraVaani Q8_0 was faster but materially worse in native WER/CER. See the [speaker-clustered report](docs/SOVEREIGN_INDICCONTEXTEVAL_SPEAKER_CLUSTERED_RESULTS_2026-12-29.md).
+The clean, successful rerun evaluated 228 segments from 79 speakers across Bengali, Hindi and Odia. IndicConformer INT8 RNNT achieved **17.22% macro native WER**, versus 18.30% for Pravega beam+LM. Its paired speaker-cluster bootstrap improvement is +1.10 pp (95% CI +0.25 to +1.92 pp). The gain is supported in Bengali and Hindi; Odia did not improve, and Assamese is not in this dataset. IndicConformer CTC had the best CER and fastest latency, but its macro-WER interval crosses zero. SraVaani Q8_0 was faster than Pravega but materially worse in native WER/CER. See the [clean speaker-clustered report](docs/SOVEREIGN_INDICCONTEXTEVAL_SPEAKER_CLUSTERED_RESULTS_2026-12-29.md) and [successful rerun 52551984895](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52551984895).
 
 The CPU CLI now exposes an explicit, experimental `indiccontext-preview` mode: RNNT for Bengali/Hindi and Pravega beam fallback for Assamese/Odia. It does **not** change the default route. The parser, tests and CLI workflow are aligned; the model-free CLI checks passed in [Actions run 52553595932](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52553595932).
+
+
+## Locked external four-language conversational test: Indic DiarBench
+
+The next external gate is the public CC BY 4.0 [Indic DiarBench dataset](https://huggingface.co/datasets/sarvamai/indic-diarbench), pinned to revision `2edac741ebf5aa3b669dfef9a584ddb344d210e4`. It has a test-only split, human-corrected speaker-attributed turns and source recording IDs. The target languages comprise about 27.9 hours across Assamese, Bengali, Hindi and Odia. A streaming schema preflight is in place; no model inference has started. The test will remain locked: no tuning, training, prompt selection or pseudo-labelling. All confidence intervals will resample complete source recordings. The initial score, if schema preflight passes, is ASR-only oracle-turn crop WER/CER on non-overlapping turns—not DER/cpWER/WDER. See the [evaluation protocol](docs/SOVEREIGN_INDIC_DIARBENCH_LOCKED_TEST_PROTOCOL_2026-12-29.md).
 
 ## First four-language CPU student training pilot
 
