@@ -306,6 +306,7 @@ def main() -> int:
     model.to("cpu")
     model.eval()
     adapter_inventory = inspect_linear_targets(model, torch)
+    loaded_parameter_count = sum(int(parameter.numel()) for parameter in model.parameters())
 
     warmup_audio = audio_to_array(all_samples[0][2]["audio"], soundfile)
     warmup_inputs = processor(warmup_audio, sampling_rate=SAMPLE_RATE, return_tensors="pt")
@@ -436,7 +437,7 @@ def main() -> int:
         "model": {
             "id": MODEL_ID,
             "revision": MODEL_REVISION,
-            "parameters": 325_982_768,
+            "parameters_loaded_from_checkpoint": loaded_parameter_count,
             "license": "Apache-2.0",
             "architecture": "OmniASRForCTC",
             "language_hint": None,
