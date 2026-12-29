@@ -327,7 +327,7 @@ def decode_audio_payload(audio: Mapping[str, Any]):
 
 
 def iter_locked_samples():
-    """Read the locked test once, yielding only in-memory oracle crops."""
+    """Open the four frozen TEST configs once and build Track A/B oracle crops."""
     try:
         from datasets import Audio, load_dataset
     except ImportError as exc:
@@ -335,7 +335,10 @@ def iter_locked_samples():
 
     import numpy as np
 
-    samples_by_language = {language: [] for language in TARGET_LANGUAGES}
+    samples_by_track = {
+        track: {language: [] for language in TARGET_LANGUAGES}
+        for track in TRACK_NAMES
+    }
     diagnostics: dict[str, Any] = {}
     for language in TARGET_LANGUAGES:
         config = LANGUAGE_CONFIGS[language]
@@ -351,13 +354,20 @@ def iter_locked_samples():
         unique_recordings: set[str] = set()
         sample_ids: set[str] = set()
         per_condition = defaultdict(lambda: {
-            "clips": 0, "annotated_turns": 0,
-            "overlap_excluded_turns": 0, "overlap_excluded_turn_seconds": 0.0,
-            "retained_turns": 0, "recording_ids": set(),
+            "clips": 0,
+            "recording_ids": set(),
+            "annotated_turns": 0,
+            "overlap_excluded_turns": 0,
+            "overlap_turn_seconds": 0.0,
+            TRACK_A: 0,
+            TRACK_B: 0,
         })
         for row in stream:
             row_count += 1
+            descriptor = contract_validate_row(row, split=DATASET_SPLIT)
             row_language = normalize_language(row.get("language"), language)
+            if descriptor["language"] != LANGUAGE_CODES[language][0]:
+                raise ValueError("row language code differs from the frozen config")
             condition = normalize_condition(row.get("dataset_type"))
             recording_id = str(row.get("recording_id") or "").strip()
             sample_id = str(row.get("sample_id") or "").strip()
@@ -376,7 +386,7 @@ def iter_locked_samples():
             if row.get("num_segments") is not None and int(row["num_segments"]) != len(segments):
                 raise ValueError("num_segments does not match annotated_transcript length")
             waveform, _source_sample_rate = decode_audio_payload(row["audio"])
-            crops, counts = build_turn_crops(
+            crops_by_track, counts = build_turn_crops(
                 waveform,
                 segments,
                 language=row_language,
@@ -387,44 +397,48 @@ def iter_locked_samples():
             )
             summary = per_condition[condition]
             summary["clips"] += 1
-            for name in (
-                "annotated_turns", "overlap_excluded_turns",
-                "retained_turns",
-            ):
-                summary[name] += counts[name]
-            summary["overlap_excluded_turn_seconds"] += counts["overlap_excluded_turn_seconds"]
             summary["recording_ids"].add(recording_id)
-            samples_by_language[language].extend(crops)
+            summary["annotated_turns"] += counts["annotated_turns"]
+            summary["overlap_excluded_turns"] += counts["overlap_excluded_turns"]
+            summary["overlap_turn_seconds"] += counts["overlap_turn_seconds"]
+            for track in TRACK_NAMES:
+                samples_by_track[track][language].extend(crops_by_track[track])
+                summary[track] += counts[
+                    "track_a_non_overlap_turns" if track == TRACK_A
+                    else "track_b_overlap_turns"
+                ]
 
         expected = EXPECTED_TEST_ROWS[language]
         if row_count != expected:
             raise ValueError(
                 f"{language} test row count changed: expected {expected}, observed {row_count}"
             )
-        if not samples_by_language[language]:
-            raise ValueError(f"{language} has no non-overlapping turns available for scoring")
+        if not samples_by_track[TRACK_A][language]:
+            raise ValueError(f"{language} has no non-overlapping turns available for Track A")
         diagnostics[language] = {
             "test_clips_read": row_count,
             "unique_recording_groups": len(unique_recordings),
             "annotated_turns": sum(x["annotated_turns"] for x in per_condition.values()),
             "overlap_excluded_turns": sum(x["overlap_excluded_turns"] for x in per_condition.values()),
-            "overlap_excluded_turn_seconds": round(
-                sum(x["overlap_excluded_turn_seconds"] for x in per_condition.values()), 3
+            "overlap_turn_seconds": round(
+                sum(x["overlap_turn_seconds"] for x in per_condition.values()), 3
             ),
-            "retained_turns": len(samples_by_language[language]),
+            "track_a_non_overlap_turns": len(samples_by_track[TRACK_A][language]),
+            "track_b_overlap_turns": len(samples_by_track[TRACK_B][language]),
             "by_condition": {
                 condition: {
                     "clips": info["clips"],
                     "recording_groups": len(info["recording_ids"]),
                     "annotated_turns": info["annotated_turns"],
                     "overlap_excluded_turns": info["overlap_excluded_turns"],
-                    "overlap_excluded_turn_seconds": round(info["overlap_excluded_turn_seconds"], 3),
-                    "retained_turns": info["retained_turns"],
+                    "overlap_turn_seconds": round(info["overlap_turn_seconds"], 3),
+                    "track_a_non_overlap_turns": info[TRACK_A],
+                    "track_b_overlap_turns": info[TRACK_B],
                 }
                 for condition, info in sorted(per_condition.items())
             },
         }
-    return samples_by_language, diagnostics
+    return samples_by_track, diagnostics
 
 
 def _aggregate_rows(rows: list[dict[str, Any]]) -> dict[str, Any]:
