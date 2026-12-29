@@ -98,10 +98,12 @@ class CompetitiveASRBenchmarkTests(unittest.TestCase):
         candidate = []
         for row in self.rows:
             baseline.append({
+                "audio_sha256": row["audio_sha256"],
                 "language": row["language"], "speaker_hmac": row["speaker_hmac"],
                 "wer_errors": 1, "wer_units": 10,
             })
             candidate.append({
+                "audio_sha256": row["audio_sha256"],
                 "language": row["language"], "speaker_hmac": row["speaker_hmac"],
                 "wer_errors": 0, "wer_units": 10,
             })
