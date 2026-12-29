@@ -16,7 +16,9 @@ on:
       - "sovereign_speech_lab/test_indicvoices_*.py"
       - "scripts/bootstrap_fleurs_sentence_groups.py"
       - "scripts/omniasr_odia_adapter_training_pilot.py"
+      - "scripts/omniasr_odia_dev_lr_sensitivity.py"
       - ".github/workflows/sovereign-omniasr-odia-training-pilot.yml"
+      - ".github/workflows/sovereign-odia-dev-lr-sensitivity.yml"
       - "experiments/indicvoices_prism_dama_matrix.json"
       - ".github/workflows/sovereign-indicvoices-protocol-ci.yml"
   pull_request:
@@ -62,7 +64,9 @@ jobs:
             sovereign_speech_lab/test_indicvoices_fleurs_bootstrap.py \
             scripts/bootstrap_fleurs_sentence_groups.py \
             scripts/omniasr_odia_adapter_training_pilot.py \
-            sovereign_speech_lab/test_indicvoices_odia_training_pilot.py
+            sovereign_speech_lab/test_indicvoices_odia_training_pilot.py \
+            sovereign_speech_lab/test_indicvoices_odia_dev_lr_sensitivity.py \
+            scripts/omniasr_odia_dev_lr_sensitivity.py
       - name: Unit and synthetic leakage tests
         run: python -m unittest discover -s sovereign_speech_lab -p "test_indicvoices*.py" -v
       - name: Validate research matrix structure (execution remains gated)
