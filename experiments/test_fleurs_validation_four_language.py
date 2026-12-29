@@ -731,5 +731,129 @@ class FleursValidationBenchmarkTests(unittest.TestCase):
         self.assertFalse(result["test_accessed"])
         self.assertFalse(result["speaker_disjoint"])
 
+
+    def test_indicconformer_120m_is_pinned_and_not_default(self):
+        self.assertEqual(
+            bench.MODEL_INDICCONFORMER_120M_ID,
+            "sulabhkatiyar/indicconformer-120m-onnx",
+        )
+        self.assertEqual(
+            bench.MODEL_INDICCONFORMER_120M_REVISION,
+            "16f1697d0631c9bb88e371fca24577efe0aa8617",
+        )
+        self.assertEqual(set(bench.INDICCONFORMER_120M_LANGUAGE_CODES), {
+            "assamese", "bengali", "gujarati", "hindi", "kannada", "malayalam",
+            "marathi", "odia", "punjabi", "tamil", "telugu", "urdu",
+        })
+        self.assertIn("indicconformer_120m_ctc", bench.MODEL_NAMES)
+        self.assertNotIn("indicconformer_120m_ctc", bench.DEFAULT_MODEL_NAMES)
+
+    def test_indicconformer_120m_loader_uses_pinned_lazy_cpu_backend(self):
+        class FakeRuntime:
+            def __init__(self, threads, offline):
+                self.threads, self.offline = threads, offline
+                self.model_load_seconds = {}
+                self.model_file_bytes = {}
+                self.loaded_language = None
+
+        fake_vendor = SimpleNamespace(IndicConformer120MCPU=FakeRuntime)
+        with fake_imports({"sovereign_fast.indicconformer_120m_onnx": fake_vendor}):
+            model = bench._load_indicconformer_120m_ctc(threads=3, offline=True)
+        self.assertEqual(model.threads, 3)
+        self.assertTrue(model.offline)
+        hypothesis, elapsed = bench._transcribe_indicconformer_120m_ctc(
+            SimpleNamespace(transcribe=lambda _audio, _language: "ଓଡ଼ିଆ"),
+            np.zeros(16000, dtype=np.float32),
+            "odia",
+        )
+        self.assertEqual(hypothesis, "ଓଡ଼ିଆ")
+        self.assertGreaterEqual(elapsed, 0.0)
+
+    def test_indicconformer_120m_runner_loads_one_language_session_at_a_time(self):
+        class FakeTorch:
+            @staticmethod
+            def set_num_threads(_value):
+                return None
+
+            @staticmethod
+            def set_num_interop_threads(_value):
+                return None
+
+        class FakeRuntime:
+            def __init__(self):
+                self.model_load_seconds = {}
+                self.model_file_bytes = {}
+                self.loaded_language = None
+                self.calls = []
+                self.closed = False
+
+            def load_language(self, language):
+                self.loaded_language = language
+                self.calls.append(("load", language))
+                self.model_load_seconds[language] = 0.02
+                self.model_file_bytes[language] = 493000000
+
+            def transcribe(self, audio, language):
+                if self.loaded_language != language:
+                    raise AssertionError("requested language model was not loaded")
+                self.calls.append(("transcribe", language))
+                return "sample transcript"
+
+            def close(self):
+                self.closed = True
+
+        samples = {
+            info["name"]: [
+                {
+                    "id": i,
+                    "transcription": "sample transcript",
+                    "audio": {"bytes": f"{info['name']}-{i}".encode()},
+                }
+                for i in range(2)
+            ]
+            for info in bench.LANGUAGES.values()
+        }
+        instances = []
+        def loader(threads, offline):
+            runtime = FakeRuntime()
+            instances.append(runtime)
+            return runtime
+
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            fake_imports({"torch": FakeTorch, "soundfile": SimpleNamespace()}),
+            patch.object(bench, "audio_to_array", return_value=np.zeros(16000, dtype=np.float32)),
+            patch.object(bench, "load_pravega", return_value=(object(), "local")),
+            patch.object(bench, "transcribe_one", return_value=("sample transcript", 0.1, None)),
+            patch.object(bench, "_load_indicconformer_120m_ctc", side_effect=loader),
+        ):
+            result = bench.run_benchmark(
+                samples,
+                {language: 2 for language in samples},
+                Path(tmp) / "out",
+                ["pravega_beam", "indicconformer_120m_ctc"],
+                sample_count=2,
+                seed=20261229,
+                threads=2,
+                bootstrap_replicates=100,
+            )
+        runtime = instances[0]
+        self.assertTrue(runtime.closed)
+        self.assertEqual(
+            [x for x in runtime.calls if x[0] == "load"],
+            [("load", "assamese"), ("load", "bengali"), ("load", "hindi"), ("load", "odia")],
+        )
+        self.assertEqual(len([x for x in runtime.calls if x[0] == "transcribe"]), 8)
+        self.assertEqual(result["model_load_seconds"]["indicconformer_120m_ctc"], {
+            "all_languages": result["model_load_seconds"]["indicconformer_120m_ctc"]["all_languages"],
+            "assamese": 0.02, "bengali": 0.02, "hindi": 0.02, "odia": 0.02,
+        })
+        self.assertEqual(result["model_language_coverage"]["indicconformer_120m_ctc"]["decoder"], "CTC")
+        self.assertEqual(result["model_language_coverage"]["indicconformer_120m_ctc"]["device"], "CPUExecutionProvider")
+        self.assertEqual(result["model_language_coverage"]["indicconformer_120m_ctc"]["per_language_onnx_size_mb_approx"], 470)
+        self.assertTrue(result["metrics"]["indicconformer_120m_ctc"]["coverage_complete"])
+        self.assertFalse(result["test_accessed"])
+        self.assertFalse(result["speaker_disjoint"])
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
