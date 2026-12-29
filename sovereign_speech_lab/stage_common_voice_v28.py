@@ -110,16 +110,16 @@ def read_publisher_train_rows(metadata: Path) -> list[dict[str, str]]:
         fields = set(reader.fieldnames or [])
         missing = sorted(required - fields)
         if missing:
-            raise ValueError(f"validated.tsv missing required columns: {missing}")
+            raise ValueError(f"train.tsv missing required columns: {missing}")
         seen_paths: set[str] = set()
         for line_number, row in enumerate(reader, 2):
             client_id = (row.get("client_id") or "").strip()
             relative = (row.get("path") or "").strip()
             sentence = (row.get("sentence") or "").strip()
             if not client_id or not relative or not sentence:
-                raise ValueError(f"validated.tsv line {line_number}: empty client_id/path/sentence")
+                raise ValueError(f"train.tsv line {line_number}: empty client_id/path/sentence")
             if relative in seen_paths:
-                raise ValueError(f"validated.tsv line {line_number}: duplicate clip path")
+                raise ValueError(f"train.tsv line {line_number}: duplicate clip path")
             seen_paths.add(relative)
             rows.append({
                 "client_id": client_id,
