@@ -10,6 +10,8 @@ on:
       - "experiments/train_ctc_student.py"
       - "experiments/run_student_ablation.py"
       - "experiments/prepare_common_voice28.py"
+      - "experiments/competitive_model_registry_2026-12-29.json"
+      - "experiments/test_competitive_model_registry.py"
       - "experiments/run_teacher_inference_manifest.py"
       - "experiments/test_teacher_inference_manifest.py"
       - "sovereign_fast/transcribe.py"
@@ -60,9 +62,12 @@ jobs:
           python -m py_compile experiments/train_ctc_student.py experiments/test_distillation_v1.py
           python -m py_compile experiments/run_student_ablation.py experiments/test_student_ablation.py
           python -m py_compile experiments/prepare_common_voice28.py experiments/test_prepare_common_voice28.py
+          python -m py_compile experiments/test_competitive_model_registry.py
           python -m py_compile experiments/run_teacher_inference_manifest.py experiments/test_teacher_inference_manifest.py
           python -m py_compile sovereign_fast/transcribe.py
           python -m py_compile experiments/export_teacher_reliability.py experiments/test_export_teacher_reliability.py
+      - name: Run competitive model registry tests
+        run: python -m unittest discover -s experiments -p "test_competitive_model_registry.py" -v
       - name: Run split-safe teacher inference tests
         run: python -m unittest discover -s experiments -p "test_teacher_inference_manifest.py" -v
       - name: Run Common Voice 28 manifest preparation tests
