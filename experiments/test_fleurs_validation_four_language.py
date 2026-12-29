@@ -1,6 +1,12 @@
 import hashlib
 import json
 import random
+
+# Import binary extension modules before tests patch sys.modules with fake backends.
+# patch.dict restores its full initial snapshot, so modules first imported inside
+# a patched context would otherwise be removed and reinitialised by later tests.
+import numpy as np
+import torch
 import tempfile
 import unittest
 from pathlib import Path
