@@ -283,7 +283,9 @@ def main() -> None:
     parser.add_argument("--learning-rate", type=float, default=1e-5)
     parser.add_argument("--num-workers", type=int, default=4)
     parser.add_argument("--seed", type=int, default=20261229)
-    parser.add_argument("--freeze-encoder", action="store_true", default=True)
+    parser.add_argument("--freeze-encoder", dest="freeze_encoder", action="store_true")
+    parser.add_argument("--unfreeze-encoder", dest="freeze_encoder", action="store_false")
+    parser.set_defaults(freeze_encoder=True)
     args = parser.parse_args()
 
     if args.execute == args.dry_run:
