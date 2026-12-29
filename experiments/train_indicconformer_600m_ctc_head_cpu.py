@@ -25,6 +25,7 @@ from fleurs14_manifest_contract import (
     DATASET_ID, DATASET_LICENSE, DATASET_REVISION, FLEURS14_CONFIGS,
 )
 from prepare_fleurs14_manifest import _load_exclusion_ledger
+from teacher_complementarity import score
 
 EXPECTED_CHECKPOINT_SHA256 = "5d33cd4c21b5ec60c51e292b9d8af065b67ad1e80135266a0546ec5c60148426"
 LANGUAGES = tuple(sorted(FLEURS14_CONFIGS.values()))
@@ -199,32 +200,84 @@ def forward_ctc(model, row: dict, sample_rate: int, blank_idx: int,
 
 @torch.no_grad()
 def evaluate_dev(model, rows, sample_rate, blank_idx, criterion):
+    """Compute CTC loss and greedy-decoded WER/CER on DEV without logging text."""
     model.ctc_decoder.eval()
-    overall = 0.0
-    n = 0
-    per_language = {lang: {"loss_sum": 0.0, "examples": 0, "skipped_alignments": 0} for lang in LANGUAGES}
+    overall_loss = 0.0
+    scored = 0
+    totals = {"we": 0, "rw": 0, "ce": 0, "rc": 0}
+    per_language = {
+        lang: {"loss_sum": 0.0, "examples": 0, "skipped_alignments": 0,
+               "we": 0, "rw": 0, "ce": 0, "rc": 0}
+        for lang in LANGUAGES
+    }
     for row in rows:
-        loss = forward_ctc(model, row, sample_rate, blank_idx, criterion, trainable=False)
+        waveform = load_audio(row["audio_filepath"], sample_rate)
+        signal = torch.from_numpy(waveform).unsqueeze(0)
+        signal_length = torch.tensor([waveform.size], dtype=torch.long)
+        processed, processed_length = model.preprocessor(
+            input_signal=signal, length=signal_length
+        )
+        encoded, encoded_length = model.encoder(
+            audio_signal=processed, length=processed_length
+        )
+        logits = model.ctc_decoder(
+            encoder_output=encoded, language_ids=[row["lang"]]
+        )
+        if logits.ndim != 3:
+            raise RuntimeError("Unexpected CTC decoder output during DEV evaluation")
+        time_length = min(int(encoded_length[0].item()), int(logits.shape[1]))
+        target_ids = model.tokenizer.text_to_ids(str(row["text"]), row["lang"])
         stat = per_language[row["lang"]]
-        if loss is None:
+        if not target_ids or time_length < len(target_ids):
             stat["skipped_alignments"] += 1
             continue
+        log_probs = torch.log_softmax(
+            logits[:, :time_length, :].float(), dim=-1
+        ).transpose(0, 1).contiguous()
+        loss = criterion(
+            log_probs,
+            torch.tensor(target_ids, dtype=torch.long),
+            torch.tensor([time_length], dtype=torch.long),
+            torch.tensor([len(target_ids)], dtype=torch.long),
+        )
+        if not torch.isfinite(loss):
+            raise FloatingPointError("Non-finite DEV CTC loss")
+        best_texts, _ = model.ctc_decoding.ctc_decoder_predictions_tensor(
+            logits.detach(),
+            torch.tensor([time_length], dtype=torch.long),
+            return_hypotheses=False,
+            lang_ids=[row["lang"]],
+        )
+        if not best_texts or not isinstance(best_texts[0], str):
+            raise RuntimeError("NeMo CTC decoder returned no transcript string")
+        metrics = score(str(row["text"]), best_texts[0])
         value = float(loss.item())
-        overall += value
-        n += 1
+        overall_loss += value
+        scored += 1
         stat["loss_sum"] += value
         stat["examples"] += 1
-    if n == 0:
+        for key in totals:
+            totals[key] += int(metrics[key])
+            stat[key] += int(metrics[key])
+    if scored == 0:
         raise RuntimeError("No DEV samples had a valid CTC alignment")
-    per_language_result = {
-        lang: {
+    per_language_result = {}
+    for lang, item in per_language.items():
+        n = max(1, item["examples"])
+        per_language_result[lang] = {
             "examples": item["examples"],
             "skipped_alignments": item["skipped_alignments"],
-            "mean_ctc_loss": item["loss_sum"] / max(1, item["examples"]),
-        } for lang, item in per_language.items()
+            "mean_ctc_loss": item["loss_sum"] / n,
+            "WER_percent": 100.0 * item["we"] / max(1, item["rw"]),
+            "CER_percent": 100.0 * item["ce"] / max(1, item["rc"]),
+        }
+    return {
+        "examples_scored": scored,
+        "mean_ctc_loss": overall_loss / scored,
+        "micro_WER_percent": 100.0 * totals["we"] / max(1, totals["rw"]),
+        "micro_CER_percent": 100.0 * totals["ce"] / max(1, totals["rc"]),
+        "per_language": per_language_result,
     }
-    return {"examples_scored": n, "mean_ctc_loss": overall / n, "per_language": per_language_result}
-
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -238,8 +291,8 @@ def main():
     parser.add_argument("--learning-rate", type=float, default=1e-5)
     parser.add_argument("--seed", type=int, default=20261229)
     args = parser.parse_args()
-    if not 1 <= args.steps <= 500 or not 1e-7 <= args.learning_rate <= 1e-3:
-        raise ValueError("steps must be 1..500 and learning rate 1e-7..1e-3")
+    if not 1 <= args.steps <= 1000 or not 1e-7 <= args.learning_rate <= 1e-3:
+        raise ValueError("steps must be 1..1000 and learning rate 1e-7..1e-3")
 
     checkpoint = args.checkpoint.resolve()
     checkpoint_sha = sha256_file(checkpoint)
