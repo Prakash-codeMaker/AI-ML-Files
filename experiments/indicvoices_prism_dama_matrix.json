@@ -128,6 +128,7 @@
     "relative_tolerance": 0.05,
     "applies_to": [
       "lora_uniform",
+      "sumra_paper_method",
       "dama_paper_method",
       "prism_original"
     ],
@@ -151,6 +152,21 @@
       "method": "uniform_lora",
       "status": "implementation_required",
       "trainable_parameter_budget": "matched_1_percent_target"
+    },
+    {
+      "id": "sumra_paper_method",
+      "method": "paper-aligned SumRA basis control",
+      "status": "component_available_synthetic_only_not_integrated",
+      "trainable_parameter_budget": "matched_1_percent_target",
+      "required_components": [
+        "exact SVD of selected frozen backbone matrices",
+        "block, interleave or greedy partition of all singular directions",
+        "A_i = sum_j sqrt(sigma_j) v_j with disjoint component sets",
+        "frozen A basis and zero-initialized trainable B",
+        "adapter initialization equivalence and trainable-parameter accounting"
+      ],
+      "source": "ICLR 2026 SumRA paper; separately implemented in sovereign_speech_lab/sumra_basis.py",
+      "note": "Standalone SumRA control only; not the complete historical SOVEREIGN PRISM algorithm. Current synthetic tests do not establish OmniASR layer compatibility or ASR gains."
     },
     {
       "id": "dama_paper_method",
