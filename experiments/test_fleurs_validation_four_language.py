@@ -403,53 +403,60 @@ class FleursValidationBenchmarkTests(unittest.TestCase):
     def test_gemini_transcribe_uses_verbatim_mode_and_indic_language_hint(self):
         class FakeSoundFile:
             @staticmethod
-            def write(buffer, audio, samplerate, format, subtype):
+            def write(path, audio, samplerate, format, subtype):
                 if samplerate != 16000 or format != "WAV" or subtype != "PCM_16":
                     raise AssertionError("unexpected WAV encoding")
-                buffer.write(b"fake-wav-bytes")
+                with open(path, "wb") as handle:
+                    handle.write(b"fake-wav-bytes")
 
-        class FakeAudioConfig:
-            def __init__(self, **kwargs):
-                self.kwargs = kwargs
+        class FakeFiles:
+            def __init__(self):
+                self.uploaded_path = None
+                self.deleted_name = None
 
-        class FakeGenerateConfig:
-            def __init__(self, **kwargs):
-                self.kwargs = kwargs
+            def upload(self, file):
+                self.uploaded_path = file
+                if not Path(file).exists():
+                    raise AssertionError("WAV file must exist during upload")
+                return SimpleNamespace(
+                    uri="https://example.invalid/audio.wav",
+                    mime_type="audio/wav",
+                    name="files/fleurs-audio",
+                )
 
-        class FakePart:
-            @staticmethod
-            def from_bytes(data, mime_type):
-                return {"data": data, "mime_type": mime_type}
+            def delete(self, name):
+                self.deleted_name = name
 
-        class FakeTypes:
-            AudioTranscriptionConfig = FakeAudioConfig
-            GenerateContentConfig = FakeGenerateConfig
-            Part = FakePart
-
-        class FakeModels:
+        class FakeInteractions:
             def __init__(self):
                 self.args = None
 
-            def generate_content(self, **kwargs):
+            def create(self, **kwargs):
                 self.args = kwargs
-                return SimpleNamespace(text="অসমীয়া বাক্য")
+                return SimpleNamespace(output_text="অসমীয়া বাক্য")
 
-        client = SimpleNamespace(models=FakeModels())
+        client = SimpleNamespace(files=FakeFiles(), interactions=FakeInteractions())
         with patch.dict("sys.modules", {"soundfile": FakeSoundFile}):
             hypothesis, elapsed = bench._transcribe_gemini(
-                (client, FakeTypes), [0.0] * 16000, "assamese"
+                client, [0.0] * 16000, "assamese"
             )
         self.assertEqual(hypothesis, "অসমীয়া বাক্য")
         self.assertGreaterEqual(elapsed, 0.0)
-        self.assertEqual(client.models.args["model"], "gemini-transcribe-1")
-        config = client.models.args["config"]
-        transcription = config.kwargs["audio_transcription_config"]
-        self.assertEqual(transcription.kwargs, {
-            "mode": "VERBATIM",
+        self.assertEqual(client.files.deleted_name, "files/fleurs-audio")
+        args = client.interactions.args
+        self.assertEqual(args["model"], "gemini-transcribe-1")
+        self.assertFalse(args["store"])
+        self.assertFalse(args["background"])
+        self.assertEqual(args["input"], [{
+            "type": "audio",
+            "uri": "https://example.invalid/audio.wav",
+            "mime_type": "audio/wav",
+        }])
+        config = args["generation_config"]["transcription_config"]
+        self.assertEqual(config, {
             "language_codes": ["as-IN"],
+            "mode": {"type": "verbatim"},
         })
-        self.assertEqual(client.models.args["contents"][0]["mime_type"], "audio/wav")
-        self.assertEqual(client.models.args["contents"][0]["data"], b"fake-wav-bytes")
 
 
 if __name__ == "__main__":
