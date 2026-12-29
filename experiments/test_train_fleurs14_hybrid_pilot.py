@@ -1,3 +1,4 @@
+import hashlib
 import json
 import tempfile
 import unittest
@@ -48,6 +49,53 @@ class Fleurs14TrainingPreflightTests(unittest.TestCase):
             train, dev = self._dirs(Path(tmp), same_hash=True)
             with self.assertRaisesRegex(ValueError, "Audio leakage"):
                 validate_pilot_manifests(train, dev, require_audio=False)
+
+    def test_recomputes_audio_hash_and_rejects_paths_outside_root(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            train, dev = self._dirs(base)
+            audio_root = base / "audio"
+            for split, manifest_dir in (("train", train), ("validation", dev)):
+                for manifest_path in manifest_dir.glob("*.jsonl"):
+                    row = json.loads(manifest_path.read_text(encoding="utf-8"))
+                    audio_path = audio_root / split / f"{row['lang']}.wav"
+                    audio_path.parent.mkdir(parents=True, exist_ok=True)
+                    payload = f"{split}-{row['lang']}".encode("utf-8")
+                    audio_path.write_bytes(payload)
+                    row["audio_filepath"] = str(audio_path)
+                    row["audio_sha256"] = hashlib.sha256(payload).hexdigest()
+                    manifest_path.write_text(json.dumps(row) + "\\n", encoding="utf-8")
+
+            report = validate_pilot_manifests(
+                train, dev, require_audio=True, audio_root=audio_root
+            )
+            self.assertEqual(report["train_examples"], 14)
+            self.assertEqual(report["validation_examples"], 14)
+
+            first = train / "as.jsonl"
+            row = json.loads(first.read_text(encoding="utf-8"))
+            row["audio_sha256"] = "0" * 64
+            first.write_text(json.dumps(row) + "\\n", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "Audio SHA-256 mismatch"):
+                validate_pilot_manifests(
+                    train, dev, require_audio=True, audio_root=audio_root
+                )
+
+    def test_rejects_audio_outside_staged_root(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            train, dev = self._dirs(base)
+            outside = base / "outside.wav"
+            outside.write_bytes(b"payload")
+            first = train / "as.jsonl"
+            row = json.loads(first.read_text(encoding="utf-8"))
+            row["audio_filepath"] = str(outside)
+            row["audio_sha256"] = hashlib.sha256(b"payload").hexdigest()
+            first.write_text(json.dumps(row) + "\\n", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "Audio path escapes staged audio root"):
+                validate_pilot_manifests(
+                    train, dev, require_audio=True, audio_root=base / "audio"
+                )
 
     def test_rejects_wrong_source_split_and_missing_language(self):
         with tempfile.TemporaryDirectory() as tmp:
