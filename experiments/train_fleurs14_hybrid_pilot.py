@@ -100,6 +100,18 @@ def read_language_manifests(
                     "source_file": row.get("source_audio_sha256"),
                     "source_waveform": row.get("source_waveform_sha256"),
                 }
+                source_hash_kind = row.get("source_audio_hash_kind")
+                if source_hash_kind not in {"source_file_bytes", "normalized_16khz_waveform"}:
+                    raise ValueError(
+                        f"Missing or unsupported source-audio hash provenance in {path}:{line_number}"
+                    )
+                if (
+                    source_hash_kind == "normalized_16khz_waveform"
+                    and row_hashes["source_file"] != row_hashes["source_waveform"]
+                ):
+                    raise ValueError(
+                        f"Normalized-waveform fallback hash must match source_waveform SHA-256 in {path}:{line_number}"
+                    )
                 for representation, digest in row_hashes.items():
                     if not isinstance(digest, str) or not SHA_RE.fullmatch(digest):
                         raise ValueError(
