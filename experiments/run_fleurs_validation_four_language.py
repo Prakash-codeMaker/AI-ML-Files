@@ -524,8 +524,10 @@ def _transcribe_vakya(model, audio, language: str):
     return str(hypothesis), time.perf_counter() - started
 
 
-def _load_indicconformer_int8(offline: bool):
-    """Load the pinned public INT8 IndicConformer export with CPU-only execution."""
+def _load_indicconformer_int8(offline: bool, threads: int = 1):
+    """Load the pinned public INT8 IndicConformer export with fixed CPU-only ONNX threads."""
+    if not 1 <= int(threads) <= 64:
+        raise ValueError("IndicConformer ONNX threads must be between 1 and 64")
     import torch
     if torch.cuda.is_available():
         raise RuntimeError("IndicConformer CPU pilot must run with CUDA unavailable")
@@ -551,7 +553,10 @@ def _load_indicconformer_int8(offline: bool):
         raise FileNotFoundError(
             f"Pinned IndicConformer checkpoint is incomplete; missing assets: {missing}"
         )
-    model = IndicASRModel(IndicASRConfig(ts_folder=str(model_dir)))
+    model = IndicASRModel(IndicASRConfig(
+        ts_folder=str(model_dir),
+        onnx_intra_op_threads=int(threads),
+    ))
     model.eval()
     if str(model.d) != "cpu":
         raise RuntimeError(f"Expected CPU-only IndicConformer model, got {model.d}")
@@ -706,7 +711,7 @@ def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, 
                 elif name == "vakya_hima_asr":
                     model_pack = _load_vakya(offline)
                 elif name in {"indicconformer_int8_ctc", "indicconformer_int8_rnnt"}:
-                    model_pack = _load_indicconformer_int8(offline)
+                    model_pack = _load_indicconformer_int8(offline, threads)
                 elif name == "sravaani15_gguf_q8":
                     model_pack = _load_sravaani15_gguf(offline, threads)
                 else:
