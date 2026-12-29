@@ -91,6 +91,22 @@ Run an explicit Assamese or Odia transcription:
 
 Use `--offline` after the requested language's ONNX and vocabulary files have been cached. This mode is experimental and is excluded from default routing until its matched WER, memory, cold-start and CPU-latency results are available. See the model registry entry `indicconformer-120m-ctc-onnx-per-language`.
 
+## Per-language IndicConformer-120M CTC ONNX CPU candidate
+
+SOVEREIGN now has an experimental option for a smaller per-language IndicConformer CTC model. It supports 12 Indic languages, including Assamese, Bengali, Hindi and Odia. The implementation uses the public model revision `16f1697d0631c9bb88e371fca24577efe0aa8617`, loads one language's ONNX model (~470–493 MB) and vocabulary lazily, releases the previous session on language changes, and forces CPUExecutionProvider. The export is float32 and licensed CC BY 4.0; preserve AI4Bharat attribution.
+
+Install:
+
+    python -m pip install -r sovereign_fast/requirements-base.txt
+    python -m pip install -r sovereign_fast/requirements-indicconformer-120m.txt
+
+Transcribe:
+
+    python sovereign_fast/transcribe.py recording.wav --language Assamese --mode indicconformer-120m
+    python sovereign_fast/transcribe.py recording.wav --language Odia --mode indicconformer-120m
+
+This remains an explicit research mode. The normal `--mode fast` route is unchanged. Accuracy, peak RSS, cold-start and real CPU speed versus the 600M CTC/RNNT alternatives are still awaiting the matched benchmark.
+
 ## Known limits
 
 - SraVaani's public ONNX conversion auto-detects language but is only used for the eight languages listed above. It can be substantially faster than Pravega beam+LM on the tested runner, but with a large CER/WER penalty.
