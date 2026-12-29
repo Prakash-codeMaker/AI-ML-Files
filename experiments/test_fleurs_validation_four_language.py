@@ -403,14 +403,61 @@ class FleursValidationBenchmarkTests(unittest.TestCase):
                         sample_count=1, seed=1,
                     )
 
-    def test_gemini_api_requires_project_after_explicit_opt_in(self):
+    def test_gemini_api_requires_auth_after_explicit_opt_in(self):
         with tempfile.TemporaryDirectory() as tmp:
             with patch.dict("os.environ", {}, clear=True):
-                with self.assertRaisesRegex(ValueError, "GOOGLE_CLOUD_PROJECT"):
+                with self.assertRaisesRegex(ValueError, "GOOGLE_API_KEY"):
                     bench.run_benchmark(
                         {}, {}, Path(tmp) / "out", ["gemini_35_transcribe"],
                         sample_count=1, seed=1, allow_gemini_api=True,
                     )
+
+    def test_gemini_loader_accepts_google_api_key_without_project(self):
+        class FakeGenAI:
+            called = None
+
+            @classmethod
+            def Client(cls, **kwargs):
+                cls.called = kwargs
+                return "fake-client"
+
+        fake_google = SimpleNamespace(genai=FakeGenAI)
+        with patch.dict("sys.modules", {"google": fake_google, "google.genai": FakeGenAI}):
+            with patch.dict("os.environ", {
+                "GOOGLE_API_KEY": "fake-google-api-key",
+            }, clear=True):
+                client = bench._load_gemini()
+
+        self.assertEqual(client, "fake-client")
+        self.assertEqual(FakeGenAI.called, {
+            "enterprise": True,
+            "api_key": "fake-google-api-key",
+        })
+
+    def test_gemini_loader_accepts_adc_project_without_api_key(self):
+        class FakeGenAI:
+            called = None
+
+            @classmethod
+            def Client(cls, **kwargs):
+                cls.called = kwargs
+                return "fake-client"
+
+        fake_google = SimpleNamespace(genai=FakeGenAI)
+        with patch.dict("sys.modules", {"google": fake_google, "google.genai": FakeGenAI}):
+            with patch.dict("os.environ", {
+                "GOOGLE_CLOUD_PROJECT": "sovereign-test-project",
+                "GOOGLE_CLOUD_LOCATION": "global",
+            }, clear=True):
+                client = bench._load_gemini()
+
+        self.assertEqual(client, "fake-client")
+        self.assertEqual(FakeGenAI.called, {
+            "enterprise": True,
+            "project": "sovereign-test-project",
+            "location": "global",
+        })
+
 
     def test_gemini_35_sync_transcription_uses_verbatim_and_language_hint(self):
         class FakeSoundFile:
