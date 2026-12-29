@@ -24,10 +24,22 @@ SraVaani 1.5 is an approximately 458M-parameter MIT model with CPU/mobile deploy
 
 **Do not conflate the official checkpoint with the third-party INT8 conversion tested in this pilot.** Our 30-clip FLEURS validation screen of the third-party Sherpa conversion scored 23.83% Bengali and 16.88% Hindi WER versus Pravega's 21.50% and 15.93%. That is a small validation comparison of a different artifact/split, not a refutation of the publisher's official results. A separate 100-clip-per-language matched CPU replication is now running as GitHub Actions [run 1](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52519216815); it compares Pravega beam+LM and the same third-party INT8 conversion on identical audio. Official SraVaani model weights remain a separate follow-up candidate.
 
+## Four-language INT8 CPU challenger — IndicConformer-600M
+
+A public INT8 ONNX export of IndicConformer-600M was evaluated on the same 120 FLEURS validation clips as Pravega (30 each Assamese/Bengali/Hindi/Odia). The encoder is dynamic INT8; decoder heads remain FP32. Results:
+
+| Model/head | Four-language macro WER | Macro CER | Mean RTF | p50 latency |
+|---|---:|---:|---:|---:|
+| Pravega beam+LM | 20.75% | 6.81% | 0.232 | 2.66 s |
+| IndicConformer CTC | 19.53% | 6.78% | 0.081 | 0.93 s |
+| IndicConformer RNNT | 18.54% | 6.87% | 0.121 | 1.37 s |
+
+The CTC and RNNT point estimates improve macro WER by 1.22 pp and 2.21 pp respectively, but paired sentence-group bootstrap intervals both cross zero: [-0.99, +3.16] pp and [-0.25, +4.33] pp. CTC is the fastest and slightly lowers CER, but it regresses on Odia; RNNT is a better Odia point estimate with slightly higher macro CER. These are promising CPU candidates, not proven winners. Full details: [IndicConformer INT8 CPU benchmark](docs/SOVEREIGN_INDICCONFORMER_INT8_CPU_RESULTS_2026-12-29.md).
+
 ## Important limits
 This is a development validation experiment, not a final leaderboard. FLEURS test remains untouched. Pravega's model card states its beam-LM fusion weights were tuned on the FLEURS validation set; therefore beam+LM results on this split are development evidence, not an independent final estimate. A frozen evaluation on untouched test data is still required.
 Bootstrap intervals resample speaker clusters within language when the pinned data supplies speaker IDs, and otherwise resample clips. Router cross-validation holds speakers out between folds when IDs are available, with an explicit clip-level fallback otherwise.
-Pravega is language-conditioned; SraVaani performs automatic language detection and supports eight languages in this public INT8 conversion. Use Pravega greedy for heavily code-mixed speech because its monolingual language models can hurt code-mixed transcription. The coverage difference is disclosed. Do not claim superiority over Sarvam or Gemini based on this experiment.
+Pravega is language-conditioned; SraVaani performs automatic language detection and supports eight languages in this public INT8 conversion. Official SraVaani 1.5 publisher results report 20.1% average WER across 18 Indic languages versus 35.7% for Gemini 3.5 on nine shared test sets, but those are not SOVEREIGN-reproduced results and the official weights remain gated. Use Pravega greedy for heavily code-mixed speech until a matched code-switch benchmark supports another choice. Do not claim superiority over Sarvam or Gemini based solely on this pilot.
 
 ## Attributions and licences
 - FLEURS: CC-BY-4.0.
