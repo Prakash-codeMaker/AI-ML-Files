@@ -1,0 +1,55 @@
+name: SOVEREIGN real-weight SumRA versus LoRA smoke test
+
+on:
+  push:
+    branches:
+      - sovereign-indicvoices-speaker-disjoint-prism-dama-2026-12-29
+    paths:
+      - "scripts/omniasr_real_weight_adapter_smoke.py"
+      - "sovereign_speech_lab/sumra_basis.py"
+      - "sovereign_speech_lab/lora_basis.py"
+      - ".github/workflows/sovereign-omniasr-real-weight-adapters.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  real-weight-adapter-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      HF_HOME: ${{ github.workspace }}/.hf-home
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      HF_HUB_DISABLE_IMPLICIT_TOKEN: "1"
+      OMP_NUM_THREADS: "4"
+      MKL_NUM_THREADS: "4"
+      OPENBLAS_NUM_THREADS: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+      - name: Install CPU-only model dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.16.0
+          python -m pip install transformers==5.27.1
+      - name: Verify CPU-only and test SumRA/LoRA on a real checkpoint projection
+        run: |
+          python - <<'PY'
+          import torch, transformers
+          assert not torch.cuda.is_available(), "This workflow must remain CPU-only."
+          print("torch:", torch.__version__)
+          print("transformers:", transformers.__version__)
+          print("cuda_available:", torch.cuda.is_available())
+          PY
+          python -m py_compile scripts/omniasr_real_weight_adapter_smoke.py
+          python scripts/omniasr_real_weight_adapter_smoke.py
+      - name: Upload report (no model weights or audio)
+        uses: actions/upload-artifact@v4
+        with:
+          name: sovereign-omniasr-real-weight-adapter-smoke
+          path: reports/omniasr_real_weight_adapter_smoke.json
+          if-no-files-found: error
+          retention-days: 7
