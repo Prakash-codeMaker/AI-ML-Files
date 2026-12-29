@@ -50,6 +50,27 @@ The CLI reads WAV/FLAC, converts stereo to mono, resamples to 16 kHz, reports pr
 
 Use --offline after the models have been cached. Use --threads 2 or --threads 4 to tune CPU use for the target machine.
 
+## Explicit IndicConformer CPU modes (four measured languages)
+
+An optional public INT8 ONNX export of IndicConformer-600M can be selected explicitly for Assamese, Bengali, Hindi and Odia. Its encoder is dynamic INT8; its CTC/RNNT decoder heads are FP32. The runtime pins the model revision, verifies required per-language assets, selects only ONNX Runtime CPUExecutionProvider, and forces the TorchScript preprocessor to CPU.
+
+Install the optional dependencies after the base CPU CLI dependencies:
+
+    python -m pip install -r sovereign_fast/requirements-base.txt
+    python -m pip install -r sovereign_fast/requirements-indicconformer.txt
+
+Run a file with the CTC head (fastest observed head):
+
+    python sovereign_fast/transcribe.py recording.wav --language Assamese --mode indicconformer-ctc
+
+Run with the RNNT head (better Odia point estimate in the current pilot):
+
+    python sovereign_fast/transcribe.py recording.wav --language Odia --mode indicconformer-rnnt
+
+Both modes support only Assamese, Bengali, Hindi and Odia. They are explicit experiments; \`--mode fast\` and all existing default routing are unchanged. Use \`--offline\` after the pinned assets have been downloaded and cached.
+
+On the 120-clip FLEURS validation CPU screen, the CTC head achieved 19.53% macro WER / 6.78% macro CER at mean RTF 0.081 and p50 latency 0.93 s. The RNNT head achieved 18.54% macro WER / 6.87% macro CER at mean RTF 0.121 and p50 latency 1.37 s. Pravega beam+LM scored 20.75% macro WER / 6.81% macro CER at mean RTF 0.232 and p50 latency 2.66 s. Both paired macro-WER confidence intervals crossed zero, so these are promising CPU Pareto candidates, not statistically decisive accuracy wins. See [full benchmark evidence](../docs/SOVEREIGN_INDICCONFORMER_INT8_CPU_RESULTS_2026-12-29.md).
+
 ## Known limits
 
 - SraVaani's public ONNX conversion auto-detects language but is only used for the eight languages listed above. It can be substantially faster than Pravega beam+LM on the tested runner, but with a large CER/WER penalty.
