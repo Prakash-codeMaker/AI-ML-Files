@@ -685,6 +685,7 @@ def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, 
 
     scored = {model: [] for model in models}
     model_load_seconds = defaultdict(dict)
+    model_language_file_bytes = {}
     prediction_path = output_dir / "prediction_metrics.jsonl"
     handle = prediction_path.open("w", encoding="utf-8")
     try:
@@ -751,6 +752,7 @@ def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, 
                             "latency_seconds": elapsed, "audio_seconds": item["audio_seconds"],
                         }) + "\n")
                 if name == "indicconformer_120m_ctc":
+                    model_language_file_bytes[name] = dict(model_pack.model_file_bytes)
                     model_pack.close()
                 del model_pack
                 continue
@@ -893,6 +895,7 @@ def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, 
             } if "indicconformer_120m_ctc" in models else None,
         },
         "model_load_seconds": dict(model_load_seconds),
+        "model_language_file_bytes": model_language_file_bytes,
         "paired_sentence_group_bootstrap": bootstrap,
         "test_accessed": False,
         "speaker_disjoint": False,
