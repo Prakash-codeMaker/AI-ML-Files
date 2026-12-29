@@ -150,13 +150,13 @@
     {
       "id": "lora_uniform",
       "method": "uniform_lora",
-      "status": "real_weight_block0_six_projection_smoke_passed_full_model_injection_pending",
+      "status": "full_model_uniform_injection_verified_training_pending",
       "trainable_parameter_budget": "matched_1_percent_target"
     },
     {
       "id": "sumra_paper_method",
       "method": "paper-aligned SumRA basis control",
-      "status": "real_weight_block0_six_projection_smoke_passed_full_model_injection_pending",
+      "status": "full_model_uniform_injection_verified_training_pending",
       "trainable_parameter_budget": "matched_1_percent_target",
       "required_components": [
         "exact SVD of selected frozen backbone matrices",
@@ -171,7 +171,7 @@
     {
       "id": "dama_inspired_omniasr",
       "method": "DAMA-inspired U-shaped adaptation on the OmniASR CTC backbone",
-      "status": "rank_schedule_and_injection_utility_added_full_model_injection_pending",
+      "status": "uniform_full_model_injection_passed_u_schedule_full_model_injection_pending",
       "trainable_parameter_budget": "matched_approximately_1_percent_target",
       "required_components": [
         "24-block U-shaped rank schedule: SumRA 16 / LoRA 8 on outer 19 blocks",
@@ -284,7 +284,7 @@
     "caution": "Do not assume the companion harness completely specifies the original SVD-summed PRISM kernel. Restore original source or obtain its complete versioned mathematical spec before claiming implementation fidelity."
   },
   "omniasr_adapter_plan": {
-    "status": "module_inventory_and_matched_budget_verified_real_block0_sumra_lora_smoke_passed_full_model_injection_pending",
+    "status": "uniform_full_model_injection_verified_dama_inspired_u_full_model_injection_pending",
     "model_id": "hf-audio/omniasr-ctc-300m-v2",
     "model_revision": "fb9c4942543c9f3dbfa09df7d448618dd47cd1b5",
     "loaded_parameter_count": 325982768,
@@ -397,6 +397,54 @@
       "full_model_injection_verified": false,
       "training_performed": false,
       "note": "For the two rectangular FFN projections, SumRA and LoRA do not match individually; their paired up/down projection count matches exactly. Attention projection counts match individually."
+    },
+    "uniform_full_model_injection": {
+      "status": "PASS",
+      "run_url": "https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52456122639",
+      "artifact_id": 18117687748,
+      "schedule": "uniform_matched",
+      "selected_layers": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23
+      ],
+      "target_modules_per_method": 132,
+      "sumra_rank": 16,
+      "lora_rank": 8,
+      "sumra_trainable_parameters": 3244032,
+      "lora_trainable_parameters": 3244032,
+      "percentage_of_full_model": 0.9951544432557244,
+      "sumra_injection_seconds": 47.45751501500001,
+      "lora_injection_seconds": 0.017073279000015873,
+      "max_abs_full_model_logit_difference_sumra": 0,
+      "max_abs_full_model_logit_difference_lora": 0,
+      "ctc_head_frozen": true,
+      "subsampling_projection_frozen": true,
+      "all_non_adapter_parameters_frozen": true,
+      "unexpected_trainable_parameters": [],
+      "synthetic_forward_fixture_only": true,
+      "training_performed": false,
+      "real_audio_loaded": false,
+      "note": "Full-model insertion and zero-init equivalence verified for the uniform controls. The DAMA-inspired U schedule has separate matched counts and is awaiting its own full-model injection check."
     }
   },
   "secondary_read_speech_baseline": {
