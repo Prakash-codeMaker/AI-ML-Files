@@ -10,6 +10,8 @@ from __future__ import annotations
 import io
 import json
 import math
+import hashlib
+import re
 import os
 import random
 import statistics
@@ -145,11 +147,16 @@ def run_sumra_component_selfcheck(torch) -> dict[str, Any]:
 
 
 def inspect_linear_targets(model, torch) -> dict[str, Any]:
-    """Inventory actual checkpoint linear modules; no modules are modified."""
+    """Inventory exact checkpoint linears and calculate matched adapter budgets."""
     ranks = (2, 4, 8, 16, 32, 64, 128)
     inventory = []
     trainable_B_budget = {str(rank): 0 for rank in ranks}
     total_linear_parameters = 0
+    layer_indices = set()
+    layer_module_counts: dict[str, int] = {}
+    encoder_sumra_budget = {str(rank): 0 for rank in ranks}
+    encoder_lora_budget = {str(rank): 0 for rank in ranks}
+    per_layer: dict[int, list[dict[str, int]]] = {}
     for name, module in model.named_modules():
         if not isinstance(module, torch.nn.Linear):
             continue
@@ -164,6 +171,18 @@ def inspect_linear_targets(model, torch) -> dict[str, Any]:
             rank for rank in ranks
             if rank <= svd_components and svd_components % rank == 0
         ]
+        layer_match = re.search(r"\\.layers\\.(\\d+)\\.", name)
+        layer_index = int(layer_match.group(1)) if layer_match else None
+        if layer_index is not None:
+            layer_indices.add(layer_index)
+            layer_module_counts[str(layer_index)] = layer_module_counts.get(str(layer_index), 0) + 1
+            per_layer.setdefault(layer_index, []).append({
+                "in_features": in_features,
+                "out_features": out_features,
+            })
+            for rank in compatible_ranks:
+                encoder_sumra_budget[str(rank)] += out_features * rank
+                encoder_lora_budget[str(rank)] += (in_features + out_features) * rank
         for rank in compatible_ranks:
             # SumRA B is the trainable factor of shape (out_features, rank).
             trainable_B_budget[str(rank)] += out_features * rank
@@ -188,17 +207,90 @@ def inspect_linear_targets(model, torch) -> dict[str, Any]:
     depth_fields = {
         key: config[key] for key in depth_keys if key in config
     }
+    ordered_layers = sorted(layer_indices)
+    if ordered_layers and ordered_layers != list(range(ordered_layers[0], ordered_layers[-1] + 1)):
+        raise RuntimeError("OmniASR layer indices are not contiguous")
+    if len(ordered_layers) != 24 or any(layer_module_counts.get(str(i)) != 6 for i in ordered_layers):
+        raise RuntimeError(
+            "Expected the audited OmniASR CTC backbone to expose 24 layers with six linear "
+            "modules each; found a different layout that needs a new adapter budget."
+        )
+
+    # Paper-inspired, matched parameter budgets over transformer-block linears only.
+    # CTC output head and subsampling projection stay frozen in these first controls.
+    middle = set(range(9, 14))
+    edge_layers = set(ordered_layers) - middle
+    uniform_layers = set(ordered_layers) - {11, 12}
+
+    def sumra_budget(layer_set, rank_by_layer):
+        return sum(
+            module["out_features"] * rank_by_layer(layer_index)
+            for layer_index in layer_set
+            for module in per_layer[layer_index]
+        )
+
+    def lora_budget(layer_set, rank_by_layer):
+        return sum(
+            (module["in_features"] + module["out_features"]) * rank_by_layer(layer_index)
+            for layer_index in layer_set
+            for module in per_layer[layer_index]
+        )
+
+    uniform_sumra_rank16 = sumra_budget(uniform_layers, lambda _: 16)
+    uniform_lora_rank8 = lora_budget(uniform_layers, lambda _: 8)
+    u_sumra = sumra_budget(
+        set(ordered_layers), lambda layer: 8 if layer in middle else 16
+    )
+    u_lora = lora_budget(
+        set(ordered_layers), lambda layer: 4 if layer in middle else 8
+    )
+    if uniform_sumra_rank16 != uniform_lora_rank8 or u_sumra != u_lora:
+        raise RuntimeError("Matched SumRA/LoRA parameter-budget calculation diverged")
+
+    all_parameters = sum(int(p.numel()) for p in model.parameters())
+    matched_budget = {
+        "scope": "24 transformer blocks only; excludes CTC head and subsampling projection",
+        "model_parameter_count": all_parameters,
+        "uniform_control": {
+            "selected_layers": sorted(uniform_layers),
+            "sumra_rank": 16,
+            "lora_rank": 8,
+            "sumra_trainable_B_parameters": uniform_sumra_rank16,
+            "lora_trainable_A_plus_B_parameters": uniform_lora_rank8,
+            "budget_percent_of_full_model": uniform_sumra_rank16 / all_parameters * 100,
+        },
+        "dama_inspired_u_schedule": {
+            "high_capacity_layers": sorted(edge_layers),
+            "high_capacity_sumra_rank": 16,
+            "high_capacity_lora_rank": 8,
+            "middle_low_capacity_layers": sorted(middle),
+            "middle_sumra_rank": 8,
+            "middle_lora_rank": 4,
+            "sumra_trainable_B_parameters": u_sumra,
+            "lora_trainable_A_plus_B_parameters": u_lora,
+            "budget_percent_of_full_model": u_sumra / all_parameters * 100,
+            "label": "DAMA-inspired OmniASR schedule, not a paper-faithful DAMA reproduction",
+        },
+        "matched_exactly": True,
+    }
+
     return {
         "model_class": model.__class__.__name__,
         "model_type": getattr(model.config, "model_type", None),
-        "depth_fields": depth_fields,
+        "depth_fields_from_config": depth_fields,
+        "inferred_transformer_layer_count_from_module_names": len(ordered_layers),
+        "transformer_layer_indices": ordered_layers,
+        "linear_modules_per_transformer_layer": layer_module_counts,
         "linear_module_count": len(inventory),
         "total_linear_parameters": total_linear_parameters,
         "candidate_ranks": list(ranks),
         "sumra_trainable_B_parameters_if_applied_to_every_linear": trainable_B_budget,
+        "encoder_layer_sumra_B_parameters_if_uniform_rank": encoder_sumra_budget,
+        "encoder_layer_lora_A_plus_B_parameters_if_uniform_rank": encoder_lora_budget,
+        "matched_parameter_budget_designs": matched_budget,
         "linear_modules": inventory,
         "note": (
-            "Inventory only. No SumRA modules were inserted into OmniASR, "
+            "Inventory only. No SumRA/LoRA modules were inserted into OmniASR, "
             "no SVD was computed for its weight tensors, and no model parameters changed."
         ),
     }
@@ -222,7 +314,7 @@ def audio_to_array(audio: dict[str, Any], soundfile):
     return array
 
 
-def deterministic_reservoir(dataset, count: int, seed: int) -> list[dict[str, Any]]:
+def deterministic_reservoir(dataset, count: int, seed: int) -> tuple[list[dict[str, Any]], int]:
     rng = random.Random(seed)
     reservoir: list[dict[str, Any]] = []
     seen = 0
@@ -241,7 +333,31 @@ def deterministic_reservoir(dataset, count: int, seed: int) -> list[dict[str, An
     if len(reservoir) < count:
         raise ValueError(f"Expected {count} TEST rows; found {seen}")
     reservoir.sort(key=lambda row: int(row["id"]))
-    return reservoir
+    return reservoir, seen
+
+
+def source_audio_fingerprints(row: dict[str, Any]) -> tuple[str, str | None]:
+    """Hash the exact public audio bytes and a path token, without storing the path."""
+    audio = row.get("audio")
+    if not isinstance(audio, dict):
+        raise ValueError("FLEURS row audio field is not a dictionary")
+    raw = audio.get("bytes")
+    source_path = row.get("path") or audio.get("path")
+    if raw is not None:
+        audio_hash = hashlib.sha256(bytes(raw)).hexdigest()
+    elif source_path:
+        digest = hashlib.sha256()
+        with Path(str(source_path)).open("rb") as handle:
+            for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+                digest.update(chunk)
+        audio_hash = digest.hexdigest()
+    else:
+        raise ValueError("Cannot fingerprint FLEURS source audio: neither bytes nor path exists")
+    path_hash = (
+        hashlib.sha256(str(source_path).encode("utf-8")).hexdigest()
+        if source_path else None
+    )
+    return audio_hash, path_hash
 
 
 def main() -> int:
@@ -275,7 +391,8 @@ def main() -> int:
 
     # Load and deterministically sample each official TEST configuration.
     all_samples: list[tuple[str, str, dict[str, Any]]] = []
-    publisher_counts: dict[str, int] = {}
+    publisher_sample_counts: dict[str, int] = {}
+    publisher_test_row_counts: dict[str, int] = {}
     for language_index, (config, language_info) in enumerate(LANGUAGES.items()):
         print(f"Loading FLEURS {language_info['name']} TEST stream...", flush=True)
         dataset = load_dataset(
@@ -287,8 +404,11 @@ def main() -> int:
         )
         dataset = dataset.cast_column("audio", Audio(decode=False))
         seed = SAMPLE_SEED + language_index * 1009
-        samples = deterministic_reservoir(dataset, SAMPLE_COUNT_PER_LANGUAGE, seed)
-        publisher_counts[config] = len(samples)
+        samples, publisher_rows_seen = deterministic_reservoir(
+            dataset, SAMPLE_COUNT_PER_LANGUAGE, seed
+        )
+        publisher_sample_counts[config] = len(samples)
+        publisher_test_row_counts[config] = publisher_rows_seen
         all_samples.extend((config, language_info["name"], row) for row in samples)
         print(
             f"Selected {len(samples)} deterministic {language_info['name']} TEST recordings.",
@@ -327,8 +447,24 @@ def main() -> int:
         for config in LANGUAGES
     }
     audio_seconds_by_language = {config: 0.0 for config in LANGUAGES}
+    seen_audio_hashes: set[str] = set()
+    seen_path_hashes: set[str] = set()
 
     for index, (config, language_name, row) in enumerate(all_samples, 1):
+        source_audio_sha256, source_path_sha256 = source_audio_fingerprints(row)
+        if source_audio_sha256 in seen_audio_hashes:
+            raise RuntimeError(
+                f"Duplicate source audio content in selected FLEURS sample: "
+                f"language={config}, sample_id={row.get('id')}"
+            )
+        seen_audio_hashes.add(source_audio_sha256)
+        if source_path_sha256 is not None:
+            if source_path_sha256 in seen_path_hashes:
+                raise RuntimeError(
+                    f"Duplicate source audio path in selected FLEURS sample: "
+                    f"language={config}, sample_id={row.get('id')}"
+                )
+            seen_path_hashes.add(source_path_sha256)
         waveform = audio_to_array(row["audio"], soundfile)
         duration = len(waveform) / SAMPLE_RATE
         inputs = processor(waveform, sampling_rate=SAMPLE_RATE, return_tensors="pt")
@@ -365,6 +501,8 @@ def main() -> int:
             "language_name": language_name,
             "model_language_code": LANGUAGES[config]["model_language_code"],
             "publisher_test_id": int(row["id"]),
+            "source_audio_sha256": source_audio_sha256,
+            "publisher_path_sha256": source_path_sha256,
             "reference": reference,
             "prediction": prediction,
             "duration_seconds": round(duration, 6),
@@ -388,7 +526,8 @@ def main() -> int:
         per_language[config] = {
             "language": info["name"],
             "model_language_code": info["model_language_code"],
-            "sample_count": publisher_counts[config],
+            "publisher_test_rows_observed_in_stream": publisher_test_row_counts[config],
+            "sample_count": publisher_sample_counts[config],
             "sample_ids": [
                 r["publisher_test_id"] for r in results
                 if r["language_config"] == config
@@ -405,6 +544,21 @@ def main() -> int:
             "grapheme_errors": stats["grapheme_errors"],
             "reference_graphemes": stats["reference_graphemes"],
             "audio_seconds": audio_seconds_by_language[config],
+            "unique_sentence_id_groups": len({
+                r["publisher_test_id"] for r in results if r["language_config"] == config
+            }),
+            "repeated_sentence_id_groups": sum(
+                1 for sentence_id in {
+                    r["publisher_test_id"] for r in results if r["language_config"] == config
+                }
+                if sum(
+                    1 for r in results
+                    if r["language_config"] == config and r["publisher_test_id"] == sentence_id
+                ) > 1
+            ),
+            "unique_source_audio_hashes": len({
+                r["source_audio_sha256"] for r in results if r["language_config"] == config
+            }),
         }
 
     total_word_errors = sum(x["word_errors"] for x in totals.values())
@@ -432,6 +586,12 @@ def main() -> int:
             "sample_seed": SAMPLE_SEED,
             "sample_count_per_language": SAMPLE_COUNT_PER_LANGUAGE,
             "total_sample_count": len(results),
+            "unique_source_audio_hashes_across_all_languages": len(seen_audio_hashes),
+            "unique_publisher_path_hashes_across_all_languages": len(seen_path_hashes),
+            "publisher_sample_id_semantics": (
+                "The FLEURS id field may repeat across multiple recordings of the same sentence; "
+                "audio SHA-256 is the unique recording identity used in this pilot."
+            ),
             "per_language": per_language,
         },
         "model": {
