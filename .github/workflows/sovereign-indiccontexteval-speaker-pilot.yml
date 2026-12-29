@@ -1,0 +1,153 @@
+name: SOVEREIGN IndicContextEval speaker-grouped CPU ASR pilot
+
+on:
+  push:
+    branches:
+      - sovereign-indiccontexteval-speaker-eval-2026-12-29
+    paths:
+      - ".github/workflows/sovereign-indiccontexteval-speaker-pilot.yml"
+      - "experiments/run_indiccontexteval_speaker_pilot.py"
+      - "experiments/test_indiccontexteval_speaker_pilot.py"
+      - "experiments/run_fleurs_validation_four_language.py"
+      - "experiments/test_fleurs_validation_four_language.py"
+      - "sovereign_fast/**"
+      - "docs/SOVEREIGN_INDICCONTEXTEVAL_SPEAKER_EVAL_PLAN_2026-12-29.md"
+  workflow_dispatch:
+    inputs:
+      max_speakers_per_language:
+        description: "Deterministic speaker cap per language (minimum 10)"
+        required: true
+        default: "30"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sovereign-indiccontexteval-speaker-pilot-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  speaker-grouped-asr:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      OMP_NUM_THREADS: "4"
+      MKL_NUM_THREADS: "4"
+      CUDA_VISIBLE_DEVICES: ""
+      HF_HUB_DISABLE_TELEMETRY: 1
+      TOKENIZERS_PARALLELISM: "false"
+    steps:
+      - name: Checkout isolated research branch
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+      - name: Install CPU-only PyTorch
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.6,<2.16"
+          python - <<'PY'
+          import torch
+          if not hasattr(torch.jit, "load"):
+              raise SystemExit("The pinned IndicConformer preprocessor requires torch.jit.load")
+          print("CPU PyTorch:", torch.__version__)
+          PY
+      - name: Build pinned transcribe.cpp CPU runtime
+        run: |
+          git init /tmp/transcribe.cpp
+          git -C /tmp/transcribe.cpp remote add origin https://github.com/handy-computer/transcribe.cpp.git
+          git -C /tmp/transcribe.cpp fetch --depth 1 origin fcdf11ce393741db1bf7a84c9d3b6d74c6684866
+          git -C /tmp/transcribe.cpp checkout --detach FETCH_HEAD
+          cmake -S /tmp/transcribe.cpp -B /tmp/transcribe.cpp/build-shared \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DTRANSCRIBE_BUILD_SHARED=ON \
+            -DTRANSCRIBE_BUILD_TESTS=OFF \
+            -DTRANSCRIBE_BUILD_EXAMPLES=OFF \
+            -DTRANSCRIBE_BUILD_TOOLS=OFF \
+            -DTRANSCRIBE_METAL=OFF \
+            -DTRANSCRIBE_VULKAN=OFF \
+            -DTRANSCRIBE_CUDA=OFF \
+            -DTRANSCRIBE_HIP=OFF
+          cmake --build /tmp/transcribe.cpp/build-shared --target transcribe --parallel 4
+          LIBRARY_PATH="$(find /tmp/transcribe.cpp/build-shared -name 'libtranscribe.so' -print -quit)"
+          if [ -z "$LIBRARY_PATH" ]; then
+            echo "Could not locate the CPU libtranscribe shared library"
+            exit 1
+          fi
+          export TRANSCRIBE_LIBRARY="$LIBRARY_PATH"
+          export LD_LIBRARY_PATH="$(dirname "$LIBRARY_PATH"):${LD_LIBRARY_PATH:-}"
+          echo "TRANSCRIBE_LIBRARY=$TRANSCRIBE_LIBRARY" >> "$GITHUB_ENV"
+          echo "LD_LIBRARY_PATH=$LD_LIBRARY_PATH" >> "$GITHUB_ENV"
+          python -m pip install --no-deps /tmp/transcribe.cpp/bindings/python
+          python - <<'PY'
+          import transcribe_cpp
+          devices = transcribe_cpp.backends()
+          print("transcribe.cpp:", transcribe_cpp.native_version(), transcribe_cpp.native_commit())
+          print("backends:", [(device.kind, device.device_type) for device in devices])
+          if not any(device.device_type == "cpu" for device in devices):
+              raise SystemExit("CPU backend unavailable")
+          PY
+      - name: Install CPU ASR and dataset dependencies
+        run: |
+          python -m pip install \
+            "numpy>=2" \
+            "soundfile>=0.13.1" \
+            "scipy>=1.10,<2" \
+            "datasets>=3.0,<5" \
+            "transformers==5.27.1" \
+            "accelerate>=1.2,<2" \
+            "safetensors>=0.4,<1" \
+            "huggingface_hub>=2.4,<3" \
+            "sentencepiece>=0.2" \
+            "lhotse>=1.30,<2" \
+            "sherpa-onnx==1.13.0" \
+            "onnxruntime>=1.20,<2"
+      - name: Compile and run all relevant regression tests
+        run: |
+          python -m compileall -q sovereign_fast experiments/run_fleurs_validation_four_language.py experiments/run_indiccontexteval_speaker_pilot.py
+          python -m unittest discover -s experiments -p 'test_fleurs_validation_four_language.py' -v
+          python -m unittest discover -s experiments -p 'test_indiccontexteval_speaker_pilot.py' -v
+      - name: Validate pinned dataset and target-language contract
+        env:
+          MAX_SPEAKERS: ${{ inputs.max_speakers_per_language || '30' }}
+        run: |
+          python - <<'PY'
+          import os
+          from experiments.run_indiccontexteval_speaker_pilot import (
+              DATASET_ID, DATASET_REVISION, TARGET_LANGUAGES, LANGUAGE_SPLITS
+          )
+          value = int(os.environ["MAX_SPEAKERS"])
+          if value < 10 or value > 124:
+              raise SystemExit("max_speakers_per_language must be between 10 and 124")
+          assert len(DATASET_REVISION) == 40
+          assert DATASET_ID == "ai4bharat/IndicContextEval"
+          assert set(TARGET_LANGUAGES) == {"bengali", "hindi", "odia"}
+          assert set(LANGUAGE_SPLITS.values()) == {"Bengali", "Hindi", "Odia"}
+          print("Dataset pin and three target-language splits:", DATASET_REVISION)
+          print("Speaker cap:", value)
+          PY
+      - name: Run matched speaker-grouped CPU benchmark
+        env:
+          MAX_SPEAKERS: ${{ inputs.max_speakers_per_language || '30' }}
+        run: |
+          python experiments/run_indiccontexteval_speaker_pilot.py \
+            --out-dir /tmp/sovereign-indiccontexteval-speaker-pilot \
+            --models pravega_beam indicconformer_int8_ctc indicconformer_int8_rnnt sravaani15_gguf_q8 \
+            --max-speakers-per-language "$MAX_SPEAKERS" \
+            --threads 4 \
+            --bootstrap-replicates 2000 \
+            --seed 20261229
+      - name: Upload speaker-private metrics and provenance
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sovereign-indiccontexteval-speaker-grouped-asr
+          path: |
+            /tmp/sovereign-indiccontexteval-speaker-pilot/dataset_manifest.json
+            /tmp/sovereign-indiccontexteval-speaker-pilot/metrics/summary.json
+            /tmp/sovereign-indiccontexteval-speaker-pilot/metrics/prediction_metrics.jsonl
+          if-no-files-found: ignore
+          retention-days: 30
