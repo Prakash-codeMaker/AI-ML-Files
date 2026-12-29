@@ -159,6 +159,22 @@ class IndicConformerRoutingTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "supports only"):
                     resolve_engine(language, "indicconformer-ctc")
 
+    def test_indiccontext_preview_routes_rnnt_for_bengali_hindi_and_pravega_fallbacks(self):
+        for language in ("Bengali", "Hindi"):
+            with self.subTest(language=language):
+                route = resolve_engine(language, "indiccontext-preview")
+                self.assertEqual(route["backend"], "indicconformer_int8")
+                self.assertEqual(route["decoder"], "rnnt")
+        for language in ("Assamese", "Odia"):
+            with self.subTest(language=language):
+                route = resolve_engine(language, "indiccontext-preview")
+                self.assertEqual(route["backend"], "pravega")
+                self.assertEqual(route["decoder"], "beam")
+        for language in ("Gujarati", "Punjabi", "Tamil"):
+            with self.subTest(language=language):
+                with self.assertRaisesRegex(ValueError, "limited to"):
+                    resolve_engine(language, "indiccontext-preview")
+
     def test_fast_and_accuracy_defaults_are_unchanged(self):
         self.assertEqual(resolve_engine("Hindi", "fast")["backend"], "sravaani_int8")
         self.assertEqual(resolve_engine("Odia", "fast")["backend"], "pravega")
