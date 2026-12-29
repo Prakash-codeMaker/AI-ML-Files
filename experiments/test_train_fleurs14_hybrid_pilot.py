@@ -131,6 +131,24 @@ class Fleurs14TrainingPreflightTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Audio leakage"):
                 self._validate(train, dev, ledger)
 
+    def test_rejects_historical_validation_hash_even_if_manifest_is_hand_edited(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            train, dev, ledger = self._dirs(Path(tmp))
+            row = json.loads((train / "as.jsonl").read_text())
+            row["source_audio_sha256"] = hashlib.sha256(b"validation-as").hexdigest()
+            (train / "as.jsonl").write_text(json.dumps(row) + "\n")
+            with self.assertRaisesRegex(ValueError, "historically exposed validation"):
+                self._validate(train, dev, ledger)
+
+    def test_rejects_publisher_test_hash_even_if_manifest_is_hand_edited(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            train, dev, ledger = self._dirs(Path(tmp))
+            row = json.loads((dev / "as.jsonl").read_text())
+            row["source_waveform_sha256"] = hashlib.sha256(b"test-as").hexdigest()
+            (dev / "as.jsonl").write_text(json.dumps(row) + "\n")
+            with self.assertRaisesRegex(ValueError, "historical publisher TEST exposure"):
+                self._validate(train, dev, ledger)
+
     def test_rejects_different_exclusion_ledgers_between_train_and_dev(self):
         with tempfile.TemporaryDirectory() as tmp:
             train, dev, ledger = self._dirs(Path(tmp))
