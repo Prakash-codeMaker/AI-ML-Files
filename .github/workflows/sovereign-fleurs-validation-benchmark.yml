@@ -7,6 +7,7 @@ on:
     paths:
       - ".github/workflows/sovereign-fleurs-validation-benchmark.yml"
       - "experiments/run_fleurs_validation_four_language.py"
+      - "experiments/requirements-competitive-asr.txt"
   workflow_dispatch:
     inputs:
       sample_count_per_language:
@@ -52,7 +53,7 @@ jobs:
             "transformers==5.27.1" \
             "accelerate>=1.2,<2" \
             "safetensors>=0.4,<1" \
-            "huggingface_hub>=0.27,<2" \
+            "huggingface_hub>=2.4,<3" \
             "sentencepiece>=0.2" \
             "lhotse>=1.30,<2" \
             "sherpa-onnx==1.13.0"
