@@ -61,6 +61,12 @@ def _data_file_values(builder: Any) -> list[str]:
 def _resolve_parquet_url(path: str) -> str:
     if path.startswith(("http://", "https://")):
         return path
+    prefix = f"hf://datasets/{DATASET_ID}@{DATASET_REVISION}/"
+    if path.startswith(prefix):
+        path = path[len(prefix):]
+    elif path.startswith("hf://datasets/"):
+        # Fail closed rather than silently redirecting a different repo/revision.
+        raise ValueError("Parquet reference does not match the pinned dataset revision")
     from huggingface_hub import hf_hub_url
     return hf_hub_url(
         repo_id=DATASET_ID,
