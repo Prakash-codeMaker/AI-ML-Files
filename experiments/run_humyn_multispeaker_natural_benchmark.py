@@ -28,7 +28,8 @@ DATASET_ID = "humyn-labs/Indic-High-Fidelity-MultiSpeaker-ASR"
 DATASET_REVISION = "2e4879d569bd57f675c227a41fecf4a2e56f467c"
 DATASET_LICENSE = "CC-BY-4.0"
 DATASET_ATTRIBUTION = "Humyn Labs, Indic-High-Fidelity-MultiSpeaker-ASR, CC BY 4.0"
-TARGET_LANGUAGES = ("assamese", "bengali", "hindi", "odia")
+TARGET_LANGUAGES = ("assamese", "bengali", "hindi")
+DATASET_LANGUAGE_CODES = {"assamese": "as", "bengali": "bn", "hindi": "hi"}
 SAMPLE_RATE = 16_000
 
 
@@ -227,7 +228,7 @@ def balanced_recording_sample(
 
 
 def load_humyn_natural_samples(sample_count: int, seed: int):
-    """Stream the pinned public corpus; keep only selected 4-language audio segments."""
+    """Stream the pinned public corpus; keep only selected 3-language audio segments."""
     import numpy as np
     import soundfile
     from datasets import Audio, load_dataset
@@ -382,19 +383,23 @@ def run_humyn_benchmark(samples_by_language, output_dir: Path, *, threads: int =
             "source_recording_disjoint_bootstrap": True,
             "sample_count_per_language": len(samples_by_language[TARGET_LANGUAGES[0]]),
             "target_languages": list(TARGET_LANGUAGES),
+        "dataset_language_codes": DATASET_LANGUAGE_CODES,
+        "coverage_note": "This dataset release declares Assamese, Bengali and Hindi but no Odia rows; this is a three-language natural-speech evaluation track, not a four-language replacement.",
             "rows_seen": None,
             "publisher_test_split_available": False,
         },
         "metrics": metrics,
         "recording_cluster_diagnostics": {
             lang: {
-                "recording_groups": len({x["sentence_group_id"] for x in rows}),
-                "paired_clips": len(rows),
+                "recording_groups": len({
+                    x["sentence_group_id"] for x in scored["pravega_beam"]
+                    if x["language"] == lang
+                }),
+                "paired_clips": sum(
+                    1 for x in scored["pravega_beam"] if x["language"] == lang
+                ),
             }
             for lang in TARGET_LANGUAGES
-            for rows in [scored["pravega_beam"] if lang == TARGET_LANGUAGES[0] else [
-                x for x in scored["pravega_beam"] if x["language"] == lang
-            ]]
         },
         "paired_recording_group_bootstrap": bootstrap,
         "model_load_seconds": load_seconds,
@@ -405,7 +410,8 @@ def run_humyn_benchmark(samples_by_language, output_dir: Path, *, threads: int =
             "This dataset exposes one train split only; this is a diagnostic evaluation sample, not publisher-held-out testing.",
             "All target-language recordings were evaluated; bootstrap resamples whole recordings within language, not speakers.",
             "Two local speaker turns are nested within a source recording; speaker IDs are not assumed globally unique.",
-            "There may be only two or three recordings per target language; cluster bootstrap intervals will be coarse.",
+            "The dataset release has no Odia rows and this benchmark therefore covers Assamese, Bengali and Hindi only.",
+            "There may be only a few recordings per target language; recording-cluster bootstrap intervals will be coarse.",
             "No data from this benchmark is used for SOVEREIGN training.",
             "This conversational corpus does not replace a larger independently curated speaker-disjoint production test.",
         ],
