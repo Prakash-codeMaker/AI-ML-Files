@@ -2283,6 +2283,70 @@
       "data_license": "Krutrim Community License Agreement v1.0 (non-standard; exact terms review required)",
       "source_url": "https://huggingface.co/datasets/krutrim-ai-labs/IndicST",
       "project_decision": "do_not_accept_gated_terms; licence review required; synthetic data separately tagged"
+    },
+    {
+      "id": "google-fleurs-14-language-train",
+      "dataset_id": "google/fleurs",
+      "revision": "70bb2e84b976b7e960aa89f1c648e09c59f894dd",
+      "languages": [
+        "as",
+        "bn",
+        "gu",
+        "hi",
+        "kn",
+        "ml",
+        "mr",
+        "ne",
+        "or",
+        "pa",
+        "sd",
+        "ta",
+        "te",
+        "ur"
+      ],
+      "configs": [
+        "as_in",
+        "bn_in",
+        "gu_in",
+        "hi_in",
+        "kn_in",
+        "ml_in",
+        "mr_in",
+        "ne_np",
+        "or_in",
+        "pa_in",
+        "sd_in",
+        "ta_in",
+        "te_in",
+        "ur_pk"
+      ],
+      "approximate_hours_per_language": 10,
+      "approximate_total_hours": 140,
+      "declared_license": "CC-BY-4.0",
+      "access": "public and ungated",
+      "splits": {
+        "train": "permitted for supervised fine-tuning",
+        "validation": "DEV only; existing SOVEREIGN validation results remain DEV",
+        "test": "locked; never train/tune/pseudolabel"
+      },
+      "speaker_policy": "Publisher states train speakers differ from DEV/TEST; exposed row schema has no stable speaker_id, so rely only on official split boundary and do not claim independent speaker identity verification.",
+      "role": "first no-gate supervised fine-tuning pilot for 14/22 scheduled languages; read speech only",
+      "missing_scheduled_languages": [
+        "brx",
+        "doi",
+        "ks",
+        "kok",
+        "mai",
+        "mni",
+        "sa",
+        "sat"
+      ],
+      "materializer": "experiments/prepare_fleurs14_manifest.py",
+      "contract": "experiments/fleurs14_manifest_contract.py",
+      "tests": "experiments/test_fleurs14_manifest_contract.py",
+      "workflow": ".github/workflows/sovereign-fleurs14-data-smoke.yml",
+      "project_decision": "primary_immediate_data_smoke_and_pilot_train_source_after_neMo_restore_and_gpu_gates; not conversational/all22 claim",
+      "source_url": "https://huggingface.co/datasets/google/fleurs"
     }
   ]
 }
