@@ -194,7 +194,21 @@
         "verification": "official .nemo archive successfully inspected; metadata artifact downloaded and verified; no tensors loaded, no inference or training; NeMo restore/forward compatibility still pending",
         "report": "docs/SOVEREIGN_INDICCONFORMER_600M_CHECKPOINT_INSPECTION_2026-12-29.md",
         "metadata_artifact_id": 18159141497,
-        "metadata_artifact_name": "sovereign-indicconformer-600m-metadata-inspection"
+        "metadata_artifact_name": "sovereign-indicconformer-600m-metadata-inspection",
+        "neMo_restore_smoke": {
+          "workflow_run": 52559564993,
+          "status": "partial_pass",
+          "restore": "success",
+          "tokenizer_language_count": 22,
+          "encoder_synthetic_forward": "completed",
+          "rnnt_prediction_network_synthetic_forward": "completed",
+          "rnnt_joint_logits": "not verified in this attempt; harness called fused loss/WER path without required target lengths",
+          "ctc_logits": "not verified in this attempt",
+          "training_performed": false,
+          "real_audio_used": false,
+          "corrected_rerun": 52561403954,
+          "interpretation": "checkpoint and tokenizer restoration are verified under the pinned AI4Bharat NeMo fork; joint/CTC forward smoke remains pending"
+        }
       }
     },
     {
