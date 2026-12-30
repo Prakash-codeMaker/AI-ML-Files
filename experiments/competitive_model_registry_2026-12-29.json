@@ -2051,7 +2051,7 @@
         "model_id": "saaras:v4",
         "sdk": "sarvamai==0.1.52",
         "endpoint": "POST /speech-to-text (REST)",
-        "mode": "verbatim",
+        "mode": "transcribe",
         "language_codes": {
           "Assamese": "as-IN",
           "Bengali": "bn-IN",
@@ -2073,7 +2073,8 @@
           "checked_on": "2026-12-30",
           "source": "https://www.sarvam.ai/api-pricing",
           "caveat": "Estimate before tax; actual billing depends on account plan and measured usage."
-        }
+        },
+        "note": "The primary FLEURS WER/CER comparison uses canonical native-script transcribe mode; verbatim is reserved for a separate filler/normalization product track."
       }
     },
     {
