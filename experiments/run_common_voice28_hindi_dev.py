@@ -352,8 +352,14 @@ def paired_speaker_bootstrap(
         for _ in range(replicates):
             sampled = [rng.choice(keys) for _ in keys]
             draws.append((rate(sampled, base_groups) - rate(sampled, groups)) * 100.0)
+        base_errors = sum(row["wer_errors"] for row in base)
+        base_units = sum(row["wer_units"] for row in base)
+        candidate_errors = sum(row["wer_errors"] for row in rows)
+        candidate_units = sum(row["wer_units"] for row in rows)
+        if min(base_units, candidate_units) <= 0:
+            raise ValueError("scored DEV result has zero reference WER units")
         point = (
-            aggregate_model(base)["WER"] - aggregate_model(rows)["WER"]
+            base_errors / base_units - candidate_errors / candidate_units
         ) * 100.0
         ordered = sorted(draws)
         def pct(q: float) -> float:
