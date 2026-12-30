@@ -81,7 +81,10 @@ def _find_train_sidecars(root: Path, language: str) -> Iterator[Path]:
         if language_dir.is_symlink():
             raise ValueError(f"symlinked language directory is not allowed: {language_dir.name}")
         for version in sorted(ARCHIVE_VERSIONS):
-            train_dir = language_dir / version / "train"
+            version_dir = language_dir / version
+            if version_dir.is_symlink():
+                raise ValueError(f"symlinked archive-version directory is not allowed: {version_dir}")
+            train_dir = version_dir / "train"
             if not train_dir.exists():
                 continue
             if train_dir.is_symlink():
@@ -288,6 +291,7 @@ def prepare_archive_sample(
     min_duration: float,
     max_duration: float,
     ffmpeg: str = "ffmpeg",
+    require_all_archive_versions: bool = False,
 ) -> dict[str, Any]:
     root = root.resolve(strict=True)
     _assert_private_output(output_dir, root)
@@ -316,6 +320,12 @@ def prepare_archive_sample(
         )
         plans[language] = selected
         summaries[language] = stats
+        if require_all_archive_versions:
+            missing_versions = ARCHIVE_VERSIONS - set(stats["archive_versions_seen"])
+            if missing_versions:
+                raise ValueError(
+                    f"{language} is missing archive versions: {', '.join(sorted(missing_versions))}"
+                )
         if not selected:
             raise ValueError(f"no eligible TRAIN segments selected for {language}")
 
@@ -398,6 +408,11 @@ def main() -> int:
     parser.add_argument("--min-duration", type=float, default=1.0)
     parser.add_argument("--max-duration", type=float, default=30.0)
     parser.add_argument("--ffmpeg", default="ffmpeg")
+    parser.add_argument(
+        "--require-all-archive-versions",
+        action="store_true",
+        help="Fail unless v1-v5 are present for every selected language.",
+    )
     args = parser.parse_args()
     secret = os.environ.get(args.speaker_hmac_env, "")
     try:
@@ -411,6 +426,7 @@ def main() -> int:
             min_duration=args.min_duration,
             max_duration=args.max_duration,
             ffmpeg=args.ffmpeg,
+            require_all_archive_versions=args.require_all_archive_versions,
         )
     except Exception as exc:
         raise SystemExit(f"indicvoices-archive-prepare: {exc}") from exc
