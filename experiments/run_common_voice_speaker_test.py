@@ -41,7 +41,7 @@ LANGUAGES = {
     "hi": "hindi",
     "or": "odia",
 }
-SPEAKERS_PER_LANGUAGE = 30
+SPEAKER_TARGET_CAP_PER_LANGUAGE = 100
 MAX_CLIPS_PER_SPEAKER = 2
 DEFAULT_SEED = 20261230
 BOOTSTRAP_REPLICATES = 2000
@@ -140,7 +140,22 @@ def _load_test_samples(language_code: str, language: str, work_dir: Path, seed: 
     ))
     with metadata_path.open("r", encoding="utf-8", newline="") as handle:
         metadata_rows = list(csv.DictReader(handle, delimiter="\t"))
-    selected = select_balanced_rows(metadata_rows, language, seed=seed)
+    available_speakers = {
+        str(row.get("client_id") or "").strip()
+        for row in metadata_rows
+        if str(row.get("client_id") or "").strip()
+        and str(row.get("sentence") or "").strip()
+        and Path(str(row.get("path") or "")).name
+    }
+    target_speakers = min(SPEAKER_TARGET_CAP_PER_LANGUAGE, len(available_speakers))
+    if target_speakers < 30:
+        raise ValueError(
+            f"{language}: only {target_speakers} valid test speakers; "
+            "need at least 30 for the expanded speaker-aware comparison"
+        )
+    selected = select_balanced_rows(
+        metadata_rows, language, speaker_count=target_speakers, seed=seed,
+    )
     selected_by_name = {row["_filename"]: row for row in selected}
 
     archive_path = Path(hf_hub_download(
@@ -191,8 +206,11 @@ def _load_test_samples(language_code: str, language: str, work_dir: Path, seed: 
             "audio_sha256": digest,
             "source_sample_rate_hz": audio_meta["source_sample_rate_hz"],
         })
-    if len({item["speaker_id"] for item in samples}) != SPEAKERS_PER_LANGUAGE:
-        raise RuntimeError(f"{language}: selected sample lacks {SPEAKERS_PER_LANGUAGE} speakers")
+    if len({item["speaker_id"] for item in samples}) != target_speakers:
+        raise RuntimeError(
+            f"{language}: selected sample has {len({item['speaker_id'] for item in samples})} "
+            f"speakers, expected {target_speakers}"
+        )
     return samples
 
 
@@ -402,7 +420,11 @@ def run_benchmark(output_dir: Path, *, threads: int = 4, seed: int = DEFAULT_SEE
             "provenance": "unofficial Hugging Face mirror of Mozilla Common Voice 19.0",
             "split": "test",
             "seed": seed,
-            "speaker_clusters_per_language": SPEAKERS_PER_LANGUAGE,
+            "speaker_target_cap_per_language": SPEAKER_TARGET_CAP_PER_LANGUAGE,
+            "speaker_clusters_per_language": {
+                language: len({clip["speaker_id"] for clip in clips})
+                for language, clips in samples.items()
+            },
             "max_clips_per_speaker": MAX_CLIPS_PER_SPEAKER,
             "selected_clips_per_language": {
                 language: len(clips) for language, clips in samples.items()
@@ -455,7 +477,7 @@ def run_benchmark(output_dir: Path, *, threads: int = 4, seed: int = DEFAULT_SEE
             "Common Voice is prompted/read speech, not spontaneous/conversational speech.",
             "Dataset is an unofficial Hugging Face mirror; split mapping and provenance must be reviewed before formal external claims.",
             "Potential overlap of Common Voice with prior ASR training data is unknown; this test is speaker-clustered within its public test split, not verified training-speaker-disjoint.",
-            "Only 30 speaker clusters per language and at most two utterances per selected speaker.",
+            "At most 100 speaker clusters per language (all available speakers when fewer than 100) and at most two utterances per selected speaker.",
             "No noisy-field or natural turn-taking validation.",
             "TinyASR model-weight licence conflict remains unresolved; research-only.",
         ],
