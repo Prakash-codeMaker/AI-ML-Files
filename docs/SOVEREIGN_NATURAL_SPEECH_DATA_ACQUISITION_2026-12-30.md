@@ -146,6 +146,23 @@ Do not put raw speaker IDs, speaker HMACs, transcripts, local paths, audio, per-
 
 Gold and pseudo targets must remain distinguishable. Never overwrite a human transcript with a teacher output. Pseudo-labelling is allowed only on TRAIN, and teacher agreement must be audited against a separate gold sample. Use fixed model revisions, language hints, audio hashes and normalization settings.
 
+## Local manifest audit tool
+
+The branch adds `experiments/audit_indic_speech_manifest.py`. It consumes a local JSONL prepared after the source-specific download/conversion step. It does not download a dataset, call a hosted service, open TEST, or write any source audio/transcripts to the repository.
+
+Required input fields are `dataset_id`, full 40-character `dataset_revision`, `license`, `license_source`, `language`, `split`, relative `audio_path`, clip/crop-level `audio_sha256`, `duration_seconds`, `transcript`, and the source `speaker_id`. Optional `task_name` and `scenario` are retained; all other columns—including demographics and geography—are dropped. The speaker secret is read from `SOVEREIGN_SPEAKER_HMAC_KEY` (at least 32 bytes) and never written.
+
+Example invocation after generating a local four-language JSONL:
+```bash
+export SOVEREIGN_SPEAKER_HMAC_KEY="$(openssl rand -hex 32)"
+python experiments/audit_indic_speech_manifest.py \
+  --input /secure/data/indicvoices_source.jsonl \
+  --output /secure/data/indicvoices_clean.jsonl \
+  --summary /secure/data/indicvoices_audit_summary.json
+```
+
+The default gate requires all four languages, both TRAIN and DEV/VALID rows, immutable revisions, no TEST records, unique clip hashes, and zero speaker-HMAC overlap between TRAIN and DEV within each language. Use `--allow-partial-coverage` only when auditing a single source/config before building the complete four-language manifest. The cleaned JSONL still contains transcripts and local paths: it is a private training asset, not a CI artifact. The summary contains counts/hours and source revisions only. It does not decode audio or validate transcription accuracy; separately run deterministic waveform-decode and annotation-alignment checks on a stratified sample.
+
 ## Acceptance gates before a source is allowed into training
 
 A source is not marked "ready" until all of these pass:
@@ -176,7 +193,7 @@ A source is not marked "ready" until all of these pass:
 
 - IndicVoices dataset card: https://huggingface.co/datasets/ai4bharat/IndicVoices
 - IndicVoices repository: https://github.com/AI4Bharat/IndicVoices
-- IndicVoices paper: https://aclanthology.org/2024.findings-acl.638/
+- IndicVoices paper: https://arxiv.org/abs/2403.01926
 - VAANI dataset: https://huggingface.co/datasets/ARTPARK-IISc/Vaani
 - VAANI transcription-part: https://huggingface.co/datasets/ARTPARK-IISc/Vaani-transcription-part
 - VAANI project: https://vaani.iisc.ac.in/
