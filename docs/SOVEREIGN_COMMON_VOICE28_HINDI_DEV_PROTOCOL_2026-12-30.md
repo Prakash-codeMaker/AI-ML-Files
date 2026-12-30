@@ -71,7 +71,7 @@ Build the pinned CPU native bridge and download the same immutable weights used 
 bash experiments/setup_tinyasr_cpu_local.sh /data/sovereign-tinyasr
 ```
 
-This requires Git, Rustup/Cargo, a C compiler, curl, gzip and Python 3. On Windows, run it inside WSL2 Ubuntu. It produces:
+This requires Git, Rustup/Cargo, a C compiler, curl, gzip, FFmpeg and Python 3. On Windows, run it inside WSL2 Ubuntu. In WSL2, install the native tools with `sudo apt-get update && sudo apt-get install -y build-essential git curl gzip ffmpeg` before installing Rustup. It produces:
 - `/data/sovereign-tinyasr/libsovereign_tinyasr.so`;
 - `/data/sovereign-tinyasr/models/` with both pack groups, Silero VAD and `asset_checksums.json`.
 
