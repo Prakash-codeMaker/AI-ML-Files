@@ -792,6 +792,21 @@ def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, 
             })
         samples[language["name"]] = selected
 
+    # Fail before creating the result file or sending any hosted request if one
+    # selected clip exceeds the REST endpoint's maximum duration.
+    if "saaras_v4" in models:
+        oversized = [
+            (language, round(item["audio_seconds"], 3))
+            for language, items in samples.items()
+            for item in items
+            if item["audio_seconds"] > 30.0
+        ]
+        if oversized:
+            raise ValueError(
+                "Saaras V4 REST accepts at most 30 seconds per clip; "
+                f"preflight found {len(oversized)} over-limit clips: {oversized[:8]}"
+            )
+
     scored = {model: [] for model in models}
     model_load_seconds = defaultdict(dict)
     model_language_file_bytes = {}
