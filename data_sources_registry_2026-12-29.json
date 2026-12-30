@@ -126,18 +126,21 @@
           "task_name",
           "verification_report"
         ],
-        "split_audit_status": "not performed; published VALID is not yet verified speaker-disjoint from TRAIN"
+        "split_audit_status": "not performed; published VALID is not yet verified speaker-disjoint from TRAIN",
+        "current_hub_publisher_splits": "train and valid only for the four target configurations in the inspected README snapshot",
+        "paper_split_note": "2024 paper describes a speaker-exclusive test split, but that does not establish availability in current Hub snapshot",
+        "current_hub_test_split": "not listed in current README; unavailable until separately verified under approved access"
       },
       "safe_use": {
         "training": "Only after account holder reviews and accepts the official access terms; use approved official downloads.",
         "privacy": "follow source restrictions and data stewardship; keep identities and private demographic metadata out of public artifacts"
       },
-      "project_decision": "highest-priority four-language natural-speech source; current README metadata pinned and split counts inspected; blocked pending account-holder gate acceptance and metadata-only full speaker-overlap audit",
+      "project_decision": "highest-priority four-language natural-speech source; current README metadata pinned and split counts inspected; access gate pending; VALID not assumed speaker-disjoint; original paper test package not confirmed in current Hub snapshot",
       "sources": [
         "https://huggingface.co/datasets/ai4bharat/IndicVoices"
       ],
       "metadata_snapshot": "c96f9088f138cf89d419da7e8e643e1f05c00a87",
-      "next_action": "account holder must review/accept the official gate; then pin current HEAD and audit TRAIN/VALID speaker_id overlap without downloading audio"
+      "next_action": "account holder must review/accept official gate; then audit TRAIN/VALID speaker overlap and verify whether the paper's speaker-exclusive test package is included in the currently approved release"
     },
     {
       "id": "numo-indic-speech",
