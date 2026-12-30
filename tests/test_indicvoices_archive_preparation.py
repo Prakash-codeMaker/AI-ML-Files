@@ -64,7 +64,7 @@ class IndicVoicesArchivePrepTests(unittest.TestCase):
         self.temp.cleanup()
 
     def test_v5_eou_marker_is_added_exactly_once(self):
-        source, target, added = format_v5_training_target("  নমস্কার\\nবন্ধুরা।  ")
+        source, target, added = format_v5_training_target("  নমস্কার\nবন্ধুরা।  ")
         self.assertEqual(source, "নমস্কার বন্ধুরা।")
         self.assertEqual(target, source + '"')
         self.assertTrue(added)
