@@ -67,6 +67,37 @@ jobs:
           fi
           echo "Preflight exit code: $status"
           if [ "$status" -ne 0 ]; then
+            python - "$RUNNER_TEMP/preflight.log" <<'PY'
+          import json, pathlib, re, sys
+          raw = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8", errors="replace")
+          obj = None
+          decoder = json.JSONDecoder()
+          for match in re.finditer(r"(?m)^\\s*\\{", raw):
+              try:
+                  candidate, _ = decoder.raw_decode(raw[match.start():])
+              except json.JSONDecodeError:
+                  continue
+              if isinstance(candidate, dict) and candidate.get("status") == "failed":
+                  obj = candidate
+          message = str((obj or {}).get("message", "")).lower()
+          error_type = str((obj or {}).get("error_type", "unknown"))
+          language = next((x for x in ("assamese", "bengali", "hindi", "odia") if message.startswith(x + ":")), "unknown")
+          if any(x in message for x in ("name resolution", "getaddrinfo", "temporary failure in name", "nodename nor servname")):
+              category = "DNS resolution failure"
+          elif "timed out" in message or "timeout" in message:
+              category = "network timeout"
+          elif "403" in message or "forbidden" in message:
+              category = "source endpoint returned HTTP 403"
+          elif "404" in message or "not found" in message:
+              category = "source object not found"
+          elif "etag" in message or "content-length" in message or "last-modified" in message:
+              category = "pinned source metadata mismatch"
+          elif "pairing mismatch" in message or "segment" in message or "archive" in message or "wav" in message or "json" in message:
+              category = "archive structure or annotation validation failure"
+          else:
+              category = "unclassified preflight failure"
+          print(f"Sanitized diagnostic: category={category}; error_type={error_type}; language={language}; raw message omitted")
+          PY
             echo "Archive preflight failed. The JSON artifact contains a privacy-safe failure summary."
             exit "$status"
           fi
