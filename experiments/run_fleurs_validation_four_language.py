@@ -16,6 +16,7 @@ import os
 import random
 import statistics
 import sys
+import tempfile
 import time
 import unicodedata
 from collections import defaultdict
@@ -41,6 +42,7 @@ MODEL_WHISPER_ID = "openai/whisper-large-v3-turbo"
 MODEL_WHISPER_REVISION = "41f01f3fe87f28c78e2fbf8b568835947dd65ed9"
 MODEL_GEMINI_ID = "gemini-transcribe-1"
 MODEL_GEMINI_35_ID = "gemini-3.5-transcribe"
+MODEL_SAARAS_ID = "saaras:v4"
 MODEL_INDICCONFORMER_ID = "yashwork-byte/indic-conformer-600m-int8-onnx"
 MODEL_INDICCONFORMER_REVISION = "9c590ef62f537c30de47df62e525539938549f13"
 MODEL_INDICCONFORMER_120M_ID = "sulabhkatiyar/indicconformer-120m-onnx"
@@ -65,6 +67,12 @@ GEMINI_LANGUAGE_READINESS = {
     "bengali": "experimental",
     "hindi": "supported",
     "odia": "experimental",
+}
+SAARAS_LANGUAGE_CODES = {
+    "assamese": "as-IN",
+    "bengali": "bn-IN",
+    "hindi": "hi-IN",
+    "odia": "od-IN",
 }
 MODEL_VAKYA_ID = "ashishkblink/vakya-asr"
 MODEL_VAKYA_REVISION = "3841cd6e8b38a7f1866a4be6bb5e5baa6ccbf2e0"
@@ -94,7 +102,7 @@ MODEL_NAMES = (
     "pravega_beam", "sravaani_int8", "omniasr_ctc_300m_v2",
     "whisper_large_v3_turbo", "vakya_hima_asr", "gemini_transcribe_1",
     "gemini_35_transcribe", "indicconformer_int8_ctc", "indicconformer_int8_rnnt",
-    "indicconformer_120m_ctc",
+    "indicconformer_120m_ctc", "saaras_v4",
 )
 DEFAULT_MODEL_NAMES = (
     "pravega_beam", "sravaani_int8", "omniasr_ctc_300m_v2",
@@ -449,6 +457,59 @@ def _transcribe_whisper(model_pack, audio, language: str):
     return str(text), time.perf_counter() - started
 
 
+def _load_saaras():
+    """Create the explicitly opted-in Saaras v4 hosted API client."""
+    api_key = os.environ.get("SARVAM_API_KEY")
+    if not api_key:
+        raise RuntimeError("Set SARVAM_API_KEY to use the Saaras V4 hosted API.")
+    try:
+        from sarvamai import SarvamAI
+    except ImportError as exc:
+        raise RuntimeError(
+            "Install the optional dependency with: pip install -r experiments/requirements-saaras-api.txt"
+        ) from exc
+    return SarvamAI(api_subscription_key=api_key)
+
+
+def _transcribe_saaras(client, audio, language: str):
+    """Run VERBATIM Saaras v4 on one <=30-second FLEURS clip."""
+    if language not in SAARAS_LANGUAGE_CODES:
+        raise ValueError(f"Saaras v4 does not list support for {language}")
+    audio_array = np.ascontiguousarray(np.asarray(audio, dtype=np.float32))
+    if audio_array.ndim != 1 or audio_array.size == 0:
+        raise ValueError("Saaras expects non-empty mono one-dimensional audio")
+    if not np.isfinite(audio_array).all():
+        raise ValueError("Saaras audio contains non-finite samples")
+    duration = audio_array.size / SAMPLE_RATE
+    if duration > 30.0:
+        raise ValueError(
+            f"Saaras v4 REST accepts at most 30 seconds per clip; received {duration:.3f}s"
+        )
+    import soundfile
+    with tempfile.NamedTemporaryFile(suffix=".wav") as wav_file:
+        soundfile.write(
+            wav_file, audio_array, SAMPLE_RATE, format="WAV", subtype="PCM_16",
+        )
+        wav_file.flush()
+        wav_file.seek(0)
+        started = time.perf_counter()
+        response = client.speech_to_text.transcribe(
+            file=wav_file,
+            model=MODEL_SAARAS_ID,
+            mode="verbatim",
+            language_code=SAARAS_LANGUAGE_CODES[language],
+        )
+        elapsed = time.perf_counter() - started
+    hypothesis = (
+        response.get("transcript", "") if isinstance(response, dict)
+        else getattr(response, "transcript", "")
+    )
+    hypothesis = str(hypothesis or "").strip()
+    if not hypothesis:
+        raise RuntimeError(f"{MODEL_SAARAS_ID} returned an empty transcript")
+    return hypothesis, elapsed
+
+
 def _load_gemini(*, location_default='us', allowed_locations=('us', 'eu')):
     """Create an explicitly opted-in Google Cloud GenAI client; this is not an open model.
 
@@ -660,7 +721,8 @@ def _transcribe_indicconformer_int8(model, audio, language: str, decoding: str):
 
 def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, *, sample_count, seed,
                   threads=4, offline=False, bootstrap_replicates=2000,
-                  allow_gemma_derived_vakya=False, allow_gemini_api=False):
+                  allow_gemma_derived_vakya=False, allow_gemini_api=False,
+                  allow_saaras_api=False):
     if not models or len(set(models)) != len(models) or set(models) - set(MODEL_NAMES):
         raise ValueError("models must be a unique non-empty subset of MODEL_NAMES")
     if ({"gemini_transcribe_1", "gemini_35_transcribe"} & set(models)) and not allow_gemini_api:
@@ -668,6 +730,14 @@ def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, 
             "Gemini transcription is an external hosted API, not an open/downloadable model. "
             "Review API billing and data-handling terms, then pass --allow-gemini-api explicitly."
         )
+    if "saaras_v4" in models and not allow_saaras_api:
+        raise ValueError(
+            "Saaras V4 is an external hosted API. Review audio-transfer and billing terms, "
+            "then pass --allow-saaras-api explicitly."
+        )
+    if "saaras_v4" in models and not os.environ.get("SARVAM_API_KEY"):
+        raise ValueError("Set SARVAM_API_KEY before selecting saaras_v4.")
+
     has_google_api_key = bool(
         os.environ.get("GOOGLE_API_KEY") or os.environ.get("GEMINI_API_KEY")
     )
@@ -729,7 +799,7 @@ def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, 
     handle = prediction_path.open("w", encoding="utf-8")
     try:
         for name in models:
-            if name in {"omniasr_ctc_300m_v2", "whisper_large_v3_turbo", "vakya_hima_asr", "gemini_transcribe_1", "gemini_35_transcribe", "indicconformer_int8_ctc", "indicconformer_int8_rnnt", "indicconformer_120m_ctc"}:
+            if name in {"omniasr_ctc_300m_v2", "whisper_large_v3_turbo", "vakya_hima_asr", "gemini_transcribe_1", "gemini_35_transcribe", "indicconformer_int8_ctc", "indicconformer_int8_rnnt", "indicconformer_120m_ctc", "saaras_v4"}:
                 started = time.perf_counter()
                 if name == "omniasr_ctc_300m_v2":
                     model_pack = _load_omniasr(offline)
@@ -749,6 +819,8 @@ def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, 
                     model_pack = _load_gemini(
                         location_default="global", allowed_locations=("global", "us", "eu"),
                     )
+                elif name == "saaras_v4":
+                    model_pack = _load_saaras()
                 model_load_seconds[name]["all_languages"] = time.perf_counter() - started
                 for language, items in samples.items():
                     if name == "whisper_large_v3_turbo" and language not in WHISPER_LANGUAGE_PROMPTS:
@@ -774,6 +846,10 @@ def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, 
                                 model_pack.load_language(language)
                                 model_load_seconds[name][language] = model_pack.model_load_seconds.get(language, 0.0)
                             hypothesis, elapsed = _transcribe_indicconformer_120m_ctc(
+                                model_pack, item["audio"], language,
+                            )
+                        elif name == "saaras_v4":
+                            hypothesis, elapsed = _transcribe_saaras(
                                 model_pack, item["audio"], language,
                             )
                         else:
@@ -863,6 +939,7 @@ def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, 
             "vakya_hima_asr": MODEL_VAKYA_REVISION,
             "gemini_transcribe_1": MODEL_GEMINI_ID + " (provider-managed API alias; no downloadable revision)",
             "gemini_35_transcribe": MODEL_GEMINI_35_ID + " (provider-managed API alias; no downloadable revision)",
+            "saaras_v4": MODEL_SAARAS_ID + " (provider-managed API alias; no downloadable revision)",
             "indicconformer_int8_ctc": MODEL_INDICCONFORMER_REVISION,
             "indicconformer_int8_rnnt": MODEL_INDICCONFORMER_REVISION,
             "indicconformer_120m_ctc": MODEL_INDICCONFORMER_120M_REVISION,
@@ -886,6 +963,17 @@ def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, 
                 "api": "Google GenAI GenerateContent API (enterprise client)",
                 "audio_sent_to_google": "only when explicitly selected and --allow-gemini-api is passed",
             } if "gemini_transcribe_1" in models else None,
+            "saaras_v4": {
+                "selected": "saaras_v4" in models,
+                "model_id": MODEL_SAARAS_ID,
+                "external_hosted_api": True,
+                "may_incur_charges": True,
+                "requires_api_key": True,
+                "open_weights": False,
+                "mode": "verbatim",
+                "audio_sent_to_sarvam": "only when explicitly selected and --allow-saaras-api is passed",
+                "price_reference": "https://docs.sarvam.ai/api/getting-started/pricing",
+            } if "saaras_v4" in models else None,
             "gemini_35_transcribe": {
                 "selected": "gemini_35_transcribe" in models,
                 "model_id": MODEL_GEMINI_35_ID,
@@ -899,6 +987,12 @@ def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, 
             } if "gemini_35_transcribe" in models else None,
         },
         "model_language_coverage": {
+            "saaras_v4": {
+                "supported_languages": sorted(SAARAS_LANGUAGE_CODES),
+                "language_codes": SAARAS_LANGUAGE_CODES,
+                "mode": "verbatim",
+                "rest_clip_limit_seconds": 30,
+            } if "saaras_v4" in models else None,
             "gemini_35_transcribe": {
                 "supported_languages": sorted(GEMINI_LANGUAGE_CODES),
                 "language_codes": GEMINI_LANGUAGE_CODES,
@@ -973,6 +1067,10 @@ def main() -> int:
         "--allow-gemini-api", action="store_true",
         help="Explicitly authorizes external Google GenAI requests for public FLEURS clips; may incur charges and requires GOOGLE_API_KEY or GOOGLE_CLOUD_PROJECT plus ADC.",
     )
+    parser.add_argument(
+        "--allow-saaras-api", action="store_true",
+        help="Explicitly authorizes external Saaras V4 requests for public FLEURS clips; sends audio to Sarvam, may incur charges, and requires SARVAM_API_KEY.",
+    )
     parser.add_argument("--sample-count-per-language", type=int, default=30)
     parser.add_argument("--seed", type=int, default=20261229)
     parser.add_argument("--threads", type=int, default=4)
@@ -987,6 +1085,7 @@ def main() -> int:
         bootstrap_replicates=args.bootstrap_replicates,
         allow_gemma_derived_vakya=args.allow_gemma_derived_vakya,
         allow_gemini_api=args.allow_gemini_api,
+        allow_saaras_api=args.allow_saaras_api,
     )
     result["dataset"]["publisher_rows_seen"] = publisher_rows_seen
     (args.out_dir / "summary.json").write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
