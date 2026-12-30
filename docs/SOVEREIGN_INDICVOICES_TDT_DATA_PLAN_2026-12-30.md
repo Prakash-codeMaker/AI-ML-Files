@@ -73,3 +73,10 @@ The CPU-only source preflight [#52752668287](https://github.com/Prakash-codeMake
 ## Metadata-only local preflight utility
 
 The new `experiments/audit_indicvoices_metadata.py` script audits the exact pinned dataset without selecting the audio column. It requires `HF_TOKEN`, a 32-byte `SOVEREIGN_SPEAKER_HMAC_KEY`, and a full immutable `--revision`. It scans `train` and `valid` and emits local aggregate counts, duration buckets, task/scenario distributions and per-language HMAC speaker overlap only. It writes no transcript values, raw speaker IDs or audio. Unit tests run in GitHub CI without accessing the gated dataset. See the runbook for invocation.
+
+
+## Verified Micro-v0 recipe overlay and scratch path
+
+The upstream-compatible recipe file is `experiments/configs/sovereign_tinyasr_micro_v0_recipe.json`. Its structure is validated against the pinned upstream C6 recipe. The latest successful preflight [#52756111679](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52756111679) confirmed that only five encoder args differ; 42 others, TDT durations/chunk sizes/left contexts, tokenizer size (1024) and C6 environment settings are preserved.
+
+Upstream `train/run.py` explicitly supports scratch training: omit `--init` and pass `--start-step 0`. The stock `finetune.sh` wrapper is not suitable for this use because it requires a matching float32 `INIT_CKPT` and defaults to start step 1000. Use the direct run.py path documented in the Micro training runbook. The source/recipe check has passed, but no actual training/dry-run with CUDA, k2, icefall or local cuts has been executed here.
