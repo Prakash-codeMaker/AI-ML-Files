@@ -501,7 +501,7 @@ class FleursValidationBenchmarkTests(unittest.TestCase):
                 "GOOGLE_CLOUD_PROJECT": "sovereign-test-project",
                 "GOOGLE_CLOUD_LOCATION": "global",
             }, clear=True):
-                with self.assertRaisesRegex(ValueError, "only in Google Cloud multi-regions"):
+                with self.assertRaisesRegex(ValueError, "available only in Google Cloud regions"):
                     bench._load_gemini()
 
     def test_gemini_35_sync_transcription_uses_verbatim_and_language_hint(self):
@@ -551,6 +551,18 @@ class FleursValidationBenchmarkTests(unittest.TestCase):
         self.assertEqual(args["contents"][0]["data"], b"fake-wav-bytes")
         config = args["config"].kwargs["audio_transcription_config"]
         self.assertEqual(config.kwargs, {
+            "mode": "VERBATIM",
+            "language_codes": ["as-IN"],
+        })
+
+        current_hypothesis, current_elapsed = bench._transcribe_gemini(
+            (client, FakeTypes), [0.0] * 16000, "assamese",
+        )
+        self.assertEqual(current_hypothesis, "অসমীয়া বাক্য")
+        self.assertGreaterEqual(current_elapsed, 0.0)
+        self.assertEqual(client.models.args["model"], "gemini-transcribe-1")
+        current_config = client.models.args["config"].kwargs["audio_transcription_config"]
+        self.assertEqual(current_config.kwargs, {
             "mode": "VERBATIM",
             "language_codes": ["as-IN"],
         })
