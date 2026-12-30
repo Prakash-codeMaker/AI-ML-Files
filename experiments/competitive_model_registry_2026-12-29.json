@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "as_of": "2026-12-29",
+  "as_of": "2026-12-30",
   "scope": "Indian multilingual ASR frontier benchmark",
   "rule": "A publisher-reported result is a hypothesis to reproduce, not a SOVEREIGN result.",
   "candidates": [
@@ -1974,6 +1974,78 @@
         "https://github.com/AI4Bharat/MahaDhwani"
       ],
       "next_action": "Pin the model revision and inspect the NeMo checkpoint. Compare encoder state-dict shapes against the 600M target; only attempt a transfer ablation if a principled mapping exists. It is not an ASR model by itself."
+    },
+    {
+      "id": "telegram-tinyasr-int4",
+      "model_ids": [
+        "TelegramMessenger/TinyASR"
+      ],
+      "family": "TinyASR (Telegram Messenger)",
+      "role": [
+        "lightweight_indic_challenger",
+        "on_device_cpu_candidate",
+        "fine_tunable_student_candidate"
+      ],
+      "architecture": "Per-language / small-language-group INT4 Zipformer2 with TDT/LSTM or Zapformer v10 c6 packs; Rust/C/WebAssembly runtime",
+      "parameters": "not stated in model card",
+      "coverage": {
+        "languages": 12,
+        "detail": "Overlap with SOVEREIGN FLEURS14: Assamese, Bengali, Gujarati, Hindi, Kannada, Malayalam, Marathi, Odia, Punjabi, Tamil, Telugu and Urdu. No Sanskrit or Sindhi pack is declared. The 30–38 MiB size is per compressed runtime pack, not one universal 75-language model."
+      },
+      "outputs": [
+        "native_script",
+        "word_timestamps"
+      ],
+      "capabilities": [
+        "offline_cpu",
+        "int4_quantized",
+        "streaming",
+        "full_context_second_pass",
+        "punctuation",
+        "capitalization",
+        "spoken_language_identification",
+        "quantization_aware_training",
+        "float32_fine_tuning_checkpoints"
+      ],
+      "publisher_claims": {
+        "benchmark": "FLEURS and Common Voice 17",
+        "comparison_set": "The model card's displayed FLEURS table compares TinyASR with ML Kit, Apple Speech and Apple Dict; it does not report a Whisper Large v3 comparison.",
+        "FLEURS_WER_CER_percent": {
+          "assamese": {
+            "WER": 19.5,
+            "CER": 5.4
+          },
+          "bengali": {
+            "WER": 14.4,
+            "CER": 4.6
+          },
+          "hindi": {
+            "WER": 10.4,
+            "CER": 3.9
+          },
+          "odia": {
+            "WER": 19.7,
+            "CER": 4.7
+          }
+        },
+        "status": "publisher_reported_unverified_by_SOVEREIGN"
+      },
+      "license": {
+        "declared": "Apache-2.0",
+        "category": "permissive",
+        "access": "Public Hugging Face model repository",
+        "pinned_model_revision": "fd84d0d9d53869464859e521b7e783ddae89f056",
+        "project_decision": "matched_benchmark_then_optional_adaptation; keep model and tokenizer revisions pinned"
+      },
+      "source_urls": [
+        "https://huggingface.co/TelegramMessenger/TinyASR",
+        "https://huggingface.co/TelegramMessenger/TinyASR/blob/main/train/README.md",
+        "https://huggingface.co/TelegramMessenger/TinyASR/blob/main/checkpoints/manifest.json",
+        "https://huggingface.co/TelegramMessenger/TinyASR/commit/fd84d0d9d53869464859e521b7e783ddae89f056",
+        "https://github.com/dkaraush/tinyasr",
+        "https://github.com/dkaraush/tinyasr/commit/ded454fb883c967cbb970a866170ada4b7f85fc9"
+      ],
+      "next_action": "Run TinyASR INT4 pack inference on the same four-language FLEURS validation clips as Pravega beam. If it wins on matched quality and latency, fine-tune the corresponding original or dequantized float32 pack checkpoint with its exact tokenizer, preserve language ordering, add general-domain replay, then re-run QAT and the same DEV evaluation. Do not promote from publisher claims alone."
     }
   ],
   "required_protocol": [
