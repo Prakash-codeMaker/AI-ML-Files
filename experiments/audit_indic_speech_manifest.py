@@ -29,6 +29,7 @@ LANGUAGE_ALIASES = {
 }
 REVISION_RE = re.compile(r"^[0-9a-f]{40}$")
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+MODEL_REVISION_RE = re.compile(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")
 ALLOWED_SPLITS = {"train": "train", "dev": "dev", "valid": "dev", "validation": "dev"}
 class ManifestError(ValueError):
     pass
@@ -86,7 +87,7 @@ def normalize_record(row: dict[str, Any], line_number: int, key: bytes) -> dict[
     required = (
         "dataset_id", "dataset_revision", "license", "license_source",
         "language", "split", "audio_path", "audio_sha256", "duration_seconds",
-        "transcript", "speaker_id",
+        "transcript", "transcript_source", "speaker_id",
     )
     missing = [field for field in required if field not in row or row[field] is None]
     if missing:
@@ -129,6 +130,24 @@ def normalize_record(row: dict[str, Any], line_number: int, key: bytes) -> dict[
     if not isinstance(transcript, str) or not unicodedata.normalize("NFC", transcript).strip():
         raise ManifestError(f"line {line_number}: transcript must be non-empty text")
 
+    transcript_source = str(row["transcript_source"]).strip().lower()
+    if transcript_source not in {"gold", "pseudo"}:
+        raise ManifestError(f"line {line_number}: transcript_source must be 'gold' or 'pseudo'")
+    teacher_id = ""
+    teacher_revision = ""
+    if transcript_source == "pseudo":
+        if split != "train":
+            raise ManifestError(f"line {line_number}: pseudo transcripts are TRAIN-only; DEV must remain human gold")
+        teacher_id = str(row.get("teacher_id", "")).strip()
+        teacher_revision = str(row.get("teacher_revision", "")).strip().lower()
+        if not teacher_id:
+            raise ManifestError(f"line {line_number}: pseudo transcript requires teacher_id")
+        if not MODEL_REVISION_RE.fullmatch(teacher_revision):
+            raise ManifestError(
+                f"line {line_number}: pseudo transcript requires an immutable 40-character commit SHA "
+                "or 64-character SHA-256 teacher_revision"
+            )
+
     speaker_id = str(row["speaker_id"]).strip()
     if not speaker_id:
         raise ManifestError(f"line {line_number}: speaker_id must be non-empty")
@@ -150,10 +169,14 @@ def normalize_record(row: dict[str, Any], line_number: int, key: bytes) -> dict[
         "audio_sha256": audio_sha256,
         "duration_seconds": round(duration, 6),
         "transcript": unicodedata.normalize("NFC", transcript),
+        "transcript_source": transcript_source,
         "task_name": str(row.get("task_name", "")).strip(),
         "scenario": str(row.get("scenario", "")).strip(),
         "speaker_hmac": speaker_hmac,
     }
+    if transcript_source == "pseudo":
+        clean["teacher_id"] = teacher_id
+        clean["teacher_revision"] = teacher_revision
     return clean
 
 
@@ -164,6 +187,10 @@ def audit_manifest(input_path: Path, output_path: Path, summary_path: Path,
     audio_hashes: dict[str, tuple[str, str, int]] = {}
     counts = {lang: {"train": 0, "dev": 0} for lang in LANGUAGES}
     seconds = {lang: {"train": 0.0, "dev": 0.0} for lang in LANGUAGES}
+    transcript_sources = {
+        lang: {split: {"gold": 0, "pseudo": 0} for split in ("train", "dev")}
+        for lang in LANGUAGES
+    }
     dataset_revisions: set[tuple[str, str, str]] = set()
     seen_rows = 0
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -201,6 +228,7 @@ def audit_manifest(input_path: Path, output_path: Path, summary_path: Path,
                 speaker_sets[lang][split].add(clean["speaker_hmac"])
                 counts[lang][split] += 1
                 seconds[lang][split] += clean["duration_seconds"]
+                transcript_sources[lang][split][clean["transcript_source"]] += 1
                 dataset_revisions.add((clean["dataset_id"], clean["dataset_revision"], clean["license"]))
                 cleaned.write(json.dumps(clean, ensure_ascii=False, sort_keys=True) + "\n")
                 seen_rows += 1
@@ -235,6 +263,7 @@ def audit_manifest(input_path: Path, output_path: Path, summary_path: Path,
                     "train_hours": round(seconds[lang]["train"] / 3600.0, 4),
                     "dev_hours": round(seconds[lang]["dev"] / 3600.0, 4),
                     "train_dev_speaker_overlap": overlap[lang],
+                    "transcript_sources": transcript_sources[lang],
                 } for lang in LANGUAGES
             },
             "dataset_revisions": [
