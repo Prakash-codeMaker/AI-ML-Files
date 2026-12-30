@@ -191,6 +191,14 @@ class EvidenceHypothesisGenerationTests(unittest.TestCase):
             load_source_manifest(self.manifest)
 
         rows = self.make_rows()
+        rows[0]["audio_start_seconds"] = 0.5
+        rows[0]["audio_end_seconds"] = 0.8
+        rows[0]["duration_seconds"] = 0.5
+        self.write_rows(rows)
+        with self.assertRaisesRegex(GenerationError, "does not match segment offsets"):
+            load_source_manifest(self.manifest)
+
+        rows = self.make_rows()
         rows[0]["audio_start_seconds"] = 0.9
         rows[0]["audio_end_seconds"] = 1.2
         rows[0]["duration_seconds"] = 0.3
