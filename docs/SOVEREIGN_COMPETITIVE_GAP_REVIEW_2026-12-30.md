@@ -169,4 +169,19 @@ Gated datasets, hosted APIs and GPU compute are distinct dependencies: a model g
 - Current TinyASR speaker-grouped run: https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52721515888
 - Completed failed-to-be-useful-from-scratch CTC pilot artifact/run: https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52715511879
 
+### New matched 120M CPU result — IndicConformer-120M vs Pravega
+
+A separate completed direct CPU run [52800461241](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52800461241) evaluated the existing IndicConformer-120M CTC ONNX checkpoint on the same 120 FLEURS validation clips (30 per language). It reduced macro WER from 20.75% to 18.44% (−2.32 pp; about 11.2% relative), macro CER from 6.81% to 5.98% (−0.83 pp), and mean clip latency from 2.74 s to 0.94 s (~2.92× faster) versus Pravega.
+
+| Language | Pravega WER | IndicConformer-120M WER | WER improvement |
+|---|---:|---:|---:|
+| Assamese | 21.79% | 21.98% | −0.18 pp |
+| Bengali | 21.50% | 19.16% | +2.34 pp |
+| Hindi | 15.93% | 13.09% | +2.84 pp |
+| Odia | 23.79% | 19.52% | +4.27 pp |
+
+Paired sentence-group bootstrap (5,000 replicates) estimated +2.32 pp macro WER improvement (95% interval +0.66 to +4.03 pp). The Assamese estimate is slightly negative; its interval is wide (−4.29 to +3.93 pp). FLEURS provides no reliable speaker IDs in this converted sample, so these are not speaker-cluster intervals. This is a read-speech development result, not conversational evidence and not a SOVEREIGN-owned or newly trained model.
+
+**Decision:** add IndicConformer-120M CTC to the four-language read-speech baseline/candidate set. Do not replace the strongest speaker-grouped contextual RNNT baseline or declare a SOVEREIGN model win from this result. Next gate remains fresh, locked, speaker-disjoint natural speech, with Assamese non-regression measured explicitly. Full per-language WER/CER, latency and protocol are in [the detailed result record](SOVEREIGN_INDICCONFORMER_120M_FLEURS_VALIDATION_RESULTS_2026-12-30.md).
+
 **Release rule:** SOVEREIGN is not declared better than Gemini, Saaras, Indic-Transcribe, SraVaani or Telegram TinyASR until a dated, same-audio comparison on the appropriate speaker-disjoint natural-speech track supports that statement. The goal remains to win, not to overclaim.
