@@ -998,10 +998,21 @@ def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, 
         "model_runtime_assets": model_runtime_assets,
         "open_model_license_review": {
             "tinyasr_int4": {
-                "declared": "Apache-2.0",
+                "declared": (
+                    "Conflicting upstream declarations: pinned model README says GPL-3.0-or-later; "
+                    "current Hub metadata says Apache-2.0."
+                ),
                 "model_repo_revision": "fd84d0d9d53869464859e521b7e783ddae89f056",
                 "upstream_library_revision": "c2e03f26442ab2e4b9e14c3919a85eede2f86d84",
-                "note": "Pinned model and runtime repository revisions; independently review licences of any downstream packaging dependencies.",
+                "project_decision": (
+                    "Research-only use until publisher clarification; do not bundle or redistribute "
+                    "model weights in a closed-source product."
+                ),
+                "note": (
+                    "The Rust library licence and model-weight licence are distinct. The runtime "
+                    "repository changed to Apache-2.0, but that does not resolve the model README "
+                    "versus Hub metadata conflict."
+                ),
             } if "tinyasr_int4" in models else None,
         },
         "model_load_seconds": dict(model_load_seconds),
