@@ -72,7 +72,7 @@ jobs:
             --pseudo-per-language 48 \
             --validation-per-language 24 \
             --agreement 0.88 \
-            --updates 160 \
+            --updates 640 \
             --batch-size 8 \
             --threads 4 \
             --seed 20261230
