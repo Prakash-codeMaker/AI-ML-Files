@@ -77,6 +77,11 @@ class TinyASRDistillationContractTests(unittest.TestCase):
         with self.assertRaises(DataContractError):
             self.validate(row)
 
+    def test_indicvoices_archive_version_is_accepted(self) -> None:
+        row = dict(self.base_row, dataset_id="ai4bharat/IndicVoices", dataset_revision="archive-v3")
+        result = self.validate(row)
+        self.assertEqual(result["dataset_revision"], "archive-v3")
+
     def test_moving_dataset_revision_is_rejected(self) -> None:
         row = dict(self.base_row, dataset_revision="main")
         with self.assertRaises(DataContractError):
