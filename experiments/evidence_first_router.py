@@ -33,7 +33,10 @@ LANGUAGES = ("assamese", "bengali", "hindi", "odia")
 SPEAKER_RE = re.compile(r"^[0-9a-f]{64}$")
 REVISION_RE = re.compile(r"^(?:[0-9a-f]{40}|[0-9a-f]{64}|[A-Za-z0-9][A-Za-z0-9._:/@+-]{2,127})$")
 BASE_FEATURES = (
-    "confidence_z", "confidence_missing", "peer_agreement",
+    "confidence_z", "confidence_missing",
+    "beam_score_per_token_z", "beam_score_per_token_missing",
+    "beam_margin_mean_z", "beam_margin_mean_missing",
+    "beam_rank_mean_z", "beam_rank_mean_missing", "peer_agreement",
     "target_script_fraction", "latin_fraction", "relative_token_length",
     "log_token_count", "train_prior_wer", "log_latency_seconds",
     "log_duration_seconds", "snr_scaled", "snr_missing",
@@ -187,10 +190,22 @@ def normalize_row(row: dict[str, Any], line: int) -> dict[str, Any]:
         latency = item.get("latency_ms")
         if latency is not None:
             latency = _finite_number(latency, f"{system_id}.latency_ms", line, 0.0, 3600000.0)
+        beam_score = item.get("beam_score_per_token")
+        if beam_score is not None:
+            beam_score = _finite_number(beam_score, f"{system_id}.beam_score_per_token", line, -100.0, 0.01)
+        beam_margin = item.get("beam_margin_mean")
+        if beam_margin is not None:
+            beam_margin = _finite_number(beam_margin, f"{system_id}.beam_margin_mean", line, 0.0, 1000.0)
+        beam_rank = item.get("beam_rank_mean")
+        if beam_rank is not None:
+            beam_rank = _finite_number(beam_rank, f"{system_id}.beam_rank_mean", line, 1.0, 10000.0)
         hypotheses[system_id] = {
             "model_revision": revision,
             "text": text,
             "confidence": confidence,
+            "beam_score_per_token": beam_score,
+            "beam_margin_mean": beam_margin,
+            "beam_rank_mean": beam_rank,
             "latency_ms": latency,
         }
 
@@ -285,17 +300,22 @@ def load_rows(path: Path) -> list[dict[str, Any]]:
     return rows
 
 
-def _confidence_stats(train_rows: list[dict[str, Any]]) -> dict[str, Any]:
+def _evidence_stats(train_rows: list[dict[str, Any]]) -> dict[str, Any]:
+    fields = ("confidence", "beam_score_per_token", "beam_margin_mean", "beam_rank_mean")
     grouped = defaultdict(list)
     for row in train_rows:
         for system_id, hyp in row["hypotheses"].items():
-            if hyp["confidence"] is not None:
-                grouped[(row["language"], system_id)].append(hyp["confidence"])
+            for field in fields:
+                if hyp[field] is not None:
+                    grouped[(row["language"], system_id, field)].append(hyp[field])
     result = {}
-    for (language, system_id), values in grouped.items():
+    for (language, system_id, field), values in grouped.items():
         mean = statistics.fmean(values)
         variance = statistics.fmean((x - mean) ** 2 for x in values)
-        result[f"{language}|{system_id}"] = {"mean": mean, "std": max(math.sqrt(variance), 1e-6)}
+        result[f"{language}|{system_id}|{field}"] = {
+            "mean": mean,
+            "std": max(math.sqrt(variance), 1e-6),
+        }
     return result
 
 
@@ -332,13 +352,15 @@ def _raw_features(row: dict[str, Any], system_id: str, stats: dict[str, Any],
     median_peer = statistics.median(peer_counts) if peer_counts else 1.0
     relative_length = token_count / max(median_peer, 1.0)
 
-    conf = current["confidence"]
-    confidence_stats = stats["confidence"].get(f"{row['language']}|{system_id}")
-    if conf is None or confidence_stats is None:
-        confidence_z, confidence_missing = 0.0, 1.0
-    else:
-        confidence_z = max(-5.0, min(5.0, (conf - confidence_stats["mean"]) / confidence_stats["std"]))
-        confidence_missing = 0.0
+    evidence_values = []
+    for field in ("confidence", "beam_score_per_token", "beam_margin_mean", "beam_rank_mean"):
+        value = current[field]
+        evidence_stats = stats["evidence"].get(f"{row['language']}|{system_id}|{field}")
+        if value is None or evidence_stats is None:
+            evidence_values.extend((0.0, 1.0))
+        else:
+            z_score = max(-5.0, min(5.0, (value - evidence_stats["mean"]) / evidence_stats["std"]))
+            evidence_values.extend((z_score, 0.0))
 
     prior_wer = stats["reliability"].get(f"{row['language']}|{system_id}", 1.0)
     latency = current["latency_ms"]
@@ -350,7 +372,7 @@ def _raw_features(row: dict[str, Any], system_id: str, stats: dict[str, Any],
     snr_missing = 1.0 if snr is None else 0.0
 
     vector = [
-        confidence_z, confidence_missing, agreement, script_fraction, latin_fraction,
+        *evidence_values, agreement, script_fraction, latin_fraction,
         relative_length, math.log1p(token_count), min(prior_wer, 2.0),
         latency_feature, duration_feature, snr_feature, snr_missing,
     ]
@@ -564,7 +586,7 @@ def train_and_evaluate(rows: list[dict[str, Any]], bootstrap_reps: int = 2000,
     domains = sorted({row["domain"] for row in train_rows})
     reliability_totals, reliability_by_speaker = _train_reliability_counts(train_rows)
     feature_stats = {
-        "confidence": _confidence_stats(train_rows),
+        "evidence": _evidence_stats(train_rows),
         "reliability": {
             key: errors / max(words, 1)
             for key, (errors, words) in reliability_totals.items()
@@ -586,7 +608,7 @@ def train_and_evaluate(rows: list[dict[str, Any]], bootstrap_reps: int = 2000,
             row_reliability[key] = (
                 (total_errors - speaker_errors) / max(total_words - speaker_words, 1)
             )
-        row_stats = {"confidence": feature_stats["confidence"], "reliability": row_reliability}
+        row_stats = {"evidence": feature_stats["evidence"], "reliability": row_reliability}
         vectors = [_raw_features(row, system, row_stats, systems_by_language, all_systems, domains) for system in systems]
         errors = [wer_parts(row["reference_gold"], row["hypotheses"][system]["text"])[0]
                   for system in systems]
