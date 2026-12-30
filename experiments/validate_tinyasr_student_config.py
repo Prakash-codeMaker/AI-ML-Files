@@ -37,6 +37,8 @@ def validate(path: Path) -> dict:
         raise ValueError("unsupported schema_version")
     data_split_contract = validate_data_split_contract(config.get("data") or {})
     student = config.get("student") or {}
+    if (config.get("upstream") or {}).get("source_reference") != "train/recipes/zapformer_c6.json":
+        raise ValueError("upstream source_reference must resolve to train/recipes/zapformer_c6.json")
     if student.get("architecture") != "zapformer_v10":
         raise ValueError("student must use zapformer_v10")
     if student.get("objective") != "tdt_transducer":
