@@ -19,23 +19,28 @@ TINYASR_REPO = "TelegramMessenger/TinyASR"
 TINYASR_REVISION = "fd84d0d9d53869464859e521b7e783ddae89f056"
 TINYASR_LIBRARY_REPOSITORY = "https://github.com/dkaraush/tinyasr"
 TINYASR_LIBRARY_REVISION = "c2e03f26442ab2e4b9e14c3919a85eede2f86d84"
-TINYASR_LICENSE = "Apache-2.0"
+TINYASR_RUNTIME_LICENSE = "Apache-2.0"
+TINYASR_MODEL_LICENSE_STATUS = (
+    "conflicting upstream declarations: the pinned model README declares GPL-3.0-or-later, "
+    "while current Hugging Face Hub metadata declares Apache-2.0; publisher clarification required"
+)
 TINYASR_LICENSE_REVISION = TINYASR_REVISION
 TINYASR_RUNNER_READY = (1 << 64) - 1
 
-# SHA-256 values are the upstream manifest's hashes of the *decompressed*
-# .tzf runtime files, not hashes of the .gz transport files.
+# Hugging Face's file page and the manifest's runtime_sha256 field report
+# the SHA-256 of each uploaded .tzf.gz archive. Verify that source artifact
+# before decompressing it; separately record the actual decompressed hash.
 PACKS = {
     "gu-bn-pa-si-or-as.tzf.gz": {
-        "runtime_sha256": "5199fb8981ed019731d7baa1b078043607814b9c10ee76f0ef741a4583d9c83d",
+        "archive_sha256": "5199fb8981ed019731d7baa1b078043607814b9c10ee76f0ef741a4583d9c83d",
         "languages": ("as", "gu", "or", "pa", "si", "bn"),
     },
     "bn.tzf.gz": {
-        "runtime_sha256": "acf676cdf33b97072f83224a5af7af105f1a4d86d7e448b6a4afc5d387cba791",
+        "archive_sha256": "acf676cdf33b97072f83224a5af7af105f1a4d86d7e448b6a4afc5d387cba791",
         "languages": ("bn",),
     },
     "hi-mr-ur.tzf.gz": {
-        "runtime_sha256": "e3e961db0dfb0fc7508b70015280a1e7aae97d5a458840ca08b7d475e59a94ed",
+        "archive_sha256": "e3e961db0dfb0fc7508b70015280a1e7aae97d5a458840ca08b7d475e59a94ed",
         "languages": ("hi", "mr", "ur"),
     },
 }
@@ -48,6 +53,7 @@ LANGUAGE_PACKS = {
 }
 
 VAD_FILENAME = "silero_vad.onnx.gz"
+VAD_ARCHIVE_SHA256 = "4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13"
 
 
 def tinyasr_pack_for_language(language: str) -> dict[str, str]:
@@ -75,31 +81,41 @@ def sha256_file(path: Path) -> str:
 def unpack_verified(
     compressed_path: Path,
     output_path: Path,
-    expected_sha256: str | None,
-) -> str:
-    """Atomically decompress one pinned asset and optionally verify its digest."""
+    expected_archive_sha256: str | None,
+) -> dict[str, str]:
+    """Verify the pinned gzip archive SHA-256, then decompress it atomically.
+
+    Hugging Face's model manifest `runtime_sha256` and its file page's
+    `SHA256` are hashes of the uploaded .gz archive, not of decompressed
+    .tzf/.onnx bytes. Verify the archive before using its payload.
+    """
     compressed_path = Path(compressed_path)
     output_path = Path(output_path)
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
-    if output_path.is_file():
-        digest = sha256_file(output_path)
-        if expected_sha256 is None or digest == expected_sha256:
-            return digest
+    archive_digest = sha256_file(compressed_path)
+    if (
+        expected_archive_sha256 is not None
+        and archive_digest != expected_archive_sha256
+    ):
+        raise ValueError(
+            f"TinyASR archive checksum mismatch for {compressed_path.name}: "
+            f"expected {expected_archive_sha256}, got {archive_digest}"
+        )
 
     temporary = output_path.with_name(output_path.name + ".partial")
     temporary.unlink(missing_ok=True)
     try:
         with gzip.open(compressed_path, "rb") as source, temporary.open("wb") as target:
             shutil.copyfileobj(source, target, length=1024 * 1024)
-        digest = sha256_file(temporary)
-        if expected_sha256 is not None and digest != expected_sha256:
-            raise ValueError(
-                f"TinyASR asset checksum mismatch for {compressed_path.name}: "
-                f"expected {expected_sha256}, got {digest}"
-            )
+        runtime_digest = sha256_file(temporary)
+        if temporary.stat().st_size == 0:
+            raise ValueError(f"TinyASR decompressed asset is empty: {compressed_path.name}")
         os.replace(temporary, output_path)
-        return digest
+        return {
+            "archive_sha256": archive_digest,
+            "runtime_sha256": runtime_digest,
+        }
     finally:
         temporary.unlink(missing_ok=True)
 
@@ -114,7 +130,7 @@ def _runtime_cache_dir() -> Path:
 def _download_uncompressed(
     filename: str,
     *,
-    expected_sha256: str | None,
+    expected_archive_sha256: str | None,
     offline: bool,
     cache_dir: Path,
 ) -> tuple[Path, str]:
@@ -135,8 +151,8 @@ def _download_uncompressed(
     ))
     output_name = filename[:-3] if filename.endswith(".gz") else filename
     output = cache_dir / output_name
-    digest = unpack_verified(compressed, output, expected_sha256)
-    return output, digest
+    digests = unpack_verified(compressed, output, expected_archive_sha256)
+    return output, digests
 
 
 def _runner_binary() -> Path:
@@ -281,15 +297,15 @@ def load_tinyasr_pack(
         raise ValueError(f"Unsupported TinyASR benchmark pack: {pack_filename}")
     cache_dir = _runtime_cache_dir()
     pack_info = PACKS[pack_filename]
-    model_path, model_hash = _download_uncompressed(
+    model_path, model_hashes = _download_uncompressed(
         pack_filename,
-        expected_sha256=pack_info["runtime_sha256"],
+        expected_archive_sha256=pack_info["archive_sha256"],
         offline=offline,
         cache_dir=cache_dir,
     )
-    vad_path, vad_hash = _download_uncompressed(
+    vad_path, vad_hashes = _download_uncompressed(
         VAD_FILENAME,
-        expected_sha256=None,
+        expected_archive_sha256=VAD_ARCHIVE_SHA256,
         offline=offline,
         cache_dir=cache_dir,
     )
@@ -299,8 +315,10 @@ def load_tinyasr_pack(
         threads=threads,
         beam=beam,
         asset_hashes={
-            "model_runtime_sha256": model_hash,
-            "silero_vad_runtime_sha256": vad_hash,
+            "model_archive_sha256": model_hashes["archive_sha256"],
+            "model_runtime_sha256": model_hashes["runtime_sha256"],
+            "silero_vad_archive_sha256": vad_hashes["archive_sha256"],
+            "silero_vad_runtime_sha256": vad_hashes["runtime_sha256"],
             "hub_revision": TINYASR_REVISION,
             "library_revision": TINYASR_LIBRARY_REVISION,
         },
