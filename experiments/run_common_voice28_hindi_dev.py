@@ -104,6 +104,15 @@ def read_speaker_disjoint_manifest(
             row = json.loads(line)
             if not isinstance(row, dict):
                 raise ValueError(f"manifest line {line_no}: expected JSON object")
+            forbidden_fields = {
+                "client_id", "speaker_id", "raw_speaker_id", "speaker_name",
+                "age", "gender", "accent", "accents",
+            }
+            leaked_fields = forbidden_fields.intersection(row)
+            if leaked_fields:
+                raise ValueError(
+                    f"manifest line {line_no}: raw contributor or demographic fields are forbidden"
+                )
             split = str(row.get("split") or "").lower()
             if split not in {"train", "dev"}:
                 raise ValueError(f"manifest line {line_no}: only TRAIN/DEV are allowed; found {split!r}")
