@@ -1,4 +1,5 @@
 name: SOVEREIGN 600M adapter full-checkpoint packaging
+# Launch only after the source adapter run is verified and selected.
 
 on:
   push:
