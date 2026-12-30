@@ -141,6 +141,8 @@ def main() -> int:
     repos = args.repo_ids or [
         "ai4bharat/IndicVoices",
         "ARTPARK-IISc/Vaani-transcription-part",
+        "ai4bharat/Kathbath",
+        "psdn-ai/numo-indic-speech",
     ]
     results = []
     failures = []
