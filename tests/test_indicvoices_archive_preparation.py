@@ -100,7 +100,7 @@ class IndicVoicesArchivePrepTests(unittest.TestCase):
             "frames=int(duration*16000)\n"
             "with wave.open(out,'wb') as w:\n"
             " w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000)\n"
-            " w.writeframes(b'\\\\x00\\\\x00'*frames)\n",
+            " w.writeframes(bytes(frames*2))\n",
             encoding="utf-8",
         )
         fake_ffmpeg.chmod(0o755)
