@@ -175,7 +175,7 @@ def normalize_row(row: dict[str, Any], line: int) -> dict[str, Any]:
         text = item.get("text")
         if not system_id or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:-]{1,79}", system_id):
             raise RouterError(f"line {line}: invalid system_id")
-        if not REVISION_RE.fullmatch(revision):
+        if not REVISION_RE.fullmatch(revision) or revision.lower() in {"main", "master", "latest", "stable", "default"}:
             raise RouterError(f"line {line}: {system_id} requires a pinned model_revision")
         if not isinstance(text, str) or not normalize_text(text):
             raise RouterError(f"line {line}: {system_id} hypothesis text must be non-empty")
@@ -305,7 +305,7 @@ def _train_reliability(train_rows: list[dict[str, Any]]) -> dict[str, Any]:
 
 def _raw_features(row: dict[str, Any], system_id: str, stats: dict[str, Any],
                   systems_by_language: dict[str, list[str]],
-                  domains: list[str]) -> list[float]:
+                  all_systems: list[str], domains: list[str]) -> list[float]:
     hypotheses = row["hypotheses"]
     ordered = sorted(hypotheses)
     current = hypotheses[system_id]
@@ -322,7 +322,7 @@ def _raw_features(row: dict[str, Any], system_id: str, stats: dict[str, Any],
     if conf is None or confidence_stats is None:
         confidence_z, confidence_missing = 0.0, 1.0
     else:
-        confidence_z = (conf - confidence_stats["mean"]) / confidence_stats["std"]
+        confidence_z = max(-5.0, min(5.0, (conf - confidence_stats["mean"]) / confidence_stats["std"]))
         confidence_missing = 0.0
 
     prior_wer = stats["reliability"].get(f"{row['language']}|{system_id}", 1.0)
@@ -339,7 +339,7 @@ def _raw_features(row: dict[str, Any], system_id: str, stats: dict[str, Any],
         relative_length, math.log1p(token_count), min(prior_wer, 2.0),
         latency_feature, duration_feature, snr_feature, snr_missing,
     ]
-    vector.extend(1.0 if system_id == name else 0.0 for name in systems_by_language[row["language"]])
+    vector.extend(1.0 if system_id == name else 0.0 for name in all_systems)
     vector.extend(1.0 if row["language"] == name else 0.0 for name in LANGUAGES)
     vector.extend(1.0 if row["domain"] == name else 0.0 for name in domains)
     return vector
@@ -437,7 +437,7 @@ def _predict_row(policy: dict[str, Any], row: dict[str, Any]) -> tuple[str, list
         if hyp["model_revision"] != expected_revisions[system_id]:
             raise RouterError(f"model revision mismatch for {language}/{system_id}")
     raw = [
-        _raw_features(row, system_id, policy["feature_stats"], policy["systems_by_language"], policy["domains"])
+        _raw_features(row, system_id, policy["feature_stats"], policy["systems_by_language"], policy["all_systems"], policy["domains"])
         for system_id in systems
     ]
     vectors = [_standardize(x, policy["feature_means"], policy["feature_scales"]) for x in raw]
@@ -542,6 +542,7 @@ def train_and_evaluate(rows: list[dict[str, Any]], bootstrap_reps: int = 2000,
         language: sorted({system for row in train_rows if row["language"] == language for system in row["hypotheses"]})
         for language in LANGUAGES
     }
+    all_systems = sorted({system for candidates in systems_by_language.values() for system in candidates})
     domains = sorted({row["domain"] for row in train_rows})
     feature_stats = {
         "confidence": _confidence_stats(train_rows),
@@ -552,7 +553,7 @@ def train_and_evaluate(rows: list[dict[str, Any]], bootstrap_reps: int = 2000,
     targets = []
     for row in train_rows:
         systems = systems_by_language[row["language"]]
-        vectors = [_raw_features(row, system, feature_stats, systems_by_language, domains) for system in systems]
+        vectors = [_raw_features(row, system, feature_stats, systems_by_language, all_systems, domains) for system in systems]
         errors = [wer_parts(row["reference_gold"], row["hypotheses"][system]["text"])[0]
                   for system in systems]
         best = min(errors)
@@ -579,6 +580,7 @@ def train_and_evaluate(rows: list[dict[str, Any]], bootstrap_reps: int = 2000,
         "evaluation_split": "speaker_disjoint_dev_only",
         "normalizer": "NFC_casefold_unicode_punctuation_space_v1",
         "systems_by_language": systems_by_language,
+        "all_systems": all_systems,
         "model_revisions": revisions,
         "domains": domains,
         "feature_stats": feature_stats,
