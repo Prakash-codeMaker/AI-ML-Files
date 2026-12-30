@@ -18,7 +18,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: sovereign-tinyasr-fleurs-cpu-\${{ github.ref }}
+  group: sovereign-tinyasr-fleurs-cpu-${{ github.ref }}
   cancel-in-progress: false
 
 env:
@@ -100,7 +100,7 @@ jobs:
 
       - name: Download exact TinyASR INT4 language packs and Silero VAD
         env:
-          TINYASR_WEIGHTS_REVISION: 444b8ff30da9237f4b0e9532bf483d158dde40cb
+          TINYASR_WEIGHTS_REVISION: fd84d0d9d53869464859e521b7e783ddae89f056
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/tinyasr-models"
@@ -173,6 +173,6 @@ jobs:
         with:
           name: sovereign-tinyasr-fleurs-four-language-cpu-results
           path: |
-            \${{ runner.temp }}/sovereign-tinyasr-fleurs/summary.json
+            ${{ runner.temp }}/sovereign-tinyasr-fleurs/summary.json
           if-no-files-found: ignore
           retention-days: 30
