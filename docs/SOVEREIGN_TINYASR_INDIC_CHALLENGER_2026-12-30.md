@@ -106,6 +106,30 @@ Recommended sequence:
 6. Average the last 3–5 cooldown checkpoints, run the prescribed QAT path, and export a new runtime pack. Keep the original pack untouched.
 7. Evaluate the updated pack against the same DEV clips and the full shared-pack regression set. Promote only after reproducible improvements and broader speaker-safe conversational evaluation.
 
+## Exploratory conversational smoke test — 30 December 2026
+
+The pinned eQOURSE conversational corpus smoke run completed successfully:
+- Run: [52689268436](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52689268436)
+- Dataset: `eQOURSE/multilingual-speech`, revision `68de945ebf85bf150419a895a3ee9653d9372020`, CC BY 4.0.
+- Exactly **41 valid utterance segments** from four target-language recordings (Assamese 9, Bengali 11, Hindi 12, Odia 9). One Hindi segment with an invalid/missing end timestamp was excluded.
+- Each language has one recording and two speaker IDs. The recordings are described as clean or minimal-background-noise and the metadata identifies telephony simulations (medical helpline, retail pharmacy, rural banking support; Hindi collection method is blank).
+- Audio was checksum-verified, resampled to mono 16 kHz and cropped by its annotated start/end offsets. Both systems used identical crops and references.
+- Pravega full-context beam and TinyASR full-context pass (beam 4), CPU / 4 threads. Audio and hypotheses were not uploaded.
+
+| Language | Clips | Pravega WER | TinyASR WER | WER gain | Pravega CER | TinyASR CER | CER gain |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Assamese | 9 | 41.80% | **31.15%** | +10.66 pp | 22.57% | **19.88%** | +2.69 pp |
+| Bengali | 11 | 87.39% | **70.59%** | +16.81 pp | 83.11% | **57.63%** | +25.48 pp |
+| Hindi | 12 | 76.04% | **59.38%** | +16.67 pp | 75.22% | **42.44%** | +32.78 pp |
+| Odia | 9 | **48.53%** | 51.47% | −2.94 pp (regression) | **27.02%** | 37.88% | −10.86 pp (regression) |
+| **Macro by language** | **41** | **63.44%** | **53.15%** | **+10.30 pp** | **51.98%** | **39.46%** | **+12.52 pp** |
+
+Micro WER was **64.50% → 53.78%** (gain **10.72 pp**); micro CER was **52.25% → 39.57%** (gain **12.68 pp**). Mean inference latency was **1.423 s/segment** for Pravega and **0.188 s/segment** for TinyASR (about **7.57× faster** in this small run). Mean RTF was 0.2334 vs 0.0323.
+
+**Interpretation:** This tiny simulated-conversation smoke supports the FLEURS result in Assamese, Bengali and Hindi, but it exposes an Odia regression. Its absolute error rates are high for both models, and the tiny corpus consists of one clean simulated recording and two speakers per language. There are too few speakers/recordings to calculate a meaningful speaker-cluster confidence interval or claim held-out-speaker generalization. Do not treat this as real-world noisy-speech validation.
+
+**Decision:** Continue TinyASR as a strong lightweight Indic candidate, but keep Odia under a specific regression flag. Next, obtain larger speaker-diverse extempore/conversational data and a genuine noisy-speech test. IndicVoices is a promising larger candidate (read/extempore/conversational speech and many speakers) but is gated; the account holder must personally accept its dataset access conditions before it is used. No fine-tuning was started.
+
 ## Integrity and licence follow-up
 
 The first live CPU run passed the Rust build and 42 tests, then stopped at the first ASR pack because the implementation compared the manifest's archive SHA-256 with the decompressed `.tzf` bytes. The manifest value was correct: Hugging Face's pinned file page shows archive SHA-256 `5199fb8981ed019731d7baa1b078043607814b9c10ee76f0ef741a4583d9c83d`, exactly matching the manifest's `runtime_sha256`. SOVEREIGN now checks the downloaded `.tzf.gz` archive against that value **before** decompression, records the decompressed runtime hash separately, and also pins the Silero VAD gzip SHA-256 (`4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13`).
