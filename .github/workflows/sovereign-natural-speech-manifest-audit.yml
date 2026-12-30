@@ -6,6 +6,7 @@ on:
       - "experiments/audit_indic_speech_manifest.py"
       - "experiments/build_speaker_group_holdout.py"
       - "experiments/prepare_indicvoices_train_sample.py"
+      - "experiments/assess_asr_dev_readiness.py"
       - "experiments/preflight_gated_speech_corpora.py"
       - "experiments/kaggle_indicvoices_access_preflight.ipynb"
       - "experiments/preflight_indicvoices_raw_archives.py"
@@ -13,6 +14,7 @@ on:
       - "tests/test_audit_indic_speech_manifest.py"
       - "tests/test_speaker_group_holdout_builder.py"
       - "tests/test_prepare_indicvoices_train_sample.py"
+      - "tests/test_assess_asr_dev_readiness.py"
       - "tests/test_kaggle_indicvoices_access_preflight_notebook.py"
       - "tests/test_preflight_indicvoices_raw_archives.py"
       - "tests/test_kaggle_indicvoices_raw_archive_notebook.py"
@@ -31,6 +33,7 @@ on:
       - "tests/test_audit_indic_speech_manifest.py"
       - "tests/test_speaker_group_holdout_builder.py"
       - "tests/test_prepare_indicvoices_train_sample.py"
+      - "tests/test_assess_asr_dev_readiness.py"
       - "tests/test_kaggle_indicvoices_access_preflight_notebook.py"
       - "tests/test_preflight_indicvoices_raw_archives.py"
       - "tests/test_kaggle_indicvoices_raw_archive_notebook.py"
@@ -50,7 +53,7 @@ jobs:
         with:
           python-version: "3.11"
       - name: Compile local preflight tools
-        run: python -m py_compile experiments/audit_indic_speech_manifest.py experiments/build_speaker_group_holdout.py experiments/preflight_gated_speech_corpora.py experiments/preflight_indicvoices_raw_archives.py experiments/prepare_indicvoices_train_sample.py
+        run: python -m py_compile experiments/audit_indic_speech_manifest.py experiments/build_speaker_group_holdout.py experiments/preflight_gated_speech_corpora.py experiments/preflight_indicvoices_raw_archives.py experiments/prepare_indicvoices_train_sample.py experiments/assess_asr_dev_readiness.py
       - name: Validate gated-data preflight notebook JSON and Python cells
         run: python -m unittest discover -s tests -p "test_kaggle_indicvoices_*_notebook.py" -v
       - name: Run raw archive safety fixture tests only
@@ -61,3 +64,5 @@ jobs:
         run: python -m unittest discover -s tests -p "test_speaker_group_holdout_builder.py" -v
       - name: Run bounded private IndicVoices sample-preparer fixtures
         run: python -m unittest discover -s tests -p "test_prepare_indicvoices_train_sample.py" -v
+      - name: Run explicit ASR DEV readiness policy tests
+        run: python -m unittest discover -s tests -p "test_assess_asr_dev_readiness.py" -v
