@@ -16,6 +16,7 @@ from pseudo_label_tinyasr import (  # noqa: E402
     validate_manifest_row,
 )
 from validate_tinyasr_student_config import validate  # noqa: E402
+from sovereign_fast.transcribe import build_parser, resolve_engine  # noqa: E402
 
 
 class TinyASRDistillationContractTests(unittest.TestCase):
@@ -94,6 +95,27 @@ class TinyASRDistillationContractTests(unittest.TestCase):
 
     def test_empty_teacher_text_never_agrees(self) -> None:
         self.assertEqual(character_edit_similarity("", "hello"), 0.0)
+
+    def test_tinyasr_route_is_explicit_for_supported_languages(self) -> None:
+        route = resolve_engine("hindi", "tinyasr-int4")
+        self.assertEqual(route["backend"], "tinyasr_int4")
+        self.assertEqual(route["language_code"], "hi")
+        self.assertEqual(route["decoder"], "beam")
+
+    def test_tinyasr_route_rejects_unsupported_language(self) -> None:
+        with self.assertRaises(ValueError):
+            resolve_engine("tamil", "tinyasr-int4")
+
+    def test_tinyasr_cli_requires_explicit_pack_paths(self) -> None:
+        args = build_parser().parse_args([
+            "sample.wav",
+            "--language", "assamese",
+            "--mode", "tinyasr-int4",
+            "--tinyasr-library", "libtinyasr.so",
+            "--tinyasr-models-dir", "tinyasr-models",
+        ])
+        self.assertEqual(args.mode, "tinyasr-int4")
+        self.assertEqual(args.tinyasr_models_dir, Path("tinyasr-models"))
 
     def test_student_config_is_valid(self) -> None:
         config_path = ROOT / "experiments/configs/sovereign_tinyasr_zapformer_micro_v0.json"
