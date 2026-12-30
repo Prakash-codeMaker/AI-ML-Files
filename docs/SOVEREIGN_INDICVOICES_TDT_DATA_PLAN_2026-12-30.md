@@ -135,3 +135,16 @@ The pinned upstream converter resolves `row['audio']` relative to the input JSON
 `source_text` now preserves the original normalized sidecar string exactly. The final model target is derived separately: collapse CR/LF and repeated whitespace, then append the v5 EOU double-quote marker exactly once if absent. The validator re-derives and verifies that transformation and the manifest records `eou_marker_added` for auditing.
 
 CPU workflow [#52781838189](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52781838189) passed all suites for the final code state, including the v5 EOU transformation and validation tests, source-text retention, paired manifest checks, archive preparation with synthetic FFmpeg, tokenizer text extraction, pinned Lhotse/tokenizer/v5tok source audit, Hindi pseudo-label exclusion and no-training/no-paid-compute assertions. This is implementation validation only; no real corpus records or archives were accessed and no model was trained.
+
+## Four-language Lhotse/tokenizer bundle gate
+
+Added `experiments/validate_indicvoices_training_bundle.py`. After the pinned `prepare_cuts.py` has generated `train_<language>.jsonl.gz` and `mix_<language>.json` for each language, and the four upstream SentencePiece models are present under `TOK_DIR/{as,bn,hi,or}/tokenizer.model`, this validator:
+
+- Matches every Lhotse cut ID, single supervision, transcript, language and duration to its exact TinyASR gold TRAIN input row.
+- Verifies the per-language mix JSON points to exactly its corresponding cut manifest, then creates `cuts/mix.json` with exactly four inputs.
+- Loads all four tokenizer models using SentencePiece, checks 1,024 pieces and the defined EOU quote symbol, and enforces `as,bn,hi,or` order.
+- Records exact tokenizer model SHA-256 hashes, cut-manifest hashes, sample counts and aggregate audio hours in a private training-bundle manifest, without transcript values, speaker IDs or audio paths.
+
+The helper does not launch training. The runbook now gives the command to validate this bundle and a real-path upstream `run.py --dry-run` example that uses the generated mixture/tokenizers and a separately prepared DEV-only cutset. Publisher TEST remains prohibited. The upstream dry-run exits before dependency/file checks and training, so it confirms command construction only.
+
+CPU workflow [#52784874284](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52784874284) passed the new four-language bundle tests alongside every prior source, config, privacy, archive-preparation and EOU test. The cutsets and tokenizer models in this CI test are synthetic fixtures; no actual IndicVoices records/audio, real SentencePiece models or GPU training were used.
