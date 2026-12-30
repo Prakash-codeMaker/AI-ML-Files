@@ -1,5 +1,5 @@
 name: SOVEREIGN FLEURS TinyASR Micro-v0 data preparation
-# One-time launch after unique audio-derived Lhotse cut IDs.
+# One-time launch after aggregate artifact path fix.
 
 on:
   push:
