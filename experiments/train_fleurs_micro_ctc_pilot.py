@@ -256,7 +256,7 @@ def decode_greedy_with_diagnostics(
         "blank_frame_fraction": blank_frames / total_frames if total_frames else 1.0,
         "nonblank_frame_count": total_frames - blank_frames,
         "unique_nonblank_label_count": len(nonblank_labels),
-        "predicted_graphemes": len(regex.findall(r"\\X", hypothesis)),
+        "predicted_graphemes": len(regex.findall(r"\X", hypothesis)),
     }
 
 
@@ -376,7 +376,7 @@ def train_student(
             for row, sequence, length in zip(batch, ids, lengths):
                 frame_ids = sequence[:int(length)].tolist()
                 hypothesis, diagnostics = decode_greedy_with_diagnostics(frame_ids, tokens)
-                reference_length = len(regex.findall(r"\\X", normalize_text(row["reference"])))
+                reference_length = len(regex.findall(r"\X", normalize_text(row["reference"])))
                 predictions[row["language"]].append({
                     "reference": row["reference"],
                     "hypothesis": hypothesis,
