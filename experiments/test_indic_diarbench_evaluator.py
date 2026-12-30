@@ -34,8 +34,17 @@ class IndicDiarBenchEvaluatorTests(unittest.TestCase):
         self.assertEqual(evaluator.DATASET_SPLIT, "test")
         self.assertEqual(set(evaluator.EXPECTED_TEST_ROWS.values()), {27, 104, 94, 48})
         self.assertEqual(set(evaluator.MODEL_SET), {
-            "pravega_beam", "indicconformer_int8_ctc", "indicconformer_int8_rnnt"
+            "tinyasr_int4", "pravega_beam",
+            "indicconformer_int8_ctc", "indicconformer_int8_rnnt"
         })
+        self.assertEqual(
+            evaluator.MODEL_SET["tinyasr_int4"]["runtime_commit"],
+            evaluator.TINYASR_RUNTIME_COMMIT,
+        )
+        self.assertEqual(
+            evaluator.MODEL_SET["tinyasr_int4"]["revision"],
+            evaluator.TINYASR_WEIGHTS_REVISION,
+        )
 
     def test_normalization_preserves_indic_letters_marks_and_numbers(self):
         result = evaluator.normalize_text("  नमस्ते, WORLD! १२३ ")
@@ -257,25 +266,46 @@ class IndicDiarBenchEvaluatorTests(unittest.TestCase):
             "dataset_revision": evaluator.DATASET_REVISION,
             "models": evaluator.MODEL_SET,
             "evaluator_script_sha256": "script-sha",
+            "tinyasr_runtime_assets": {
+                "native_library_sha256": "native-sha",
+                "python_binding_sha256": "binding-sha",
+                "c_bridge_sha256": "bridge-sha",
+                "asset_manifest_sha256": "manifest-sha",
+                "assets": {},
+            },
         }
+        assets = manifest["tinyasr_runtime_assets"]
         self.assertEqual(
             evaluator.validate_model_preflight_manifest(
-                manifest, source_commit="abc123", current_script_hash="script-sha"
+                manifest,
+                source_commit="abc123",
+                current_script_hash="script-sha",
+                current_tinyasr_assets=assets,
             )["status"],
             "passed",
         )
         with self.assertRaisesRegex(ValueError, "different source commit"):
             evaluator.validate_model_preflight_manifest(
-                manifest, source_commit="different", current_script_hash="script-sha"
+                manifest, source_commit="different", current_script_hash="script-sha",
+                current_tinyasr_assets=assets,
             )
         with self.assertRaisesRegex(ValueError, "model pins"):
             wrong_models = dict(manifest, models={"unfrozen": {}})
             evaluator.validate_model_preflight_manifest(
-                wrong_models, source_commit="abc123", current_script_hash="script-sha"
+                wrong_models, source_commit="abc123", current_script_hash="script-sha",
+                current_tinyasr_assets=assets,
             )
         with self.assertRaisesRegex(ValueError, "evaluator code changed"):
             evaluator.validate_model_preflight_manifest(
-                manifest, source_commit="abc123", current_script_hash="changed-script"
+                manifest, source_commit="abc123", current_script_hash="changed-script",
+                current_tinyasr_assets=assets,
+            )
+        with self.assertRaisesRegex(ValueError, "TinyASR runtime"):
+            evaluator.validate_model_preflight_manifest(
+                manifest,
+                source_commit="abc123",
+                current_script_hash="script-sha",
+                current_tinyasr_assets={"native_library_sha256": "changed"},
             )
 
 
