@@ -375,3 +375,26 @@ python train/run.py \
 ```
 
 Do not set `--init`, `--partial-init` or `--qat` for the scratch float32 run. The first real run, once a CUDA/k2/icefall environment and authorized GPU budget are available, should begin with a one-GPU small-data smoke test and the upstream guide's conservative `--max-duration 600`; only then scale. The actual pinned `train/run.py --dry-run` command-construction path was exercised successfully in CPU preflight [#52757237178](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52757237178). It used an 8-step placeholder launch (`--start-step 0`, `--end-step 8`, `--cooldown 2`), confirmed `--start-batch 0`, emitted the four-language mix/dev wiring and did not include `--init` or `--v5-init`. The placeholder paths were not opened or consumed. This proves the upstream launcher accepts scratch-mode arguments; it is not a full dry-run against real manifests, a CUDA test, or training. The 6000-step command above is the documented future run shape, with the guide's conservative `--max-duration 600`; that longer command has not been executed.
+
+## 1E. No-gate bootstrap route — public FLEURS four-language read-speech bundle
+
+IndicVoices remains the preferred natural/extempore/conversational source, but its access gate must not block all independent student development. A separate FLEURS-only bootstrap route is now implemented:
+
+- Source: pinned `google/fleurs` revision `70bb2e84b976b7e960aa89f1c648e09c59f894dd`, declared CC BY 4.0.
+- Targets: Assamese, Bengali, Hindi and Odia only.
+- Default bounded starter: 512 publisher-TRAIN clips and 128 publisher-VALIDATION clips per language.
+- Reuses `experiments/prepare_fleurs14_manifest.py` and the existing historical exposure ledger. Previously exposed validation and publisher-TEST audio hashes are excluded. Only publisher `train` and `validation` are opened; publisher `test` remains forbidden.
+- Creates upstream TinyASR JSONL manifests with relative audio paths and the v5 EOU symbol, plus per-language 1,024-piece SentencePiece input text made from gold TRAIN transcripts only.
+- Uses the pinned TinyASR source snapshot `0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239` to prepare Lhotse cuts, train tokenizers and validate the four-language scratch-mode launch command. Model weights are not needed for this data-preparation stage.
+- The preflight workflow uploads aggregate counts and tokenizer hashes only. It does not upload audio, transcripts, manifests, cutsets or tokenizer files and does not start model training.
+
+Implementation:
+- `experiments/prepare_fleurs_tinyasr_bundle.py`
+- `experiments/test_prepare_fleurs_tinyasr_bundle.py`
+- `.github/workflows/sovereign-fleurs-tinyasr-data-prep.yml`
+
+The first CI attempt passed synthetic tests but stopped at an environment mismatch (PyArrow's installed wheel expected NumPy 2 while the pipeline pins NumPy 1.26 for the audio/toolchain stack). The workflow now pins PyArrow 15.0.2, installs librosa for FLEURS audio decoding, and checks TRAIN/DEV separation by exact source-file, waveform and staged-audio hashes rather than assuming row IDs are globally unique. The corrected real-data bundle run is [GitHub Actions run 52812342771](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52812342771); it was queued at the time this note was written. Do not claim that the bundle completed until its artifact and job conclusion have been inspected.
+
+**Scientific boundary:** FLEURS is read speech. Its card says publisher TRAIN speakers differ from DEV/TEST speakers, but this converted schema does not expose usable row-level speaker IDs, so no speaker-HMAC audit or conversational-robustness claim is possible from this route. This is a bootstrap path for the first four-language TDT student and must be followed by natural-speech training/evaluation once a rights-cleared corpus becomes available.
+
+**Training boundary:** the bundle workflow only stages data, builds cuts/tokenizers and performs an upstream scratch-mode dry-run. It does not run a CUDA optimizer step. The real Micro-v0 Zapformer/TDT training still requires the pinned upstream CUDA/k2/icefall environment and an actually available no-charge GPU session. Do not start a metered Hugging Face Job or paid GPU as a fallback.
