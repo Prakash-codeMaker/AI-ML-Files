@@ -355,3 +355,18 @@ The current account's successful retrieval of public repository metadata is **no
 A live re-check found that the Vaani Benchmark V1.0 Hub page gives two different totals within its own current card: the top-level benchmark description says 25,588 segments / 7,698 speakers, while the detailed README summary says 28,047 segments / 7,737 speakers / approximately 45.5 hours. The README confirms three independent human references per segment and a publisher `test` split. This conflict is now explicitly recorded above. Treat the row count as unresolved until the exact gated revision and actual four-language config counts have been read from the authorised dataset; never infer or silently pick one total.
 
 The Common Voice Spontaneous Speech v6.0 release is also now included as a candidate to investigate separately from scripted v28. Mozilla's release announcement reports 91,469 free-form clips across 89 languages, of which 304 hours are transcribed and validated. Target-language hours and speaker/split structure remain unverified; it is not yet approved as a SOVEREIGN source.
+
+
+### eQOURSE structure correction: segment annotations reference shared recordings
+
+The live Dataset Viewer inspected on 30 December 2026 exposes one publisher split, train (168 rows), not separate TRAIN and DEV partitions. Its visible schema includes segment_id, recording_id, audio_file, language, speaker_id, speaker_role, start_time, end_time, start_seconds, end_seconds, duration_seconds, transcript, domain, collection_method, sample_rate, channels, bit_depth and source_recording.
+
+Rows are time-aligned utterance segments cut from shared source recordings (the viewer shows multiple segments for the same recording and reused speaker IDs). Therefore, a correct local ingestion path must:
+- download only the required source recording files after rights and provenance review;
+- crop each hypothesis to the row's start_seconds/end_seconds, not transcribe the full recording once per utterance;
+- keep all segments from a source recording in one partition;
+- derive HMAC speaker IDs from a recording-scoped speaker key if speaker IDs are local to each recording; and
+- drop gender, age, region, accent/dialect and other unnecessary descriptive fields from the SOVEREIGN manifest.
+
+The single train split and apparently small recording inventory are not enough to assume a valid speaker-disjoint TRAIN/DEV experiment. Until recording-level inventory demonstrates multiple independent recordings per target language, this source is restricted to ingestion/segment-cropping and unscored recogniser smoke tests. It cannot support a WER improvement claim or final evaluation. The generator's timed-segment support and recording-level split rejection are implemented on the selective-escalation research branch; run only after using a locally approved source manifest.
+
