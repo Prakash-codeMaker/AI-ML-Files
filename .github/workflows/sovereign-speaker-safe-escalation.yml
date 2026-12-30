@@ -1,0 +1,58 @@
+name: SOVEREIGN speaker-safe selective escalation tests
+
+on:
+  pull_request:
+    paths:
+      - "experiments/evidence_first_router.py"
+      - "experiments/evidence_first_diagnostics.py"
+      - "experiments/speaker_safe_selective_escalation.py"
+      - "tests/test_evidence_first_router.py"
+      - "tests/test_evidence_first_diagnostics.py"
+      - "tests/test_generate_evidence_hypotheses.py"
+      - "tests/test_speaker_safe_selective_escalation.py"
+      - ".github/workflows/sovereign-speaker-safe-escalation.yml"
+  push:
+    branches:
+      - sovereign-speaker-safe-selective-escalation-2026-12-30
+    paths:
+      - "experiments/evidence_first_router.py"
+      - "experiments/evidence_first_diagnostics.py"
+      - "experiments/speaker_safe_selective_escalation.py"
+      - "tests/test_evidence_first_router.py"
+      - "tests/test_evidence_first_diagnostics.py"
+      - "tests/test_generate_evidence_hypotheses.py"
+      - "tests/test_speaker_safe_selective_escalation.py"
+      - ".github/workflows/sovereign-speaker-safe-escalation.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  cpu-contract-and-synthetic-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Compile router, diagnostics and escalation
+        run: |
+          python -m py_compile \
+            experiments/evidence_first_router.py \
+            experiments/evidence_first_diagnostics.py \
+            experiments/speaker_safe_selective_escalation.py \
+            tests/test_evidence_first_router.py \
+            tests/test_evidence_first_diagnostics.py \
+            tests/test_generate_evidence_hypotheses.py \
+            tests/test_speaker_safe_selective_escalation.py
+      - name: Run evidence-router tests
+        run: python -m unittest discover -s tests -p "test_evidence_first_router.py" -v
+      - name: Run diagnostics tests
+        run: python -m unittest discover -s tests -p "test_evidence_first_diagnostics.py" -v
+      - name: Run hypothesis-generator fixture tests
+        run: python -m unittest discover -s tests -p "test_generate_evidence_hypotheses.py" -v
+      - name: Run speaker-safe escalation tests
+        run: python -m unittest discover -s tests -p "test_speaker_safe_selective_escalation.py" -v
