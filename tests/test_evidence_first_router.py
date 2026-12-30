@@ -133,7 +133,9 @@ class EvidenceFirstRouterTests(unittest.TestCase):
         policy, report = train_and_evaluate(self.load(self.make_rows()), bootstrap_reps=300, seed=23)
         serialized = json.dumps({"policy": policy, "report": report}, ensure_ascii=False)
         self.assertNotIn("reference_gold", serialized)
-        self.assertNotIn("speaker_hmac", serialized)
+        self.assertIn("speaker_hmacs_not_exported", serialized)
+        for row in self.make_rows():
+            self.assertNotIn(row["speaker_hmac"], serialized)
         self.assertNotIn("spoken words stay the same", serialized)
         self.assertNotIn("wrong words from model", serialized)
         self.assertNotIn("clip_id", serialized)
