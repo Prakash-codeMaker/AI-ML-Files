@@ -73,7 +73,8 @@ def inspect_repo(repo_id: str, requested_configs: list[str], limit: int) -> dict
         "configs": {},
         "test_split_accessed": False,
         "content_values_printed": False,
-        "bounded_sample_only": True,\n        "audio_decoding_performed": False,
+        "bounded_sample_only": True,
+        "audio_decoding_performed": False,
     }
 
     missing_configs = [c for c in wanted if c not in configs]
