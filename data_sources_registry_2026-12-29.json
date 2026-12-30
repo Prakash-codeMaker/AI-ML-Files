@@ -93,22 +93,51 @@
         "22 scheduled Indian languages"
       ],
       "license": "CC-BY-4.0 (Hub metadata)",
-      "access_status": "gated; no terms accepted and no download performed",
+      "access_status": "gated; current gate not accepted; metadata-only review performed; no rows/audio/transcripts downloaded",
       "evidence": {
         "published_audio": "23.7K hours",
         "published_transcribed": "11.2K hours (card update 2025-12-23)",
         "speakers": "approximately 51K",
         "coverage": "400+ Indian districts",
-        "domains": "read, extempore and conversational"
+        "domains": "read, extempore and conversational",
+        "metadata_snapshot_commit": "c96f9088f138cf89d419da7e8e643e1f05c00a87",
+        "published_train_rows_by_target_language": {
+          "assamese": 469187,
+          "bengali": 335367,
+          "hindi": 445160,
+          "odia": 394263
+        },
+        "published_valid_rows_by_target_language": {
+          "assamese": 5062,
+          "bengali": 4009,
+          "hindi": 5530,
+          "odia": 5245
+        },
+        "published_fields": [
+          "audio_filepath",
+          "text",
+          "duration",
+          "lang",
+          "samples",
+          "verbatim",
+          "normalized",
+          "speaker_id",
+          "scenario",
+          "task_name",
+          "verification_report"
+        ],
+        "split_audit_status": "not performed; published VALID is not yet verified speaker-disjoint from TRAIN"
       },
       "safe_use": {
         "training": "Only after account holder reviews and accepts the official access terms; use approved official downloads.",
         "privacy": "follow source restrictions and data stewardship; keep identities and private demographic metadata out of public artifacts"
       },
-      "project_decision": "highest-priority future natural-speech source; blocked pending account-holder access/terms review",
+      "project_decision": "highest-priority four-language natural-speech source; current README metadata pinned and split counts inspected; blocked pending account-holder gate acceptance and metadata-only full speaker-overlap audit",
       "sources": [
         "https://huggingface.co/datasets/ai4bharat/IndicVoices"
-      ]
+      ],
+      "metadata_snapshot": "c96f9088f138cf89d419da7e8e643e1f05c00a87",
+      "next_action": "account holder must review/accept the official gate; then pin current HEAD and audit TRAIN/VALID speaker_id overlap without downloading audio"
     },
     {
       "id": "numo-indic-speech",
