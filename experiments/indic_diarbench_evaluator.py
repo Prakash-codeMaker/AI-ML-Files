@@ -685,15 +685,20 @@ def paired_recording_bootstrap(
         condition_macro_draws: dict[str, list[float]] = {
             condition: [] for condition in CONDITIONS
         }
+        # Keep one independent RNG stream per language across all replicates.
+        # Resetting these inside the replicate loop would repeat one draw and
+        # collapse every confidence interval to a point.
+        rng_by_language = {
+            language: random.Random(
+                seed + (TARGET_LANGUAGES.index(language) + 1) * 1_000_003
+            )
+            for language in baseline_groups
+        }
         for _ in range(replicates):
             lang_deltas = []
             condition_lang_deltas: dict[str, list[float]] = defaultdict(list)
             for language in sorted(baseline_groups):
-                # Independent, stable per-language random streams make sharded
-                # evaluation merge to the same four-language bootstrap.
-                rng = random.Random(
-                    seed + (TARGET_LANGUAGES.index(language) + 1) * 1_000_003
-                )
+                rng = rng_by_language[language]
                 group_ids = sorted(baseline_groups[language])
                 if len(group_ids) < 2:
                     raise ValueError(
