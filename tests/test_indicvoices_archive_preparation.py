@@ -19,6 +19,7 @@ from validate_indicvoices_archive_sample import (
     SampleValidationError,
     validate_sample,
 )
+from build_indicvoices_tokenizer_text import build_tokenizer_text
 
 
 SECRET = "0123456789abcdef0123456789abcdef"
@@ -164,6 +165,44 @@ class IndicVoicesArchivePrepTests(unittest.TestCase):
                 speakers_per_language=2, clips_per_speaker=1,
                 min_duration=1.0, max_duration=30.0, ffmpeg=str(fake_ffmpeg),
             )
+
+    def test_gold_train_tokenizer_text_is_private_and_per_language(self):
+        fake_bin = self.base / "bin-tokenizer"
+        fake_bin.mkdir()
+        fake_ffmpeg = fake_bin / "fake-ffmpeg"
+        fake_ffmpeg.write_text(
+            "#!/usr/bin/env python3\n"
+            "import sys, wave\n"
+            "args=sys.argv[1:]\n"
+            "duration=float(args[args.index('-t')+1])\n"
+            "out=args[-1]\n"
+            "frames=int(duration*16000)\n"
+            "seed=sum(args[args.index('-i')+1].encode()) + int(float(args[args.index('-ss')+1])*100)\n"
+            "with wave.open(out,'wb') as w:\n"
+            " w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000)\n"
+            " w.writeframes(bytes([seed%255,0])*frames)\n",
+            encoding="utf-8",
+        )
+        fake_ffmpeg.chmod(0o755)
+        sample = self.base / "tokenizer-sample"
+        prepare_archive_sample(
+            self.source, sample, secret=SECRET, languages=["assamese"],
+            speakers_per_language=2, clips_per_speaker=1,
+            min_duration=1.0, max_duration=30.0, ffmpeg=str(fake_ffmpeg),
+        )
+        output = self.base / "tokenizer-text"
+        result = build_tokenizer_text(sample, output, languages=("assamese",))
+        text_file = output / "assamese.txt"
+        lines = text_file.read_text(encoding="utf-8").splitlines()
+        self.assertEqual(len(lines), 2)
+        self.assertTrue(all(line.strip() for line in lines))
+        self.assertEqual(result["total_training_lines"], 2)
+        summary = json.loads((output / "summary.json").read_text(encoding="utf-8"))
+        self.assertEqual(summary["source_split"], "train_only")
+        self.assertFalse(summary["privacy"]["raw_speaker_ids_written"])
+        self.assertFalse(summary["privacy"]["speaker_hmacs_written"])
+        with self.assertRaises(FileExistsError):
+            build_tokenizer_text(sample, output, languages=("assamese",))
 
     def test_full_archive_coverage_gate_requires_all_five_versions(self):
         fake_bin = self.base / "bin-full"
