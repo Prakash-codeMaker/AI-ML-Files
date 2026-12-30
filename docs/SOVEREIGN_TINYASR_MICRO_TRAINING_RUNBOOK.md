@@ -193,7 +193,7 @@ PY
 
 ### Build the four gold TRAIN SentencePiece inputs
 
-The pinned upstream `train/train_tokenizer.py` expects a UTF-8 text file with one TRAIN transcript per line. It trains SentencePiece BPE at `--size 1024`, writes `tokenizer.model` under `--output-dir`, uses identity normalization, no byte fallback, and split digits. The terminal `"` EOU marker is one of its user-defined symbols; keep it in the tokenizer text. Build the private per-language text files and train each tokenizer into its language subdirectory:
+The pinned upstream `train/train_tokenizer.py` expects a UTF-8 text file with one TRAIN transcript per line. It trains SentencePiece BPE at `--size 1024`, writes `tokenizer.model` under `--output-dir`, uses identity normalization, no byte fallback, and split digits. The terminal `"` EOU marker is a user-defined symbol; keep it in the tokenizer text. The terminal `"` EOU marker is one of its user-defined symbols; keep it in the tokenizer text. Build the private per-language text files and train each tokenizer into its language subdirectory:
 
 ```bash
 DATA=/private/work/sovereign-indicvoices-sample
