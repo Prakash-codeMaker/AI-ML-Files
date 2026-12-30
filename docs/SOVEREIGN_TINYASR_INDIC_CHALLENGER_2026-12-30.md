@@ -153,6 +153,17 @@ Important boundaries:
 - Do not pool Common Voice with FLEURS, NortheastBench or eQOURSE.
 - TinyASR remains research-only until its model-weight licence conflict is resolved. This evaluation performed no training, fine-tuning, or optimizer updates.
 
+## Expanded Common Voice speaker sample — running
+
+The first 193-clip/120-speaker run is complete and favorable on average, but it is still a deliberately small pilot. A second, larger run is now underway:
+- Workflow: [52714301871](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52714301871).
+- Speaker target cap: **100 per language**; use all available speakers where fewer than 100 exist (Assamese and Odia), and cap each selected speaker at **two clips**.
+- Same pinned Common Voice 19 `test` files, exact audio/reference pairing, CPU/4 threads, and speaker-cluster bootstrap.
+- This expansion uses a new deterministic sample seed. It is a separate analysis and must not be pooled with the completed 30-speaker pilot.
+- **No score is available yet**; the workflow is still in setup/build/inference stages.
+
+The purpose is to check whether the 6.88 pp macro WER pilot gain persists with broader speaker coverage before making any stronger model-selection claim.
+
 ## Fine-tuning path if the benchmark earns it
 
 Upstream checkpoints are much larger than the compressed runtime packs. The relevant checkpoint manifest entries are:
