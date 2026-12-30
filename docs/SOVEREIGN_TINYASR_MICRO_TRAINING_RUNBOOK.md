@@ -137,8 +137,11 @@ python experiments/prepare_indicvoices_archive_sample.py \
   --speakers-per-language 64 \
   --clips-per-speaker 8 \
   --min-duration 1.0 \
-  --max-duration 30.0
+  --max-duration 30.0 \
+  --require-all-archive-versions
 ```
+
+Keep `--require-all-archive-versions` for the full four-language corpus sample after all five archive versions are present for each language. Omit it only for an explicitly partial smoke sample; `summary.json` records the versions actually scanned per language.
 
 The script scans only TRAIN sidecars, filters invalid/empty segments and publisher-marked speaker segments, deterministically caps speakers/clips with keyed HMAC rankings, and transcodes only selected segments with FFmpeg. It verifies every output is mono 16 kHz, PCM16 WAV and within 150 ms of the source segment duration; it records output audio SHA-256 values in the local `summary.json`. Local `train_<language>.jsonl` manifests have the exact TinyASR `{audio,text,id}` schema. Output is refused inside the Git repository, inside the source archive tree, or over an existing directory. No raw speaker IDs, demographics, or source archive paths are written.
 
