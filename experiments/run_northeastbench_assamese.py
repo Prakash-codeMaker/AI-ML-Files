@@ -169,7 +169,7 @@ def _load_dataset():
         token=False,
     )
     # Force a stable decoded audio representation; the dataset viewer publishes decode=false.
-    dataset = dataset.cast_column("audio", Audio(decode=True))
+    dataset = dataset.cast_column("audio", Audio(decode=False))
     return dataset
 
 
