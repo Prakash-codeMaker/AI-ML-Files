@@ -169,3 +169,15 @@ This is a read-speech bootstrap only. It does not solve the natural-speech train
 4. Establish fresh, recording/speaker-disjoint DEV and final evaluation sets. The FLEURS bundle alone cannot support a conversational model claim.
 
 The detailed 500-step analysis is in `docs/SOVEREIGN_CPU_TRAINING_ROUND2_RESULTS_2026-12-30.md`; the Micro-v0 data bundle and limitations are in `docs/SOVEREIGN_TINYASR_MICRO_TRAINING_RUNBOOK.md`.
+
+## Additional completion update — Micro-v0 GPU smoke preparation
+
+The public FLEURS data bootstrap and the free Kaggle T4 training notebook have now been prepared as a reproducible next experiment.
+
+- Notebook: `experiments/kaggle_free_gpu_tinyasr_micro_v0_t4_smoke.ipynb` on branch `sovereign-tinyasr-student-distill-2026-12-30`.
+- T4 precision recipe: FP16 enabled, BF16 disabled; one T4 only; 100-step scratch TDT smoke; no initialization checkpoint.
+- It rebuilds the pinned public FLEURS 512 TRAIN / 128 DEV bundle per language, uses the committed exposure ledger, creates four 1024-token TRAIN-only tokenizers and validates the custom pruned TDT CUDA kernel before optimizer updates.
+- CPU-only notebook contract workflow [#52819547366](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52819547366) passed; it accessed no GPU, data or model weights.
+- **Actual Kaggle T4 training has not run.** No signed-in Kaggle profile / free GPU session is available in this execution. Do not claim a SOVEREIGN Micro-v0 checkpoint until the notebook is launched in a free Kaggle T4 session and a trained checkpoint is produced.
+
+The 100-step 600M full-checkpoint packaging and 500-step comparison are documented in `docs/SOVEREIGN_CPU_TRAINING_ROUND2_RESULTS_2026-12-30.md` on the 600M research branch. The 100-step full checkpoint is an experimental fine-tune of the third-party base, not an independently trained SOVEREIGN architecture.
