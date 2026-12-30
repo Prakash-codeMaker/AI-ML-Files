@@ -1,0 +1,31 @@
+name: SOVEREIGN natural-speech manifest audit tests
+
+on:
+  pull_request:
+    paths:
+      - "experiments/audit_indic_speech_manifest.py"
+      - "tests/test_audit_indic_speech_manifest.py"
+      - ".github/workflows/sovereign-natural-speech-manifest-audit.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "experiments/audit_indic_speech_manifest.py"
+      - "tests/test_audit_indic_speech_manifest.py"
+      - ".github/workflows/sovereign-natural-speech-manifest-audit.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Run local fixture tests only
+        run: python -m unittest discover -s tests -p "test_audit_indic_speech_manifest.py" -v
