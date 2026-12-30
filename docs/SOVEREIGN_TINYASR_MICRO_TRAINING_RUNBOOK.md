@@ -49,6 +49,28 @@ Before audio export, use metadata-only preflight to verify revision, schema, lan
 
 **Teacher caution:** the completed IndicContextEval benchmark showed TinyASR INT4 materially weaker than Pravega on Hindi contextual speech. Do not use TinyASR Hindi pseudo-labels for natural/conversational IndicVoices data until a separate Hindi DEV qualification passes. Use human gold for Hindi in the first corpus build. For Assamese, Bengali and Odia, keep pseudo-labelling opt-in and require language/domain-specific audits; teacher agreement alone is not correctness.
 
+## 1C. IndicVoices metadata-only preflight (local, gated)
+
+Install the optional local metadata-audit dependencies:
+
+```bash
+python -m pip install -r experiments/requirements-indicvoices-preflight.txt
+```
+
+Set the account-approved Hugging Face token and a private speaker-HMAC key in the current shell. The key must contain at least 32 UTF-8 bytes and must never be committed:
+
+```bash
+export HF_TOKEN="..."
+export SOVEREIGN_SPEAKER_HMAC_KEY="..."
+python experiments/audit_indicvoices_metadata.py \
+  --revision [FULL_IMMUTABLE_INDICVOICES_COMMIT] \
+  --output /private/work/indicvoices-metadata-audit.json
+```
+
+This command streams only `text`, `duration`, `speaker_id`, `scenario` and `task_name` columns. It does not select or decode the audio column and writes neither transcript values nor raw speaker IDs. It reports per-language row counts, transcript non-emptiness, duration buckets, task/scenario counts and HMACed speaker overlap between IndicVoices `train` and `valid`. The full scan may take time; a bounded smoke scan can be run first with `--max-rows-per-language-split 5000`, but sampled counts/overlap are not complete and must not support a speaker-disjoint claim.
+
+The tool refuses moving revisions such as `main`, requires a gated HF token and local HMAC secret, and refuses to overwrite an existing output. Keep the resulting JSON local; do not upload it to CI artifacts or the public repository.
+
 ## 1A. Use TinyASR directly through SOVEREIGN's CLI
 
 The integration adds an explicit optional mode for the four target languages. It does not change the default backend or automatically route traffic to TinyASR.
