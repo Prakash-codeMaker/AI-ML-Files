@@ -1,7 +1,7 @@
 # SOVEREIGN — Common Voice 28 Hindi speaker-disjoint DEV protocol
 
 **Date:** 30 December 2026  
-**Status:** Preparation, benchmark runner and synthetic tests added; corpus has not been downloaded or evaluated.  
+**Status:** Preparation and Hindi-only benchmark runner implemented; 12 synthetic tests and the no-download/no-TEST CI guard passed in [run 52693526740](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52693526740). The corpus has not been downloaded or evaluated.  
 **Dataset:** Mozilla Common Voice Scripted Speech 28.0 — Hindi  
 **Dataset ID:** `cmxnvf0jj00a107o0f9rcrwis`  
 **Revision:** `cv-corpus-28.0-2026-12-04`  
@@ -50,7 +50,7 @@ Use a private random HMAC key (at least 32 bytes) in an environment variable. Do
 ```bash
 # Generate/store your own private key in your shell's secret manager.
 # Example environment variable name only; do not replace it with a literal in a script.
-export SOVEREIGN_SPEAKER_HMAC_KEY="<set locally; never commit or share>"
+export SOVEREIGN_SPEAKER_HMAC_KEY="$(openssl rand -hex 32)"
 python experiments/prepare_common_voice28_hindi.py \
   --corpus-root /data/mcd/common-voice-scripted-speech-28-0-hindi-78b1a6d8 \
   --out-dir /data/sovereign-cv28-hindi \
@@ -71,7 +71,7 @@ Build the pinned CPU native bridge and download the same immutable weights used 
 bash experiments/setup_tinyasr_cpu_local.sh /data/sovereign-tinyasr
 ```
 
-This requires Git, Rustup/Cargo, a C compiler, curl, gzip and Python 3. It produces:
+This requires Git, Rustup/Cargo, a C compiler, curl, gzip and Python 3. On Windows, run it inside WSL2 Ubuntu. It produces:
 - `/data/sovereign-tinyasr/libsovereign_tinyasr.so`;
 - `/data/sovereign-tinyasr/models/` with both pack groups, Silero VAD and `asset_checksums.json`.
 
@@ -127,3 +127,15 @@ Synthetic tests run on ordinary GitHub-hosted CPU runners without fetching the c
 - [Common Voice dataset access and CC0 policy](https://common-voice.github.io/common-voice-docs/en/datasets/)
 - [Mozilla Data Collective API documentation](https://mozilladatacollective.com/api-reference/docs)
 - [Mozilla Data Collective Python SDK](https://mozilla-data-collective.github.io/datacollective-python/)
+
+
+## Synthetic validation record
+
+The synthetic CI run [52693526740](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52693526740) passed:
+- Existing Common Voice speaker-disjoint preparation tests.
+- Hindi manifest pin, audio-path and speaker-overlap checks.
+- Explicit rejection of TEST rows and raw contributor/demographic fields.
+- Unicode grapheme-CER fixture, FFmpeg decoder fixture and deterministic paired speaker-bootstrap fixture.
+- Static guard confirming that the CI path does not download Common Voice or open a TEST split.
+
+No real Common Voice corpus file, MCD API credential, TinyASR model, speaker identifier or transcript was accessed by this CI run.
