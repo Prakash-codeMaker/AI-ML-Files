@@ -101,7 +101,7 @@ The corresponding packaging workflow is now prepared at `.github/workflows/sover
 Workflow: [GitHub Actions run 52810877255](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52810877255)  
 Artifact: `sovereign-600m-last-block-cpu-pilot`, ID `18267501649` (adapter, numerical summary and split-count summaries only).
 
-The run completed **500/500 optimizer updates** on free GitHub-hosted CPU in 770.2 seconds. It used the pinned 600M checkpoint, 896 TRAIN / 448 DEV examples across the 14 supported FLEURS configurations, 31, - actually 31? The exact trainable parameter count is **30,981,633** (CTC head plus final encoder block); 597,400,726 parameters remained frozen. It did not access publisher TEST.
+The run completed **500/500 optimizer updates** on free GitHub-hosted CPU in 770.2 seconds. It used the pinned 600M checkpoint, 896 TRAIN / 448 DEV examples across the 14 supported FLEURS configurations. The exact trainable parameter count is **30,981,633** (CTC head plus final encoder block); 597,400,726 parameters remained frozen. It did not access publisher TEST.
 
 ### Four SOVEREIGN priority languages
 
