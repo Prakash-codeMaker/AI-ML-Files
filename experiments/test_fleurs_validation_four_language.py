@@ -1016,5 +1016,110 @@ class FleursValidationBenchmarkTests(unittest.TestCase):
                 )
             loader.assert_not_called()
 
+
+    def test_official_sravaani_15_is_pinned_and_not_in_default_models(self):
+        self.assertIn("sravaani_15_official", bench.MODEL_NAMES)
+        self.assertNotIn("sravaani_15_official", bench.DEFAULT_MODEL_NAMES)
+        self.assertEqual(
+            bench.MODEL_SRAVAANI15_ID,
+            "ARTPARK-IISc/SraVaani-1.5",
+        )
+        self.assertEqual(
+            bench.MODEL_SRAVAANI15_REVISION,
+            "5b421b22c0476987a216619b3705981d294826ad",
+        )
+        self.assertEqual(bench.SRAVAANI15_LANGUAGE_CODES, {
+            "assamese": "as",
+            "bengali": "bn",
+            "hindi": "hi",
+            "odia": "or",
+        })
+
+    def test_official_sravaani_15_requires_explicit_gated_download_opt_in(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with patch.dict("os.environ", {}, clear=True):
+                with self.assertRaisesRegex(ValueError, "gated"):
+                    bench.run_benchmark(
+                        {}, {}, Path(tmp) / "out",
+                        ["sravaani_15_official"],
+                        sample_count=1, seed=1,
+                    )
+
+    def test_official_sravaani_15_requires_authorized_hf_token(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with patch.dict("os.environ", {}, clear=True):
+                with self.assertRaisesRegex(ValueError, "HF_TOKEN"):
+                    bench.run_benchmark(
+                        {}, {}, Path(tmp) / "out",
+                        ["sravaani_15_official"],
+                        sample_count=1, seed=1,
+                        allow_sravaani15_official=True,
+                    )
+
+    def test_official_sravaani_15_loader_pins_revision_and_uses_local_hf_token(self):
+        calls = {}
+
+        class FakeModel:
+            def to(self, device):
+                calls["device"] = device
+                return self
+
+            def eval(self):
+                calls["eval"] = True
+                return self
+
+        class FakeAutoModel:
+            @staticmethod
+            def from_pretrained(*args, **kwargs):
+                calls["repo"] = args[0]
+                calls.update(kwargs)
+                return FakeModel()
+
+        with fake_imports({"transformers": SimpleNamespace(AutoModel=FakeAutoModel)}):
+            with patch.dict("os.environ", {"HF_TOKEN": "fake-hf-token"}, clear=True):
+                model = bench._load_sravaani15_official(offline=False)
+
+        self.assertIsInstance(model, FakeModel)
+        self.assertEqual(calls["repo"], "ARTPARK-IISc/SraVaani-1.5")
+        self.assertEqual(calls["revision"], "5b421b22c0476987a216619b3705981d294826ad")
+        self.assertEqual(calls["token"], "fake-hf-token")
+        self.assertTrue(calls["trust_remote_code"])
+        self.assertFalse(calls["local_files_only"])
+        self.assertEqual(calls["device"], "cpu")
+        self.assertTrue(calls["eval"])
+
+    def test_official_sravaani_15_transcribes_with_language_restriction(self):
+        calls = {}
+
+        class FakeSoundFile:
+            @staticmethod
+            def write(file, audio, samplerate, format, subtype):
+                calls["sample_rate"] = samplerate
+                calls["format"] = format
+                calls["subtype"] = subtype
+                Path(file).write_bytes(b"fake-sravaani-wav")
+
+        class FakeModel:
+            def transcribe(self, files, **kwargs):
+                calls["file_exists"] = Path(files[0]).is_file()
+                calls["file_payload"] = Path(files[0]).read_bytes()
+                calls.update(kwargs)
+                return [SimpleNamespace(text="ଓଡ଼ିଆ ଉଦାହରଣ")]
+
+        with fake_imports({"soundfile": FakeSoundFile}):
+            hypothesis, elapsed = bench._transcribe_sravaani15_official(
+                FakeModel(), np.zeros(16000, dtype=np.float32), "odia",
+            )
+
+        self.assertEqual(hypothesis, "ଓଡ଼ିଆ ଉଦାହରଣ")
+        self.assertGreaterEqual(elapsed, 0.0)
+        self.assertTrue(calls["file_exists"])
+        self.assertEqual(calls["file_payload"], b"fake-sravaani-wav")
+        self.assertEqual(calls["languages"], ["or"])
+        self.assertTrue(calls["return_hypotheses"])
+        self.assertEqual(calls["sample_rate"], 16000)
+        self.assertEqual(calls["format"], "WAV")
+        self.assertEqual(calls["subtype"], "PCM_16")
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
