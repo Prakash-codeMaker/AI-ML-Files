@@ -1,0 +1,187 @@
+# SOVEREIGN — four-language natural-speech data acquisition plan
+
+**Prepared:** 30 December 2026  
+**Target languages:** Assamese (as), Bengali (bn), Hindi (hi), Odia (or)  
+**Status:** research and source-selection plan; no new corpus has been downloaded by this change.
+
+## Objective
+
+Build a legally traceable, speaker-aware dataset foundation for a compact offline four-language ASR student. Separate human-transcribed gold data, unlabeled TRAIN audio, DEV, and any publisher-held-out TEST. Keep all source audio, reference transcripts, raw speaker IDs, HMAC keys, and per-record teacher outputs local.
+
+A dataset being publicly described as CC BY 4.0 is not, by itself, proof that the specific files, access conditions, speaker split, audio linkage, or downstream training use are ready. Every source below remains subject to a local access, schema, integrity, attribution, and split audit before it enters training.
+
+## Executive recommendation
+
+Use **IndicVoices** as the first four-language gold-data backbone, and **VAANI transcription-part** as the complementary spontaneous, image-prompted speech source. Keep FLEURS for controlled read-speech development and Common Voice for a separate read-speech track. Do not treat the eQOURSE simulation sample as a scaling corpus. Exclude Karya Indic Speech Dataset 2022 from any commercial or closed-source path unless its restrictive license is separately reviewed and the project explicitly accepts its obligations.
+
+Do not merge these corpora into one manifest until their schemas, speaker scopes, duplicate audio, transcript conventions, licensing terms, and source-specific split boundaries have been checked.
+
+## Candidate A — IndicVoices (first acquisition priority)
+
+- Dataset: `ai4bharat/IndicVoices`
+- Dataset card: https://huggingface.co/datasets/ai4bharat/IndicVoices
+- License declaration: CC BY 4.0
+- Access: gated on Hugging Face; an account holder must log in and accept the dataset conditions before files can be accessed.
+- Official card update: 23 December 2025 reports 23.7K total speech hours, 11.2K transcribed hours, 51K speakers, 400+ districts and 22 languages. Speech mix is reported as 8% read, 76% extempore and 15% conversational (rounded).
+- The Hub metadata currently exposes language-specific `train` and `valid` splits and includes `audio_filepath`, `text`, `duration`, `lang`, `verbatim`, `normalized`, `speaker_id`, `scenario`, and `task_name`. It also contains demographic/geographic and unsanitized fields; do not carry those into SOVEREIGN manifests or artifacts.
+- Important: the repository is gated and its mutable `main` branch must not be used for a reproducible experiment. Resolve and record the full immutable 40-character Hub commit SHA after access is approved. No revision is guessed in this plan.
+
+Hub metadata counts currently displayed in the dataset card:
+
+| Language config | TRAIN records | VALID records |
+|---|---:|---:|
+| `assamese` | 255,626 | 5,062 |
+| `bengali` | 335,367 | 4,009 |
+| `hindi` | 216,331 | 2,970 |
+| `odia` | 246,593 | 2,829 |
+| **Total** | **1,053,917** | **14,870** |
+
+These are dataset-card example counts, not verified speech hours, unique speakers, accepted gold cuts, or speaker-disjointness results. The full split audit must independently calculate:
+1. unique speaker counts per language and split;
+2. TRAIN/VALID speaker intersection (must be zero before VALID is treated as speaker-independent);
+3. duplicate audio hashes within and across splits;
+4. missing/empty transcript and missing audio rates;
+5. duration totals and duration quantiles;
+6. language/script and task/scenario counts;
+7. audio-to-annotation linkage and decode success on a deterministic sample.
+
+The source card also documents a second full-length audio distribution as five incremental, non-overlapping archives (`v1`–`v5`) per language, with a JSON sidecar beside each recording. Do not download all archives by default. First use the curated Hugging Face dataset if it provides the complete audio required for the selected records; otherwise verify the sidecar-to-record linkage and download only the required language/archive set. Never assume the join key from filename similarity alone.
+
+### Acquisition procedure
+
+1. The account holder visits https://huggingface.co/datasets/ai4bharat/IndicVoices, reviews the conditions, signs in and accepts access conditions.
+2. On the trusted local machine, authenticate with the Hugging Face CLI or a private environment variable. Never paste a token into ChatGPT, a repository file, an issue, or an Actions log.
+3. Resolve the repository's current commit to a full SHA and freeze it in the local data provenance manifest.
+4. Inspect the four configs' feature schema and split sizes before downloading audio.
+5. Download only the four target-language TRAIN and VALID partitions to protected local storage. Do not access a publisher TEST split unless a separately frozen one-time evaluation has been approved.
+6. Run the local speaker/audio/transcript preflight. Do not mark VALID speaker-disjoint until the computed intersection is zero.
+7. HMAC raw speaker identifiers with a private project secret before writing any local experiment manifest. Discard raw speaker IDs from derived manifests after HMAC generation. Do not upload HMAC values or key material.
+8. Preserve source attribution and CC BY 4.0 notices in internal and public model documentation. Record modifications and any additional source-specific conditions.
+
+A split with speaker overlap must fail the natural-speech DEV gate. If overlap exists, create a new deterministic speaker-group holdout from TRAIN and keep the publisher VALID split as a separate comparison until its properties are understood. Do not silently split by clip.
+
+## Candidate B — VAANI transcription-part (second acquisition priority)
+
+- Dataset: `ARTPARK-IISc/Vaani-transcription-part`
+- Dataset card: https://huggingface.co/datasets/ARTPARK-IISc/Vaani-transcription-part
+- License declaration: CC BY 4.0
+- Access: gated on Hugging Face; accept the dataset conditions using the account holder's account.
+- Latest card update inspected: 8 October 2026; 2,122.20 transcribed hours over 86 languages. The page reports the following transcribed hours for the four target languages:
+
+| Language | VAANI transcribed hours |
+|---|---:|
+| Assamese | 33.43 |
+| Bengali | 162.42 |
+| Hindi | 1,003.78 |
+| Odia | 51.20 |
+| **Total** | **1,250.83** |
+
+The broader VAANI corpus is described by its current dataset card as about 31,278 hours of spontaneous, image-prompted speech from 156K speakers across 165 districts; the transcription-part is the labelled subset. The transcription-part Hub page reports 244 GB total repository size, so never download all languages indiscriminately.
+
+The hours above are publisher-reported corpus statistics, not a local inventory. Before use, verify the four named language configs are accessible, inspect the exact schema, check speaker identifiers and split availability, verify all audio/text alignment, and calculate language-level duration totals from the rows actually obtained.
+
+Use VAANI to supplement IndicVoices' spontaneous/ex tempore coverage and to test geographic and conversational robustness. The very uneven language hours mean Hindi cannot dominate the student: use language-balanced sampling or predeclared caps/temperature sampling and report the real hours and examples per language. Do not simply concatenate all available speech.
+
+The main `ARTPARK-IISc/Vaani` repository also describes untranscribed spontaneous audio. It may become a TRAIN-only pseudo-label pool only after:
+- its audio and speaker metadata schema are verified;
+- train-only status is established;
+- duplicates against transcribed VAANI and IndicVoices are checked;
+- license and access conditions are reviewed;
+- teacher agreement is audited on a separate gold sample.
+
+Do not use images or image annotations for ASR. The access-gated source must be downloaded only by the account holder after accepting its terms. No credentials belong in this repository.
+
+## Candidate C — existing controlled read-speech corpora
+
+### FLEURS
+
+- Dataset: `google/fleurs`, pinned revision already recorded in the SOVEREIGN benchmark protocol.
+- Use publisher TRAIN only for training and VALIDATION only for development.
+- Keep it as a small reproducible read-speech benchmark and pipeline test, not as the main natural-speech data source.
+- Its current schema lacks stable speaker IDs in our pipeline, so do not claim speaker-cluster confidence intervals.
+
+### Mozilla Common Voice 28
+
+- Scripted Speech release, CC0-1.0; access is through Mozilla Data Collective and requires the account holder to accept the dataset terms.
+- A Hindi-only speaker-grouped DEV runner already exists, but the dataset has not been downloaded or evaluated.
+- Extend the same careful procedure to Assamese, Bengali and Odia when their releases and speaker counts justify it.
+- Do not attempt to identify contributors or re-host/re-share the source material. Keep API credentials local.
+
+These corpora complement but do not replace natural extempore/conversational speech.
+
+## Candidate D — sources to keep out of the primary training mixture
+
+### Karya Indic Speech Dataset 2022
+
+- Repository: https://github.com/karya-inc/dataset-indicspeech-2022
+- The repository describes sample speech in 11 languages, including Assamese, Bengali and Odia, and says the full dataset has about 200 hours per language.
+- It includes speaker mapping files (`utt2spk`, `spk2utt`) and transcripts.
+- Its declared license is Attribution-NonCommercial-ShareAlike-FreeSoftware 1.0 (BY-NC-SA-FS). It forbids commercial use and imposes ShareAlike/FreeSoftware obligations.
+- Decision: exclude from any commercial, proprietary or closed-source model path unless legal review explicitly approves its use and all obligations can be met. It may be considered only for a separately isolated, explicitly non-commercial research track. Do not assume that the license is compatible with the SOVEREIGN deployment goal.
+
+### eQOURSE Multilingual Indian Conversational Speech
+
+- Dataset: https://huggingface.co/datasets/eQOURSE/multilingual-speech
+- Declared license: CC BY 4.0; languages include all four target languages.
+- Current viewer shows only 168 utterance rows across 13 languages. The displayed samples describe telephony/medical-helpline simulations and clean simulated conversations.
+- Decision: too small and scenario-specific to be a core training source. Keep, at most, for a tiny pipeline/format smoke test after independently reviewing provenance, recording rights, and row quality. Do not describe it as a representative spontaneous-speech benchmark.
+
+### IndicVoices-R
+
+- Dataset: https://huggingface.co/datasets/ai4bharat/indicvoices_r
+- Declared CC BY 4.0, about 1,704 hours and 10,496 speakers across 22 languages; the dataset is designed for TTS and derived from an ASR dataset.
+- Decision: secondary candidate only. Before mixing into ASR training, verify transcript/audio fields, source lineage, speaker overlap and audio-hash overlap against IndicVoices. It may share lineage or material with IndicVoices; do not assume it is independent gold data.
+
+## Unified manifest contract
+
+Every retained clip/cut must carry these fields in protected local storage:
+
+- `dataset_id`, immutable `dataset_revision`, `license`, `license_source`;
+- `language`, source `split`, `task_name`/scenario class when supplied;
+- relative `audio_path`, exact `audio_sha256`, verified duration, sample rate and channel count;
+- `speaker_hmac` only (never raw speaker ID);
+- transcript, transcript source (`gold` or `pseudo`), normalization version and quality flags.
+
+Do not put raw speaker IDs, speaker HMACs, transcripts, local paths, audio, per-row predictions, district or demographic fields in a public repository or CI artifact. Public artifacts should contain aggregate counts, error statistics and hashes that cannot identify individual rows.
+
+Gold and pseudo targets must remain distinguishable. Never overwrite a human transcript with a teacher output. Pseudo-labelling is allowed only on TRAIN, and teacher agreement must be audited against a separate gold sample. Use fixed model revisions, language hints, audio hashes and normalization settings.
+
+## Acceptance gates before a source is allowed into training
+
+A source is not marked "ready" until all of these pass:
+
+- exact immutable revision and license provenance recorded;
+- account conditions reviewed and access permitted;
+- schema and actual config/split names checked;
+- all four language coverage and duration counts measured locally;
+- transcript text non-empty and native-script quality reviewed on a stratified sample;
+- all sampled audio decodes; sample rate/channel conversion is deterministic;
+- annotation/audio linkage verified using source-provided identifiers;
+- duplicate audio hashes checked across corpora and splits;
+- speaker IDs available and split overlap measured, or the source clearly marked "speaker-disjointness unavailable";
+- no publisher TEST data loaded for development, tuning, pseudo-labelling, or training;
+- only aggregate, privacy-safe results leave the local machine.
+
+## Next execution sequence
+
+1. Account holder accepts access for IndicVoices and VAANI transcription-part on Hugging Face.
+2. Resolve immutable dataset commit SHAs, inspect four-language config schemas and download sizes, then fetch small metadata/audio samples first.
+3. Run the source-specific integrity checks and speaker split audit; publish only aggregate preflight results.
+4. Combine only the verified TRAIN partitions into a balanced four-language manifest; keep VALID partitions independent.
+5. Add unlabelled VAANI audio only after duplicate, speaker and source-rights checks; pseudo-label TRAIN only.
+6. Re-run TinyASR and Pravega teacher quality checks on a stratified gold set for every language before large-scale pseudo-labelling.
+7. Only then expand the student training run. Keep the existing free-CPU CTC experiment separate from the actual Zapformer-v10/TDT model plan.
+
+## Sources inspected
+
+- IndicVoices dataset card: https://huggingface.co/datasets/ai4bharat/IndicVoices
+- IndicVoices repository: https://github.com/AI4Bharat/IndicVoices
+- IndicVoices paper: https://aclanthology.org/2024.findings-acl.638/
+- VAANI dataset: https://huggingface.co/datasets/ARTPARK-IISc/Vaani
+- VAANI transcription-part: https://huggingface.co/datasets/ARTPARK-IISc/Vaani-transcription-part
+- VAANI project: https://vaani.iisc.ac.in/
+- VAANI paper: https://arxiv.org/abs/2603.28714
+- Common Voice datasets and access terms: https://common-voice.github.io/common-voice-docs/en/datasets/
+- Karya Indic Speech Dataset 2022: https://github.com/karya-inc/dataset-indicspeech-2022
+- eQOURSE multilingual speech: https://huggingface.co/datasets/eQOURSE/multilingual-speech
+- IndicVoices-R: https://huggingface.co/datasets/ai4bharat/indicvoices_r
