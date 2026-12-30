@@ -77,3 +77,36 @@ IndicVoices is the next priority natural-speech source, but execution remains bl
 - Official dataset page and current README: https://huggingface.co/datasets/ai4bharat/IndicVoices
 - IndicVoices paper: https://arxiv.org/abs/2403.01926
 - Repository metadata snapshot: `c96f9088f138cf89d419da7e8e643e1f05c00a87`
+
+
+## 7. Implemented metadata-only audit runner
+
+The repository now contains:
+
+- `experiments/audit_indicvoices_speaker_overlap.py`
+- `experiments/test_audit_indicvoices_speaker_overlap.py`
+- `.github/workflows/sovereign-indicvoices-audit-tests.yml`
+- `.github/workflows/sovereign-indicvoices-metadata-audit.yml`
+
+The synthetic CI check passed in [Actions run 52807948389](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52807948389): all **6 tests** passed, including Parquet projection, HMAC handling, fail-closed file mapping and the access-review guard. The synthetic tests accessed no Hub data.
+
+### Why the runner uses Parquet column projection
+
+The Dataset Viewer `/rows` endpoint returns the contents of each selected row and all its columns, so it is deliberately not used for this audit. See the [official rows endpoint documentation](https://huggingface.co/docs/dataset-viewer/main/en/rows).
+
+Instead, the runner resolves Parquet files at the immutable dataset commit and asks PyArrow to read only `speaker_id`, `scenario`, `task_name`, `duration` and `lang`. Parquet is columnar, so projection pushdown reads only the selected column chunks; the [official Parquet documentation](https://huggingface.co/docs/dataset-viewer/parquet) describes this behaviour. Before opening a Parquet file, the runner makes a one-byte HTTP Range request and aborts unless the server returns a valid partial-content response. It will not fall back to a full-file download or the unprojected `/rows` endpoint.
+
+The output contains only per-language/per-split row counts, unique-speaker counts, TRAIN↔VALID overlap counts, duration totals and domain-category histograms. Raw speaker IDs and keyed HMAC values stay in memory for the comparison and are never written to the report. Audio and transcript fields are not projected, downloaded or decoded.
+
+### Operator setup required before the gated run
+
+The account holder must first review and accept the current conditions on the [official IndicVoices page](https://huggingface.co/datasets/ai4bharat/IndicVoices). The code does not accept terms or infer acceptance from the presence of an authenticated token.
+
+Then, in the repository's GitHub Settings → Secrets and variables → Actions, create these private repository secrets:
+
+- `HF_TOKEN`: a Hugging Face read token belonging to the account that has already been granted access to IndicVoices.
+- `SOVEREIGN_SPEAKER_HMAC_KEY`: a random secret with at least 32 characters. Generate one locally, for example with `python -c "import secrets; print(secrets.token_hex(32))"`. Never paste this key into chat or commit it.
+
+Once the gate has been accepted and both secrets are present, open Actions → **SOVEREIGN IndicVoices metadata-only speaker overlap audit** → Run workflow. Tick `confirm_access_reviewed` only after personally reviewing/accepting the current gate conditions. The workflow is manual-only and is not triggered by code pushes. It uploads only the aggregate metadata report.
+
+If the pinned Parquet layout cannot be mapped unambiguously, if the file server does not honour byte-range reads, if the expected row counts/schema differ, or if the access token has not been granted, the run stops rather than switching revisions, downloading complete files or skipping columns.
