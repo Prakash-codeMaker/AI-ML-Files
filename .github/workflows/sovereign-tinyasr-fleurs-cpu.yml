@@ -105,7 +105,7 @@ jobs:
 
       - name: Download exact TinyASR INT4 language packs and Silero VAD
         env:
-          TINYASR_WEIGHTS_REVISION: fd84d0d9d53869464859e521b7e783ddae89f056
+          TINYASR_WEIGHTS_REVISION: 0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/tinyasr-models"
@@ -129,10 +129,10 @@ jobs:
           gzip -dc "$RUNNER_TEMP/tinyasr-models/silero_vad.onnx.gz" \
             > "$RUNNER_TEMP/tinyasr-models/silero_vad.onnx"
           printf "5199fb8981ed019731d7baa1b078043607814b9c10ee76f0ef741a4583d9c83d  %s\n" \
-            "$RUNNER_TEMP/tinyasr-models/gu-bn-pa-si-or-as.tzf" | sha256sum --check -
+            "$RUNNER_TEMP/tinyasr-models/gu-bn-pa-si-or-as.tzf.gz" | sha256sum --check -
           printf "e3e961db0dfb0fc7508b70015280a1e7aae97d5a458840ca08b7d475e59a94ed  %s\n" \
-            "$RUNNER_TEMP/tinyasr-models/hi-mr-ur.tzf" | sha256sum --check -
-          sha256sum "$RUNNER_TEMP/tinyasr-models/silero_vad.onnx"
+            "$RUNNER_TEMP/tinyasr-models/hi-mr-ur.tzf.gz" | sha256sum --check -
+          sha256sum "$RUNNER_TEMP/tinyasr-models/silero_vad.onnx.gz"
 
       - name: Compile SOVEREIGN TinyASR integration and benchmark tests
         run: |
