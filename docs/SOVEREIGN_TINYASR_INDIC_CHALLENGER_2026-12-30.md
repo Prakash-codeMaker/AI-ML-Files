@@ -86,48 +86,72 @@ Mean latency was **0.338 s/clip** for TinyASR and **2.392 s/clip** for Pravega b
 
 **Next research gate:** Run a separate speaker-aware, conversational/noisy-speech evaluation before training. In parallel, resolve the upstream model-weight licence disagreement before distributing model weights or using them in a closed-source product. Do not treat the larger FLEURS result as permission to bundle the model.
 
+## Fresh 400-clip FLEURS CPU rerun — completed
+
+The later branch rerun reproduced the exact 400-clip FLEURS validation accuracy results:
+- Workflow: [52694119882](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52694119882); aggregate artifact [18217731787](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52694119882/artifacts/18217731787).
+- Dataset: `google/fleurs`, pinned validation revision `70bb2e84b976b7e960aa89f1c648e09c59f894dd`; 100 clips per language (400 matched total).
+- Macro WER: 20.0497% → 16.8800%, gain **3.1697 pp**; paired sentence-group bootstrap 95% CI **1.9423–4.3477 pp**.
+- Micro WER: 19.8425% → 16.6538%; macro CER: 6.5046% → 5.6038%.
+- This rerun's mean inference latency was 1.2598 s/clip (Pravega) vs 0.3468 s/clip (TinyASR), a **3.63×** speed ratio. The earlier 400-clip run reported a different timing ratio; keep the run-specific timings separate rather than treating latency as a fixed property.
+
+Accuracy is unchanged from the earlier 400-clip replication. FLEURS has no reliable speaker IDs in the converted rows; the confidence interval is sentence-group clustered, not speaker clustered. This remains read-speech development evidence, not a speaker-disjoint result.
+
 ## Independent external Assamese test — completed (mixed result)
 
-A separate evaluation-only comparison completed against **MWirelabs/NortheastBench-Speech**, an 8-language, CC BY 4.0 test suite introduced in the 2026 EMNLP NE-MultiSpeech paper:
-- Workflow: [52690795074](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52690795074); job completed successfully and aggregate-only artifact was uploaded.
-- Dataset revision: `8cd644834210fe0ee822a284e7dfe6f81ac9b0f8`.
-- Target config/split: `Assamese/test`, exactly **1,000 utterances**, all 1,000 sourced from Vaani.
-- CPU / 4 threads; Pravega full-context beam versus TinyASR full-context second pass, beam 4; same audio rows/references, 16 kHz mono-compatible float32.
-- The runner verified dataset row/audio/reference alignment by a pinned dataset revision and audio-reference fingerprint. Audio and hypotheses were not uploaded; aggregate metrics only were uploaded.
-- Artifact: [sovereign-tinyasr-northeastbench-assamese-52690795074](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52690795074/artifacts/18216153184).
-
+A separate test-only comparison against **MWirelabs/NortheastBench-Speech** completed successfully:
+- Latest rerun: [workflow 52694119916](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52694119916); aggregate artifact [18218576295](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52694119916/artifacts/18218576295). Earlier run [52690795074](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52690795074) produced the same accuracy counts.
+- Pinned revision: `8cd644834210fe0ee822a284e7dfe6f81ac9b0f8`; Assamese `test` config, **1,000 utterances**, all sourced from Vaani; CC BY 4.0.
+- CPU / 4 threads; Pravega full-context beam versus TinyASR full-context second pass, beam 4; matched audio and references. Audio/hypotheses were not uploaded.
+ 
 | Metric | Pravega beam | TinyASR INT4 | TinyASR change |
 |---|---:|---:|---:|
 | Micro WER | 23.99% | **23.03%** | **0.96 pp better** |
 | Micro CER | **7.26%** | 7.45% | 0.19 pp worse |
-| Mean latency / utterance | 0.702 s | **0.178 s** | **3.95× faster** |
-| Mean RTF | 0.1688 | **0.0424** | **3.98× faster** |
+| Mean latency / utterance (latest rerun) | 1.075 s | **0.219 s** | **4.92× faster** |
+| Mean RTF | 0.2561 | **0.0521** | **4.92× faster** |
 
-The 1,000-utterance test contains 9,166 WER units and 48,328 CER units. Pravega produced 2,199 WER errors and 3,510 CER errors; TinyASR produced 2,111 WER errors and 3,601 CER errors. No confidence interval was calculated for this run.
+The 1,000-utterance test contains 9,166 WER units and 48,328 CER units. Pravega produced 2,199 WER errors and 3,510 CER errors; TinyASR produced 2,111 WER errors and 3,601 CER errors. No confidence interval was calculated.
 
-**Interpretation:** This external Assamese result is a modest WER improvement with a small CER regression, while retaining a substantial CPU speed advantage. It is a useful independent-source check, but it is not a clean accuracy win across metrics and does not overturn the broader decision: TinyASR remains a research challenger, not the default or production ASR backend. Do not overstate a 0.96 pp WER gain as a major model-quality improvement.
+**Interpretation:** This is a modest Assamese WER improvement with a small CER regression, not a clean win across accuracy metrics. It supports TinyASR's CPU speed advantage, but does not establish a major accuracy improvement.
 
-The dataset card says the Vaani native test split is used, but the exposed test rows do not include speaker IDs. Speaker-disjoint evaluation is therefore **not independently verifiable**. This is Assamese-only and is not conversational turn-taking or noisy-field validation. Do not pool it with FLEURS or the 41-segment eQOURSE smoke test because their sources, text styles and scoring conditions differ.
+The dataset card says the Vaani native test split is used, but exposed test rows have no speaker IDs; speaker-disjoint evaluation is **not independently verifiable**. This is Assamese-only, not conversational turn-taking or noisy-field validation. Do not pool it with FLEURS, Common Voice or eQOURSE because source, text style and normalization differ. No fine-tuning or optimizer updates were performed.
 
-**Next research gate:** Obtain a larger, truly speaker-diverse extempore/conversational and noisy-speech evaluation, with speaker-clustered confidence intervals where speaker metadata permits. Keep the Odia regression from the tiny eQOURSE smoke test explicitly tracked. IndicVoices remains gated; the account holder must personally accept its access conditions before it can be used. No fine-tuning or optimizer updates were performed in this external test.
+## Common Voice 19 speaker-aware read-speech test — completed
 
-## Common Voice 19 speaker-aware read-speech track — preflight passed
+The public `fsicoli/common_voice_19_0` mirror of Mozilla Common Voice 19.0 was preflighted and evaluated using pinned test-only data:
+- Dataset revision: `590c8abec6cf7c8d06e650f1438e60332a796e11`; declared license CC0-1.0; unofficial Hugging Face mirror.
+- The mirror's legacy dataset loader has a stale feature schema, so the runner reads pinned `test.tsv` files and their matching test TAR archives directly. Every selected TSV row was checked against its test audio archive member.
+- Preflight: [52695175925](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52695175925).
+- Completed inference: [52695525412](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52695525412); aggregate artifact [18218320937](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52695525412/artifacts/18218320937).
+- Deterministic selection: 30 speaker clusters per language, at most two clips per selected speaker; 120 speakers total and **193 matched clips** (some selected speakers had only one eligible clip). Pravega full-context beam vs TinyASR INT4 full-context second pass, beam 4; CPU / 4 threads.
+- Paired speaker-cluster bootstrap: 2,000 replicates, seed 20262221. Exact same audio was used for both systems (audio hashes match).
 
-A new, separate test-only evaluation has been prepared using the public `fsicoli/common_voice_19_0` mirror of Mozilla Common Voice 19.0:
-- Pinned dataset revision: `590c8abec6cf7c8d06e650f1438e60332a796e11`; declared license `CC0-1.0`.
-- The mirror's legacy `datasets` loader has a stale feature schema and fails to cast the published TSV rows. The preflight therefore reads the exact pinned `test.tsv` files and matching test TAR archives directly; this avoids the broken loader and does not load train/dev/other splits.
-- Preflight passed on [workflow run 52695175925](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52695175925). Each metadata row matched a corresponding audio archive member.
-
-| Language | Test clips | Test speakers | Max clips by one speaker |
+| Metric | Pravega beam | TinyASR INT4 | TinyASR improvement |
 |---|---:|---:|---:|
-| Assamese | 552 | 36 | 238 |
-| Bengali | 9,343 | 7,351 | 2 |
-| Hindi | 3,287 | 329 | 97 |
-| Odia | 848 | 51 | 503 |
+| Micro WER | 22.89% | **16.79%** | **6.10 pp** |
+| Macro WER (equal language weighting) | 23.74% | **16.86%** | **6.88 pp** |
+| Micro CER | 7.20% | **5.00%** | **2.19 pp** |
+| Macro CER | 7.27% | **4.92%** | **2.34 pp** |
+| Mean latency / clip | 0.675 s | **0.163 s** | **4.13× faster** |
 
-The benchmark runner uses deterministic sampling of **30 speakers per language**, at most **two clips per selected speaker**, identical audio for Pravega and TinyASR, and a 2,000-replicate paired speaker-cluster bootstrap. The workflow is [52695525412](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52695525412) and is still running; **no Common Voice accuracy result is available yet**.
+The macro WER gain's speaker-cluster bootstrap 95% CI is **4.08–10.20 pp**, supporting a positive average effect across these sampled speakers. Per-language results:
 
-Important caveats: this is prompted/read speech, not natural conversation or noisy-field speech; the repository is an unofficial mirror; and overlap with either model's prior training data is unknown. Speaker-clustered intervals quantify variation across the selected Common Voice test speakers, but do not prove that the speakers are absent from the models' training data. Keep the result separate from FLEURS, eQOURSE and NortheastBench.
+| Language | Clips / speakers | Pravega WER | TinyASR WER | WER gain | Speaker-bootstrap 95% CI |
+|---|---:|---:|---:|---:|---:|
+| Assamese | 56 / 30 | 18.37% | **17.23%** | +1.13 pp | −2.69 to +5.10 pp |
+| Bengali | 34 / 30 | 22.51% | **9.32%** | +13.18 pp | +7.75 to +18.50 pp |
+| Hindi | 55 / 30 | 18.58% | **15.04%** | +3.54 pp | −0.86 to +8.06 pp |
+| Odia | 48 / 30 | 35.51% | **25.86%** | +9.66 pp | +2.49 to +19.71 pp |
+
+**Interpretation:** This is the strongest speaker-aware read-speech signal so far. The aggregate gain is positive, and the language-level point estimate improves in all four languages. However, the Assamese and Hindi intervals include zero, while the Bengali and Odia intervals are clearly positive. The sample is deliberately small and balanced, not the full test split.
+
+Important boundaries:
+- Common Voice is prompted/read speech, not spontaneous conversation, turn-taking, or noisy-field speech.
+- The repo is an unofficial mirror; provenance/split mapping should be reviewed before formal external claims.
+- Speaker-cluster bootstrap measures variation across selected test speakers; it does **not** prove that these speakers were absent from model training data. Training-data overlap is unknown.
+- Do not pool Common Voice with FLEURS, NortheastBench or eQOURSE.
+- TinyASR remains research-only until its model-weight licence conflict is resolved. This evaluation performed no training, fine-tuning, or optimizer updates.
 
 ## Fine-tuning path if the benchmark earns it
 
