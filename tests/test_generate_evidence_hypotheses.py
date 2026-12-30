@@ -37,10 +37,16 @@ class FakeEngine:
         self.indic_loads = []
         self.pravega_loads = []
         self.sravaani_loads = []
+        self.read_calls = []
+        self.transcribed_segments = []
         self.duration = 1.0
 
     def read_audio(self, path):
-        return [0.0] * 16000, self.duration, {"duration_seconds": self.duration}
+        self.read_calls.append(path)
+        return list(range(16000)), self.duration, {
+            "duration_seconds": self.duration,
+            "sample_rate_hz": 16000,
+        }
 
     def load_indicconformer_int8(self, decoder, threads, offline):
         self.indic_loads.append((decoder, threads, offline))
@@ -55,6 +61,10 @@ class FakeEngine:
         return FakeModel("sravaani"), "/private/model"
 
     def transcribe_one(self, model, route, audio, duration):
+        self.transcribed_segments.append((
+            route["language"], len(audio), float(duration),
+            float(audio[0]), float(audio[-1]),
+        ))
         return f"{model.name}:{route['language']}", 0.025, None
 
 
@@ -74,6 +84,8 @@ class EvidenceHypothesisGenerationTests(unittest.TestCase):
         rows = []
         for language in ("assamese", "bengali", "hindi", "odia"):
             for split in ("train", "dev"):
+                source_audio = self.root / f"{language}-{split}.wav"
+                source_audio.write_bytes(b"fixture-only-audio-placeholder")
                 rows.append({
                     "clip_id": f"{language}-{split}-1",
                     "language": language,
@@ -81,7 +93,7 @@ class EvidenceHypothesisGenerationTests(unittest.TestCase):
                     "speaker_hmac": hashlib.sha256(f"{language}-{split}".encode()).hexdigest(),
                     "reference_gold": "gold reference",
                     "reference_source": "gold",
-                    "audio_path": str(self.audio),
+                    "audio_path": str(source_audio),
                     "duration_seconds": 1.0,
                     "domain": "conversation",
                     "snr_db": 20.0,
@@ -139,6 +151,63 @@ class EvidenceHypothesisGenerationTests(unittest.TestCase):
                 self.assertNotIn("sravaani_15", systems)
                 self.assertEqual(len(systems), 2)
 
+    def test_segment_offsets_crop_the_shared_recording_and_reuse_decoded_audio(self):
+        rows = []
+        for base in self.make_rows():
+            for index, start in enumerate((0.25, 0.50)):
+                row = dict(base)
+                row["clip_id"] = f"{base['clip_id']}-segment-{index}"
+                row["audio_start_seconds"] = start
+                row["audio_end_seconds"] = start + 0.25
+                row["duration_seconds"] = 0.25
+                rows.append(row)
+
+        self.write_rows(rows)
+        source = load_source_manifest(self.manifest)
+        engine = FakeEngine()
+        output, summary = generate_hypotheses(
+            source, engine, ["indicconformer-rnnt", "pravega-beam"],
+            threads=2, offline=True,
+        )
+
+        self.assertEqual(len(output), 16)
+        self.assertEqual(summary["candidate_counts"]["indicconformer_rnnt"], 16)
+        self.assertEqual(summary["candidate_counts"]["pravega_beam"], 16)
+        # Eight unique recordings are decoded once per candidate, not once per segment.
+        self.assertEqual(len(engine.read_calls), 16)
+        self.assertEqual(len(set(engine.read_calls)), 8)
+        self.assertEqual(len(engine.transcribed_segments), 32)
+        for language, samples, duration, first, last in engine.transcribed_segments:
+            self.assertEqual(samples, 4000)
+            self.assertAlmostEqual(duration, 0.25, places=6)
+            self.assertIn(first, (4000.0, 8000.0))
+            self.assertEqual(last, first + 3999.0)
+
+    def test_rejects_unpaired_or_out_of_range_segment_offsets(self):
+        rows = self.make_rows()
+        rows[0]["audio_start_seconds"] = 0.5
+        self.write_rows(rows)
+        with self.assertRaisesRegex(GenerationError, "both segment start and end"):
+            load_source_manifest(self.manifest)
+
+        rows = self.make_rows()
+        rows[0]["audio_start_seconds"] = 0.9
+        rows[0]["audio_end_seconds"] = 1.2
+        rows[0]["duration_seconds"] = 0.3
+        self.write_rows(rows)
+        source = load_source_manifest(self.manifest)
+        with self.assertRaisesRegex(GenerationError, "offsets exceed"):
+            generate_hypotheses(
+                source, FakeEngine(), ["indicconformer-rnnt", "pravega-beam"]
+            )
+
+    def test_rejects_source_recording_shared_between_train_and_dev(self):
+        rows = self.make_rows()
+        rows[1]["audio_path"] = rows[0]["audio_path"]
+        self.write_rows(rows)
+        with self.assertRaisesRegex(GenerationError, "source recording leakage"):
+            load_source_manifest(self.manifest)
+
     def test_rejects_test_rows_before_any_model_is_loaded(self):
         rows = self.make_rows()
         rows[0]["split"] = "test"
@@ -191,6 +260,8 @@ class EvidenceHypothesisGenerationTests(unittest.TestCase):
         source_rows = []
         for language in ("assamese", "bengali", "hindi", "odia"):
             for split, speaker_count in (("train", 4), ("dev", 2)):
+                source_audio = self.root / f"{language}-{split}.wav"
+                source_audio.write_bytes(b"fixture-only-audio-placeholder")
                 for speaker_index in range(speaker_count):
                     source_rows.append({
                         "clip_id": f"{language}-{split}-{speaker_index}",
@@ -201,7 +272,7 @@ class EvidenceHypothesisGenerationTests(unittest.TestCase):
                         ).hexdigest(),
                         "reference_gold": f"indicconformer_rnnt:{language}",
                         "reference_source": "gold",
-                        "audio_path": str(self.audio),
+                        "audio_path": str(source_audio),
                         "duration_seconds": 1.0,
                         "domain": "conversation",
                         "snr_db": 20.0,
@@ -220,7 +291,7 @@ class EvidenceHypothesisGenerationTests(unittest.TestCase):
         hypotheses_path = self.root / "matched_hypotheses.jsonl"
         with hypotheses_path.open("w", encoding="utf-8") as handle:
             for row in generated:
-                handle.write(json.dumps(row, ensure_ascii=False) + "\n")
+                handle.write(json.dumps(row, ensure_ascii=False) + "\\n")
 
         # This is the exact JSONL shape written by the real generator. Verify
         # the shared evidence manifest loader accepts it before training.
