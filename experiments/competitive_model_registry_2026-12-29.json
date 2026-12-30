@@ -314,7 +314,7 @@
         "https://vaani.iisc.ac.in/models/sravaani-1.5",
         "https://huggingface.co/ARTPARK-IISc/SraVaani-1.5"
       ],
-      "next_action": "Highest-priority next teacher. After account-holder review of the Hugging Face gate, download the exact official 458M checkpoint, pin revision and hashes, evaluate it on the exact same FLEURS audio hashes, then compare with its official INT8 ONNX export and the already-tested third-party Sherpa INT8 conversion. Investigate the discrepancy between official FLEURS per-language numbers and SOVEREIGN's small DEV sample.",
+      "next_action": "Use the manual CPU workflow only after the account holder has accepted the official Hugging Face gate and HF_TOKEN is available as a repository secret; compare official checkpoint against Pravega on identical FLEURS clips, then extend to speaker-disjoint natural-speech DEV.",
       "observed_dev_screen": {
         "dataset": "google/fleurs",
         "revision": "70bb2e84b976b7e960aa89f1c648e09c59f894dd",
@@ -335,6 +335,31 @@
         },
         "shared_language_macro_delta_pravega_minus_sravaani_pp": -1.6414,
         "interpretation": "This third-party INT8 validation result is 1.64 pp worse than Pravega on the small two-language matched subset; paired interval crosses zero. It must not be conflated with the official FP16 TorchScript checkpoint or publisher's multi-dataset evaluation."
+      },
+      "implemented_adapter": {
+        "runner": "experiments/run_fleurs_validation_four_language.py",
+        "status": "implemented; synthetic tests and full CPU unit validation passed; gated checkpoint has not been downloaded or benchmarked",
+        "model_key": "sravaani_15_official",
+        "model_id": "ARTPARK-IISc/SraVaani-1.5",
+        "revision": "5b421b22c0476987a216619b3705981d294826ad",
+        "loader": "Transformers AutoModel with trust_remote_code pinned to immutable revision",
+        "inference": "model.transcribe([wav_path], languages=[ISO-639-1], return_hypotheses=True)",
+        "target_language_codes": {
+          "Assamese": "as",
+          "Bengali": "bn",
+          "Hindi": "hi",
+          "Odia": "or"
+        },
+        "device": "CPU",
+        "gated_download": true,
+        "required_environment_variable": "HF_TOKEN",
+        "explicit_opt_in_flag": "--allow-sravaani-15-official-download",
+        "manual_workflow_input": "run_sravaani_15_official_cpu",
+        "audio_sent_to_external_inference_api": false,
+        "approximate_fp16_model_size_mb": 940,
+        "license": "MIT",
+        "workflow": ".github/workflows/sovereign-fleurs-validation-benchmark.yml",
+        "no_live_download_yet": true
       }
     },
     {
