@@ -180,11 +180,17 @@ def validate_sample(
                 raise SampleValidationError(f"{language} row {row_number}: sample-count mismatch")
 
             relative_audio = Path(str(gold.get("audio_path") or ""))
-            if relative_audio.is_absolute() or ".." in relative_audio.parts:
+            tiny_audio_relative = Path(str(tiny.get("audio") or ""))
+            if (
+                relative_audio.is_absolute()
+                or ".." in relative_audio.parts
+                or tiny_audio_relative.is_absolute()
+                or ".." in tiny_audio_relative.parts
+            ):
                 raise SampleValidationError(f"{language} row {row_number}: unsafe relative audio path")
             audio_path = _inside_root(root / relative_audio, root, label="gold audio_path")
-            tiny_audio = _inside_root(Path(str(tiny.get("audio") or "")), root, label="TinyASR audio_filepath")
-            if audio_path != tiny_audio:
+            tiny_audio = _inside_root(root / tiny_audio_relative, root, label="TinyASR audio")
+            if audio_path != tiny_audio or relative_audio != tiny_audio_relative:
                 raise SampleValidationError(f"{language} row {row_number}: manifest audio paths differ")
 
             audio_hash = str(gold.get("audio_sha256") or "").lower()
