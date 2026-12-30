@@ -370,3 +370,12 @@ Rows are time-aligned utterance segments cut from shared source recordings (the 
 
 The single train split and apparently small recording inventory are not enough to assume a valid speaker-disjoint TRAIN/DEV experiment. Until recording-level inventory demonstrates multiple independent recordings per target language, this source is restricted to ingestion/segment-cropping and unscored recogniser smoke tests. It cannot support a WER improvement claim or final evaluation. The generator's timed-segment support and recording-level split rejection are implemented on the selective-escalation research branch; run only after using a locally approved source manifest.
 
+
+
+## Segment-aware manifest integrity and recording-level split guard — 30 December 2026
+
+The first-stage local manifest auditor now accepts timed utterance segments inside shared source recordings. It accepts either `audio_start_seconds` / `audio_end_seconds` or the source aliases `start_seconds` / `end_seconds`, requires both finite non-negative bounds, checks the segment duration against the supplied duration (maximum tolerance: 20 ms or 1% of segment duration), and emits canonical offset names.
+
+Every source row may carry `recording_id` and, where a trusted cross-corpus recording registry exists, `recording_namespace`. The auditor HMACs this identity with the same local secret-key boundary used for speaker tokens. Raw recording IDs and namespaces are not written to the cleaned manifest. Rows with the same recording HMAC may not cross TRAIN/DEV, even if their speakers and extracted clip files differ. It independently rejects one local source audio path used across both splits, protecting against inconsistent recording IDs. Without explicit recording metadata, the relative source audio path is used as the recording identity fallback.
+
+This change still does not download audio, inspect actual waveform boundaries, verify a publisher's license, or claim that a corpus has enough independent recordings. It validates source-manifest metadata only; waveform crop bounds are checked later by the pinned local recogniser runner. All regression tests use synthetic fixtures.
