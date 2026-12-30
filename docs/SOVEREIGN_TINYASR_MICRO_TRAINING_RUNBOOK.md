@@ -134,3 +134,42 @@ A trained model must only be claimed after a real training run, exported checkpo
 ### Verified upstream snapshot — 30 December 2026
 
 CPU preflight [#52752668287](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52752668287) passed against the exact pinned TinyASR model revision `0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239`. It verified the C6 recipe `train/recipes/zapformer_c6.json`, run/prepare/tokenizer/export/training-requirement files, 22 Zapformer Python source files and 15 TDT-related source files. It downloaded no model weights, speech audio or transcripts. This is source availability/contract verification, not a training run.
+
+
+## 3A. Micro-v0 upstream recipe overlay and scratch-run invocation
+
+The verified Micro-v0 upstream recipe overlay is:
+
+`experiments/configs/sovereign_tinyasr_micro_v0_recipe.json`
+
+It uses the exact pinned C6 `zapformer_v10` recipe entrypoint and preserves tokenizer size (1024), the TDT durations `0,1,2,3,4`, chunk sizes `16,32,64,-1`, left contexts `64,128,256,-1`, C6 environment (`V5_MAX_CUTS=320`, `V5_MIXED_SPLIT=1`) and all other C6 arguments except five intended encoder fields:
+- `num-encoder-layers=2,3,8,3`
+- `encoder-dim=192,256,320,256`
+- `encoder-unmasked-dim=192,256,320,256`
+- `feedforward-dim=768,1024,1280,1024`
+- `zap-feedforward-multiple=4,4,4,4`
+
+The CPU preflight [#52756111679](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52756111679) validated the Micro overlay against the pinned C6 template: exactly those five args changed; 42 other arguments, TDT settings, tokenizer size and C6 environment were preserved.
+
+**Scratch-training path:** the pinned upstream `train/run.py` supports starting from scratch by omitting `--init` and setting `--start-step 0`. This is different from `train/finetune.sh`, which makes `INIT_CKPT` mandatory and defaults to a positive start step; do not use that wrapper for the scratch Micro student.
+
+Example *dry-run only* (after checking out the exact pinned TinyASR revision and preparing the four-language tokenizer, Lhotse mix and development cuts locally):
+
+```bash
+python train/run.py \
+  --training-root "$TRAINING_ROOT" \
+  --icefall-root "$ICEFALL_ROOT" \
+  --config "$SOVEREIGN_ROOT/experiments/configs/sovereign_tinyasr_micro_v0_recipe.json" \
+  --exp-dir "$EXP_DIR" \
+  --tok-dir "$TOK_DIR" \
+  --mix "$MIX_JSON" \
+  --dev "$DEV_CUTS" \
+  --langs as,bn,hi,or \
+  --gpus "$GPUS" \
+  --start-step 0 \
+  --end-step 6000 \
+  --cooldown 1500 \
+  --dry-run
+```
+
+Do not set `--init`, `--partial-init` or `--qat` for the scratch float32 run. The first real run, once a CUDA/k2/icefall environment and authorized GPU budget are available, should begin with a one-GPU small-data smoke test and the upstream guide's conservative `--max-duration 600`; only then scale. The dry-run command above has not itself been run here because the current runner has no CUDA/k2 environment, no gated IndicVoices data, no local training manifests and no authorized paid GPU budget. The source/recipe contract is validated; full training is not yet executed.
