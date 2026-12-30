@@ -71,22 +71,23 @@ def _safe_category(value: Any) -> str:
 
 
 def _find_train_sidecars(root: Path, language: str) -> Iterator[Path]:
-    """Yield JSON sidecars only under <Language>/v1..v5/train/."""
+    """Enumerate only <Language>/v1..v5/train; never list valid/test trees."""
     expected = LANGUAGES[language].casefold()
-    for path in sorted(root.rglob("*.json")):
-        try:
-            rel = path.relative_to(root)
-        except ValueError:
-            continue
-        parts = [part.casefold() for part in rel.parts]
-        valid_location = any(
-            parts[i] == expected
-            and parts[i + 1] in ARCHIVE_VERSIONS
-            and parts[i + 2] == "train"
-            for i in range(max(0, len(parts) - 2))
-        )
-        if valid_location:
-            yield path
+    language_dirs = [
+        item for item in root.iterdir()
+        if item.is_dir() and item.name.casefold() == expected
+    ]
+    for language_dir in sorted(language_dirs):
+        if language_dir.is_symlink():
+            raise ValueError(f"symlinked language directory is not allowed: {language_dir.name}")
+        for version in sorted(ARCHIVE_VERSIONS):
+            train_dir = language_dir / version / "train"
+            if not train_dir.exists():
+                continue
+            if train_dir.is_symlink():
+                raise ValueError(f"symlinked TRAIN directory is not allowed: {train_dir}")
+            for path in sorted(train_dir.rglob("*.json")):
+                yield path
 
 
 def scan_and_select(
@@ -118,10 +119,14 @@ def scan_and_select(
     # Keep only the best K segment candidates for every encountered speaker.
     per_speaker: dict[str, list[tuple[int, str, Segment]]] = {}
     speaker_ranks: dict[str, int] = {}
+    versions_seen: set[str] = set()
 
     for sidecar in _find_train_sidecars(root, language):
         stats["sidecars_scanned"] += 1
         relative_json = sidecar.relative_to(root)
+        versions_seen.update(
+            part.casefold() for part in relative_json.parts if part.casefold() in ARCHIVE_VERSIONS
+        )
         if sidecar.is_symlink():
             raise ValueError(f"symlinked sidecar is not allowed: {relative_json}")
         try:
@@ -229,6 +234,7 @@ def scan_and_select(
     stats["eligible_speakers"] = len(per_speaker)
     stats["selected_speakers"] = len(chosen_speakers)
     stats["selected_segments"] = len(selected)
+    stats["archive_versions_seen"] = sorted(versions_seen)
     return selected, dict(stats)
 
 
@@ -337,7 +343,7 @@ def prepare_archive_sample(
         summary = {
             "status": "archive_sample_materialized",
             "source": "AI4Bharat IndicVoices full-length recording archives",
-            "source_archive_versions": sorted(ARCHIVE_VERSIONS),
+            "archive_version_note": "Per-language versions actually scanned are recorded in languages.<name>.archive_versions_seen; full archive coverage requires v1-v5.",
             "license": "CC-BY-4.0",
             "selection": {
                 "source_split": "train_only",
