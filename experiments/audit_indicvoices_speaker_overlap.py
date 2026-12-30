@@ -159,6 +159,7 @@ def scan_parquet_file(
             "duration_seconds": 0.0,
             "duration_rows": 0,
             "duration_invalid_rows": 0,
+            "parquet_files_scanned": 1,
             "schema_columns": sorted(names),
         }
         for batch in parquet.iter_batches(batch_size=65536, columns=selected):
