@@ -389,9 +389,11 @@ def merge_shard_summaries(shards: list[dict[str, Any]]) -> dict[str, Any]:
         },
         "bootstrap_recording_groups_by_track": {
             track: {
-                language: by_language[language]["metrics_by_track"][track]
-                ["models"][BASELINE]["per_language"].get(language, {})
-                .get("recording_groups")
+                language: (
+                    by_language[language]["metrics_by_track"][track]
+                    ["models"][BASELINE]["per_language"].get(language, {})
+                    .get("recording_groups")
+                )
                 for language in LANGUAGES
             }
             for track in TRACKS
