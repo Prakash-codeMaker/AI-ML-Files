@@ -154,15 +154,19 @@ def validate_sample(
             if "speaker_id" in gold or "speaker_hmac" not in gold:
                 raise SampleValidationError(f"{language} row {row_number}: gold manifest leaked raw speaker ID")
 
-            source_text = " ".join(
-                str(gold.get("source_text") or "")
-                .replace("\r", " ").replace("\n", " ").split()
+            source_text = str(gold.get("source_text") or "")
+            normalized_source_text = " ".join(
+                source_text.replace("\r", " ").replace("\n", " ").split()
             )
             transcript = str(gold.get("text") or "")
-            eou_marker_added = not source_text.endswith('"')
-            expected_target = source_text if not eou_marker_added else source_text + '"'
+            eou_marker_added = not normalized_source_text.endswith('"')
+            expected_target = (
+                normalized_source_text
+                if not eou_marker_added
+                else normalized_source_text + '"'
+            )
             if (
-                not source_text
+                not normalized_source_text
                 or transcript != expected_target
                 or bool(gold.get("eou_marker_added")) != eou_marker_added
                 or transcript != tiny.get("text")
