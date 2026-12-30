@@ -95,8 +95,8 @@ Example:
 python experiments/run_common_voice28_hindi_dev.py \
   --manifest /data/sovereign-cv28-hindi/canonical_manifest.jsonl \
   --corpus-root /data/mcd/common-voice-scripted-speech-28-0-hindi-78b1a6d8 \
-  --library /path/to/libsovereign_tinyasr.so \
-  --models-dir /path/to/uncompressed-tinyasr-models \
+  --library /data/sovereign-tinyasr/libsovereign_tinyasr.so \
+  --models-dir /data/sovereign-tinyasr/models \
   --out-dir /data/sovereign-cv28-hindi/results \
   --threads 4 \
   --bootstrap-replicates 2000
