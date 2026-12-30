@@ -53,6 +53,7 @@
     "zap-aux-loss-scale": 0.05,
     "zap-compile-enc": 0,
     "zap-feedforward-multiple": "4,4,4,4",
-    "use-fp16": 1
+    "use-fp16": 1,
+    "seed": 20261230
   }
 }
