@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import tempfile
 from pathlib import Path
 from typing import Any
@@ -53,6 +54,36 @@ def sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
+
+def json_structure(value: Any, depth: int = 0) -> Any:
+    """Expose only the shape/key names of the public recipe, never large values."""
+    if isinstance(value, dict):
+        return {
+            str(key): json_structure(child, depth + 1)
+            for key, child in sorted(value.items(), key=lambda pair: str(pair[0]))
+        } if depth < 4 else {"type": "object", "keys": sorted(str(key) for key in value)}
+    if isinstance(value, list):
+        return {
+            "type": "array",
+            "length": len(value),
+            "item_shape": json_structure(value[0], depth + 1) if value else None,
+        }
+    if isinstance(value, bool):
+        return "boolean"
+    if isinstance(value, (int, float)):
+        return "number"
+    if value is None:
+        return "null"
+    return "string"
+
+
+def cli_flags(source: str) -> list[str]:
+    """Collect long argparse options visible in the upstream source text."""
+    return sorted(set(re.findall(
+        r"add_argument\\(\\s*[\"'](--[A-Za-z0-9_-]+)", source
+    )))
+
+
 def inspect(config_path: Path, output: Path | None = None) -> dict[str, Any]:
     config = json.loads(config_path.read_text(encoding="utf-8"))
     upstream = config["upstream"]
@@ -85,6 +116,9 @@ def inspect(config_path: Path, output: Path | None = None) -> dict[str, Any]:
         recipe_path = snapshot_dir / expected_source
         recipe = json.loads(recipe_path.read_text(encoding="utf-8"))
         run_text = (snapshot_dir / "train/run.py").read_text(encoding="utf-8")
+        prepare_text = (snapshot_dir / "train/prepare_cuts.py").read_text(encoding="utf-8")
+        tokenizer_text = (snapshot_dir / "train/train_tokenizer.py").read_text(encoding="utf-8")
+        export_text = (snapshot_dir / "train/export_tzf_zapformer.py").read_text(encoding="utf-8")
         required_readme_terms = ("CUDA", "torchaudio", "k2", "icefall", "--dry-run")
         missing_terms = [term for term in required_readme_terms if term not in readme]
         if missing_terms:
@@ -116,6 +150,13 @@ def inspect(config_path: Path, output: Path | None = None) -> dict[str, Any]:
             "revision": revision,
             "recipe_path": expected_source,
             "recipe_top_level_keys": sorted(recipe.keys()),
+            "recipe_structure": json_structure(recipe),
+            "upstream_cli_flags": {
+                "train/run.py": cli_flags(run_text),
+                "train/prepare_cuts.py": cli_flags(prepare_text),
+                "train/train_tokenizer.py": cli_flags(tokenizer_text),
+                "train/export_tzf_zapformer.py": cli_flags(export_text),
+            },
             "required_file_sha256": {
                 name: sha256_file(snapshot_dir / name) for name in REQUIRED_FILES
             },
