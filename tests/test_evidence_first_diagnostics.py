@@ -76,6 +76,13 @@ class EvidenceFirstDiagnosticsTests(unittest.TestCase):
             set(report["quality"]["adaptive_router"]["per_language"]),
             {"assamese", "bengali", "hindi", "odia"},
         )
+        for metric in ("wer", "cer"):
+            self.assertEqual(
+                set(report["speaker_clustered_uncertainty"][metric]["per_language"]),
+                {"assamese", "bengali", "hindi", "odia"},
+            )
+            for bounds in report["speaker_clustered_uncertainty"][metric]["per_language"].values():
+                self.assertEqual(len(bounds["speaker_cluster_bootstrap_95ci_pp"]), 2)
 
     def test_full_fanout_cost_sums_all_candidate_times(self):
         report = build_diagnostics(self.rows, self.policy, bootstrap_reps=200, seed=23)
