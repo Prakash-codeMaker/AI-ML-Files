@@ -1,0 +1,3 @@
+# Install a CPU-only PyTorch wheel separately from the official PyTorch CPU index.
+-r ../sovereign_fast/requirements-base.txt
+-r ../sovereign_fast/requirements-pravega.txt
