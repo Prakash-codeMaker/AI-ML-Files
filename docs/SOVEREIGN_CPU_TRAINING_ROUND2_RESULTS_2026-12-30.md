@@ -1,0 +1,69 @@
+# SOVEREIGN — second-round free CPU training results and next experiment
+
+Date: 30 December 2026 (Asia/Kolkata)
+
+## 1. IndicConformer 600M CTC-head, decoded 100-update run
+
+Workflow: https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52590313129
+
+- Official AI4Bharat IndicConformer 600M Hybrid RNNT/CTC checkpoint restored; pinned SHA-256 verified.
+- 448 TRAIN and 224 DEV examples across 14 FLEURS languages (32/16 per language).
+- 100 CPU optimizer updates; 5,773,825 CTC-head parameters trainable and 622,608,534 parameters frozen.
+- Mean DEV CTC loss: 2.0691452723 → 2.0657648622.
+- Greedy-decoded micro WER: 25.1680185% → 25.1680185%.
+- Greedy-decoded micro CER: 13.5741653% → 13.5741653%.
+
+Interpretation: the optimizer update is real, and CTC loss moved slightly, but greedy transcription metrics did not improve on this DEV sample. This is not a quality win.
+
+## 2. IndicConformer 600M CTC-head, expanded 500-update run
+
+Workflow: https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52590332676
+
+- 896 TRAIN and 448 DEV examples across 14 FLEURS languages (64/32 per language).
+- 500 CPU optimizer updates; only the CTC decoder/head was trainable.
+- Mean DEV CTC loss: 2.0998917227 → 2.0830854454.
+- Greedy-decoded micro WER: 25.8647332% → 25.8171877% (−0.047545 percentage points).
+- Greedy-decoded micro CER: 14.2171938% → 14.2143724% (−0.002821 percentage points).
+- All 448 DEV examples had valid CTC alignments.
+- The publisher TEST split was not accessed. The historical exposure ledger excluded 775 prior validation hashes and 200 publisher TEST hashes.
+
+Interpretation: after five times as many updates and twice as many TRAIN examples as the first decoded run, the head-only update produced only a very small WER/CER change. This motivates a carefully bounded final-encoder-block experiment rather than simply increasing CTC-head-only steps.
+
+## 3. Whisper-Tiny, expanded four-language CPU run
+
+Workflow: https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52590394841
+
+- Base: `openai/whisper-tiny`, pinned revision `169d4a4341b33bc18d8881c4b69c2e104e1cc0af`, approximately 37.8M parameters.
+- Languages: Assamese, Bengali, Hindi and Odia.
+- 2,048 TRAIN and 512 DEV clips (512/128 per language).
+- 640 optimizer updates on CPU.
+- Macro WER: 122.3846562% → 91.1995012% (−31.1851551 percentage points).
+- Macro CER: 146.1503114% → 74.0817945% (−72.0685169 percentage points).
+- Micro WER: 122.0823341% → 90.3876898%.
+- Micro CER: 146.2399459% → 74.3420881%.
+- Per-language WER: Assamese 118.27% → 96.12%; Bengali 126.53% → 94.03%; Hindi 116.74% → 75.58%; Odia 128.01% → 99.07%.
+
+Interpretation: this is a clear learning signal, but the absolute error rates remain too high for deployment. Odia requires a newly initialized `<|or|>` token because Whisper-Tiny does not have a pretrained Odia language token. No publisher TEST evaluation or speaker-cluster confidence interval is claimed.
+
+## 4. Next experiment: final encoder block + CTC head
+
+Workflow: https://github.com/Prakash-codeMaker/AI-ML-Files/actions
+
+The next isolated pilot trains only:
+- The CTC decoder/head, using learning rate `1e-5`.
+- The final Conformer encoder block, using learning rate `5e-7`.
+
+The remaining encoder layers and the RNNT path remain frozen. The pilot requests 100 optimizer updates using 896 TRAIN / 448 DEV examples from the same pinned FLEURS14 revision and the unchanged hash-based exclusion ledger. It verifies the official base checkpoint SHA-256 before loading. The output is an adapter containing only the CTC head and final encoder block, plus numerical metrics and data counts.
+
+The purpose is to test whether limited acoustic representation adaptation improves greedy DEV WER/CER without the cost and instability of full 600M training. This is not full encoder or full-model fine-tuning.
+
+## 5. Evaluation and release boundaries
+
+- FLEURS publisher TRAIN and VALIDATION only; publisher TEST is not loaded.
+- Prior exposed validation and publisher TEST audio identities remain excluded by the committed hash ledger.
+- No audio or transcript text is uploaded in workflow artifacts.
+- All experiments use free GitHub-hosted CPU runners; no paid GPU job is submitted.
+- All adapters are experimental and separate from the protected checkpoint.
+- No adapter is eligible for release promotion without independent, broader, speaker-disjoint evaluation and a reproducible inference integration.
+
+These are engineering and development results, not evidence of broad multilingual or conversational superiority.
