@@ -107,3 +107,8 @@ The first target of 20 MiB is an engineering hypothesis, not a pass criterion th
 Free GitHub CPU runners can validate configs, data contracts, pseudo-label logic, native inference and small test suites. They cannot replace the upstream CUDA/TDT training environment. This repository does not authorize paid GPU jobs or any automatic training spend. No checkpoint promotion or protected-main mutation is part of this branch.
 
 A trained model must only be claimed after a real training run, exported checkpoint, measured WER/CER and measured pack size are attached to the experiment record.
+
+
+### Verified upstream snapshot — 30 December 2026
+
+CPU preflight [#52752668287](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52752668287) passed against the exact pinned TinyASR model revision `0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239`. It verified the C6 recipe `train/recipes/zapformer_c6.json`, run/prepare/tokenizer/export/training-requirement files, 22 Zapformer Python source files and 15 TDT-related source files. It downloaded no model weights, speech audio or transcripts. This is source availability/contract verification, not a training run.
