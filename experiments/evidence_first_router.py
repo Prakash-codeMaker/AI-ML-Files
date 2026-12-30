@@ -465,6 +465,7 @@ def predict_system(policy: dict[str, Any], candidate_row: dict[str, Any]) -> str
     """Predict a system for one inference row; no reference or speaker ID is needed."""
     row = normalize_row({
         **candidate_row,
+        "clip_id": candidate_row.get("clip_id", "inference-only"),
         "split": "dev",
         "speaker_hmac": candidate_row.get("speaker_hmac") or ("0" * 64),
         "reference_gold": candidate_row.get("reference_gold") or "inference placeholder",
