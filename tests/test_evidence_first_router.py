@@ -32,6 +32,9 @@ class EvidenceFirstRouterTests(unittest.TestCase):
                 "model_revision": "a" * 40,
                 "text": model_a,
                 "confidence": 0.95 if model_a_correct else 0.10,
+                "beam_score_per_token": -0.05 if model_a_correct else -0.9,
+                "beam_margin_mean": 0.8 if model_a_correct else 0.02,
+                "beam_rank_mean": 1.0 if model_a_correct else 4.0,
                 "latency_ms": 45.0,
             },
             {
@@ -39,6 +42,9 @@ class EvidenceFirstRouterTests(unittest.TestCase):
                 "model_revision": "b" * 40,
                 "text": model_b,
                 "confidence": 0.95 if model_b_correct else 0.10,
+                "beam_score_per_token": -0.05 if model_b_correct else -0.9,
+                "beam_margin_mean": 0.8 if model_b_correct else 0.02,
+                "beam_rank_mean": 1.0 if model_b_correct else 4.0,
                 "latency_ms": 110.0,
             },
         ]
@@ -49,6 +55,9 @@ class EvidenceFirstRouterTests(unittest.TestCase):
                 "model_revision": "c" * 40,
                 "text": "always incorrect output",
                 "confidence": 0.05,
+                "beam_score_per_token": -1.4,
+                "beam_margin_mean": 0.0,
+                "beam_rank_mean": 8.0,
                 "latency_ms": 80.0,
             })
         return {
@@ -113,12 +122,18 @@ class EvidenceFirstRouterTests(unittest.TestCase):
                     "model_revision": "a" * 40,
                     "text": "spoken words stay the same",
                     "confidence": 0.95,
+                    "beam_score_per_token": -0.05,
+                    "beam_margin_mean": 0.8,
+                    "beam_rank_mean": 1.0,
                     "latency_ms": 45.0,
                 },
                 "model_b": {
                     "model_revision": "b" * 40,
                     "text": "wrong words from model",
                     "confidence": 0.10,
+                    "beam_score_per_token": -0.9,
+                    "beam_margin_mean": 0.02,
+                    "beam_rank_mean": 4.0,
                     "latency_ms": 110.0,
                 },
             },
@@ -169,6 +184,20 @@ class EvidenceFirstRouterTests(unittest.TestCase):
         hindi_train_row = next(row for row in rows if row["language"] == "hindi" and row["split"] == "train")
         hindi_train_row["hypotheses"].pop()
         with self.assertRaisesRegex(RouterError, "inconsistent candidate set"):
+            self.load(rows)
+
+    def test_beam_evidence_features_are_used_and_normalized(self):
+        rows = self.load(self.make_rows())
+        policy, report = train_and_evaluate(rows, bootstrap_reps=300, seed=23)
+        self.assertIn("beam_score_per_token_z", policy["feature_names"])
+        self.assertIn("beam_margin_mean_z", policy["feature_names"])
+        self.assertIn("beam_rank_mean_z", policy["feature_names"])
+        self.assertEqual(len(policy["feature_means"]), len(policy["weights"]))
+
+    def test_beam_rank_must_be_positive(self):
+        rows = self.make_rows()
+        rows[0]["hypotheses"][0]["beam_rank_mean"] = 0
+        with self.assertRaisesRegex(RouterError, "below its permitted range"):
             self.load(rows)
 
     def test_confidence_range_is_validated(self):
