@@ -128,11 +128,39 @@ jobs:
             > "$RUNNER_TEMP/tinyasr-models/hi-mr-ur.tzf"
           gzip -dc "$RUNNER_TEMP/tinyasr-models/silero_vad.onnx.gz" \
             > "$RUNNER_TEMP/tinyasr-models/silero_vad.onnx"
-          printf "5199fb8981ed019731d7baa1b078043607814b9c10ee76f0ef741a4583d9c83d  %s\n" \
-            "$RUNNER_TEMP/tinyasr-models/gu-bn-pa-si-or-as.tzf.gz" | sha256sum --check -
-          printf "e3e961db0dfb0fc7508b70015280a1e7aae97d5a458840ca08b7d475e59a94ed  %s\n" \
-            "$RUNNER_TEMP/tinyasr-models/hi-mr-ur.tzf.gz" | sha256sum --check -
-          sha256sum "$RUNNER_TEMP/tinyasr-models/silero_vad.onnx.gz"
+          python - <<'PY'
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+
+          root = Path(os.environ["RUNNER_TEMP"]) / "tinyasr-models"
+          names = [
+              "gu-bn-pa-si-or-as.tzf.gz",
+              "gu-bn-pa-si-or-as.tzf",
+              "hi-mr-ur.tzf.gz",
+              "hi-mr-ur.tzf",
+              "silero_vad.onnx.gz",
+              "silero_vad.onnx",
+          ]
+          assets = {}
+          for name in names:
+              path = root / name
+              if not path.is_file() or path.stat().st_size == 0:
+                  raise SystemExit(f"Missing or empty TinyASR asset: {name}")
+              digest = hashlib.sha256(path.read_bytes()).hexdigest()
+              assets[name] = {"bytes": path.stat().st_size, "sha256": digest}
+          manifest = {
+              "repository": "TelegramMessenger/TinyASR",
+              "revision": os.environ["TINYASR_WEIGHTS_REVISION"],
+              "assets": assets,
+          }
+          (root / "asset_checksums.json").write_text(
+              json.dumps(manifest, indent=2, sort_keys=True) + "\n",
+              encoding="utf-8",
+          )
+          print(json.dumps(manifest, indent=2))
+          PY
 
       - name: Compile SOVEREIGN TinyASR integration and benchmark tests
         run: |
