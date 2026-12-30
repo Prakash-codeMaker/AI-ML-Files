@@ -74,7 +74,7 @@ def evaluate_split(
                 hypothesis, diag = decode_greedy_with_diagnostics(frame_ids, tokens)
                 score = score_text(row["reference"], hypothesis)
                 ref_len = max(1, len(__import__("regex").findall(
-                    r"\\X", normalize_text(row["reference"])
+                    r"\X", normalize_text(row["reference"])
                 )))
                 diag_row = {
                     **score,
@@ -206,7 +206,7 @@ def main() -> int:
     }
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(
-        json.dumps(result, ensure_ascii=False, indent=2, sort_keys=True) + "\\n",
+        json.dumps(result, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
         encoding="utf-8",
     )
     print(json.dumps(result, ensure_ascii=False, indent=2, sort_keys=True))
