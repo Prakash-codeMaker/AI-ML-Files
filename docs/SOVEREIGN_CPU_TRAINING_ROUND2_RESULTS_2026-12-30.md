@@ -81,3 +81,15 @@ Workflow: https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52810877
 - Publisher TEST remains forbidden and no raw audio/transcripts are uploaded.
 
 This experiment tests whether a larger bounded update budget can improve the all-language CTC adaptation beyond the 100-step result. Promotion still requires per-language non-regression and independent natural-speech confirmation; a lower aggregate WER alone is not sufficient.
+
+## 7. Full-checkpoint packaging gate prepared
+
+The training workflow saves a compact adapter rather than reserializing the full 600M model. To avoid leaving a successful experiment as an un-loadable adapter-only artifact, the branch now contains:
+
+- `experiments/merge_indicconformer_600m_adapter.py`: verifies the pinned base SHA-256, source-run summary, adapter SHA-256, exact adapter format and encoder layer count; strictly loads only the CTC decoder and final encoder block; saves a full NeMo `.nemo` checkpoint; reloads it and verifies the adapter tensors are byte-for-byte equal at the tensor level.
+- `experiments/test_merge_indicconformer_600m_adapter.py`: synthetic tests for strict state loading, base/format/layer checks, reload equality and refusal when publisher TEST access is reported.
+- `.github/workflows/sovereign-600m-merge-tests.yml`: free CPU synthetic tests only; it does not download the 600M checkpoint or speech data.
+
+The synthetic merge tests completed successfully in [workflow run 52814836955](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52814836955); its final job cleanup was still running at the time of this note. The full-checkpoint packaging itself has **not** run yet. It will be attempted only after the 500-update training run #52810877255 succeeds and its adapter artifact is available.
+
+Packaging does not change the scientific interpretation: the output would be a full, SOVEREIGN fine-tuned checkpoint based on the third-party AI4Bharat IndicConformer-600M architecture and weights. It is not a from-scratch SOVEREIGN model and remains promotion-ineligible until per-language and independent natural-speech gates pass.
