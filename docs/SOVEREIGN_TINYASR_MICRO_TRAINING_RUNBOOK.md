@@ -29,6 +29,26 @@ python experiments/pseudo_label_tinyasr.py \
 
 The script stores the TinyASR and Pravega hypotheses, agreement score, source hashes, license metadata, dataset revision and speaker HMAC locally. Do not upload its JSONL output or any transcript file to GitHub Actions artifacts.
 
+## 1B. Primary natural-speech source: IndicVoices
+
+The preferred natural/extempore/conversational corpus candidate is gated `ai4bharat/IndicVoices` (CC BY 4.0). Obtain access through the Hugging Face account, review the dataset terms, and pass an approved token only through the local `HF_TOKEN` environment variable. Never put the token in a command committed to Git, workflow YAML, logs or artifacts.
+
+The dataset card exposes audio, transcript, duration, `speaker_id`, `scenario` and `task_name`. It names its source splits `train` and `valid`. Use `train` only for gold training and TRAIN-only pseudo-labelling. Keep `valid` strictly for development; it must never enter pseudo-labelling or optimization. FLEURS keeps its own `train` / `validation` naming. Resolve and pin a full immutable Hugging Face dataset commit before creating any manifest; do not use `main` or a short abbreviated UI commit.
+
+The current dataset-card metadata lists these row counts (counts are examples, not hours):
+
+| Language | TRAIN rows | VALID rows |
+|---|---:|---:|
+| Assamese | 469,187 | 5,062 |
+| Bengali | 335,367 | 4,009 |
+| Hindi | 445,160 | 5,530 |
+| Odia | 394,263 | 5,245 |
+| **Total** | **1,643,977** | **19,846** |
+
+Before audio export, use metadata-only preflight to verify revision, schema, language counts, nonempty transcripts, duration distribution, task/scenario distribution, speaker uniqueness and any train/valid speaker overlap. HMAC `speaker_id` with a private key; never upload raw speaker IDs or demographics. Stage a capped, deterministic, speaker-balanced TRAIN sample first, and only then scale up on the GPU training machine. Preserve transcript fields and normalize audio to mono 16 kHz for the upstream pipeline. The dataset card reports 23.7K hours across 22 languages and 11.2K transcribed hours as of 23 December 2025; those overall totals must not be presented as per-language transcribed hours.
+
+**Teacher caution:** the completed IndicContextEval benchmark showed TinyASR INT4 materially weaker than Pravega on Hindi contextual speech. Do not use TinyASR Hindi pseudo-labels for natural/conversational IndicVoices data until a separate Hindi DEV qualification passes. Use human gold for Hindi in the first corpus build. For Assamese, Bengali and Odia, keep pseudo-labelling opt-in and require language/domain-specific audits; teacher agreement alone is not correctness.
+
 ## 1A. Use TinyASR directly through SOVEREIGN's CLI
 
 The integration adds an explicit optional mode for the four target languages. It does not change the default backend or automatically route traffic to TinyASR.
@@ -57,7 +77,7 @@ Do not replace a gold transcript with a teacher transcript. Record the source of
 
 ## 3. Model training
 
-The official TinyASR recipes use their custom Zapformer/Zipformer training stack, TDT components, k2/icefall tooling and NVIDIA CUDA. Reuse that stack at the pinned upstream revision for the first real student run; do not invent a generic CTC/Transformers trainer and claim it is equivalent.
+The official TinyASR training guide requires Linux with NVIDIA CUDA, matching PyTorch/torchaudio/k2, and stock upstream icefall. Reuse the TinyASR-specific Zapformer v10 trainer and TDT components at the pinned upstream revision; do not invent a generic CTC/Transformers trainer and claim it is equivalent. Convert mono 16 kHz JSONL audio/text into Lhotse cuts with upstream `train/prepare_cuts.py`; run `train/run.py --dry-run` first. Its guide recommends beginning with `--max-duration 600` and increasing only after a successful step.
 
 - Train a full Zapformer C6-derived four-language control.
 - Train the smaller Micro-v0 configuration in `experiments/configs/sovereign_tinyasr_zapformer_micro_v0.json`.
@@ -71,7 +91,7 @@ Hindi's published upstream checkpoint is a dequantized Zipformer, while the othe
 
 ## 4. Acceptance gates
 
-Freeze a speaker-disjoint natural-speech DEV split before training. Publisher TEST remains closed. Compare every language separately and do not use an aggregate score to conceal regressions.
+Use IndicVoices `valid` as development-only and FLEURS `validation` as read-speech development. Audit HMACed `speaker_id` overlap before claiming speaker-disjointness. Publisher TEST remains closed. Compare every language separately and do not use an aggregate score to conceal regressions.
 
 Required measurements:
 - Per-language WER and CER with paired speaker-cluster confidence intervals.
