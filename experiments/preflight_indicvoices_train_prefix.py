@@ -15,6 +15,7 @@ from email.utils import parsedate_to_datetime
 import hashlib
 import hmac
 import json
+import math
 import os
 from pathlib import Path, PurePosixPath
 import shutil
@@ -168,7 +169,7 @@ def parse_annotation(raw: bytes, language: str) -> dict[str, Any]:
             start, end = float(vrow["start"]), float(vrow["end"])
         except (KeyError, TypeError, ValueError) as exc:
             raise PreflightError("annotation segment timing invalid") from exc
-        if start < 0 or end <= start:
+        if not math.isfinite(start) or not math.isfinite(end) or start < 0 or end <= start:
             raise PreflightError("annotation segment timing invalid")
         if not isinstance(vrow.get("text"), str) or not isinstance(nrow.get("text"), str):
             raise PreflightError("annotation text field missing")
@@ -303,7 +304,7 @@ def inspect_train_prefix(language: str, prefix_bytes: int, target_speakers: int,
                             sample_path = None
                             should_sample_audio = len(sample_paths) < sample_wavs + 16
                             if should_sample_audio and member.size <= MAX_WAV_SAMPLE_BYTES:
-                                sample_path = os.path.join(sample_dir, f"sample-{len(sample_paths):04d}.wav")
+                                sample_path = os.path.join(sample_dir, f"sample-{member_count:06d}.wav")
                             opened = open(sample_path, "wb") if sample_path else None
                             read = 0
                             try:
@@ -342,7 +343,7 @@ def inspect_train_prefix(language: str, prefix_bytes: int, target_speakers: int,
                                 selected_speakers.add(speaker_hmac)
                                 selected_hashes.add(wav["sha256"])
                                 if wav["sample_path"] and len(sample_paths) < sample_wavs:
-                                    sample_paths.append((wav["sample_path"], stem))
+                                    sample_paths.append((wav["sample_path"], row["max_segment_end_seconds"]))
                             # Release paired row and audio metadata once consumed.
                             del json_records[stem]
                             del wav_records[stem]
@@ -366,7 +367,7 @@ def inspect_train_prefix(language: str, prefix_bytes: int, target_speakers: int,
             import numpy as np
         except ImportError as exc:
             raise PreflightError("soundfile and numpy are required") from exc
-        for wav_path, stem in sample_paths:
+        for wav_path, max_segment_end in sample_paths:
             try:
                 info = sf.info(wav_path)
                 frames = min(int(info.samplerate), int(info.frames))
@@ -374,6 +375,9 @@ def inspect_train_prefix(language: str, prefix_bytes: int, target_speakers: int,
                 if len(data) == 0 or rate != info.samplerate or not np.isfinite(data).all():
                     raise PreflightError("sample WAV decode invalid")
                 decode_ok += 1
+                duration = info.frames / info.samplerate
+                if max_segment_end > duration + max(0.05, 0.01 * duration):
+                    alignment_overruns += 1
             except Exception:
                 decode_fail += 1
 
@@ -392,6 +396,7 @@ def inspect_train_prefix(language: str, prefix_bytes: int, target_speakers: int,
         "train_nonempty_transcript_segment_count_in_pairs_scanned": usable_count,
         "train_sample_wav_decode_ok": decode_ok,
         "train_sample_wav_decode_fail": decode_fail,
+        "train_sample_annotation_alignment_overrun_count": alignment_overruns,
         "train_prefix_limit_reached_before_target": not prefix_complete,
         "train_target_unique_speakers": target_speakers,
         "train_prefix_truncated_at_boundary": prefix_truncated,
