@@ -128,6 +128,18 @@ class TinyASRDistillationContractTests(unittest.TestCase):
         self.assertEqual(args.mode, "tinyasr-int4")
         self.assertEqual(args.tinyasr_models_dir, Path("tinyasr-models"))
 
+
+    def test_micro_v0_upstream_recipe_overlay_matches_architecture(self) -> None:
+        config_path = ROOT / "experiments/configs/sovereign_tinyasr_zapformer_micro_v0.json"
+        result = validate(config_path)
+        overlay = result["upstream_training_recipe"]
+        self.assertEqual(overlay["recipe_entrypoint"], "zapformer_v10")
+        self.assertEqual(overlay["start_step"], 0)
+        self.assertFalse(overlay["init_checkpoint_required"])
+        self.assertEqual(overlay["tokenizer_size"], 1024)
+        self.assertIn("num-encoder-layers", overlay["args_validated"])
+        self.assertIn("tdt-durations", overlay["args_validated"])
+
     def test_student_config_is_valid(self) -> None:
         config_path = ROOT / "experiments/configs/sovereign_tinyasr_zapformer_micro_v0.json"
         result = validate(config_path)
