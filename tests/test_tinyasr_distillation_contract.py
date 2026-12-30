@@ -13,6 +13,7 @@ sys.path.insert(0, str(ROOT / "experiments"))
 from pseudo_label_tinyasr import (  # noqa: E402
     DataContractError,
     character_edit_similarity,
+    format_v5_training_target,
     select_pseudo_label_rows,
     validate_manifest_row,
 )
@@ -77,6 +78,16 @@ class TinyASRDistillationContractTests(unittest.TestCase):
         row = dict(self.base_row, split="test")
         with self.assertRaises(DataContractError):
             self.validate(row)
+
+    def test_v5_eou_marker_is_appended_once_to_pseudo_targets(self) -> None:
+        target, added = format_v5_training_target("नमस्कार मित्रांनो।")
+        self.assertEqual(target, 'नमस्कार मित्रांनो।"')
+        self.assertTrue(added)
+        target2, added2 = format_v5_training_target('नमस्कार मित्रांनो।"')
+        self.assertEqual(target2, target)
+        self.assertFalse(added2)
+        with self.assertRaises(ValueError):
+            format_v5_training_target("  ")
 
     def test_pseudo_label_defaults_exclude_hindi_gold_only(self) -> None:
         rows = [
