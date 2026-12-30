@@ -85,3 +85,11 @@ Upstream `train/run.py` explicitly supports scratch training: omit `--init` and 
 ## Direct upstream command-generation check
 
 CPU preflight [#52757237178](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52757237178) ran the pinned `train/run.py --dry-run` using placeholder data/tokenizer/mix/dev paths and an 8-step scratch command. It successfully generated the expected Zapformer-v10 TDT command with four languages, `--start-batch 0`, all Micro encoder/TDT settings and the expected Lhotse mix/dev paths, without `--init` or `--v5-init`. Because `--dry-run` returns before file-existence checks and trainer launch, this is a command-generation check only—not a real data dry-run, CUDA test or training result.
+
+## Deterministic speaker-balanced TRAIN row plan — 30 Dec 2026
+
+Added `experiments/plan_indicvoices_train_sample.py` as a metadata-only first-stage sampler. It scans only the pinned `train` split for each of the four language configs, projects `text`, `duration`, `speaker_id`, `scenario` and `task_name`, and never selects the audio column. Transcript text is inspected only to reject empty labels and is not emitted. The sampler selects at most 64 HMAC-ranked speakers per language and at most 8 deterministically HMAC-ranked clips per selected speaker (up to 2,048 planned rows total).
+
+The private output contains row indexes, durations, scenario/task labels and keyed speaker HMACs, but no raw speaker IDs or transcript values. The row indexes are only valid for the exact dataset commit, language config, `train` split, default unshuffled stream order and recorded `datasets` library version. This is a selection plan only; it is not an audio export, a 16 kHz manifest or Lhotse cuts. The next materialization stage must independently verify that exact row-order contract before using the plan.
+
+CPU workflow [#52759597541](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52759597541) passed the new planner's syntax compilation and four synthetic unit tests, without accessing gated IndicVoices, downloading audio, reading real transcript rows, or starting training. The branch and PR remain draft.
