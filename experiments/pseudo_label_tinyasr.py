@@ -80,7 +80,7 @@ def sha256_file(path: Path) -> str:
 
 def format_v5_training_target(value: str) -> tuple[str, bool]:
     """Append TinyASR v5's terminal double-quote EOU marker exactly once."""
-    text = " ".join(str(value or "").replace("\\r", " ").replace("\\n", " ").split())
+    text = " ".join(str(value or "").replace("\r", " ").replace("\n", " ").split())
     if not text:
         raise ValueError("cannot format an empty pseudo-label target")
     marker_added = not text.endswith('"')
