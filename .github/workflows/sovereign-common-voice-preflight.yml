@@ -39,6 +39,7 @@ jobs:
 
       - name: Stream public Common Voice test samples and verify metadata
         run: |
+          set -o pipefail
           python experiments/run_common_voice_preflight.py | tee /tmp/common-voice-preflight.json
 
       - name: Upload aggregate preflight metadata only
