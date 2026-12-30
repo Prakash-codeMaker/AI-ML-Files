@@ -621,10 +621,12 @@ def run_benchmark(samples_by_language: dict[str, list[dict[str, Any]]], output_d
             "Only a deterministic speaker-balanced subset with at most one clip per available code_mixing x speech_style stratum per speaker is evaluated.",
             "The dataset is evaluation-only; no tuning or training is performed on its rows.",
             "This context benchmark is kept separate from FLEURS and eQOURSE results.",
-            "SraVaani Q8_0 uses automatic language detection; Pravega, IndicConformer and TinyASR receive known-language routing.",\n            "TinyASR is evaluated as a separate research-only backend; its model-weight license declarations conflict and require publisher clarification.",
+            "SraVaani Q8_0 uses automatic language detection; Pravega, IndicConformer and TinyASR receive known-language routing.",
+            "TinyASR is evaluated as a separate research-only backend; its model-weight license declarations conflict and require publisher clarification.",
             "Only the native no-tags and surface no-brackets references are scored; the entity-tag reference is retained by dataset but not scored in this pilot.",
         ],
-        "licensing": {"tinyasr_weights": tinyasr_runtime.TINYASR_MODEL_LICENSE_STATUS, "tinyasr_runtime": tinyasr_runtime.TINYASR_RUNTIME_LICENSE},\n        "artifact_policy": "No speaker IDs, demographics, raw audio, reference text or model hypotheses are written to artifacts.",
+        "licensing": {"tinyasr_weights": tinyasr_runtime.TINYASR_MODEL_LICENSE_STATUS, "tinyasr_runtime": tinyasr_runtime.TINYASR_RUNTIME_LICENSE},
+        "artifact_policy": "No speaker IDs, demographics, raw audio, reference text or model hypotheses are written to artifacts.",
     }
     (output_dir / "summary.json").write_text(
         json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
