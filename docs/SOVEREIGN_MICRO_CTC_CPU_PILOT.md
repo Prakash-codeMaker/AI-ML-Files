@@ -107,3 +107,12 @@ This is not a validation-only generalization gap. The CTC student does not fit e
 The next controlled check is a gold-only tiny-set overfit sanity test (four TRAIN clips per language). Its purpose is to determine whether this CTC implementation can learn any nonblank alignment when given repeated exposure to a very small fixed set. If that fails, stop this from-scratch CTC line and focus effort on a pretrained acoustic encoder or the intended upstream Zapformer-v10/TDT training stack.
 
 The fixed-set overfit probe has now been added to the aggregate audit script. Workflow #52749853828 is running. It trains the same small CTC architecture from scratch on exactly four gold FLEURS TRAIN clips per language (16 total), repeatedly in fixed language-specific batches for 640 updates. Its only purpose is to test whether this model/loss/optimizer setup can emit any nonblank output when the examples are repeatedly presented. It is not a benchmark, uses no VALIDATION/TEST data for loss, and uploads aggregate metrics only.
+
+## Final gold-only overfit check — 30 December 2026
+
+Workflow: https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52749853828  
+Aggregate-only artifact: https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52749853828/artifacts/18241549833
+
+The last controlled test repeatedly optimized the same BiGRU/CTC architecture on just 16 human-labelled TRAIN examples (four per language) for 640 updates. Loss decreased from 24.31 (first 10 updates) to 3.08 (last 10), with minimum 3.00. Yet the 16-clip gold-only evaluation had 100.00% macro WER and 99.34% grapheme CER. The blank class remained top-1 for 99.94% of frames (18,971/18,982); only a handful of isolated nonblank frames appeared.
+
+Combined with the 100% blank top-1 result on all 192 gold TRAIN clips and 96 VALIDATION clips from the same 640-update checkpoint, this closes the CTC line as a failed negative control. Do not try another update-count/blank-bias/CTC hyperparameter sweep. Preserve the experiment record, and focus new student work on the separate upstream Zapformer-v10/TDT transducer architecture.
