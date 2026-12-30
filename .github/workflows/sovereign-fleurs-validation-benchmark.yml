@@ -9,6 +9,7 @@ on:
       - "experiments/run_fleurs_validation_four_language.py"
       - "experiments/requirements-competitive-asr.txt"
       - "experiments/requirements-saaras-api.txt"
+      - "experiments/requirements-gemini-api.txt"
       - "sovereign_fast/indicconformer_model_onnx.py"
       - "sovereign_fast/indicconformer_120m_onnx.py"
       - "sovereign_fast/requirements-indicconformer-120m.txt"
@@ -27,6 +28,11 @@ on:
         type: boolean
       run_saaras_v4_api:
         description: "Run the Saaras V4 same-audio comparison. Requires SARVAM_API_KEY; sends public FLEURS audio to Sarvam and may incur charges (about ₹11.72 at current pay-as-you-go pricing for 120 clips)."
+        required: false
+        default: false
+        type: boolean
+      run_gemini_transcribe_1_api:
+        description: "Run current Gemini Transcribe 1 on the same public FLEURS clips. Requires GOOGLE_API_KEY or GEMINI_API_KEY; sends audio to Google and may incur charges (about US$0.077 for 120 clips)."
         required: false
         default: false
         type: boolean
@@ -181,6 +187,73 @@ jobs:
           path: |
             /tmp/sovereign-gemini-35-validation/summary.json
             /tmp/sovereign-gemini-35-validation/prediction_metrics.jsonl
+          if-no-files-found: ignore
+          retention-days: 30
+
+  gemini-transcribe-1-comparison:
+    if: ${{ (github.event_name == 'workflow_dispatch' && inputs.run_gemini_transcribe_1_api == true) || (github.event_name == 'push' && github.event.head_commit.message == 'RUN SOVEREIGN GEMINI TRANSCRIBE 1 COMPARISON') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      OMP_NUM_THREADS: "4"
+      MKL_NUM_THREADS: "4"
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      TOKENIZERS_PARALLELISM: "false"
+      HF_TOKEN: ${{ secrets.HF_TOKEN }}
+      GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY || secrets.GEMINI_API_KEY }}
+      GOOGLE_CLOUD_PROJECT: ${{ vars.GOOGLE_CLOUD_PROJECT }}
+      GOOGLE_CLOUD_LOCATION: ${{ vars.GOOGLE_CLOUD_LOCATION || 'us' }}
+      SAMPLE_COUNT: ${{ inputs.sample_count_per_language || '30' }}
+    steps:
+      - name: Checkout isolated research branch
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+      - name: Verify external Google credential before loading dataset audio
+        run: |
+          if [ -z "$GOOGLE_API_KEY" ] && [ -z "$GOOGLE_CLOUD_PROJECT" ]; then
+            echo "::error::Gemini Transcribe 1 was requested but no API key or Google Cloud project is configured. No FLEURS audio was loaded or sent."
+            exit 1
+          fi
+      - name: Install CPU-only PyTorch
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.6,<3"
+      - name: Install benchmark and optional Gemini SDK dependencies
+        run: |
+          python -m pip install \
+            "numpy>=2" \
+            "soundfile>=0.13.1" \
+            "datasets>=3.0,<5" \
+            "transformers==5.27.1" \
+            "accelerate>=1.2,<2" \
+            "safetensors>=0.4,<1" \
+            "huggingface_hub>=2.4,<3" \
+            "sentencepiece>=0.2" \
+            "lhotse>=1.30,<2" \
+            "sherpa-onnx==1.13.0"
+          python -m pip install -r experiments/requirements-gemini-api.txt
+      - name: Run matched current Gemini Transcribe 1 comparison
+        run: |
+          python experiments/run_fleurs_validation_four_language.py \
+            --out-dir /tmp/sovereign-gemini-transcribe-1-validation \
+            --models pravega_beam gemini_transcribe_1 \
+            --sample-count-per-language "$SAMPLE_COUNT" \
+            --seed 20261229 \
+            --threads 4 \
+            --bootstrap-replicates 2000 \
+            --allow-gemini-api
+      - name: Upload Gemini Transcribe 1 metrics (no source audio)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sovereign-gemini-transcribe-1-validation-metrics
+          path: |
+            /tmp/sovereign-gemini-transcribe-1-validation/summary.json
+            /tmp/sovereign-gemini-transcribe-1-validation/prediction_metrics.jsonl
           if-no-files-found: ignore
           retention-days: 30
 
