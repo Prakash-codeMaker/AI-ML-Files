@@ -73,7 +73,7 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.6,<3"
       - name: Install lightweight unit-test dependencies
-        run: python -m pip install "regex>=2024.11" "numpy>=2"
+        run: python -m pip install "regex>=2024.11" "numpy>=2" "soundfile>=0.13.1"
       - name: Compile distillation and benchmark modules
         run: |
           python -m py_compile experiments/teacher_complementarity.py
