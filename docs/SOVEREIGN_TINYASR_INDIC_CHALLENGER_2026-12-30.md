@@ -163,20 +163,19 @@ The 30-speaker pilot is complete, but the planned expansion to up to 100 speaker
 
 The 193-clip/120-speaker pilot remains the only completed Common Voice result. Keep the proposed expanded sample separate and do not infer its performance from the pilot.
 
-## Indic DiarBench locked conversational comparison — TinyASR added, preflight pending
+## Indic DiarBench locked conversational comparison — four-model synthetic preflight passed
 
-The repository's existing locked Indic DiarBench protocol is now extended to include TinyASR as a fourth, explicitly pinned CPU candidate:
-- Dataset remains `sarvamai/indic-diarbench`, pinned to `2edac741ebf5aa3b669dfef9a584ddb344d210e4`, CC BY 4.0. The duplicate unpinned/latest-revision row-reading preflight has been removed.
-- Existing metadata/Parquet-footer preflight passed [#52566974313](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52566974313), reading zero test rows, zero transcript values and zero audio payloads.
-- Existing synthetic evaluator CI passed [#52575114432](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52575114432) for the earlier three-model set.
-- Existing CPU model-cache preflight [#52575295100](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52575295100) also applies only to that earlier set. Its manifest is intentionally invalid for the updated four-model matrix.
-- Frozen model pins in the evaluator now include Pravega beam+LM; IndicConformer-600M INT8 CTC and RNNT; and TinyASR INT4 at model revision `fd84d0d9d53869464859e521b7e783ddae89f056`, Rust runtime revision `c2e03f26442ab2e4b9e14c3919a85eede2f86d84`.
-- Rust worker build/tests and Python evaluator contract tests are now included in both synthetic model-preflight and locked-evaluation workflows. TinyASR is smoke-tested on synthetic silence for all four languages and uses the same pinned runtime adapter as the FLEURS/other research runs.
-- **Fresh four-model synthetic model-cache preflight is pending.** The commit-gated workflow requires the exact commit message `RUN SOVEREIGN DIARBENCH MODEL CACHE PREFLIGHT`; it does not load DiarBench rows, audio or transcripts.
+TinyASR is now part of the frozen four-system candidate set for the existing Indic DiarBench protocol:
+- Dataset remains `sarvamai/indic-diarbench`, pinned revision `2edac741ebf5aa3b669dfef9a584ddb344d210e4`, CC BY 4.0.
+- Fresh four-model model-cache preflight **passed**: [workflow #52716413586](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52716413586); aggregate manifest [artifact #18226697037](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52716413586/artifacts/18226697037).
+- Source commit: `ce968741c24606f5573d6a7dd7acd4b59b0ba4f2`. It froze Pravega beam+LM; IndicConformer INT8 CTC/RNNT; and TinyASR INT4 at model revision `fd84d0d9d53869464859e521b7e783ddae89f056`, runtime revision `c2e03f26442ab2e4b9e14c3919a85eede2f86d84`.
+- Passed stable Rust setup, Cargo tests and release build; CPU-only PyTorch checks; evaluator/runtime compile; **21 synthetic evaluator contract tests**; synthetic silence transcription across Assamese, Bengali, Hindi and Odia; and the final no-test-data assertion.
+- Runtime was PyTorch `2.6.0+cpu`, 4 threads, CUDA unavailable. All 27 active IndicConformer ONNX sessions used `CPUExecutionProvider`. Peak RSS: 2,854.83 MB.
+- TinyASR pack load times were 1.414 s for Bengali, 1.428 s for Hindi and 2.106 s for the shared Assamese/Odia pack. Model/VAD source archive hashes and decompressed runtime hashes are preserved in the uploaded manifest. The synthetic-silence inference calls returned successfully for all four languages; those times are **not** real-speech latency or accuracy measurements.
 
-The locked evaluator still enforces the existing protocol: 150 ms context on each side, Track A non-overlapping turns and Track B overlapping turns separately, matched crop hashes, Unicode grapheme CER, complete `recording_id` bootstrap clusters, CPU-only inference and aggregate-only artifacts. The one-time publisher TEST workflow still requires a deliberate `RUN_ONCE` input. **It has not been started, and no DiarBench accuracy result exists for TinyASR.**
+The manifest confirms zero DiarBench test rows read, no dataset audio downloaded and no transcript values read. The publisher TEST remains unopened. The separate locked evaluation still requires the explicit `RUN_ONCE` input; no DiarBench accuracy result exists for TinyASR yet.
 
-The model-weight licence discrepancy remains unresolved (pinned README GPL-3.0-or-later versus current Hub metadata Apache-2.0). TinyASR is research-only and must not be bundled or redistributed in a closed-source product. No fine-tuning, optimizer updates, route/default changes or test-set-based model selection are permitted.
+The evaluator retains Track A non-overlapping turns and Track B overlap stress separately, 150 ms context, matched crop hashes, Unicode grapheme CER, complete `recording_id` bootstrap clusters, CPU-only inference and aggregate-only artifacts. TinyASR model weights remain research-only because the pinned README says GPL-3.0-or-later while current Hub metadata says Apache-2.0. No fine-tuning, optimizer updates, default-route change or distribution is implied.
 
 ## Fine-tuning path if the benchmark earns it
 
