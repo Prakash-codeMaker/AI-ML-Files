@@ -19,6 +19,7 @@ import sys
 import tempfile
 import time
 import unicodedata
+import numpy as np
 from collections import defaultdict
 from pathlib import Path
 from typing import Any
