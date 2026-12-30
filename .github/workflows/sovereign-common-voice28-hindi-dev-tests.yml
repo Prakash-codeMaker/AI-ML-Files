@@ -59,7 +59,7 @@ jobs:
           workflow = Path(".github/workflows/sovereign-common-voice28-hindi-dev-tests.yml").read_text()
           assert 'read_tsv(root / "test.tsv")' not in prep
           assert 'read_tsv(root / "test.tsv")' not in wrapper
-          assert "test_manifest_opened" in prep
+          assert "test_tsv_opened" in prep
           assert "MDC_API_KEY" not in workflow
           assert "datasets" not in workflow.lower()
           assert "load_dataset(" not in evaluator
