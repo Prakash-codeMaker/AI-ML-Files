@@ -1,0 +1,128 @@
+from __future__ import annotations
+
+import io
+import json
+import sys
+import tarfile
+import tempfile
+import unittest
+import wave
+from pathlib import Path
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "experiments"))
+import prepare_indicvoices_train_sample as sample  # noqa: E402
+
+
+def make_wav(marker: int, duration: float = 2.0, rate: int = 8000) -> bytes:
+    frames = int(duration * rate)
+    payload = bytes([marker]) * frames
+    output = io.BytesIO()
+    with wave.open(output, "wb") as handle:
+        handle.setnchannels(1)
+        handle.setsampwidth(1)
+        handle.setframerate(rate)
+        handle.writeframes(payload)
+    return output.getvalue()
+
+
+def add_tar_member(archive: tarfile.TarFile, name: str, payload: bytes) -> None:
+    info = tarfile.TarInfo(name)
+    info.size = len(payload)
+    archive.addfile(info, io.BytesIO(payload))
+
+
+class PrepareIndicVoicesTrainSampleTests(unittest.TestCase):
+    def test_bounded_reader_never_consumes_past_the_limit(self):
+        source = io.BytesIO(b"abcdefghij")
+        reader = sample.BoundedReader(source, 4)
+        self.assertEqual(reader.read(8), b"abcd")
+        self.assertEqual(reader.read(), b"")
+        self.assertEqual(reader.bytes_read, 4)
+        self.assertEqual(source.read(), b"efghij")
+
+    def test_stream_extracts_clip_level_rows_for_keyed_whole_speaker_sample(self):
+        tar_bytes = io.BytesIO()
+        with tarfile.open(fileobj=tar_bytes, mode="w:gz") as archive:
+            for index in range(5):
+                stem = f"folder/recording-{index}"
+                annotation = {
+                    "speaker_id": f"speaker-{index}",
+                    "verbatim": [
+                        {"start": 0.10, "end": 0.60, "text": "ignored"},
+                        {"start": 0.80, "end": 1.50, "text": "ignored"},
+                    ],
+                    "normalized": [
+                        {"text": f"transcript-{index}-one"},
+                        {"text": f"transcript-{index}-two"},
+                    ],
+                }
+                raw = json.dumps(annotation).encode("utf-8")
+                if index % 2:
+                    add_tar_member(archive, stem + ".wav", make_wav(index + 1))
+                    add_tar_member(archive, stem + ".json", raw)
+                else:
+                    add_tar_member(archive, stem + ".json", raw)
+                    add_tar_member(archive, stem + ".wav", make_wav(index + 1))
+        payload = tar_bytes.getvalue()
+        stage = Path(tempfile.mkdtemp(prefix="sovereign-test-"))
+        try:
+            with patch.object(sample, "verify_headers", return_value=None):
+                result = sample.stream_archive(
+                    "assamese", io.BytesIO(payload), 200, {}, len(payload),
+                    key=b"k" * 32, stage_root=stage, target_speakers=2,
+                    max_recordings_per_speaker=1, max_segments_per_language=100,
+                    output_budget={"used": 0, "limit": 20 * 1024 * 1024},
+                )
+            rows = result.pop("rows")
+            self.assertEqual(result["speaker_candidates_selected"], 2)
+            self.assertEqual(result["speakers_with_usable_clips"], 2)
+            self.assertEqual(len({row["speaker_id"] for row in rows}), 2)
+            self.assertEqual(len(rows), 4)
+            self.assertTrue(all(row["transcript_source"] == "gold" for row in rows))
+            self.assertTrue(all(row["dataset_revision_scheme"] == "source-object-manifest-sha1" for row in rows))
+            self.assertTrue(all((stage / row["audio_path"]).is_file() for row in rows))
+            self.assertTrue(all(row["duration_seconds"] in (0.5, 0.7) for row in rows))
+            self.assertTrue(result["prefix_limit_reached"])
+        finally:
+            import shutil
+            shutil.rmtree(stage, ignore_errors=True)
+
+    def test_crop_preserves_exact_pcm_frame_boundaries(self):
+        with tempfile.TemporaryDirectory() as root:
+            src = Path(root) / "source.wav"
+            dst = Path(root) / "crop.wav"
+            src.write_bytes(make_wav(55, duration=2.0, rate=1000))
+            duration, rate = sample.crop_pcm_wav(src, dst, 0.25, 0.75)
+            self.assertEqual(rate, 1000)
+            self.assertEqual(duration, 0.5)
+            with wave.open(str(dst), "rb") as handle:
+                self.assertEqual(handle.getnframes(), 500)
+                self.assertEqual(handle.getframerate(), 1000)
+
+    def test_crop_rejects_out_of_bounds_without_trimming(self):
+        with tempfile.TemporaryDirectory() as root:
+            src = Path(root) / "source.wav"
+            dst = Path(root) / "crop.wav"
+            src.write_bytes(make_wav(33, duration=1.0, rate=1000))
+            with self.assertRaises(sample.SampleError):
+                sample.crop_pcm_wav(src, dst, 0.5, 1.1)
+            self.assertFalse(dst.exists())
+
+    def test_annotation_requires_aligned_normalized_segments(self):
+        raw = json.dumps({
+            "speaker_id": "s1",
+            "verbatim": [{"start": 0.0, "end": 1.0}],
+            "normalized": [],
+        }).encode()
+        with self.assertRaises(sample.SampleError):
+            sample.parse_annotation(raw)
+
+    def test_archive_member_path_traversal_is_rejected(self):
+        with self.assertRaises(sample.SampleError):
+            sample.safe_member_name("../../private.wav")
+
+
+if __name__ == "__main__":
+    unittest.main()
