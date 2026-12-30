@@ -1,0 +1,209 @@
+name: SOVEREIGN Bengali v1 VALID sample-5 full decode diagnostic
+
+on:
+  push:
+    branches:
+      - sovereign-natural-speech-data-plan-2026-12-30
+    paths:
+      - ".github/workflows/indicvoices-bengali-sample5-full-decode-diagnostic.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  diagnose:
+    name: Full-decode one Bengali sample and compare annotation timing
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out exact branch revision
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install WAV decoder
+        run: python -m pip install --disable-pip-version-check soundfile
+
+      - name: Inspect only the fifth Bengali v1 VALID WAV/JSON pair
+        shell: bash
+        run: |
+          python - <<'PY'
+          import hashlib
+          import importlib.util
+          import json
+          import os
+          from pathlib import Path
+          import shutil
+          import tarfile
+          import tempfile
+
+          source_path = Path("experiments/preflight_indicvoices_raw_archives.py")
+          spec = importlib.util.spec_from_file_location("indicvoices_preflight", source_path)
+          module = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(module)
+
+          language = "bengali"
+          outdir = Path(os.environ["RUNNER_TEMP"]) / "indicvoices-bengali-sample5"
+          outdir.mkdir(parents=True, exist_ok=True)
+          report_path = Path(os.environ["RUNNER_TEMP"]) / "indicvoices_bengali_sample5_full_decode.json"
+          report = {
+              "dataset": "ai4bharat/IndicVoices",
+              "language": language,
+              "archive_scope": "publisher v1 VALID only",
+              "sample_scope": "fifth WAV member in publisher archive order only",
+              "train_split_accessed": False,
+              "test_split_accessed": False,
+              "raw_identifiers_or_transcript_values_emitted": False,
+              "raw_audio_uploaded": False,
+          }
+
+          try:
+              report["remote_metadata"] = module.check_remote_metadata(language)
+              archive_path = module.download_archive(language, str(outdir))
+              digest = hashlib.sha256()
+              with open(archive_path, "rb") as f:
+                  for block in iter(lambda: f.read(1024 * 1024), b""):
+                      digest.update(block)
+              report["archive_sha256"] = digest.hexdigest()
+              import soundfile as sf
+
+              timings_by_stem = {}
+              wav_count = 0
+              json_count = 0
+              selected_stem = None
+              selected_wav = None
+              with tempfile.TemporaryDirectory(prefix="indicvoices-bn-sample5-") as sample_dir:
+                  with tarfile.open(archive_path, mode="r|gz") as archive:
+                      for member in archive:
+                          safe_name = module._safe_member_name(member.name)
+                          if member.isdir():
+                              continue
+                          if not member.isfile():
+                              raise module.PreflightError("non-regular archive member")
+                          suffix = Path(safe_name).suffix.lower()
+                          if suffix == ".json":
+                              if member.size > module.MAX_ANNOTATION_BYTES:
+                                  raise module.PreflightError("oversized annotation JSON")
+                              stream = archive.extractfile(member)
+                              if stream is None:
+                                  raise module.PreflightError("annotation member unreadable")
+                              annotation = json.loads(stream.read(module.MAX_ANNOTATION_BYTES + 1).decode("utf-8"))
+                              if not isinstance(annotation, dict):
+                                  raise module.PreflightError("annotation root is not an object")
+                              verbatim = annotation.get("verbatim")
+                              normalized = annotation.get("normalized")
+                              if not isinstance(verbatim, list) or not isinstance(normalized, list) or len(verbatim) != len(normalized):
+                                  raise module.PreflightError("annotation arrays invalid or mismatched")
+                              timings = []
+                              for row in verbatim:
+                                  start, end = float(row["start"]), float(row["end"])
+                                  timings.append((start, end))
+                              json_count += 1
+                              timings_by_stem[safe_name[:-5]] = timings
+                          elif suffix == ".wav":
+                              wav_count += 1
+                              if wav_count == 5:
+                                  if member.size > module.MAX_SAMPLE_WAV_BYTES:
+                                      raise module.PreflightError("selected sample exceeds WAV safety cap")
+                                  stream = archive.extractfile(member)
+                                  if stream is None:
+                                      raise module.PreflightError("selected sample WAV unreadable")
+                                  selected_stem = safe_name[:-4]
+                                  selected_wav = str(Path(sample_dir) / "selected_sample.wav")
+                                  with open(selected_wav, "wb") as target:
+                                      shutil.copyfileobj(stream, target, length=1024 * 1024)
+                                  if os.path.getsize(selected_wav) != member.size:
+                                      raise module.PreflightError("selected sample WAV byte count mismatch")
+                          else:
+                              raise module.PreflightError("unexpected archive member extension")
+
+                  if selected_stem is None or selected_wav is None:
+                      raise module.PreflightError("fifth WAV sample not found")
+                  if selected_stem not in timings_by_stem:
+                      raise module.PreflightError("matching JSON annotation not found for selected WAV")
+                  timings = timings_by_stem[selected_stem]
+
+                  with sf.SoundFile(selected_wav) as audio:
+                      samplerate = int(audio.samplerate)
+                      channels = int(audio.channels)
+                      declared_frames = int(len(audio))
+                      decoded_frames = 0
+                      all_finite = True
+                      peak = 0.0
+                      while True:
+                          chunk = audio.read(262144, dtype="float32", always_2d=True)
+                          if len(chunk) == 0:
+                              break
+                          import numpy as np
+                          decoded_frames += int(len(chunk))
+                          all_finite = all_finite and bool(np.isfinite(chunk).all())
+                          if len(chunk):
+                              peak = max(peak, float(np.max(np.abs(chunk))))
+                  duration = declared_frames / samplerate
+                  tolerance = max(0.05, 0.01 * duration)
+                  out_of_bounds = [
+                      {"segment_index_1based": i + 1, "start_seconds": round(start, 6), "end_seconds": round(end, 6), "overrun_seconds": round(max(0.0, end-duration), 6)}
+                      for i, (start, end) in enumerate(timings)
+                      if end > duration + tolerance
+                  ]
+                  starts_after_end = sum(1 for start, end in timings if start >= duration)
+                  ends_after_duration = sum(1 for start, end in timings if end > duration)
+                  chronology_ok = all(timings[i][0] <= timings[i+1][0] for i in range(len(timings)-1))
+                  report["diagnostic"] = {
+                      "matching_wav_json_pair_confirmed": True,
+                      "archive_wav_member_count": wav_count,
+                      "archive_json_member_count": json_count,
+                      "segment_count_for_selected_pair": len(timings),
+                      "wav_sample_rate_hz": samplerate,
+                      "wav_channels": channels,
+                      "wav_declared_frames": declared_frames,
+                      "wav_fully_decoded_frames": decoded_frames,
+                      "wav_full_decode_complete": decoded_frames == declared_frames,
+                      "all_decoded_samples_finite": all_finite,
+                      "peak_absolute_amplitude": round(peak, 6),
+                      "audio_duration_seconds": round(duration, 6),
+                      "allowed_timing_tolerance_seconds": round(tolerance, 6),
+                      "segments_ending_after_audio_duration": ends_after_duration,
+                      "segments_starting_at_or_after_audio_end": starts_after_end,
+                      "segments_over_tolerance": len(out_of_bounds),
+                      "out_of_bounds_segment_timing_only": out_of_bounds,
+                      "segments_chronologically_ordered_by_start": chronology_ok,
+                      "last_five_segment_timings_seconds": [
+                          {"segment_index_1based": i+1, "start_seconds": round(s, 6), "end_seconds": round(e, 6)}
+                          for i, (s, e) in list(enumerate(timings))[-5:]
+                      ],
+                  }
+              report["status"] = "completed"
+          except Exception as exc:
+              report["status"] = "failed"
+              report["error_type"] = type(exc).__name__
+              report["failure_category"] = str(exc).split(":")[0][:100]
+
+          report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+          print(json.dumps({
+              "status": report["status"],
+              "language": language,
+              "full_wav_decode_complete": report.get("diagnostic", {}).get("wav_full_decode_complete"),
+              "segments_over_tolerance": report.get("diagnostic", {}).get("segments_over_tolerance"),
+              "train_split_accessed": False,
+              "test_split_accessed": False,
+              "raw_identifiers_or_transcript_values_emitted": False,
+          }, sort_keys=True))
+          shutil.rmtree(outdir, ignore_errors=True)
+          if report["status"] != "completed":
+              raise SystemExit(1)
+          PY
+
+      - name: Upload aggregate diagnostic only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: indicvoices-bengali-sample5-full-decode
+          path: ${{ runner.temp }}/indicvoices_bengali_sample5_full_decode.json
+          if-no-files-found: warn
+          retention-days: 1
