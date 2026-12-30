@@ -53,6 +53,16 @@ This experiment was still useful: it proved a teacher-consensus-to-optimizer pip
 
 The frozen-base vs last-encoder-block/CTC adapter experiment [run 52677736017](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52677736017) moved FLEURS macro WER from 16.87% to 16.32% and macro CER 5.92% to 5.80% in its small DEV screen. Assamese regressed from 18.88% to 19.36%; the run marked itself not promotion-eligible. This is a useful warm-start signal, not an acceptable finished model, and the ~124 MB adapter still requires the 2.52 GB base checkpoint.
 
+### 600M foundation and free-GPU readiness
+
+The 600M route is farther along than a generic plan:
+- Official AI4Bharat IndicConformer-600M `.nemo` checkpoint: 2,519,951,360 bytes; SHA-256 `5d33cd4c21b5ec60c51e292b9d8af065b67ad1e80135266a0546ec5c60148426`. The source archive was verified and restored successfully using the pinned AI4Bharat NeMo fork in CPU smoke [run 52579206741](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52579206741). Restore confirmed 628,382,359 parameters and finite synthetic RNNT/CTC forwards. It did not load real audio, compute gradients, or train.
+- Strict FLEURS14 public TRAIN/VALID staging succeeded [run 52585732308](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52585732308): 350 TRAIN + 70 VALID examples over 14 languages (25/5 per language), about 1.1543 TRAIN hours + 0.2448 VALID hours. Historical validation/TEST audio hashes were excluded; staged TRAIN/VALID audio hashes were disjoint; publisher TEST audio/text was never read.
+- The expanded GPU training guards pass 17/17 tests, and the Kaggle/provider-neutral notebooks have valid JSON and compilable code cells [run 52586430260](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52586430260). The notebook prepares a bounded 100 TRAIN + 20 DEV per language smoke (1,400/280 across 14 languages), with encoder frozen, one GPU, batch 1, accumulation 16, learning rate 1e-5 and 100 updates. It measures untouched-base DEV WER before fine-tuning and adapted WER after.
+- **No GPU optimizer update has run.** The same training-preflight run explicitly reported `kaggle_api_credentials=missing`. There is no Kaggle session attached to the connected tools, and no Lightning credit balance/free Studio session is verified. No paid GPU job has been started. The exact launch notebook and alternatives are in [the free-compute execution plan](SOVEREIGN_FREE_COMPUTE_EXECUTION_OPTIONS_2026-12-29.md).
+
+This FLEURS14 smoke is only a 14-language read-speech engineering check. It is not the four-language natural-speech gold corpus and cannot prove conversational superiority. If the 600M base is improved, the next step is a speaker-grouped natural-speech fine-tune/evaluation, not promotion from this smoke.
+
 ## 2. The real frontier — do not confuse publisher results with our results
 
 | Competitor | Why it matters | Evidence status in SOVEREIGN |
@@ -113,9 +123,9 @@ All four primary sources remain subject to immutable revision and license verifi
 
 ## 5. What is blocking a genuine frontier-quality SOVEREIGN model
 
-1. **Data volume and coverage:** no verified, locally staged, speaker-grouped gold manifest across all four target languages yet. The largest natural-speech sources are gated.
+1. **Data volume and coverage:** small FLEURS14 read-speech TRAIN/DEV smoke data is staged, but there is no verified, locally staged, speaker-grouped natural-speech gold manifest across all four target languages yet. The largest natural-speech sources are gated.
 2. **Training quality:** the one real from-scratch toy student failed; only a partial fine-tune has shown a small non-promotable gain.
-3. **Compute:** GitHub CPU runners can benchmark and test data paths, not perform the required full TDT/Zapformer or 600M multi-domain fine-tuning. No paid GPU budget has been authorized.
+3. **Compute:** the 600M fine-tuning notebook and safeguards are ready, but the Kaggle API credential preflight reported missing credentials and no free GPU session is connected. GitHub CPU runners cannot perform full TDT/Zapformer or 600M GPU fine-tuning. No paid GPU budget has been authorized.
 4. **External parity:** official SraVaani, Indic-Transcribe, Saaras V4 and current Gemini Transcribe 1 still lack SOVEREIGN same-audio measurements. The official SraVaani CPU path is ready but the gated download is not yet confirmed; hosted Saaras/Gemini remain manual opt-in.
 5. **Benchmark breadth:** four languages first; the 22-language North Star is still a later, larger release gate.
 
