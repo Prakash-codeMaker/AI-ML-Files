@@ -275,8 +275,7 @@ def main():
     total_params = sum(p.numel() for p in model.parameters())
     for p0 in model.parameters():
         p0.requires_grad_(False)
-    head_params = [x for x in model.ctc_decoder.parameters() if x.requires_grad_(True) is None]
-    # Rebuild explicit groups after enabling the selected components.
+    # Enable only the CTC head and the final encoder block.
     for x in model.ctc_decoder.parameters():
         x.requires_grad_(True)
     for x in final_block.parameters():
