@@ -990,7 +990,7 @@ class FleursValidationBenchmarkTests(unittest.TestCase):
                 "id": index,
                 "transcription": "sample transcript",
                 "audio": {"bytes": f"{info['name']}-{index}".encode()},
-            }]
+            } for index in range(1)]
             for info in bench.LANGUAGES.values()
         }
         with (
