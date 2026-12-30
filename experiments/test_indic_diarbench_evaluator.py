@@ -34,8 +34,38 @@ class IndicDiarBenchEvaluatorTests(unittest.TestCase):
         self.assertEqual(evaluator.DATASET_SPLIT, "test")
         self.assertEqual(set(evaluator.EXPECTED_TEST_ROWS.values()), {27, 104, 94, 48})
         self.assertEqual(set(evaluator.MODEL_SET), {
-            "pravega_beam", "indicconformer_int8_ctc", "indicconformer_int8_rnnt"
+            "pravega_beam", "indicconformer_int8_ctc",
+            "indicconformer_int8_rnnt", "tinyasr_int4",
         })
+        self.assertEqual(evaluator.MODEL_SET["tinyasr_int4"]["repo"], "TelegramMessenger/TinyASR")
+        self.assertEqual(
+            evaluator.MODEL_SET["tinyasr_int4"]["revision"],
+            "fd84d0d9d53869464859e521b7e783ddae89f056",
+        )
+        self.assertEqual(
+            evaluator.MODEL_SET["tinyasr_int4"]["runtime_revision"],
+            "c2e03f26442ab2e4b9e14c3919a85eede2f86d84",
+        )
+        self.assertIn("research-only", evaluator.MODEL_SET["tinyasr_int4"]["weight_license_status"])
+
+    def test_tinyasr_language_pack_routes_are_pinned_for_four_targets(self):
+        from tinyasr_runtime import (
+            TINYASR_LIBRARY_REVISION,
+            TINYASR_REVISION,
+            tinyasr_pack_for_language,
+        )
+        self.assertEqual(TINYASR_REVISION, evaluator.TINYASR_REVISION)
+        self.assertEqual(TINYASR_LIBRARY_REVISION, evaluator.TINYASR_LIBRARY_REVISION)
+        expected = {
+            "assamese": ("as", "gu-bn-pa-si-or-as.tzf.gz"),
+            "bengali": ("bn", "bn.tzf.gz"),
+            "hindi": ("hi", "hi-mr-ur.tzf.gz"),
+            "odia": ("or", "gu-bn-pa-si-or-as.tzf.gz"),
+        }
+        for language, (code, pack) in expected.items():
+            route = tinyasr_pack_for_language(language)
+            self.assertEqual(route["language_code"], code)
+            self.assertEqual(route["pack"], pack)
 
     def test_normalization_preserves_indic_letters_marks_and_numbers(self):
         result = evaluator.normalize_text("  नमस्ते, WORLD! १२३ ")
