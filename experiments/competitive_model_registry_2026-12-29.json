@@ -851,7 +851,7 @@
       "model_ids": [],
       "family": "Saaras",
       "role": [
-        "commercial_indic_challenger"
+        "historical_commercial_indic_reference"
       ],
       "architecture": "Proprietary ASR service/model",
       "parameters": null,
@@ -872,7 +872,7 @@
       "source_urls": [
         "https://www.sarvam.ai/"
       ],
-      "next_action": "Evaluate only through authorized API/demo; record date, endpoint, price and version."
+      "next_action": "Historical only; Saaras V4 is the current Sarvam model and replaces V3 in new competitive tests."
     },
     {
       "id": "gemini-transcribe-1",
@@ -882,14 +882,14 @@
       ],
       "family": "Google Gemini Transcribe",
       "role": [
-        "previous_generation_commercial_comparator",
+        "current_commercial_frontier_indic_comparator",
         "external_reference_only"
       ],
       "architecture": "Hosted audio-to-text model; provider-managed API",
       "parameters": null,
       "coverage": {
-        "languages": 93,
-        "detail": "Google publishes 93 languages for the batch model. SOVEREIGN pilot support: Assamese as-IN (experimental), Bengali India bn-IN (experimental), Hindi hi-IN (supported), Oriya/Odia or-IN (experimental)."
+        "languages": 85,
+        "detail": "Google's latest December 2026 GA dedicated ASR family. SOVEREIGN pilot: Assamese as-IN (experimental), Bengali India bn-IN (experimental), Hindi hi-IN (supported), Oriya/Odia or-IN (experimental)."
       },
       "outputs": [
         "text_transcription",
@@ -906,9 +906,16 @@
         "speaker_diarization"
       ],
       "publisher_claims": {
-        "benchmark": "Google product/model documentation",
-        "result": "93-language batch transcription; up to 8 hours of audio for transcription and word timestamps; diarization supports up to 8 speakers on recordings up to 15 minutes",
-        "status": "publisher_documentation_not_independently_reproduced_by_SOVEREIGN"
+        "benchmark": "Google Gemini Transcribe 1 official documentation and pricing, current as of 30 December 2026",
+        "result": "Batch GenerateContent/Interactions API up to 8 hours; word timestamps up to 8 hours; diarization up to 8 speakers for audio up to 15 minutes (3+ speaker attribution experimental); Live model is separate and supports 85+ languages.",
+        "status": "publisher_documentation_not_independently_reproduced_by_SOVEREIGN",
+        "release_date": "December 2026",
+        "readiness": {
+          "assamese": "experimental",
+          "bengali": "experimental",
+          "hindi": "supported",
+          "odia": "experimental"
+        }
       },
       "license": {
         "declared": "Google hosted API terms",
@@ -920,7 +927,8 @@
       "implemented_adapter": {
         "runner": "experiments/run_fleurs_validation_four_language.py",
         "status": "implemented_and_unit_tested; external API execution not yet run",
-        "api": "Gemini API v1beta Interactions API",
+        "model_id": "gemini-transcribe-1",
+        "api": "Google GenAI GenerateContent API; Interactions API for long-form async",
         "sdk": "google-genai>=3.8.0,<4",
         "mode": "VERBATIM",
         "language_codes": {
@@ -929,18 +937,31 @@
           "Hindi": "hi-IN",
           "Odia": "or-IN"
         },
-        "file_handling": "Upload selected clip via Files API; attempt immediate deletion after transcription",
-        "storage": "store=false; background=false for interaction",
+        "file_handling": "Selected short FLEURS WAV clips are sent inline as audio bytes; no Files API upload",
+        "regions": [
+          "us",
+          "eu"
+        ],
+        "default_region": "us",
         "explicit_opt_in_flag": "--allow-gemini-api",
-        "required_environment_variable": "GEMINI_API_KEY",
-        "requests_send_audio_to_provider": true
+        "auth": "GOOGLE_API_KEY/GEMINI_API_KEY or GOOGLE_CLOUD_PROJECT plus ADC",
+        "requests_send_audio_to_provider": true,
+        "billing_estimate": {
+          "measured_audio_minutes": 23.925,
+          "sample": "Pinned FLEURS sample: 120 clips, 30 per target language",
+          "current_published_estimate_usd_per_audio_minute": 0.0032,
+          "estimated_total_usd": 0.07656,
+          "checked_on": "2026-12-30",
+          "source": "https://cloud.google.com/model-garden/pricing",
+          "caveat": "Blended estimate based on Google token assumptions; actual usage, output tokens, taxes and FX may change the bill."
+        }
       },
       "source_urls": [
         "https://docs.cloud.google.com/gemini/platform/models/gemini/transcribe-1?hl=en",
         "https://deepmind.google/models/model-cards/gemini-transcribe-1/",
         "https://blog.google/innovation-and-ai/models-and-research/gemini-models/gemini-transcribe-1/"
       ],
-      "next_action": "Retain only as a previous-generation secondary comparator; prioritize the current gemini-3.5-transcribe GA model for the primary frontier comparison."
+      "next_action": "Primary Google batch comparator. Run the exact matched 120-clip FLEURS pilot only after explicit API authorization and valid credentials; report WER/CER and end-to-end API latency, then compare on independent speaker-grouped natural speech if accessible."
     },
     {
       "id": "gemini-3.5-transcribe",
@@ -950,7 +971,7 @@
       ],
       "family": "Google Gemini 3.5 Transcribe",
       "role": [
-        "current_commercial_frontier_indic_comparator",
+        "previous_generation_commercial_comparator",
         "external_reference_only"
       ],
       "architecture": "Hosted synchronous speech transcription model; separate Live streaming endpoint",
@@ -978,7 +999,7 @@
       "publisher_claims": {
         "benchmark": "Google Cloud Gemini 3.5 Transcribe model documentation",
         "result": "GA model for synchronous prerecorded audio transcription; separate Live endpoint for streaming; up to 15 minutes file processing (shorter feature-specific limits apply); 85+ language auto-detection",
-        "status": "publisher_documentation_not_independently_reproduced_by_SOVEREIGN"
+        "status": "previous_generation_publisher_documentation_not_independently_reproduced_by_SOVEREIGN"
       },
       "license": {
         "declared": "Google Cloud hosted API terms",
@@ -999,7 +1020,7 @@
         ],
         "optional_environment_variables": {
           "GOOGLE_CLOUD_PROJECT": "Required for standard project-bound API key or ADC; optional for express-mode key",
-          "GOOGLE_CLOUD_LOCATION": "global by default"
+          "GOOGLE_CLOUD_LOCATION": "global by default for Gemini 3.5; model-specific client routing is kept separate from Gemini Transcribe 1"
         },
         "mode": "VERBATIM",
         "language_codes": {
@@ -1025,7 +1046,7 @@
         "https://docs.cloud.google.com/gemini/platform/models/gemini/3-5-transcribe",
         "https://deepmind.google/models/model-cards/gemini-3-5-transcribe/"
       ],
-      "next_action": "The runner accepts GOOGLE_API_KEY/GEMINI_API_KEY (key-based test) or GOOGLE_CLOUD_PROJECT plus ADC. A manual GitHub Actions job is prepared to use GOOGLE_API_KEY repository secret after explicit run_gemini_external_api=true opt-in; compare identical FLEURS clips and record actual billing/metrics."
+      "next_action": "Retain as a previous-generation secondary comparison. Do not describe as Google's latest dedicated ASR model."
     },
     {
       "id": "qwen3-asr-indic-22lang-lora-interim",
@@ -1974,6 +1995,96 @@
         "https://github.com/AI4Bharat/MahaDhwani"
       ],
       "next_action": "Pin the model revision and inspect the NeMo checkpoint. Compare encoder state-dict shapes against the 600M target; only attempt a transfer ablation if a principled mapping exists. It is not an ASR model by itself."
+    },
+    {
+      "id": "saaras-v4",
+      "model_ids": [
+        "saaras:v4"
+      ],
+      "family": "Sarvam Saaras V4",
+      "role": [
+        "current_commercial_indic_frontier_comparator",
+        "code_switch_and_noisy_speech_comparator"
+      ],
+      "architecture": "Audio encoder plus in-house 3B hybrid state-space language-model decoder trained from scratch (publisher description).",
+      "parameters": "3B decoder",
+      "coverage": {
+        "languages": 23,
+        "detail": "22 Indian languages plus English; the API documentation lists all four SOVEREIGN target languages and code-mixed modes."
+      },
+      "outputs": [
+        "verbatim",
+        "normalized_transcription",
+        "code_mixed",
+        "transliteration",
+        "translation"
+      ],
+      "capabilities": [
+        "hosted_api",
+        "automatic_language_identification",
+        "code_switching",
+        "keyterm_prompting",
+        "noisy_audio",
+        "dialectal_variation"
+      ],
+      "publisher_claims": {
+        "benchmark": "Sarvam V4 product release and Vistaar/IndicContextEval results",
+        "result": "Publisher claims SOTA on all 22 Indian languages; reports 5.22% LID error across 22 languages and 16.03% WER on the L5 keyterm-prompted IndicContextEval setting.",
+        "status": "publisher_reported_not_independently_reproduced_by_SOVEREIGN",
+        "release_date": "25 September 2026",
+        "source_note": "Different metrics/settings and publisher evaluation; do not compare against SOVEREIGN FLEURS WER without same-audio runs."
+      },
+      "license": {
+        "declared": "proprietary API/service terms",
+        "category": "commercial",
+        "access": "Authorized Sarvam API account and current terms; cost/billing must be checked before sending any audio.",
+        "project_decision": "external competitive comparator only; not open weights or offline base"
+      },
+      "source_urls": [
+        "https://www.sarvam.ai/blogs/introducing-saaras-v4",
+        "https://docs.sarvam.ai/api/api-guides-tutorials/models/saaras"
+      ],
+      "next_action": "Add saaras:v4 to the same-audio four-language runner using VERBATIM mode first, record the output mode and API version, and disclose per-language endpoint readiness and cost. Run only after account/API authorization."
+    },
+    {
+      "id": "qwen2-audio-7b",
+      "model_ids": [
+        "Qwen/Qwen2-Audio-7B-Instruct"
+      ],
+      "family": "Qwen2-Audio",
+      "role": [
+        "large_audio_language_model_research_baseline",
+        "fine_tuning_reproduction_candidate"
+      ],
+      "architecture": "Audio-text-to-text multimodal language model",
+      "parameters": "8.4B",
+      "coverage": {
+        "languages": "paper_finetuned_for_four_target_languages; base model card tagged English",
+        "detail": "The base Hugging Face card lists English only; the AACL 2026 speaker-disjoint study evaluates Qwen2-Audio-7B-Instruct after fine-tuning on Assamese, Bengali, Hindi and Odia. Do not assume zero-shot support across all four."
+      },
+      "outputs": [
+        "text"
+      ],
+      "capabilities": [
+        "audio_language_model",
+        "instruction_following",
+        "fine_tuning_candidate"
+      ],
+      "license": {
+        "declared": "Apache-2.0 on Hugging Face model metadata",
+        "category": "permissive_if_verified_at_pinned_revision",
+        "access": "Public model repository; verify the exact revision and any additional runtime dependencies."
+      },
+      "publisher_claims": {
+        "benchmark": "Mahapatra & Jana, AACL-IJCNLP 2026 speaker-disjoint IndicVoices evaluation",
+        "result": "Competitive WER among fine-tuned audio-language models, but the study reports Phi-4-Multimodal stronger on Assamese, Bengali and Odia and IndicConformer-600M strongest overall as an in-domain reference.",
+        "status": "paper_reported_not_reproduced_by_SOVEREIGN"
+      },
+      "source_urls": [
+        "https://huggingface.co/Qwen/Qwen2-Audio-7B-Instruct",
+        "https://aclanthology.org/2026.aacl-srw.38/"
+      ],
+      "next_action": "Do not use as a zero-shot four-language baseline without first validating script/language behavior. For the fine-tuned track, reproduce the paper's fine-tune settings on permitted SOVEREIGN TRAIN data and compare on speaker-disjoint DEV; requires GPU and a compute plan."
     }
   ],
   "required_protocol": [
@@ -3124,5 +3235,13 @@
       "cpu_provider_verification": "All 27 active ONNX Runtime sessions returned exactly [CPUExecutionProvider]. AzureExecutionProvider was available in the environment but was not attached to an active model session.",
       "interpretation": "All frozen local model paths loaded and returned one-second synthetic-silence inference for Assamese, Bengali, Hindi and Odia. Timings are synthetic smoke/cache diagnostics only; they are not real-speech latency or ASR accuracy."
     }
+  },
+  "frontier_evidence_as_of": "2026-12-30",
+  "frontier_study": {
+    "paper": "Mahapatra & Jana, Towards Robust ASR for Indian Languages: Evaluating Traditional Speech Recognition Architectures and Large Audio-Language Models (AACL-IJCNLP 2026)",
+    "url": "https://aclanthology.org/2026.aacl-srw.38/",
+    "scope": "Four target languages, speaker-disjoint IndicVoices, eight systems.",
+    "key_finding": "IndicConformer-600M without fine-tuning had the lowest per-language WER and CER among eight evaluated systems and is reported as an in-domain reference, not a matched baseline. Fine-tuned Phi-4-Multimodal-Instruct led three of four languages among the LALMs; Qwen2-Audio-7B and Voxtral-Mini-3B were competitive.",
+    "decision": "Use this as a hard benchmark-design warning and challenger shortlist, not as a SOVEREIGN result. Reproduce on the same speaker-disjoint data with frozen revisions and report both strict WER/CER and any multi-reference metric."
   }
 }
