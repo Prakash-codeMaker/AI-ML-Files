@@ -23,7 +23,7 @@ LANGUAGES = {
 ARCHIVE_REVISION = re.compile(r"^archive-v[1-5]$")
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
 TINYASR_FIELDS = {
-    "audio_filepath", "text", "duration", "lang", "samples",
+    "audio", "text", "duration", "lang", "samples",
     "speaker_id", "scenario", "task_name", "id",
 }
 GOLD_FIELDS = {
@@ -168,7 +168,7 @@ def validate_sample(
             if relative_audio.is_absolute() or ".." in relative_audio.parts:
                 raise SampleValidationError(f"{language} row {row_number}: unsafe relative audio path")
             audio_path = _inside_root(root / relative_audio, root, label="gold audio_path")
-            tiny_audio = _inside_root(Path(str(tiny.get("audio_filepath") or "")), root, label="TinyASR audio_filepath")
+            tiny_audio = _inside_root(Path(str(tiny.get("audio") or "")), root, label="TinyASR audio_filepath")
             if audio_path != tiny_audio:
                 raise SampleValidationError(f"{language} row {row_number}: manifest audio paths differ")
 
