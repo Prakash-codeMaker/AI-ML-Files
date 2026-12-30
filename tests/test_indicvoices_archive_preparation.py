@@ -128,10 +128,10 @@ class IndicVoicesArchivePrepTests(unittest.TestCase):
         row = json.loads(lines[0])
         self.assertEqual(
             set(row),
-            {"audio_filepath", "text", "duration", "lang", "samples",
+            {"audio", "text", "duration", "lang", "samples",
              "speaker_id", "scenario", "task_name", "id"},
         )
-        audio_path = Path(row["audio_filepath"])
+        audio_path = Path(row["audio"])
         self.assertTrue(audio_path.is_absolute())
         self.assertTrue(audio_path.is_file())
         self.assertEqual(row["lang"], "as")
