@@ -181,3 +181,11 @@ At the pinned TinyASR model revision, the README declares GPL-3.0-or-later while
 - The Micro-v0 recipe overlay `experiments/configs/sovereign_tinyasr_micro_v0_recipe.json` now matches the pinned C6 recipe except the five intended encoder args. Successful validation [#52756111679](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52756111679) confirmed 42 other args, TDT/chunk/context settings, 1024 tokenizer size and C6 environment are preserved.
 - The pinned `train/run.py` supports scratch training by omitting `--init` and setting `--start-step 0`; the convenience `finetune.sh` wrapper requires an initial float32 checkpoint and is not the scratch path.
 - This is still source/config preflight, not a TDT training result. No CUDA/k2/icefall training, IndicVoices access, model weights download, checkpoint, parameter count, or exported TZF size is claimed.
+
+
+## Direct upstream scratch-launch dry-run verified — 30 Dec 2026
+
+- CPU preflight [#52757237178](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52757237178) successfully executed the pinned upstream `train/run.py --dry-run` using placeholder experiment/tokenizer/mix/dev paths, one GPU id (`0`) for command generation, four target languages, `--start-step 0`, `--end-step 8`, `--cooldown 2`.
+- It generated the actual `zapformer_v10/train.py` command with the verified Micro encoder settings, TDT settings, `--start-batch 0`, and `--v5-mix` / `--v5-valid` paths. It did not include `--init` or `--v5-init`.
+- This proves the pinned upstream launcher can construct a scratch-mode command with the Micro overlay. The dry-run returns before manifest/file-existence checks and before training, so this does not verify actual audio/manifests, CUDA/k2, optimizer execution or model quality. No weights or speech data were downloaded.
+- The real GPU run remains blocked on gated IndicVoices access, completed private train/dev manifests, a matching CUDA/k2/icefall environment and explicit GPU-budget authorization. The documented first data smoke run uses `--max-duration 600`; no paid GPU job was started.
