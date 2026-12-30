@@ -29,7 +29,7 @@ jobs:
       TOKENIZERS_PARALLELISM: "false"
       HF_HUB_DISABLE_TELEMETRY: "1"
       HF_HUB_DISABLE_PROGRESS_BARS: "1"
-      SOURCE_RUN_ID: "52810877255"
+      SOURCE_RUN_ID: "52677736017"
       EXPECTED_BASE_SHA256: "5d33cd4c21b5ec60c51e292b9d8af065b67ad1e80135266a0546ec5c60148426"
     steps:
       - name: Checkout isolated 600M research branch
@@ -79,7 +79,7 @@ jobs:
           print({"torch": torch.__version__, "model_class": EncDecHybridRNNTCTCBPEModel.__name__})
           PY
 
-      - name: Download adapter and summary from the completed 500-update run
+      - name: Download the best current 100-update adapter and summary
         uses: actions/download-artifact@v4
         with:
           name: sovereign-600m-last-block-cpu-pilot
@@ -139,7 +139,7 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: sovereign-indicconformer-600m-merged-candidate
+          name: sovereign-indicconformer-600m-merged-100step-research-candidate
           path: |
             ${{ runner.temp }}/sovereign-600m-merged/sovereign_indicconformer_600m_ctc_merged.nemo
             ${{ runner.temp }}/sovereign-600m-merged/merged_checkpoint_manifest.json
