@@ -1,0 +1,66 @@
+# SOVEREIGN Micro — IndicVoices corpus plan for Zapformer/TDT
+
+Date: 30 December 2026
+Status: corpus research and split-contract correction; no gated dataset audio has been downloaded by this work.
+
+## Why this corpus
+
+AI4Bharat's IndicVoices is a better natural-speech training foundation than the tiny FLEURS-only CTC pilot. The dataset card describes read, extempore and conversational speech and exposes transcript, duration, speaker ID, scenario and task metadata. It is published under CC BY 4.0. Access is gated and requires the account holder to have Hugging Face access.
+
+The card reports 23.7K hours across 22 languages (8% read, 76% extempore, 15% conversational), with 11.2K hours transcribed as of 23 December 2025. These are whole-dataset totals, not per-language transcribed-hour counts.
+
+## Four-language dataset-card counts
+
+The current Hugging Face dataset-card metadata lists:
+
+| Language | TRAIN examples | VALID examples |
+|---|---:|---:|
+| Assamese | 469,187 | 5,062 |
+| Bengali | 335,367 | 4,009 |
+| Hindi | 445,160 | 5,530 |
+| Odia | 394,263 | 5,245 |
+| **Total** | **1,643,977** | **19,846** |
+
+These are row counts, not verified hours. The dataset schema contains `audio_filepath` (Audio), `text`, `duration`, `speaker_id`, `scenario`, `task_name`, and additional demographic/geographic metadata. Do not assume all 23.7K hours are transcribed or that these four language subsets have equal recording conditions.
+
+## Access, versioning and privacy
+
+1. The dataset is gated. Obtain access with the user's own Hugging Face account and review CC BY 4.0 attribution obligations.
+2. Resolve and pin the full immutable dataset commit before reading rows. Never use the moving `main` alias or a short abbreviated UI commit as a manifest revision.
+3. Use `HF_TOKEN` only from a local environment variable or an approved private secret. Never commit it, print it, or upload it.
+4. HMAC the source `speaker_id` with a private project key. Do not store raw speaker IDs, demographics, district, state, area or occupation in public artifacts.
+5. Hash exact audio bytes. Preserve dataset ID, full revision, license source, language, task/scenario and duration in local manifests.
+
+## Split contract — corrected
+
+- IndicVoices optimization and pseudo-label source: `train` only.
+- IndicVoices development source: `valid` only.
+- FLEURS optimization source: `train` only.
+- FLEURS development source: `validation` only.
+- Both `valid` and `validation` are forbidden for pseudo-labelling and optimization. The IndicVoices held-out split is literally named `valid`; do not relabel it as `dev` or allow the pseudo-label script to ingest it.
+- Audit HMACed speaker overlap between each source's train and development split before claiming speaker-disjoint evaluation. If overlap exists, hold out complete speakers from training or construct a new development set from TRAIN before any teacher inference.
+- The current IndicVoices card advertises only `train` and `valid`; do not invent a publisher TEST split.
+
+## First ingestion sequence
+
+1. Metadata-only preflight: pin revision; validate four config names and schema; count rows and speakers; report duration, scenario/task distributions; measure train/valid speaker overlap; no audio decoding or export.
+2. Bounded sample: select a deterministic, speaker-balanced subset of TRAIN, capped per speaker and stratified across available scenario/task labels. Confirm local disk and GPU staging capacity before increasing the cap.
+3. Audio preparation: materialize only selected audio; convert to mono 16 kHz; verify decode, duration and SHA-256; keep source audio private.
+4. Gold manifests: produce upstream TinyASR JSONL/Lhotse train inputs with human reference text intact. Never overwrite gold text with teacher output.
+5. Pseudo-label manifests: separate files from gold; apply teacher qualification by language/domain. No IndicVoices VALID rows may enter this step.
+6. TDT training: use the pinned upstream Zapformer-v10/TDT trainer, not the failed from-scratch BiGRU/CTC pilot. Run C6 control and Micro-v0 candidate, first with dry-run and a small GPU smoke test.
+
+## Teacher acceptance cautions
+
+IndicContextEval's completed matched run showed TinyASR INT4 macro native WER 20.98% versus Pravega 18.30%; Hindi was 25.00% versus 16.31%. Therefore do not use TinyASR Hindi transcripts as natural-speech pseudo targets in the first IndicVoices corpus. Keep Hindi gold-only until an independent Hindi conversational DEV qualification supports a teacher. For Assamese, Bengali and Odia, use per-language/domain filtering and hidden-gold audits; agreement is a noise filter, not truth. Keep the CTC negative-control branch separate from the TDT training path.
+
+## Compute boundary
+
+Free CPU workflows can validate schema, split contracts, manifests, tokenizer/config compatibility and dry-run commands. The upstream training guide requires CUDA, matched PyTorch/torchaudio/k2 and icefall for real Zapformer/TDT training. No paid GPU compute is authorized here. No actual Zapformer/TDT checkpoint, parameter count, TZF export size or model-quality improvement is claimed by this plan.
+
+## Source references
+
+- Dataset card and metadata: https://huggingface.co/datasets/ai4bharat/IndicVoices
+- Dataset paper: https://arxiv.org/abs/2403.01926
+- Official TinyASR training guide: https://huggingface.co/TelegramMessenger/TinyASR/blob/main/train/README.md
+- Upstream code/config snapshot used for this project is separately pinned in the SOVEREIGN Micro config; verify its exact commit before training.
