@@ -9,10 +9,33 @@ from pathlib import Path
 EXPECTED_LANGUAGES = ["as", "bn", "hi", "or"]
 
 
+
+def validate_data_split_contract(data: dict) -> dict:
+    if data.get("allowed_training_split") != "train":
+        raise ValueError("all source datasets must use TRAIN for optimization and pseudo-labelling")
+    expected = {
+        "ai4bharat/IndicVoices": {"training": "train", "development": "valid"},
+        "google/fleurs": {"training": "train", "development": "validation"},
+    }
+    if data.get("dataset_splits") != expected:
+        raise ValueError("dataset_splits must preserve the exact IndicVoices/FLEURS split names")
+    forbidden = {str(x).strip().lower() for x in data.get("forbidden_training_splits", [])}
+    required_forbidden = {"dev", "valid", "validation", "test", "eval"}
+    missing = sorted(required_forbidden - forbidden)
+    if missing:
+        raise ValueError(f"forbidden_training_splits is missing {missing}")
+    return {
+        "training_split": "train",
+        "development_splits": {key: value["development"] for key, value in expected.items()},
+        "forbidden_training_splits": sorted(required_forbidden),
+    }
+
+
 def validate(path: Path) -> dict:
     config = json.loads(path.read_text(encoding="utf-8"))
     if config.get("schema_version") != 1:
         raise ValueError("unsupported schema_version")
+    data_split_contract = validate_data_split_contract(config.get("data") or {})
     student = config.get("student") or {}
     if student.get("architecture") != "zapformer_v10":
         raise ValueError("student must use zapformer_v10")
@@ -81,6 +104,7 @@ def validate(path: Path) -> dict:
         "architecture": student["architecture"],
         "objective": student["objective"],
         "languages": student["language_codes"],
+        "data_split_contract": data_split_contract,
         "candidate_encoder": params,
         "parameter_count": None,
         "estimated_int4_size_mib": None,
