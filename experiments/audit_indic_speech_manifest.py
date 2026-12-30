@@ -105,12 +105,15 @@ def normalize_record(row: dict[str, Any], line_number: int, key: bytes) -> dict[
 
     dataset_id = str(row["dataset_id"]).strip()
     revision = str(row["dataset_revision"]).strip().lower()
+    revision_scheme = str(row.get("dataset_revision_scheme", "git-commit-sha1")).strip().lower()
+    if revision_scheme not in {"git-commit-sha1", "source-object-manifest-sha1"}:
+        raise ManifestError(f"line {line_number}: unsupported dataset_revision_scheme")
     license_id = str(row["license"]).strip()
     license_source = str(row["license_source"]).strip()
     if not dataset_id or not license_id or not license_source.startswith(("https://", "http://")):
         raise ManifestError(f"line {line_number}: dataset_id, license and license_source must be valid")
     if not REVISION_RE.fullmatch(revision):
-        raise ManifestError(f"line {line_number}: dataset_revision must be a full 40-character commit SHA")
+        raise ManifestError(f"line {line_number}: dataset_revision must be a full 40-character SHA-1 fingerprint")
 
     language_raw = str(row["language"]).strip().lower()
     language = LANGUAGE_ALIASES.get(language_raw)
@@ -249,7 +252,7 @@ def audit_manifest(input_path: Path, output_path: Path, summary_path: Path,
         lang: {split: {"gold": 0, "pseudo": 0} for split in ("train", "dev")}
         for lang in LANGUAGES
     }
-    dataset_revisions: set[tuple[str, str, str]] = set()
+    dataset_revisions: set[tuple[str, str, str, str]] = set()
     seen_rows = 0
     output_path.parent.mkdir(parents=True, exist_ok=True)
     summary_path.parent.mkdir(parents=True, exist_ok=True)
@@ -310,7 +313,7 @@ def audit_manifest(input_path: Path, output_path: Path, summary_path: Path,
                 counts[lang][split] += 1
                 seconds[lang][split] += clean["duration_seconds"]
                 transcript_sources[lang][split][clean["transcript_source"]] += 1
-                dataset_revisions.add((clean["dataset_id"], clean["dataset_revision"], clean["license"]))
+                dataset_revisions.add((clean["dataset_id"], clean["dataset_revision"], clean["license"], revision_scheme))
                 cleaned.write(json.dumps(clean, ensure_ascii=False, sort_keys=True) + "\n")
                 seen_rows += 1
 
@@ -348,8 +351,8 @@ def audit_manifest(input_path: Path, output_path: Path, summary_path: Path,
                 } for lang in LANGUAGES
             },
             "dataset_revisions": [
-                {"dataset_id": a, "revision": b, "license": c}
-                for a, b, c in sorted(dataset_revisions)
+                {"dataset_id": a, "revision": b, "license": c, "revision_scheme": d}
+                for a, b, c, d in sorted(dataset_revisions)
             ],
             "unique_clip_hashes": len(audio_hashes),
             "recording_integrity": {
