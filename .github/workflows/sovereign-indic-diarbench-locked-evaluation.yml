@@ -30,6 +30,7 @@ concurrency:
   group: sovereign-indic-diarbench-locked-test
   cancel-in-progress: false
 
+# One-shot final evaluation: public TEST is opened once and is never a tuning source.
 jobs:
   locked-evaluation:
     if: ${{ (github.event_name == 'workflow_dispatch' && inputs.confirm_locked_test == 'RUN_ONCE') || (github.event_name == 'push' && github.event.head_commit.message == 'RUN SOVEREIGN TINYASR INDIC DIARBENCH LOCKED EVALUATION') }}
