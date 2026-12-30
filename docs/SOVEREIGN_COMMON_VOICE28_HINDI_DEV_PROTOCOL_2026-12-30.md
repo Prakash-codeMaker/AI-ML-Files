@@ -64,6 +64,28 @@ The tool writes:
 
 Keep both local. Do not upload the manifest, raw audio, transcripts, speaker keys or HMAC key to GitHub.
 
+## Local CPU Python environment
+
+Use a fresh WSL2 Ubuntu virtual environment so the benchmark uses the same CPU-only PyTorch family as CI:
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade pip
+python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch==2.6.0"
+python -m pip install \
+  "numpy>=2" \
+  "soundfile>=0.13.1" \
+  "datasets>=3.0,<5" \
+  "transformers==5.27.1" \
+  "accelerate>=1.2,<2" \
+  "safetensors>=0.4,<1" \
+  "huggingface_hub>=2.4,<3" \
+  "sentencepiece>=0.2" \
+  "lhotse>=1.30,<2" \
+  "onnxruntime>=1.20,<2" \
+  "regex>=2023.0.0"
+```
+
 ## Pinned local TinyASR runtime
 
 Build the pinned CPU native bridge and download the same immutable weights used by FLEURS:
