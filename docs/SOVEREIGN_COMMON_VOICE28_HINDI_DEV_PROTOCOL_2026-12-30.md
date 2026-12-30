@@ -64,6 +64,19 @@ The tool writes:
 
 Keep both local. Do not upload the manifest, raw audio, transcripts, speaker keys or HMAC key to GitHub.
 
+## Pinned local TinyASR runtime
+
+Build the pinned CPU native bridge and download the same immutable weights used by FLEURS:
+```bash
+bash experiments/setup_tinyasr_cpu_local.sh /data/sovereign-tinyasr
+```
+
+This requires Git, Rustup/Cargo, a C compiler, curl, gzip and Python 3. It produces:
+- `/data/sovereign-tinyasr/libsovereign_tinyasr.so`;
+- `/data/sovereign-tinyasr/models/` with both pack groups, Silero VAD and `asset_checksums.json`.
+
+The setup script pins the native runtime and weight revisions, verifies the upstream Apache-2.0 runtime declaration, downloads only from the immutable model snapshot, and writes a local checksum manifest. Do not commit the resulting shared library or model files.
+
 ## Hindi-only matched evaluation
 
 `experiments/run_common_voice28_hindi_dev.py`:
@@ -75,7 +88,7 @@ Keep both local. Do not upload the manifest, raw audio, transcripts, speaker key
 - computes paired speaker-HMAC-cluster bootstrap intervals;
 - writes only aggregate `summary.json` — no sample identifiers, HMACs, audio, references or hypotheses.
 
-The current default TinyASR route is the pinned Hindi Zipformer pack from the existing SOVEREIGN FLEURS workflow. The runner uses explicit Hindi language code `hi`, full-context file mode and beam 4. It does not evaluate streaming or automatic language identification.
+The FLEURS comparison above used the earlier code-point CER implementation; the new Hindi DEV runner uses Unicode extended grapheme clusters, so do not compare its CER number directly with the FLEURS CER. WER remains comparable under the shared normalization.\n\nThe current default TinyASR route is the pinned Hindi Zipformer pack from the existing SOVEREIGN FLEURS workflow. The runner uses explicit Hindi language code `hi`, full-context file mode and beam 4. It does not evaluate streaming or automatic language identification.
 
 Example:
 ```bash
@@ -96,9 +109,9 @@ The source archive, canonical manifest, audio spool and per-clip in-memory resul
 Corrected matched FLEURS DEV run [52687298447](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52687298447) completed successfully on 120 clips (30 per language). TinyASR INT4 achieved 17.53% four-language macro WER versus 19.47% for IndicConformer CTC and 20.75% for Pravega beam. Its macro improvement over Pravega was +3.22 pp with a paired sentence-group 95% interval of [+0.87, +5.17] pp.
 
 Hindi is the exception and remains the focus:
-- TinyASR: WER 14.67%, grapheme/code-point scorer CER 9.92%;
-- IndicConformer CTC: WER 14.04%, CER 6.25%;
-- Pravega beam: WER 15.93%, CER 7.40%.
+- TinyASR: WER 14.67%, existing FLEURS code-point CER 9.92%;
+- IndicConformer CTC: WER 14.04%, existing FLEURS code-point CER 6.25%;
+- Pravega beam: WER 15.93%, existing FLEURS code-point CER 7.40%.
 
 The TinyASR Hindi error profile on those 30 FLEURS clips contains 98 grapheme deletions, including 28 dependent-vowel-sign and 31 Devanagari-letter deletions. This is only a diagnostic signal on a small read-speech sample; it does not establish a tokenizer defect. The new Common Voice DEV run recalculates CER consistently over extended grapheme clusters.
 
