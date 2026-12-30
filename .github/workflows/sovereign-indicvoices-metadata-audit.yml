@@ -1,0 +1,105 @@
+name: SOVEREIGN IndicVoices metadata-only speaker overlap audit
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_access_reviewed:
+        description: "I personally reviewed and accepted the current official IndicVoices access conditions on Hugging Face."
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sovereign-indicvoices-metadata-audit
+  cancel-in-progress: false
+
+jobs:
+  metadata-audit:
+    if: ${{ inputs.confirm_access_reviewed == true }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      HF_HUB_DISABLE_IMPLICIT_TOKEN: "1"
+      HF_TOKEN: ${{ secrets.HF_TOKEN }}
+      SOVEREIGN_SPEAKER_HMAC_KEY: ${{ secrets.SOVEREIGN_SPEAKER_HMAC_KEY }}
+    steps:
+      - name: Checkout frozen audit code
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Verify required private secrets are configured
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "$HF_TOKEN" ]; then
+            echo "Missing repository Actions secret HF_TOKEN. Do not paste the token into chat or commit it."
+            exit 2
+          fi
+          if [ -z "$SOVEREIGN_SPEAKER_HMAC_KEY" ] || [ "${#SOVEREIGN_SPEAKER_HMAC_KEY}" -lt 32 ]; then
+            echo "Missing/short repository Actions secret SOVEREIGN_SPEAKER_HMAC_KEY (minimum 32 characters)."
+            exit 2
+          fi
+          echo "Required secrets are present; values are not printed."
+      - name: Install pinned metadata-only dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install \
+            "pyarrow>=18,<25" \
+            "fsspec[http]>=2024.10" \
+            "requests>=2.31" \
+            "huggingface_hub>=0.27,<2"
+      - name: Compile auditor
+        run: python -m py_compile experiments/audit_indicvoices_speaker_overlap.py
+      - name: Run exact-revision TRAIN/VALID speaker overlap audit
+        run: |
+          python experiments/audit_indicvoices_speaker_overlap.py \
+            --confirm-access-reviewed \
+            --revision c96f9088f138cf89d419da7e8e643e1f05c00a87 \
+            --output /tmp/sovereign-indicvoices-metadata-audit.json
+      - name: Verify privacy contract and aggregate-only output
+        if: always()
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          path = Path("/tmp/sovereign-indicvoices-metadata-audit.json")
+          if not path.is_file():
+              print("No complete report was written; inspect the preceding sanitized error.")
+              raise SystemExit(0)
+          report = json.loads(path.read_text())
+          assert report["audio_columns_read"] is False
+          assert report["transcript_columns_read"] is False
+          assert report["audio_decoded"] is False
+          assert report["raw_speaker_ids_written"] is False
+          assert report["speaker_hmacs_written"] is False
+          assert report["hmac_key_written"] is False
+          assert report["full_parquet_files_downloaded"] is False
+          for language in report["languages"]:
+              for split in ("train", "valid"):
+                  section = report["results_by_language"][language][split]
+                  assert "speaker_hmacs" not in section
+                  assert "raw_speaker_ids" not in section
+          print(json.dumps({
+              "status": report["status"],
+              "revision": report["revision"],
+              "languages": report["languages"],
+              "four_language_valid_is_speaker_disjoint_from_train":
+                  report["four_language_valid_is_speaker_disjoint_from_train"],
+              "audio_columns_read": report["audio_columns_read"],
+              "transcript_columns_read": report["transcript_columns_read"],
+          }, indent=2))
+          PY
+      - name: Upload only aggregate metadata audit report
+        if: always() && hashFiles('/tmp/sovereign-indicvoices-metadata-audit.json') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: sovereign-indicvoices-metadata-audit
+          path: /tmp/sovereign-indicvoices-metadata-audit.json
+          if-no-files-found: ignore
+          retention-days: 30
