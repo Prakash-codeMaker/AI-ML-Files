@@ -171,7 +171,6 @@ hf download TelegramMessenger/TinyASR \
   --local-dir /private/work/TinyASR
 ```
 
-Then create per-language Lhotse cuts using the pinned upstream `train/prepare_cuts.py`:
 Then create per-language Lhotse cuts using the pinned upstream `train/prepare_cuts.py`. The source documents `{audio, text, optional id/start/duration}` rows, writes a `CutSet`, and can emit the exact one-language mix JSON via `--out-mix`:
 
 ```bash
@@ -207,6 +206,35 @@ python "$TINYASR/train/train_tokenizer.py" --text "$TEXT/odia.txt"     --output-
 ```
 
 The tokenizer helper validates the private paired sample first and writes only `gold_train` transcript lines; it never includes pseudo labels or development/test text. Keep both the text files and tokenizer model files private. The exact tokenizer output layout is `TOK_DIR/LANGUAGE`, as described in the pinned upstream script.
+
+### Optional Assamese/Bengali/Odia pseudo-label pass
+
+Combine the four gold manifests into one TRAIN-only data-contract manifest, then pseudo-label only the three languages approved by the contextual evaluation. Hindi remains gold-only by default:
+
+```bash
+python - "$DATA" <<'PY'
+import pathlib, sys
+root = pathlib.Path(sys.argv[1])
+target = root / 'gold_train_all.jsonl'
+if target.exists():
+    raise SystemExit(f'Refusing to overwrite {target}')
+with target.open('x', encoding='utf-8') as out:
+    for language in ('assamese', 'bengali', 'hindi', 'odia'):
+        out.write((root / f'gold_train_{language}.jsonl').read_text(encoding='utf-8'))
+PY
+python experiments/pseudo_label_tinyasr.py \
+  --manifest "$DATA/gold_train_all.jsonl" \
+  --audio-root "$DATA" \
+  --library /path/to/libsovereign_tinyasr.so \
+  --models-dir /path/to/uncompressed-tinyasr-models \
+  --output /private/work/sovereign-pseudo-train.jsonl \
+  --summary /private/work/sovereign-pseudo-summary.json \
+  --threads 4 \
+  --min-agreement 0.88 \
+  --languages assamese,bengali,odia
+```
+
+The script's default is already `assamese,bengali,odia`; it will not load the Hindi TinyASR pack unless Hindi is explicitly added. Do not add Hindi before a separate Hindi natural-speech DEV qualification. Agreement filters noise but does not establish transcript correctness; use human gold as the reference target and retain per-language rejection counts.
 Before training, inspect every cut manifest count, total hours, duration extrema, language label, audio existence and the four-path mixture. The per-language sample caps are for a small pipeline smoke test, not a final training corpus. The first real trainer check remains `train/run.py --dry-run` with the Micro-v0 overlay; actual training still requires the upstream CUDA/k2/icefall environment and explicit compute authorization.
 
 ## 2. Gold plus pseudo-label mixture
