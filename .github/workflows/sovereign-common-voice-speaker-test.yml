@@ -1,4 +1,4 @@
-name: SOVEREIGN speaker-balanced Common Voice 19 CPU test
+name: SOVEREIGN expanded expanded speaker-balanced Common Voice 19 CPU test
 
 on:
   push:
