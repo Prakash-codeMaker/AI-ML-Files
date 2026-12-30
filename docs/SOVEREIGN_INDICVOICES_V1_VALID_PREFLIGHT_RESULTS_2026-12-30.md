@@ -62,12 +62,26 @@ Seven other sampled pairs passed. This is a concrete alignment warning, not evid
 
 This is the first real speech-data integrity evidence for the SOVEREIGN acquisition pipeline. It confirms that the official download endpoint is reachable from GitHub-hosted runners, the pinned object metadata matches, the sampled archive members are structurally parseable, and at least the first eight audio samples per language can be decoded.
 
-It does **not** establish the quality of every audio frame, the full corpus inventory, global speaker independence, final dataset suitability, or ASR accuracy. The three clean archive checks are bounded preflight successes, not model-quality results. Bengali needs its one sampled timing anomaly investigated before that language's corresponding archive slice is cleared.
+It does **not** establish the quality of every audio frame, the full corpus inventory, global speaker independence, final dataset suitability, or ASR accuracy. The three clean archive checks are bounded preflight successes, not model-quality results. Bengali has one sampled timing anomaly. A follow-up confirmed that the corresponding WAV fully decodes and its JSON archive stem matches; the likely issue is the annotation end timestamp, but semantic pairing and intended speech endpoint still require human review.
+
+
+## Bengali sample 5 — full waveform decode follow-up
+
+The targeted follow-up [workflow run #52807753040](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52807753040) re-downloaded the publisher-linked Bengali v1 VALID archive and fully decoded the fifth WAV member in archive order.
+
+- Exact WAV/JSON archive-stem match: confirmed.
+- WAV format: mono, 44.1 kHz; 398,896 declared frames.
+- Full decode: all 398,896 frames decoded; all decoded values were finite.
+- The corresponding JSON contains one segment, starting at 0.350 s and ending at 9.481 s.
+- The WAV duration is 9.045261 s, so the annotation exceeds it by 0.435739 s (allowed tolerance 0.090453 s).
+
+This evidence points more strongly to an annotation timing inconsistency than to a broken or decoder-truncated WAV. It cannot prove that the WAV and annotation are semantically the right pair, nor where the utterance was intended to end. No transcript text or recording name was emitted; no automatic trim or repair was performed. Human review is still required before admitting this pair to any gold manifest.
 
 ## Reproducibility and run records
 
 - [Real-data per-language preflight workflow run](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52806132940)
 - [Bengali timing diagnostic workflow run](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52807027111)
+- [Bengali full-WAV decode diagnostic workflow run](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52807753040)
 - [SOVEREIGN natural-speech acquisition PR](https://github.com/Prakash-codeMaker/AI-ML-Files/pull/20)
 
 The raw-archive validator is `experiments/preflight_indicvoices_raw_archives.py`. The bounded runner is CPU-only and does not start training.
