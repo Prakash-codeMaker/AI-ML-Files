@@ -150,7 +150,7 @@ The script scans only TRAIN sidecars, filters invalid/empty segments and publish
 
 It emits two paired private manifests:
 
-- `train_<language>.jsonl`: the publisher-style TinyASR `prepare_cuts.py` input shape (`audio_filepath`, `text`, `duration`, `lang`, `samples`, `speaker_id`, `scenario`, `task_name`, `id`). `speaker_id` contains only the HMAC, never the source ID.
+- `train_<language>.jsonl`: the exact pinned TinyASR `prepare_cuts.py` JSONL shape (`audio`, `text`, optional `id`/`duration`) plus `lang`, `samples`, pseudonymous `speaker_id`, `scenario` and `task_name`. `speaker_id` contains only the HMAC, never the source ID.
 - `gold_train_<language>.jsonl`: the SOVEREIGN gold-data contract (`audio_path`, `audio_sha256`, `language`, `speaker_hmac`, `split=train`, `dataset_id`, `dataset_revision=archive-vN`, license/provenance, duration, task/scenario and `text`). This is the gold transcript source for independent training and future speaker-aware audits.
 
 Validate both paired manifests and all selected audio before conversion:
@@ -172,24 +172,41 @@ hf download TelegramMessenger/TinyASR \
 ```
 
 Then create per-language Lhotse cuts using the pinned upstream `train/prepare_cuts.py`:
+Then create per-language Lhotse cuts using the pinned upstream `train/prepare_cuts.py`. The source documents `{audio, text, optional id/start/duration}` rows, writes a `CutSet`, and can emit the exact one-language mix JSON via `--out-mix`:
 
 ```bash
 DATA=/private/work/sovereign-indicvoices-sample
 TINYASR=/private/work/TinyASR
 mkdir -p "$DATA/cuts"
-python "$TINYASR/train/prepare_cuts.py" --input "$DATA/train_assamese.jsonl" --lang as --out-cuts "$DATA/cuts/train_assamese.jsonl.gz"
-python "$TINYASR/train/prepare_cuts.py" --input "$DATA/train_bengali.jsonl"  --lang bn --out-cuts "$DATA/cuts/train_bengali.jsonl.gz"
-python "$TINYASR/train/prepare_cuts.py" --input "$DATA/train_hindi.jsonl"    --lang hi --out-cuts "$DATA/cuts/train_hindi.jsonl.gz"
-python "$TINYASR/train/prepare_cuts.py" --input "$DATA/train_odia.jsonl"     --lang or --out-cuts "$DATA/cuts/train_odia.jsonl.gz"
+python "$TINYASR/train/prepare_cuts.py" --input "$DATA/train_assamese.jsonl" --lang as --min-duration 1.0 --max-duration 30.0 --out-cuts "$DATA/cuts/train_assamese.jsonl.gz" --out-mix "$DATA/cuts/mix_assamese.json"
+python "$TINYASR/train/prepare_cuts.py" --input "$DATA/train_bengali.jsonl"  --lang bn --min-duration 1.0 --max-duration 30.0 --out-cuts "$DATA/cuts/train_bengali.jsonl.gz"  --out-mix "$DATA/cuts/mix_bengali.json"
+python "$TINYASR/train/prepare_cuts.py" --input "$DATA/train_hindi.jsonl"    --lang hi --min-duration 1.0 --max-duration 30.0 --out-cuts "$DATA/cuts/train_hindi.jsonl.gz"    --out-mix "$DATA/cuts/mix_hindi.json"
+python "$TINYASR/train/prepare_cuts.py" --input "$DATA/train_odia.jsonl"     --lang or --min-duration 1.0 --max-duration 30.0 --out-cuts "$DATA/cuts/train_odia.jsonl.gz"     --out-mix "$DATA/cuts/mix_odia.json"
 python - "$DATA" <<'PY'
 import json, pathlib, sys
 root = pathlib.Path(sys.argv[1])
-mix = {str((root / 'cuts' / f'train_{name}.jsonl.gz').resolve()): 1.0
-       for name in ('assamese', 'bengali', 'hindi', 'odia')}
+mix = {}
+for language in ('assamese', 'bengali', 'hindi', 'odia'):
+    mix.update(json.loads((root / 'cuts' / f'mix_{language}.json').read_text()))
 (root / 'cuts' / 'mix.json').write_text(json.dumps(mix, indent=2) + '\n')
 PY
 ```
 
+### Build the four gold TRAIN SentencePiece inputs
+
+The pinned upstream `train/train_tokenizer.py` expects a UTF-8 text file with one TRAIN transcript per line. It trains SentencePiece BPE at `--size 1024`, writes `tokenizer.model` under `--output-dir`, uses identity normalization, no byte fallback, and split digits. Build the private per-language text files and train each tokenizer into its language subdirectory:
+
+```bash
+TEXT=/private/work/sovereign-indicvoices-tokenizer-text
+TOK_DIR=/private/work/sovereign-indicvoices-tokenizers
+python experiments/build_indicvoices_tokenizer_text.py --sample-dir "$DATA" --output-dir "$TEXT"
+python "$TINYASR/train/train_tokenizer.py" --text "$TEXT/assamese.txt" --output-dir "$TOK_DIR/as" --size 1024
+python "$TINYASR/train/train_tokenizer.py" --text "$TEXT/bengali.txt"  --output-dir "$TOK_DIR/bn" --size 1024
+python "$TINYASR/train/train_tokenizer.py" --text "$TEXT/hindi.txt"    --output-dir "$TOK_DIR/hi" --size 1024
+python "$TINYASR/train/train_tokenizer.py" --text "$TEXT/odia.txt"     --output-dir "$TOK_DIR/or" --size 1024
+```
+
+The tokenizer helper validates the private paired sample first and writes only `gold_train` transcript lines; it never includes pseudo labels or development/test text. Keep both the text files and tokenizer model files private. The exact tokenizer output layout is `TOK_DIR/LANGUAGE`, as described in the pinned upstream script.
 Before training, inspect every cut manifest count, total hours, duration extrema, language label, audio existence and the four-path mixture. The per-language sample caps are for a small pipeline smoke test, not a final training corpus. The first real trainer check remains `train/run.py --dry-run` with the Micro-v0 overlay; actual training still requires the upstream CUDA/k2/icefall environment and explicit compute authorization.
 
 ## 2. Gold plus pseudo-label mixture
