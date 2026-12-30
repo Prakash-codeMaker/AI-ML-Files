@@ -196,6 +196,8 @@ PY
 The pinned upstream `train/train_tokenizer.py` expects a UTF-8 text file with one TRAIN transcript per line. It trains SentencePiece BPE at `--size 1024`, writes `tokenizer.model` under `--output-dir`, uses identity normalization, no byte fallback, and split digits. Build the private per-language text files and train each tokenizer into its language subdirectory:
 
 ```bash
+DATA=/private/work/sovereign-indicvoices-sample
+TINYASR=/private/work/TinyASR
 TEXT=/private/work/sovereign-indicvoices-tokenizer-text
 TOK_DIR=/private/work/sovereign-indicvoices-tokenizers
 python experiments/build_indicvoices_tokenizer_text.py --sample-dir "$DATA" --output-dir "$TEXT"
@@ -212,6 +214,7 @@ The tokenizer helper validates the private paired sample first and writes only `
 Combine the four gold manifests into one TRAIN-only data-contract manifest, then pseudo-label only the three languages approved by the contextual evaluation. Hindi remains gold-only by default:
 
 ```bash
+DATA=/private/work/sovereign-indicvoices-sample
 python - "$DATA" <<'PY'
 import pathlib, sys
 root = pathlib.Path(sys.argv[1])
