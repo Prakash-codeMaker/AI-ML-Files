@@ -120,8 +120,8 @@ The sample is too small and speaker coverage too limited to establish conversati
 
 - Stacked draft PR #21: https://github.com/Prakash-codeMaker/AI-ML-Files/pull/21
 - First CI attempt #52719898421 failed during Python compilation because the model-revision metadata contained a literal escaped line break. It did not reach dataset loading or ASR inference and produced no metrics.
-- Corrected the source in commit `934eae74fe6e653fd9cce9bcae513e1ee8f59c3d`.
-- Corrected CI run #52720766120 is in progress. The latest inspected step was building the pinned CPU transcribe.cpp runtime; the regression tests, TinyASR worker, benchmark and metrics upload had not yet completed.
+- The correction in commit `934eae74fe6e653fd9cce9bcae513e1ee8f59c3d` exposed a second escaped line break in the limitations/licensing metadata; run #52720766120 failed at compilation before dataset access.
+- Both malformed separators were fixed in commit `3d76a19e85fb184e7dcf0301033fb4963ff82eee`. The latest rerun #52721515888 is active, currently building the pinned CPU transcribe.cpp runtime; regression tests, the TinyASR worker, benchmark and metrics upload have not yet completed.
 - No IndicContextEval TinyASR score is available from this extension yet.
 
 ### First actual SOVEREIGN Micro CPU student checkpoint
