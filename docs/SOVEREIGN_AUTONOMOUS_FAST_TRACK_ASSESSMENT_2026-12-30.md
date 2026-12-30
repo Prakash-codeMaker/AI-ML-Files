@@ -181,3 +181,23 @@ The public FLEURS data bootstrap and the free Kaggle T4 training notebook have n
 - **Actual Kaggle T4 training has not run.** No signed-in Kaggle profile / free GPU session is available in this execution. Do not claim a SOVEREIGN Micro-v0 checkpoint until the notebook is launched in a free Kaggle T4 session and a trained checkpoint is produced.
 
 The 100-step 600M full-checkpoint packaging and 500-step comparison are documented in `docs/SOVEREIGN_CPU_TRAINING_ROUND2_RESULTS_2026-12-30.md` on the 600M research branch. The 100-step full checkpoint is an experimental fine-tune of the third-party base, not an independently trained SOVEREIGN architecture.
+
+## Natural-speech source update — official IndicVoices v1 TRAIN prefix audit
+
+A separate completed repository workflow [#52819705316](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52819705316) used AI4Bharat's own documented full-length archive URLs for the four official v1 TRAIN objects. The official dataset README explicitly publishes the object-store URL pattern and says these full-length audio archives are separately available for direct download; this route did not use the gated Hugging Face table endpoint. The source card declares CC BY 4.0 and attribution remains required.
+
+The run selected a bounded, HMAC-ranked speaker sample, created an internal whole-speaker TRAIN/DEV holdout, audited audio paths and recording identity, and uploaded only 4 KB aggregate JSON reports. The job cleaned up the private audio, transcript and row-level manifest directory on exit. It did not access publisher VALID or TEST and did not start model training.
+
+| Language | TRAIN clips | TRAIN speakers | Internal DEV clips | DEV speakers | TRAIN hours |
+|---|---:|---:|---:|---:|---:|
+| Assamese | 767 | 38 | 175 | 9 | 0.7770 |
+| Bengali | 1,055 | 49 | 284 | 12 | 1.3325 |
+| Hindi | 1,001 | 38 | 280 | 10 | 1.2000 |
+| Odia | 218 | 13 | 15 | 3 | 0.2299 |
+| **Total** | **3,041** | **138** | **754** | **34** | **3.5394** |
+
+Aggregate sample totals were 3,795 source segment rows and 172 selected speakers across TRAIN+DEV. The manifest integrity audit passed: zero TRAIN/DEV speaker overlap, zero recording overlap, and zero source-audio-path overlap. No raw speaker IDs, HMAC values, transcripts, local paths or audio were emitted to the artifact.
+
+**DEV readiness is blocked.** Assamese has only 9 internal DEV speakers and Odia only 3; project operational thresholds require at least 10 per language, and the very small Odia split (15 clips) is particularly insufficient. Bengali and Hindi meet the speaker-count threshold in this sample, but still need quality and matched model evaluation. No training or model selection was done on this sample.
+
+The sample used only bounded official v1 TRAIN prefixes (a 512 MiB compressed budget with an Odia-weighted allocation). It is not the complete v1–v5 corpus and must not be described as the full IndicVoices dataset. Expand the source sample across more official incremental archive versions or a better recording/speaker draw before using an IndicVoices internal DEV split for early stopping or promotion. Keep this private-data preparation on the protected workflow; artifacts must remain aggregate-only.
