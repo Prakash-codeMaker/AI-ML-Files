@@ -68,91 +68,29 @@ The purpose is to test whether limited acoustic representation adaptation improv
 
 These are engineering and development results, not evidence of broad multilingual or conversational superiority.
 
-## 6. Expanded final-encoder-block + CTC-head CPU adaptation — 500-update round launched
+## 6. Expanded final-encoder-block + CTC-head CPU adaptation — 500-update round completed
 
-Workflow: https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52810877255
+Workflow: https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52810877255  
+Artifact: `sovereign-600m-last-block-cpu-pilot` (adapter SHA-256 `7750926dd23cde05d51ca69ebbe6548ebdf5e92382117fc070c74456daa2fbf4`).
 
-- Triggered 30 December 2026 on the isolated `sovereign-600m-last-block-cpu-2026-12-30` branch.
-- Requests the maximum allowed 500 optimizer updates (the training script enforces a hard upper limit of 500).
-- Reloads the same checksum-pinned 600M base checkpoint; this is a fresh 500-update adaptation, **not** a continuation from the prior 100-update adapter.
-- Reuses the same 896 TRAIN / 448 DEV FLEURS14 sample (64 / 32 per language), same seed, same historical validation/TEST exposure exclusion ledger, and same per-component learning rates (CTC head 1e-5; final encoder block 5e-7).
-- All other encoder blocks and the RNNT path remain frozen. The output is an experimental adapter, not a standalone replacement model.
-- The run was observed as `queued` after creation. No score or completion claim is made here until the Actions run finishes.
-- Publisher TEST remains forbidden and no raw audio/transcripts are uploaded.
+- Completed all **500 optimizer updates** on a free GitHub-hosted CPU runner in **770.217 seconds**.
+- Used the same checksum-pinned 600M base, 896 TRAIN / 448 DEV FLEURS14 sample, seed, historical exposure ledger and learning rates as the earlier 100-step round.
+- The base checkpoint SHA-256 was `5d33cd4c21b5ec60c51e292b9d8af065b67ad1e80135266a0546ec5c60148426`.
+- Updated only the CTC decoder/head and final Conformer encoder block (layer 23 of 24); the other encoder blocks and RNNT path remained frozen.
+- All 448 DEV examples had valid CTC alignments; no publisher TEST data was accessed.
+- Adapter payload: 123,949,244 bytes (about 118.16 MiB), containing 5,773,825 CTC-head parameters and 25,209,857 final-encoder-block parameters. It still requires the 2.52 GB third-party base checkpoint.
 
-This experiment tests whether a larger bounded update budget can improve the all-language CTC adaptation beyond the 100-step result. Promotion still requires per-language non-regression and independent natural-speech confirmation; a lower aggregate WER alone is not sufficient.
+### Same-sample four-language target results
 
-## 7. Full-checkpoint packaging gate prepared
+| Metric | Frozen base | 100 updates | 500 updates |
+|---|---:|---:|---:|
+| Target macro WER (as/bn/hi/or) | 16.87% | **16.32%** | 16.36% |
+| Target macro CER (as/bn/hi/or) | 5.92% | **5.80%** | 5.85% |
+| Fourteen-language micro WER | 25.86% | 25.95% | 25.92% |
+| Fourteen-language micro CER | 14.22% | 14.25% | 14.29% |
 
-The training workflow saves a compact adapter rather than reserializing the full 600M model. To avoid leaving a successful experiment as an un-loadable adapter-only artifact, the branch now contains:
+Per-language WER (base → 500 updates): Assamese 18.88 → 19.36% (regression); Bengali 15.81 → 14.39%; Hindi 10.84 → 10.23%; Odia 21.95 → 21.45%.
 
-- `experiments/merge_indicconformer_600m_adapter.py`: verifies the pinned base SHA-256, source-run summary, adapter SHA-256, exact adapter format and encoder layer count; strictly loads only the CTC decoder and final encoder block; saves a full NeMo `.nemo` checkpoint; reloads it and verifies the adapter tensors are byte-for-byte equal at the tensor level.
-- `experiments/test_merge_indicconformer_600m_adapter.py`: synthetic tests for strict state loading, base/format/layer checks, reload equality and refusal when publisher TEST access is reported.
-- `.github/workflows/sovereign-600m-merge-tests.yml`: free CPU synthetic tests only; it does not download the 600M checkpoint or speech data.
+**Decision:** the 500-step run did not beat the earlier 100-step adapter on the four-language target macro. Both adapters lower target macro WER compared with the frozen base, but both raise the 14-language micro WER, and both regress on Assamese. The 500-step CTC loss reduction does not translate into a broad micro-WER gain. Keep the 500-step adapter as a reproducible experimental artifact; do not promote it or keep increasing steps as the primary strategy.
 
-The synthetic merge tests completed successfully in [workflow run 52814836955](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52814836955); its final job cleanup was still running at the time of this note. The full-checkpoint packaging itself has **not** run yet. It will be attempted only after the 500-update training run #52810877255 succeeds and its adapter artifact is available.
-
-Packaging does not change the scientific interpretation: the output would be a full, SOVEREIGN fine-tuned checkpoint based on the third-party AI4Bharat IndicConformer-600M architecture and weights. It is not a from-scratch SOVEREIGN model and remains promotion-ineligible until per-language and independent natural-speech gates pass.
-
-The corresponding packaging workflow is prepared at `.github/workflows/sovereign-600m-merge-candidate.yml`. It is set to package the earlier **100-update adapter from run `52677736017`**, because that run has the best current four-target macro WER point estimate (16.3227% versus 16.3577% after 500 updates). It downloads that adapter artifact, re-downloads and verifies the exact 600M base checkpoint, merges the two trained components, reloads the resulting `.nemo` file to verify adapter tensors, and uploads the full candidate plus a provenance manifest. Its push trigger is intentionally gated behind the exact commit message `RUN SOVEREIGN MERGE 600M ADAPTER`; it has not been triggered yet.
-
-## 8. Actual 500-update result — completed
-
-Workflow: [GitHub Actions run 52810877255](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52810877255)  
-Artifact: `sovereign-600m-last-block-cpu-pilot`, ID `18267501649` (adapter, numerical summary and split-count summaries only).
-
-The run completed **500/500 optimizer updates** on free GitHub-hosted CPU in 770.2 seconds. It used the pinned 600M checkpoint, 896 TRAIN / 448 DEV examples across the 14 supported FLEURS configurations. The exact trainable parameter count is **30,981,633** (CTC head plus final encoder block); 597,400,726 parameters remained frozen. It did not access publisher TEST.
-
-### Four SOVEREIGN priority languages
-
-The four-language macro below is the unweighted mean over Assamese, Bengali, Hindi and Odia only.
-
-| Language | Base WER | 500-step WER | Change | Base CER | 500-step CER |
-|---|---:|---:|---:|---:|---:|
-| Assamese | 18.88% | 19.36% | +0.48 pp | 6.25% | 6.37% |
-| Bengali | 15.81% | 14.39% | −1.42 pp | 5.19% | 5.14% |
-| Hindi | 10.84% | 10.23% | −0.61 pp | 4.79% | 4.60% |
-| Odia | 21.95% | 21.45% | −0.50 pp | 7.46% | 7.30% |
-| **Four-language macro** | **16.87%** | **16.36%** | **−0.51 pp** | **5.92%** | **5.85%** |
-
-This is a small development-sample signal, with only 32 DEV clips/language and no paired uncertainty interval computed. Assamese regressed, so the aggregate change is not an all-language win.
-
-### Cross-language guardrail
-
-Across all 14 benchmark languages (448 DEV examples), micro WER moved **25.8647% → 25.9242%** and micro CER **14.2172% → 14.2877%**—both slightly worse. CTC loss improved from 2.0999 to 1.9750, but the lower loss did not translate into a global recognition-quality gain.
-
-### More updates did not improve the best macro point estimate
-
-The earlier 100-update run [#52677736017](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52677736017) used the same pinned base, split sample and seed. Its four-language priority macro was 16.3227% WER / 5.8029% CER, compared with 16.3577% / 5.8542% after 500 updates. The 500-step model is therefore not the preferred candidate by these point estimates; the longer run improved Bengali more but gave back some Odia improvement.
-
-**Decision:** keep both adapters as research artifacts, package the 100-step adapter as the best measured four-language point-estimate candidate, and do not promote either model. The 500-step run is a useful negative control against simply increasing the update budget. Both remain adapters on the third-party 600M base, not independently trained SOVEREIGN architectures. Independent speaker-disjoint natural-speech confirmation is still missing.
-
-## 9. Full 100-step research checkpoint packaged and reload-verified
-
-Packaging workflow: [GitHub Actions run 52816592841](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52816592841)  
-Artifact: [`sovereign-indicconformer-600m-merged-100step-research-candidate`, ID 18266554551](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52816592841/artifacts/18266554551)
-
-The workflow:
-- Retrieved the 100-step adapter from successful source run #52677736017 (the best current four-priority-language macro point estimate).
-- Verified the source summary, adapter SHA-256 and publisher TEST exclusion.
-- Re-downloaded the pinned base and verified SHA-256 `5d33cd4c21b5ec60c51e292b9d8af065b67ad1e80135266a0546ec5c60148426`.
-- Strictly loaded the CTC decoder and final encoder block into the base.
-- Saved the full NeMo checkpoint, restored the saved `.nemo` file, and verified all adapter tensors matched exactly after reload.
-- Uploaded the full candidate checkpoint and JSON provenance manifest.
-
-| Field | Verified value |
-|---|---|
-| File | `sovereign_indicconformer_600m_ctc_merged.nemo` |
-| Size | 2,519,951,360 bytes |
-| SHA-256 | `40a08df615ef84670ded485a546ed710159ef64d3d29989b6b8333d8e31316bf` |
-| Base SHA-256 | `5d33cd4c21b5ec60c51e292b9d8af065b67ad1e80135266a0546ec5c60148426` |
-| Adapter SHA-256 | `5477b6b4536795801d4711664d4d46843ebb85ebb425a6544829fed709929778` |
-| CTC state tensors | 2 |
-| Final encoder block tensors | 40 |
-| State load | Strict |
-| Reload verification | Exact adapter tensor equality |
-| Source optimizer updates | 100 |
-| Publisher TEST accessed | No |
-| Promotion eligible | No |
-
-This is now a full, reloadable experimental checkpoint artifact rather than a detached adapter. It is still a **SOVEREIGN fine-tune of the third-party AI4Bharat IndicConformer-600M base**, not a from-scratch SOVEREIGN acoustic architecture. It retains the original base size and has not been shown to improve natural conversational speech. The measured per-language table and Assamese regression in the original 100-step report remain the controlling quality evidence; this packaging step itself does not change accuracy.
+The new independent strict adapter restore/replay validation is being run separately against this saved artifact. A successful restore test will prove packaging/reproducibility only; it cannot turn this development DEV result into independent test evidence.
