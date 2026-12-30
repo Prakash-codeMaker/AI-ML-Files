@@ -61,12 +61,14 @@ class FleursTinyAsrBundleTests(unittest.TestCase):
                 "audio_filepath": str(audio),
                 "duration": 2.5,
                 "text": "নমস্কাৰ।",
-                "id": "clip-001",
+                "id": "1368",
+                "audio_sha256": "a" * 64,
             }
             row = make_tinyasr_row(source, manifest_dir=root, expected_split="train")
             self.assertEqual(row["audio"], "audio.wav")
             self.assertEqual(row["text"], 'নমস্কাৰ।"')
             self.assertEqual(row["samples"], 40000)
+            self.assertEqual(row["id"], "as-" + "a" * 32)
             self.assertEqual(row["source_split"], "train")
             self.assertNotIn("speaker_id", row)
             self.assertNotIn("speaker_hmac", row)
@@ -85,7 +87,8 @@ class FleursTinyAsrBundleTests(unittest.TestCase):
                 "audio_filepath": str(audio),
                 "duration": 2.5,
                 "text": "ନମସ୍କାର।",
-                "id": "clip-002",
+                "id": "1368",
+                "audio_sha256": "b" * 64,
             }
             with self.assertRaises(ValueError):
                 make_tinyasr_row(source, manifest_dir=root, expected_split="train")
