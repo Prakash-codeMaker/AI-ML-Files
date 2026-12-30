@@ -883,5 +883,138 @@ class FleursValidationBenchmarkTests(unittest.TestCase):
         self.assertFalse(result["test_accessed"])
         self.assertFalse(result["speaker_disjoint"])
 
+
+    def test_saaras_v4_is_an_explicit_external_four_language_comparator(self):
+        self.assertIn("saaras_v4", bench.MODEL_NAMES)
+        self.assertNotIn("saaras_v4", bench.DEFAULT_MODEL_NAMES)
+        self.assertEqual(bench.MODEL_SAARAS_ID, "saaras:v4")
+        self.assertEqual(bench.SAARAS_LANGUAGE_CODES, {
+            "assamese": "as-IN",
+            "bengali": "bn-IN",
+            "hindi": "hi-IN",
+            "odia": "od-IN",
+        })
+
+    def test_saaras_requires_explicit_external_api_opt_in(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with patch.dict("os.environ", {}, clear=True):
+                with self.assertRaisesRegex(ValueError, "external hosted API"):
+                    bench.run_benchmark(
+                        {}, {}, Path(tmp) / "out", ["saaras_v4"],
+                        sample_count=1, seed=1,
+                    )
+
+    def test_saaras_requires_api_key_after_explicit_opt_in(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with patch.dict("os.environ", {}, clear=True):
+                with self.assertRaisesRegex(ValueError, "SARVAM_API_KEY"):
+                    bench.run_benchmark(
+                        {}, {}, Path(tmp) / "out", ["saaras_v4"],
+                        sample_count=1, seed=1, allow_saaras_api=True,
+                    )
+
+    def test_saaras_loader_uses_local_subscription_key(self):
+        class FakeSarvamAI:
+            called = None
+
+            def __init__(self, **kwargs):
+                type(self).called = kwargs
+
+        with fake_imports({"sarvamai": SimpleNamespace(SarvamAI=FakeSarvamAI)}):
+            with patch.dict("os.environ", {
+                "SARVAM_API_KEY": "fake-sarvam-key",
+            }, clear=True):
+                client = bench._load_saaras()
+
+        self.assertIsInstance(client, FakeSarvamAI)
+        self.assertEqual(FakeSarvamAI.called, {
+            "api_subscription_key": "fake-sarvam-key",
+        })
+
+    def test_saaras_transcription_uses_verbatim_mode_and_odia_code(self):
+        calls = {}
+
+        class FakeSoundFile:
+            @staticmethod
+            def write(file, audio, samplerate, format, subtype):
+                if samplerate != 16000 or format != "WAV" or subtype != "PCM_16":
+                    raise AssertionError("unexpected Saaras WAV format")
+                file.write(b"fake-wav-payload")
+
+        class FakeSpeechToText:
+            def transcribe(self, **kwargs):
+                calls.update(kwargs)
+                calls["payload"] = kwargs["file"].read()
+                return SimpleNamespace(transcript="ଓଡ଼ିଆ ପରୀକ୍ଷା")
+
+        client = SimpleNamespace(speech_to_text=FakeSpeechToText())
+        with fake_imports({"soundfile": FakeSoundFile}):
+            hypothesis, elapsed = bench._transcribe_saaras(
+                client, np.zeros(16000, dtype=np.float32), "odia"
+            )
+
+        self.assertEqual(hypothesis, "ଓଡ଼ିଆ ପରୀକ୍ଷା")
+        self.assertGreaterEqual(elapsed, 0.0)
+        self.assertEqual(calls["model"], "saaras:v4")
+        self.assertEqual(calls["mode"], "verbatim")
+        self.assertEqual(calls["language_code"], "od-IN")
+        self.assertEqual(calls["payload"], b"fake-wav-payload")
+
+    def test_saaras_rest_rejects_audio_longer_than_30_seconds_before_request(self):
+        calls = []
+
+        class FakeSpeechToText:
+            def transcribe(self, **kwargs):
+                calls.append(kwargs)
+                return SimpleNamespace(transcript="should not run")
+
+        client = SimpleNamespace(speech_to_text=FakeSpeechToText())
+        with self.assertRaisesRegex(ValueError, "at most 30 seconds"):
+            bench._transcribe_saaras(
+                client, np.zeros(30 * 16000 + 1, dtype=np.float32), "hindi"
+            )
+        self.assertEqual(calls, [])
+
+    def test_saaras_batch_preflight_rejects_all_overlimit_clips_before_api(self):
+        class FakeTorch:
+            @staticmethod
+            def set_num_threads(_value):
+                return None
+
+            @staticmethod
+            def set_num_interop_threads(_value):
+                return None
+
+        samples = {
+            info["name"]: [{
+                "id": index,
+                "transcription": "sample transcript",
+                "audio": {"bytes": f"{info['name']}-{index}".encode()},
+            }]
+            for info in bench.LANGUAGES.values()
+        }
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.dict("os.environ", {"SARVAM_API_KEY": "test-key"}, clear=True),
+            fake_imports({"soundfile": SimpleNamespace(), "torch": FakeTorch}),
+            patch.object(bench, "source_audio_sha256", return_value="a" * 64),
+            patch.object(
+                bench, "audio_to_array",
+                return_value=np.zeros(31 * 16000, dtype=np.float32),
+            ),
+            patch.object(bench, "_load_saaras") as loader,
+        ):
+            with self.assertRaisesRegex(ValueError, "preflight found"):
+                bench.run_benchmark(
+                    samples,
+                    {language: 1 for language in samples},
+                    Path(tmp) / "out",
+                    ["pravega_beam", "saaras_v4"],
+                    sample_count=1,
+                    seed=1,
+                    allow_saaras_api=True,
+                )
+            loader.assert_not_called()
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
