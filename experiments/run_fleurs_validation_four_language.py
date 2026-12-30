@@ -44,6 +44,11 @@ MODEL_WHISPER_REVISION = "41f01f3fe87f28c78e2fbf8b568835947dd65ed9"
 MODEL_GEMINI_ID = "gemini-transcribe-1"
 MODEL_GEMINI_35_ID = "gemini-3.5-transcribe"
 MODEL_SAARAS_ID = "saaras:v4"
+MODEL_SRAVAANI15_ID = "ARTPARK-IISc/SraVaani-1.5"
+MODEL_SRAVAANI15_REVISION = "5b421b22c0476987a216619b3705981d294826ad"
+SRAVAANI15_LANGUAGE_CODES = {
+    "assamese": "as", "bengali": "bn", "hindi": "hi", "odia": "or",
+}
 MODEL_INDICCONFORMER_ID = "yashwork-byte/indic-conformer-600m-int8-onnx"
 MODEL_INDICCONFORMER_REVISION = "9c590ef62f537c30de47df62e525539938549f13"
 MODEL_INDICCONFORMER_120M_ID = "sulabhkatiyar/indicconformer-120m-onnx"
@@ -103,7 +108,7 @@ MODEL_NAMES = (
     "pravega_beam", "sravaani_int8", "omniasr_ctc_300m_v2",
     "whisper_large_v3_turbo", "vakya_hima_asr", "gemini_transcribe_1",
     "gemini_35_transcribe", "indicconformer_int8_ctc", "indicconformer_int8_rnnt",
-    "indicconformer_120m_ctc", "saaras_v4",
+    "indicconformer_120m_ctc", "saaras_v4", "sravaani_15_official",
 )
 DEFAULT_MODEL_NAMES = (
     "pravega_beam", "sravaani_int8", "omniasr_ctc_300m_v2",
@@ -458,6 +463,62 @@ def _transcribe_whisper(model_pack, audio, language: str):
     return str(text), time.perf_counter() - started
 
 
+def _load_sravaani15_official(offline: bool):
+    """Load the official MIT SraVaani 1.5 checkpoint, pinned to an immutable revision."""
+    token = os.environ.get("HF_TOKEN")
+    if not token:
+        raise RuntimeError(
+            "Set HF_TOKEN to an account that has accepted access to the gated official "
+            "SraVaani 1.5 model repository."
+        )
+    try:
+        from transformers import AutoModel
+    except ImportError as exc:
+        raise RuntimeError(
+            "Install the benchmark dependencies including transformers to load official SraVaani 1.5."
+        ) from exc
+    model = AutoModel.from_pretrained(
+        MODEL_SRAVAANI15_ID,
+        revision=MODEL_SRAVAANI15_REVISION,
+        trust_remote_code=True,
+        token=token,
+        local_files_only=offline,
+    )
+    return model.to("cpu").eval()
+
+
+def _transcribe_sravaani15_official(model, audio, language: str):
+    """Run official SraVaani 1.5 with target-script restriction on one FLEURS clip."""
+    if language not in SRAVAANI15_LANGUAGE_CODES:
+        raise ValueError(f"Official SraVaani 1.5 does not list support for {language}")
+    audio_array = np.ascontiguousarray(np.asarray(audio, dtype=np.float32))
+    if audio_array.ndim != 1 or audio_array.size == 0:
+        raise ValueError("Official SraVaani expects non-empty mono one-dimensional audio")
+    if not np.isfinite(audio_array).all():
+        raise ValueError("SraVaani audio contains non-finite samples")
+    import soundfile
+    with tempfile.TemporaryDirectory(prefix="sovereign-sravaani15-") as temp_dir:
+        audio_path = Path(temp_dir) / "clip.wav"
+        soundfile.write(
+            str(audio_path), audio_array, SAMPLE_RATE, format="WAV", subtype="PCM_16",
+        )
+        started = time.perf_counter()
+        hypotheses = model.transcribe(
+            [str(audio_path)],
+            languages=[SRAVAANI15_LANGUAGE_CODES[language]],
+            return_hypotheses=True,
+        )
+        elapsed = time.perf_counter() - started
+    if not hypotheses:
+        raise RuntimeError("Official SraVaani 1.5 returned no hypotheses")
+    first = hypotheses[0]
+    hypothesis = getattr(first, "text", first)
+    hypothesis = str(hypothesis or "").strip()
+    if not hypothesis:
+        raise RuntimeError("Official SraVaani 1.5 returned an empty transcript")
+    return hypothesis, elapsed
+
+
 def _load_saaras():
     """Create the explicitly opted-in Saaras v4 hosted API client."""
     api_key = os.environ.get("SARVAM_API_KEY")
@@ -723,7 +784,7 @@ def _transcribe_indicconformer_int8(model, audio, language: str, decoding: str):
 def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, *, sample_count, seed,
                   threads=4, offline=False, bootstrap_replicates=2000,
                   allow_gemma_derived_vakya=False, allow_gemini_api=False,
-                  allow_saaras_api=False):
+                  allow_saaras_api=False, allow_sravaani15_official=False):
     if not models or len(set(models)) != len(models) or set(models) - set(MODEL_NAMES):
         raise ValueError("models must be a unique non-empty subset of MODEL_NAMES")
     if ({"gemini_transcribe_1", "gemini_35_transcribe"} & set(models)) and not allow_gemini_api:
@@ -731,6 +792,14 @@ def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, 
             "Gemini transcription is an external hosted API, not an open/downloadable model. "
             "Review API billing and data-handling terms, then pass --allow-gemini-api explicitly."
         )
+    if "sravaani_15_official" in models and not allow_sravaani15_official:
+        raise ValueError(
+            "The official SraVaani 1.5 checkpoint is gated. Review/accept its access conditions "
+            "then pass --allow-sravaani-15-official-download explicitly."
+        )
+    if "sravaani_15_official" in models and not os.environ.get("HF_TOKEN"):
+        raise ValueError("Set HF_TOKEN for an account authorized to access official SraVaani 1.5.")
+
     if "saaras_v4" in models and not allow_saaras_api:
         raise ValueError(
             "Saaras V4 is an external hosted API. Review audio-transfer and billing terms, "
@@ -815,7 +884,7 @@ def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, 
     handle = prediction_path.open("w", encoding="utf-8")
     try:
         for name in models:
-            if name in {"omniasr_ctc_300m_v2", "whisper_large_v3_turbo", "vakya_hima_asr", "gemini_transcribe_1", "gemini_35_transcribe", "indicconformer_int8_ctc", "indicconformer_int8_rnnt", "indicconformer_120m_ctc", "saaras_v4"}:
+            if name in {"omniasr_ctc_300m_v2", "whisper_large_v3_turbo", "vakya_hima_asr", "gemini_transcribe_1", "gemini_35_transcribe", "indicconformer_int8_ctc", "indicconformer_int8_rnnt", "indicconformer_120m_ctc", "saaras_v4", "sravaani_15_official"}:
                 started = time.perf_counter()
                 if name == "omniasr_ctc_300m_v2":
                     model_pack = _load_omniasr(offline)
@@ -837,6 +906,8 @@ def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, 
                     )
                 elif name == "saaras_v4":
                     model_pack = _load_saaras()
+                elif name == "sravaani_15_official":
+                    model_pack = _load_sravaani15_official(offline)
                 model_load_seconds[name]["all_languages"] = time.perf_counter() - started
                 for language, items in samples.items():
                     if name == "whisper_large_v3_turbo" and language not in WHISPER_LANGUAGE_PROMPTS:
@@ -866,6 +937,10 @@ def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, 
                             )
                         elif name == "saaras_v4":
                             hypothesis, elapsed = _transcribe_saaras(
+                                model_pack, item["audio"], language,
+                            )
+                        elif name == "sravaani_15_official":
+                            hypothesis, elapsed = _transcribe_sravaani15_official(
                                 model_pack, item["audio"], language,
                             )
                         else:
@@ -956,6 +1031,7 @@ def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, 
             "gemini_transcribe_1": MODEL_GEMINI_ID + " (provider-managed API alias; no downloadable revision)",
             "gemini_35_transcribe": MODEL_GEMINI_35_ID + " (provider-managed API alias; no downloadable revision)",
             "saaras_v4": MODEL_SAARAS_ID + " (provider-managed API alias; no downloadable revision)",
+            "sravaani_15_official": f"{MODEL_SRAVAANI15_ID}@{MODEL_SRAVAANI15_REVISION}",
             "indicconformer_int8_ctc": MODEL_INDICCONFORMER_REVISION,
             "indicconformer_int8_rnnt": MODEL_INDICCONFORMER_REVISION,
             "indicconformer_120m_ctc": MODEL_INDICCONFORMER_120M_REVISION,
@@ -979,6 +1055,18 @@ def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, 
                 "api": "Google GenAI GenerateContent API (enterprise client)",
                 "audio_sent_to_google": "only when explicitly selected and --allow-gemini-api is passed",
             } if "gemini_transcribe_1" in models else None,
+            "sravaani_15_official": {
+                "selected": "sravaani_15_official" in models,
+                "model_id": MODEL_SRAVAANI15_ID,
+                "revision": MODEL_SRAVAANI15_REVISION,
+                "license": "MIT",
+                "gated_download": True,
+                "requires_hf_token": True,
+                "open_weights": True,
+                "audio_sent_to_external_api": False,
+                "model_size_mb_approx": 940,
+                "device": "CPU",
+            } if "sravaani_15_official" in models else None,
             "saaras_v4": {
                 "selected": "saaras_v4" in models,
                 "model_id": MODEL_SAARAS_ID,
@@ -1003,6 +1091,12 @@ def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, 
             } if "gemini_35_transcribe" in models else None,
         },
         "model_language_coverage": {
+            "sravaani_15_official": {
+                "supported_languages": sorted(SRAVAANI15_LANGUAGE_CODES),
+                "language_codes": SRAVAANI15_LANGUAGE_CODES,
+                "decoder": "official FastConformer hybrid TDT path",
+                "script_restriction": "one known language per clip",
+            } if "sravaani_15_official" in models else None,
             "saaras_v4": {
                 "supported_languages": sorted(SAARAS_LANGUAGE_CODES),
                 "language_codes": SAARAS_LANGUAGE_CODES,
@@ -1084,6 +1178,10 @@ def main() -> int:
         help="Explicitly authorizes external Google GenAI requests for public FLEURS clips; may incur charges and requires GOOGLE_API_KEY or GOOGLE_CLOUD_PROJECT plus ADC.",
     )
     parser.add_argument(
+        "--allow-sravaani-15-official-download", action="store_true",
+        help="Explicitly authorize downloading the gated official MIT SraVaani 1.5 checkpoint; requires HF_TOKEN and access approval on Hugging Face.",
+    )
+    parser.add_argument(
         "--allow-saaras-api", action="store_true",
         help="Explicitly authorizes external Saaras V4 requests for public FLEURS clips; sends audio to Sarvam, may incur charges, and requires SARVAM_API_KEY.",
     )
@@ -1102,6 +1200,7 @@ def main() -> int:
         allow_gemma_derived_vakya=args.allow_gemma_derived_vakya,
         allow_gemini_api=args.allow_gemini_api,
         allow_saaras_api=args.allow_saaras_api,
+        allow_sravaani15_official=args.allow_sravaani15_official_download,
     )
     result["dataset"]["publisher_rows_seen"] = publisher_rows_seen
     (args.out_dir / "summary.json").write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
