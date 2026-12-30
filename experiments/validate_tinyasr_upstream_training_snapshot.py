@@ -92,6 +92,68 @@ def matched_context(source: str, terms: tuple[str, ...], radius: int = 1) -> lis
     return [f"{index + 1}: {lines[index].rstrip()}" for index in sorted(selected)]
 
 
+
+def validate_micro_recipe_overlay(
+    config: dict[str, Any],
+    c6_recipe: dict[str, Any],
+    overlay_path: Path,
+) -> dict[str, Any]:
+    """Ensure Micro changes only intended encoder fields atop the pinned C6 recipe."""
+    micro = json.loads(overlay_path.read_text(encoding="utf-8"))
+    if micro.get("recipe") != c6_recipe.get("recipe") or micro.get("recipe") != "zapformer_v10":
+        raise ValueError("Micro overlay must use the exact pinned C6 Zapformer v10 recipe entrypoint")
+    if micro.get("env") != c6_recipe.get("env"):
+        raise ValueError("Micro overlay must preserve the pinned C6 environment defaults")
+    if micro.get("tokenizer_size") != c6_recipe.get("tokenizer_size"):
+        raise ValueError("Micro overlay must preserve the pinned C6 tokenizer size")
+    base_args = c6_recipe.get("args") or {}
+    micro_args = micro.get("args") or {}
+    if set(base_args) != set(micro_args):
+        raise ValueError("Micro overlay must preserve the exact set of upstream C6 recipe argument keys")
+
+    student = config["student"]
+    stages = student["encoder_stages"]
+    tdt = student["tdt"]
+    expected_changed = {
+        "num-encoder-layers": ",".join(str(x) for x in stages["blocks"]),
+        "encoder-dim": ",".join(str(x) for x in stages["encoder_dims"]),
+        "encoder-unmasked-dim": ",".join(str(x) for x in stages["unmasked_dims"]),
+        "feedforward-dim": ",".join(str(x) for x in stages["feedforward_dims"]),
+        "zap-feedforward-multiple": "4,4,4,4",
+    }
+    changed = sorted(key for key in base_args if base_args[key] != micro_args[key])
+    if changed != sorted(expected_changed):
+        raise ValueError(
+            "Micro overlay may change only the five intended encoder fields; "
+            f"observed changes: {changed}"
+        )
+    for key, value in expected_changed.items():
+        if micro_args.get(key) != value:
+            raise ValueError(f"Micro overlay {key} does not match the SOVEREIGN student config")
+    tdt_mappings = {
+        "tdt-durations": ",".join(str(x) for x in tdt["durations"]),
+        "chunk-size": ",".join(str(x) for x in tdt["chunk_sizes"]),
+        "left-context-frames": ",".join(str(x) for x in tdt["left_contexts"]),
+    }
+    for key, value in tdt_mappings.items():
+        if micro_args.get(key) != value or base_args.get(key) != value:
+            raise ValueError(f"Micro overlay {key} must preserve the C6 TDT setting and match student config")
+    if micro.get("tokenizer_size") != student["tokenization"]["tokens_per_language"]:
+        raise ValueError("Micro overlay tokenizer size must equal tokens_per_language")
+
+    return {
+        "status": "micro_overlay_matches_pinned_c6_template",
+        "overlay_recipe": micro["recipe"],
+        "changed_encoder_args": changed,
+        "unchanged_c6_args_preserved": len(base_args) - len(changed),
+        "tdt_args_preserved": sorted(tdt_mappings),
+        "environment_preserved": True,
+        "tokenizer_size": micro["tokenizer_size"],
+        "init_checkpoint_required": False,
+        "training_start_step": 0,
+    }
+
+
 def inspect(config_path: Path, output: Path | None = None) -> dict[str, Any]:
     config = json.loads(config_path.read_text(encoding="utf-8"))
     upstream = config["upstream"]
@@ -123,6 +185,9 @@ def inspect(config_path: Path, output: Path | None = None) -> dict[str, Any]:
         readme = (snapshot_dir / "train/README.md").read_text(encoding="utf-8")
         recipe_path = snapshot_dir / expected_source
         recipe = json.loads(recipe_path.read_text(encoding="utf-8"))
+        overlay_rel = str(config["upstream"]["training_recipe_overlay"])
+        overlay_path = ROOT / overlay_rel
+        overlay_summary = validate_micro_recipe_overlay(config, recipe, overlay_path)
         run_text = (snapshot_dir / "train/run.py").read_text(encoding="utf-8")
         prepare_text = (snapshot_dir / "train/prepare_cuts.py").read_text(encoding="utf-8")
         tokenizer_text = (snapshot_dir / "train/train_tokenizer.py").read_text(encoding="utf-8")
@@ -160,6 +225,7 @@ def inspect(config_path: Path, output: Path | None = None) -> dict[str, Any]:
             "recipe_path": expected_source,
             "recipe_top_level_keys": sorted(recipe.keys()),
             "recipe_entrypoint": recipe.get("recipe"),
+            "micro_recipe_overlay_validation": overlay_summary,
             "recipe_structure": json_structure(recipe),
             "c6_recipe_args": recipe.get("args", {}),
             "c6_recipe_env": recipe.get("env", {}),
