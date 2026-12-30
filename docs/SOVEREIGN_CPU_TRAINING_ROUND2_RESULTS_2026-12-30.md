@@ -67,3 +67,17 @@ The purpose is to test whether limited acoustic representation adaptation improv
 - No adapter is eligible for release promotion without independent, broader, speaker-disjoint evaluation and a reproducible inference integration.
 
 These are engineering and development results, not evidence of broad multilingual or conversational superiority.
+
+## 6. Expanded final-encoder-block + CTC-head CPU adaptation — 500-update round launched
+
+Workflow: https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52810877255
+
+- Triggered 30 December 2026 on the isolated `sovereign-600m-last-block-cpu-2026-12-30` branch.
+- Requests the maximum allowed 500 optimizer updates (the training script enforces a hard upper limit of 500).
+- Reloads the same checksum-pinned 600M base checkpoint; this is a fresh 500-update adaptation, **not** a continuation from the prior 100-update adapter.
+- Reuses the same 896 TRAIN / 448 DEV FLEURS14 sample (64 / 32 per language), same seed, same historical validation/TEST exposure exclusion ledger, and same per-component learning rates (CTC head 1e-5; final encoder block 5e-7).
+- All other encoder blocks and the RNNT path remain frozen. The output is an experimental adapter, not a standalone replacement model.
+- The run was observed as `queued` after creation. No score or completion claim is made here until the Actions run finishes.
+- Publisher TEST remains forbidden and no raw audio/transcripts are uploaded.
+
+This experiment tests whether a larger bounded update budget can improve the all-language CTC adaptation beyond the 100-step result. Promotion still requires per-language non-regression and independent natural-speech confirmation; a lower aggregate WER alone is not sufficient.
