@@ -1,4 +1,5 @@
 name: SOVEREIGN FLEURS TinyASR Micro-v0 data preparation
+# One-time launch after workflow scope validation.
 
 on:
   push:
