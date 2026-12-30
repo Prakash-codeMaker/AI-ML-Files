@@ -19,6 +19,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from experiments import run_fleurs_validation_four_language as fleurs
+from experiments import tinyasr_runtime
 from sovereign_fast.transcribe import PRAVEGA_REV, load_pravega, transcribe_one
 
 DATASET_ID = "ai4bharat/IndicContextEval"
@@ -400,7 +401,7 @@ def _record_repeatability(
 def run_benchmark(samples_by_language: dict[str, list[dict[str, Any]]], output_dir: Path,
                   models: list[str], *, threads: int, bootstrap_replicates: int,
                   seed: int, offline: bool) -> dict[str, Any]:
-    allowed = {"pravega_beam", "indicconformer_int8_ctc", "indicconformer_int8_rnnt", "sravaani15_gguf_q8"}
+    allowed = {"pravega_beam", "indicconformer_int8_ctc", "indicconformer_int8_rnnt", "sravaani15_gguf_q8", "tinyasr_int4"}
     if not models or set(models) - allowed or len(set(models)) != len(models):
         raise ValueError(f"models must be a unique non-empty subset of {sorted(allowed)}")
     if output_dir.exists() and any(output_dir.iterdir()):
@@ -454,6 +455,61 @@ def run_benchmark(samples_by_language: dict[str, list[dict[str, Any]]], output_d
                             handle.write(json.dumps({key: value for key, value in row.items() if not key.startswith("_")}) + "\n")
                     finally:
                         del model
+                continue
+
+
+            if name == "tinyasr_int4":
+                runners = {}
+                try:
+                    for language in TARGET_LANGUAGES:
+                        pack_info = tinyasr_runtime.tinyasr_pack_for_language(language)
+                        pack_filename = pack_info["pack"]
+                        if pack_filename not in runners:
+                            load_started = time.perf_counter()
+                            runners[pack_filename] = tinyasr_runtime.load_tinyasr_pack(
+                                pack_filename,
+                                threads=threads,
+                                beam=4,
+                                offline=offline,
+                            )
+                            model_load_seconds.setdefault(name, {})[pack_filename] = (
+                                time.perf_counter() - load_started
+                            )
+                        runner = runners[pack_filename]
+                        for sample_index, sample in enumerate(samples_by_language[language]):
+                            hypothesis, elapsed = runner.transcribe(
+                                sample["audio"], pack_info["language_code"]
+                            )
+                            if sample_index < repeatability_samples_per_language:
+                                repeated, _ = runner.transcribe(
+                                    sample["audio"], pack_info["language_code"]
+                                )
+                                _record_repeatability(
+                                    repeatability, name, language, hypothesis, repeated
+                                )
+                            counts = _score_prediction(sample, hypothesis)
+                            row = {
+                                **counts,
+                                "language": language,
+                                "segment_id": sample["segment_id"],
+                                "audio_sha256": sample["audio_sha256"],
+                                "code_mixing": sample["code_mixing"],
+                                "speech_style": sample["speech_style"],
+                                "domain": sample["domain"],
+                                "latency_seconds": elapsed,
+                                "audio_seconds": sample["audio_seconds"],
+                                "_speaker_id": sample["speaker_id"],
+                            }
+                            scored[name].append(row)
+                            handle.write(
+                                json.dumps({
+                                    key: value for key, value in row.items()
+                                    if not key.startswith("_")
+                                }) + "\\n"
+                            )
+                finally:
+                    for runner in runners.values():
+                        runner.close()
                 continue
 
             start = time.perf_counter()
@@ -549,7 +605,7 @@ def run_benchmark(samples_by_language: dict[str, list[dict[str, Any]]], output_d
         "model_revisions": {
             "pravega_beam": PRAVEGA_REV,
             "indicconformer": fleurs.MODEL_INDICCONFORMER_REVISION,
-            "sravaani15_gguf_q8": fleurs.MODEL_SRAVAANI15_GGUF_REVISION,
+            "sravaani15_gguf_q8": fleurs.MODEL_SRAVAANI15_GGUF_REVISION,\n            "tinyasr_int4": f"{tinyasr_runtime.TINYASR_REPO}@{tinyasr_runtime.TINYASR_REVISION}; runtime {tinyasr_runtime.TINYASR_LIBRARY_REVISION}",
         },
         "metrics": metrics,
         "paired_speaker_cluster_bootstrap": bootstrap,
@@ -564,10 +620,10 @@ def run_benchmark(samples_by_language: dict[str, list[dict[str, Any]]], output_d
             "Only a deterministic speaker-balanced subset with at most one clip per available code_mixing x speech_style stratum per speaker is evaluated.",
             "The dataset is evaluation-only; no tuning or training is performed on its rows.",
             "This context benchmark is kept separate from FLEURS and eQOURSE results.",
-            "SraVaani Q8_0 uses automatic language detection; Pravega and IndicConformer receive known-language routing.",
+            "SraVaani Q8_0 uses automatic language detection; Pravega, IndicConformer and TinyASR receive known-language routing.",\n            "TinyASR is evaluated as a separate research-only backend; its model-weight license declarations conflict and require publisher clarification.",
             "Only the native no-tags and surface no-brackets references are scored; the entity-tag reference is retained by dataset but not scored in this pilot.",
         ],
-        "artifact_policy": "No speaker IDs, demographics, raw audio, reference text or model hypotheses are written to artifacts.",
+        "licensing": {"tinyasr_weights": tinyasr_runtime.TINYASR_MODEL_LICENSE_STATUS, "tinyasr_runtime": tinyasr_runtime.TINYASR_RUNTIME_LICENSE},\n        "artifact_policy": "No speaker IDs, demographics, raw audio, reference text or model hypotheses are written to artifacts.",
     }
     (output_dir / "summary.json").write_text(
         json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
