@@ -2048,7 +2048,7 @@
         "https://github.com/dkaraush/tinyasr",
         "https://github.com/dkaraush/tinyasr/commit/ded454fb883c967cbb970a866170ada4b7f85fc9"
       ],
-      "next_action": "Keep TinyASR as a non-default research challenger. The new speaker-balanced Common Voice 19 test shows a 6.88 pp macro WER gain (speaker-cluster bootstrap 95% CI 4.08–10.20 pp) and 4.13x lower CPU latency over 193 paired read-speech clips across 120 speakers. Language-level intervals include zero for Assamese and Hindi; the corpus is an unofficial mirror, and overlap with model training data is unknown. This is promising read-speech evidence, not a conversational/noisy-field acceptance test. Next prioritize genuinely natural extempore/conversational and noisy audio with verified rights and speaker metadata; investigate Odia; continue to hold TinyASR research-only until the model-weight licence conflict is resolved. No training/fine-tuning has been done.",
+      "next_action": "Review the in-progress expanded Common Voice speaker sample (up to 100 speakers per language, max two clips per speaker) and compare its speaker-cluster interval with the completed 30-speaker pilot. Then prioritize a properly licensed natural conversational/noisy-field corpus with speaker metadata, continue investigating Odia, and resolve the model-weight licence conflict before production adoption.",
       "evaluation": {
         "status": "400_clip_matched_cpu_replication_completed",
         "date": "2026-12-30",
@@ -2669,6 +2669,25 @@
             "Converted FLEURS rows do not expose reliable speaker IDs.",
             "Latest run's latency ratio is 3.63x; earlier 400-clip run timing differs, so timings are run-specific."
           ]
+        },
+        "common_voice_19_expanded_speaker_test": {
+          "status": "in_progress",
+          "run_id": 52714301871,
+          "run_url": "https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52714301871",
+          "dataset": "fsicoli/common_voice_19_0",
+          "dataset_revision": "590c8abec6cf7c8d06e650f1438e60332a796e11",
+          "split": "test",
+          "dataset_license": "CC0-1.0",
+          "provenance": "Unofficial Hugging Face mirror of Mozilla Common Voice 19.0.",
+          "speaker_target_cap_per_language": 100,
+          "speaker_selection": "All available speakers if fewer than 100; at most two clips per speaker.",
+          "seed": 20261230,
+          "bootstrap_replicates": 2000,
+          "device": "CPU",
+          "threads": 4,
+          "baseline": "Pravega full-context beam",
+          "candidate": "TinyASR INT4 full-context second pass, beam 4",
+          "note": "Separate expanded follow-up to the completed 30-speaker pilot; do not pool the two samples. No metrics are available until this run finishes."
         }
       }
     }
