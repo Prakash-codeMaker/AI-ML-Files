@@ -144,8 +144,10 @@ class IndicVoicesArchivePrepTests(unittest.TestCase):
             {"audio", "text", "duration", "lang", "samples",
              "speaker_id", "scenario", "task_name", "id"},
         )
-        audio_path = Path(row["audio"])
-        self.assertTrue(audio_path.is_absolute())
+        relative_audio = Path(row["audio"])
+        self.assertFalse(relative_audio.is_absolute())
+        self.assertNotIn("..", relative_audio.parts)
+        audio_path = output / relative_audio
         self.assertTrue(audio_path.is_file())
         self.assertEqual(row["lang"], "as")
         self.assertGreater(row["samples"], 0)
@@ -167,6 +169,7 @@ class IndicVoicesArchivePrepTests(unittest.TestCase):
         self.assertNotIn("speaker_id", gold)
         self.assertNotIn("RAW-SPEAKER", gold_manifest.read_text(encoding="utf-8"))
         self.assertTrue((output / gold["audio_path"]).is_file())
+        self.assertEqual(relative_audio.as_posix(), gold["audio_path"])
         audit = validate_sample(output, expected_languages=("assamese",))
         self.assertEqual(audit["status"], "indicvoices_sample_valid")
         self.assertEqual(audit["totals"]["rows"], 2)
