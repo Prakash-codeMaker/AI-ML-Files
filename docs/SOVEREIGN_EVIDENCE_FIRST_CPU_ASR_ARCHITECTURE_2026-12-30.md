@@ -80,6 +80,18 @@ The target for each TRAIN utterance is the candidate (or tied candidates) with t
 
 This is a selection problem, not majority voting. Raw confidence from different models is not compared directly; it is standardized within each model/language using TRAIN only.
 
+### Stage 2.5 — spend annotation effort where the system is uncertain
+
+Once the initial TRAIN/DEV split is frozen, run candidate engines over additional approved TRAIN-only speech. Build a private review queue from:
+- high disagreement between recognisers;
+- low or poorly calibrated confidence;
+- mismatch between predicted language and native-script evidence;
+- under-covered language/domain/speaker groups;
+- rare code-switch, named-entity, accent, channel and phonological conditions.
+
+Select review clips with explicit language/domain quotas and speaker diversity. Have a human create or correct the gold transcript. Teacher agreement is a prioritisation signal, never a replacement for ground truth. Never put publisher TEST or the locked final set into this queue. This active-acquisition stage is a planned extension; it is not yet implemented by the current router.
+
+
 ### Stage 3 — measure on speaker-disjoint DEV
 
 The tool reports three distinct results:
@@ -136,6 +148,25 @@ The prototype:
 - writes an aggregate-only report and a small CPU policy; no per-row text, clip IDs or speaker HMACs are exported.
 
 This tool is a research prototype. Its built-in Unicode WER normalizer is not a replacement for the official SOVEREIGN benchmark scorer. External comparisons must use identical audio, transcript normalization, language coverage, segmentation and reference policy.
+
+### Private input schema and CPU command
+
+The input is one JSON object per clip. Keep this entire file on protected local storage because it contains human references and per-model hypotheses. Use an opaque clip ID and the existing 64-character speaker HMAC from the local data auditor.
+
+Required row fields: `clip_id`, `language`, `split` (`train` or `dev`), `speaker_hmac`, `reference_gold`, `reference_source` (must be `gold`), and at least two hypotheses. Each hypothesis has `system_id`, `model_revision` (a 40/64-character SHA or exact pinned release identifier), and `text`. Optional fields include model `confidence`, `latency_ms`, clip `duration_seconds`, `snr_db`, and controlled `domain` (`read`, `extempore`, `conversation`, `code_mixed`, `telephony`, `noisy`, `broadcast_news` or `unknown`).
+
+Run locally after producing the same-audio candidate hypotheses:
+
+```bash
+python experiments/evidence_first_router.py \
+  --input /secure/data/evidence_hypotheses.jsonl \
+  --policy-out /secure/output/evidence_router_policy.json \
+  --summary-out /secure/output/evidence_router_report.json \
+  --bootstrap-reps 2000
+```
+
+Do not commit or upload the input JSONL, candidate hypotheses, reference transcripts, clip IDs or speaker HMACs. Only the policy file and aggregate-only report are candidates for review. The existing CLI prints the aggregate report only.
+
 
 ## Data, privacy and benchmark contract
 
