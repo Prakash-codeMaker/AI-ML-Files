@@ -43,6 +43,8 @@ class Segment:
     start: float
     duration: float
     text: str
+    source_text: str
+    eou_marker_added: bool
     speaker_hmac: str
     scenario: str
     task_name: str
@@ -69,6 +71,16 @@ def _speaker_digest(language: str, speaker_id: Any, secret: str) -> str:
 def _safe_category(value: Any) -> str:
     value = str(value or "").strip()
     return value[:120] if value else "<missing>"
+
+
+def format_v5_training_target(value: Any) -> tuple[str, str, bool]:
+    """Keep the normalized source text and append v5's EOU marker exactly once."""
+    source_text = " ".join(str(value or "").replace("\\r", " ").replace("\\n", " ").split())
+    if not source_text:
+        raise ValueError("normalized transcript is empty")
+    marker_added = not source_text.endswith('"')
+    target_text = source_text if not marker_added else source_text + '"'
+    return source_text, target_text, marker_added
 
 
 def _find_train_sidecars(root: Path, language: str) -> Iterator[Path]:
@@ -186,8 +198,11 @@ def scan_and_select(
             if duration < min_duration or duration > max_duration:
                 stats["duration_filtered"] += 1
                 continue
-            text = str(normalized_segment.get("text") or "").strip()
-            if not text:
+            try:
+                source_text, text, eou_marker_added = format_v5_training_target(
+                    normalized_segment.get("text")
+                )
+            except ValueError:
                 stats["empty_transcript"] += 1
                 continue
 
@@ -207,6 +222,8 @@ def scan_and_select(
                 start=start,
                 duration=duration,
                 text=text,
+                source_text=source_text,
+                eou_marker_added=eou_marker_added,
                 speaker_hmac=speaker_hmac,
                 scenario=scenario,
                 task_name=task_name,
@@ -380,6 +397,8 @@ def prepare_archive_sample(
                         "scenario": segment.scenario,
                         "task_name": segment.task_name,
                         "text": segment.text,
+                        "source_text": segment.source_text,
+                        "eou_marker_added": segment.eou_marker_added,
                         "cut_id": segment.cut_id,
                     }
                     with (staging / f"gold_train_{language}.jsonl").open(
@@ -406,6 +425,7 @@ def prepare_archive_sample(
                 "channels": 1,
                 "encoding": "PCM_S16LE_WAV",
                 "speaker_identifiers": "HMAC only",
+                "target_text_convention": "append v5 EOU double-quote marker exactly once (shared token ID 12); retain source_text separately",
             },
             "privacy": {
                 "raw_speaker_ids_written": False,
