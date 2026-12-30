@@ -4,7 +4,9 @@ on:
   pull_request:
     paths:
       - "experiments/evidence_first_router.py"
+      - "experiments/generate_evidence_hypotheses.py"
       - "tests/test_evidence_first_router.py"
+      - "tests/test_generate_evidence_hypotheses.py"
       - ".github/workflows/sovereign-evidence-first-router.yml"
   push:
     branches:
@@ -27,7 +29,9 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Compile CPU router
-        run: python -m py_compile experiments/evidence_first_router.py tests/test_evidence_first_router.py
-      - name: Run deterministic synthetic tests
+      - name: Compile CPU evidence tools
+        run: python -m py_compile experiments/evidence_first_router.py experiments/generate_evidence_hypotheses.py tests/test_evidence_first_router.py tests/test_generate_evidence_hypotheses.py
+      - name: Run deterministic router tests
         run: python -m unittest discover -s tests -p "test_evidence_first_router.py" -v
+      - name: Run local hypothesis-generator fixture tests
+        run: python -m unittest discover -s tests -p "test_generate_evidence_hypotheses.py" -v
