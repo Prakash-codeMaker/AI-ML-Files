@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 
 EXPECTED_LANGUAGES = ["as", "bn", "hi", "or"]
+ROOT = Path(__file__).resolve().parents[1]
 
 
 
@@ -28,6 +29,69 @@ def validate_data_split_contract(data: dict) -> dict:
         "training_split": "train",
         "development_splits": {key: value["development"] for key, value in expected.items()},
         "forbidden_training_splits": sorted(required_forbidden),
+    }
+
+
+
+def validate_upstream_recipe(config: dict, student: dict, values: dict) -> dict:
+    upstream = config.get("upstream") or {}
+    overlay_path = upstream.get("training_recipe_overlay")
+    if overlay_path != "experiments/configs/sovereign_tinyasr_micro_v0_recipe.json":
+        raise ValueError("training_recipe_overlay must point to the tracked Micro-v0 upstream recipe file")
+    recipe_path = ROOT / overlay_path
+    recipe = json.loads(recipe_path.read_text(encoding="utf-8"))
+    if recipe.get("recipe") != "zapformer_v10":
+        raise ValueError("upstream Micro recipe must select zapformer_v10")
+    args = recipe.get("args") or {}
+    expected = {
+        "num-encoder-layers": ",".join(str(x) for x in values["blocks"]),
+        "encoder-dim": ",".join(str(x) for x in values["encoder_dims"]),
+        "encoder-unmasked-dim": ",".join(str(x) for x in values["unmasked_dims"]),
+        "feedforward-dim": ",".join(str(x) for x in values["feedforward_dims"]),
+        "num-heads": ",".join(str(x) for x in values["attention_heads"]),
+        "downsampling-factor": ",".join(str(x) for x in values["downsampling_factors"]),
+        "tdt-durations": ",".join(str(x) for x in student["tdt"]["durations"]),
+        "chunk-size": ",".join(str(x) for x in student["tdt"]["chunk_sizes"]),
+        "left-context-frames": ",".join(str(x) for x in student["tdt"]["left_contexts"]),
+        "causal": 1,
+        "use-zapformer": 1,
+        "use-transducer": 1,
+        "use-ctc": 0,
+        "use-attention-decoder": 0,
+        "lang-dec": 1,
+        "tokenizer_size": student["tokenization"]["tokens_per_language"],
+    }
+    mismatches = {
+        key: {"expected": value, "actual": args.get(key)}
+        for key, value in expected.items()
+        if args.get(key) != value
+    }
+    if mismatches:
+        raise ValueError(f"upstream recipe does not match Micro-v0 architecture contract: {mismatches}")
+    if recipe.get("tokenizer_size") != student["tokenization"]["tokens_per_language"]:
+        raise ValueError("recipe tokenizer_size does not match the four language tokenizer blocks")
+    if recipe.get("env") != {"V5_MAX_CUTS": "320", "V5_MIXED_SPLIT": "1"}:
+        raise ValueError("preserve the pinned C6 recipe environment defaults in the Micro overlay")
+
+    entrypoint = upstream.get("training_entrypoint") or {}
+    if (
+        entrypoint.get("path") != "train/run.py"
+        or entrypoint.get("recipe_entrypoint") != "zapformer_v10"
+        or entrypoint.get("training_from_scratch") is not True
+        or entrypoint.get("init_checkpoint_required") is not False
+        or entrypoint.get("start_step") != 0
+        or entrypoint.get("requires_cuda") is not True
+    ):
+        raise ValueError("Micro-v0 must use direct upstream run.py from scratch at start_step=0 on CUDA")
+
+    return {
+        "overlay_path": overlay_path,
+        "recipe_entrypoint": recipe["recipe"],
+        "start_step": entrypoint["start_step"],
+        "init_checkpoint_required": entrypoint["init_checkpoint_required"],
+        "args_validated": sorted(expected.keys()),
+        "tokenizer_size": recipe["tokenizer_size"],
+        "environment": recipe["env"],
     }
 
 
@@ -82,6 +146,7 @@ def validate(path: Path) -> dict:
         raise ValueError("language token ID blocks must not collide")
     if student["initialization"]["never_load_hindi_zipformer_weights_into_zapformer"] is not True:
         raise ValueError("Hindi Zipformer-to-Zapformer weight copying must remain forbidden")
+    upstream_recipe = validate_upstream_recipe(config, student, values)
 
     distill = config.get("distillation") or {}
     if distill.get("agreement", {}).get("target_transcript_source") != "tinyasr":
@@ -107,6 +172,7 @@ def validate(path: Path) -> dict:
         "objective": student["objective"],
         "languages": student["language_codes"],
         "data_split_contract": data_split_contract,
+        "upstream_training_recipe": upstream_recipe,
         "candidate_encoder": params,
         "parameter_count": None,
         "estimated_int4_size_mib": None,
