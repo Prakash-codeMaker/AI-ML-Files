@@ -2044,7 +2044,37 @@
         "https://www.sarvam.ai/blogs/introducing-saaras-v4",
         "https://docs.sarvam.ai/api/api-guides-tutorials/models/saaras"
       ],
-      "next_action": "Add saaras:v4 to the same-audio four-language runner using VERBATIM mode first, record the output mode and API version, and disclose per-language endpoint readiness and cost. Run only after account/API authorization."
+      "next_action": "Run the opt-in 120-clip same-audio FLEURS benchmark only after explicit approval for sending public corpus audio to Sarvam and billing; then validate separately on speaker-grouped natural speech.",
+      "implemented_adapter": {
+        "runner": "experiments/run_fleurs_validation_four_language.py",
+        "status": "implemented; synthetic tests and CI validation in progress; no external API request made",
+        "model_id": "saaras:v4",
+        "sdk": "sarvamai==0.1.52",
+        "endpoint": "POST /speech-to-text (REST)",
+        "mode": "verbatim",
+        "language_codes": {
+          "Assamese": "as-IN",
+          "Bengali": "bn-IN",
+          "Hindi": "hi-IN",
+          "Odia": "od-IN"
+        },
+        "max_duration_seconds_per_clip": 30,
+        "audio_format": "WAV PCM16 mono 16 kHz",
+        "explicit_opt_in_flag": "--allow-saaras-api",
+        "required_environment_variable": "SARVAM_API_KEY",
+        "sends_audio_to_provider": true,
+        "default_model_list": false,
+        "workflow": ".github/workflows/sovereign-fleurs-validation-benchmark.yml",
+        "workflow_dispatch_input": "run_saaras_v4_api",
+        "pricing": {
+          "pay_as_you_go_inr_per_audio_minute": 0.49,
+          "pilot_audio_minutes": 23.925,
+          "estimated_total_inr": 11.72325,
+          "checked_on": "2026-12-30",
+          "source": "https://www.sarvam.ai/api-pricing",
+          "caveat": "Estimate before tax; actual billing depends on account plan and measured usage."
+        }
+      }
     },
     {
       "id": "qwen2-audio-7b",
