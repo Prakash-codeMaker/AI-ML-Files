@@ -15,6 +15,10 @@ from prepare_indicvoices_archive_sample import (
     prepare_archive_sample,
     scan_and_select,
 )
+from validate_indicvoices_archive_sample import (
+    SampleValidationError,
+    validate_sample,
+)
 
 
 SECRET = "0123456789abcdef0123456789abcdef"
@@ -146,6 +150,9 @@ class IndicVoicesArchivePrepTests(unittest.TestCase):
         self.assertNotIn("speaker_id", gold)
         self.assertNotIn("RAW-SPEAKER", gold_manifest.read_text(encoding="utf-8"))
         self.assertTrue((output / gold["audio_path"]).is_file())
+        audit = validate_sample(output, expected_languages=("assamese",))
+        self.assertEqual(audit["status"], "indicvoices_sample_valid")
+        self.assertEqual(audit["totals"]["rows"], 2)
         with wave.open(str(audio_path), "rb") as audio:
             self.assertEqual(audio.getframerate(), 16000)
             self.assertEqual(audio.getnchannels(), 1)
@@ -176,6 +183,39 @@ class IndicVoicesArchivePrepTests(unittest.TestCase):
                 ffmpeg=str(fake_ffmpeg),
                 require_all_archive_versions=True,
             )
+
+    def test_sample_validator_rejects_dev_split_tampering(self):
+        fake_bin = self.base / "bin-tamper"
+        fake_bin.mkdir()
+        fake_ffmpeg = fake_bin / "fake-ffmpeg"
+        fake_ffmpeg.write_text(
+            "#!/usr/bin/env python3\n"
+            "import sys, wave\n"
+            "args=sys.argv[1:]\n"
+            "duration=float(args[args.index('-t')+1])\n"
+            "out=args[-1]\n"
+            "frames=int(duration*16000)\n"
+            "with wave.open(out,'wb') as w:\n"
+            " w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000)\n"
+            " w.writeframes(bytes(frames*2))\n",
+            encoding="utf-8",
+        )
+        fake_ffmpeg.chmod(0o755)
+        output = self.base / "tamper-output"
+        prepare_archive_sample(
+            self.source, output, secret=SECRET, languages=["assamese"],
+            speakers_per_language=2, clips_per_speaker=1,
+            min_duration=1.0, max_duration=30.0, ffmpeg=str(fake_ffmpeg),
+        )
+        gold_path = output / "gold_train_assamese.jsonl"
+        rows = [json.loads(line) for line in gold_path.read_text(encoding="utf-8").splitlines()]
+        rows[0]["split"] = "valid"
+        gold_path.write_text(
+            "\n".join(json.dumps(row, ensure_ascii=False) for row in rows) + "\n",
+            encoding="utf-8",
+        )
+        with self.assertRaises(SampleValidationError):
+            validate_sample(output, expected_languages=("assamese",))
 
     def test_missing_or_malformed_sidecars_fail_closed(self):
         folder = self.source / "Hindi" / "v1" / "train"
