@@ -1,0 +1,47 @@
+name: SOVEREIGN evidence-first diagnostics tests
+
+on:
+  pull_request:
+    paths:
+      - "experiments/evidence_first_router.py"
+      - "experiments/evidence_first_diagnostics.py"
+      - "tests/test_evidence_first_router.py"
+      - "tests/test_evidence_first_diagnostics.py"
+      - ".github/workflows/sovereign-evidence-first-diagnostics.yml"
+  push:
+    branches:
+      - sovereign-evidence-first-diagnostics-2026-12-30
+    paths:
+      - "experiments/evidence_first_router.py"
+      - "experiments/evidence_first_diagnostics.py"
+      - "tests/test_evidence_first_router.py"
+      - "tests/test_evidence_first_diagnostics.py"
+      - ".github/workflows/sovereign-evidence-first-diagnostics.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  deterministic-cpu-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Compile router and diagnostics
+        run: |
+          python -m py_compile \
+            experiments/evidence_first_router.py \
+            experiments/evidence_first_diagnostics.py \
+            tests/test_evidence_first_router.py \
+            tests/test_evidence_first_diagnostics.py
+      - name: Run evidence-router synthetic tests
+        run: python -m unittest discover -s tests -p "test_evidence_first_router.py" -v
+      - name: Run aggregate-diagnostics synthetic tests
+        run: python -m unittest discover -s tests -p "test_evidence_first_diagnostics.py" -v
+      - name: Run local hypothesis-generator fixture tests
+        run: python -m unittest discover -s tests -p "test_generate_evidence_hypotheses.py" -v
