@@ -8,7 +8,7 @@ Add Telegram TinyASR as a **small, offline CPU challenger**, not as a replacemen
 
 ## What the upstream sources actually establish
 
-- The current Hugging Face model metadata declares **Apache-2.0** at pinned model revision `fd84d0d9d53869464859e521b7e783ddae89f056`. The upstream Rust runtime is pinned at `c2e03f26442ab2e4b9e14c3919a85eede2f86d84`.
+- **Model-weight licensing is unresolved.** Current Hugging Face Hub metadata says Apache-2.0, but the README at the exact pinned model revision `fd84d0d9d53869464859e521b7e783ddae89f056` still declares GPL-3.0-or-later and asks app distributors to publish source. The upstream Rust runtime repository separately changed its library licence to Apache-2.0 in commit `ded454fb883c967cbb970a866170ada4b7f85fc9`; that library change does not independently settle the model-weight licence. SOVEREIGN therefore uses the weights only for isolated research and will not package or distribute them in a closed-source product pending publisher clarification. The runtime source is pinned at `c2e03f26442ab2e4b9e14c3919a85eede2f86d84`.
 - The model card describes 30–38 MiB compressed runtime packs and about 100 MiB RAM use. It lists 74 language tags while its description refers to 75 languages/script variants. There are 38 ASR packs; this is not one universal 34 MiB file for all languages.
 - SOVEREIGN FLEURS14 has a 12-language overlap: Assamese, Bengali, Gujarati, Hindi, Kannada, Malayalam, Marathi, Odia, Punjabi, Tamil, Telugu and Urdu. Sanskrit and Sindhi do not have TinyASR packs in this inventory.
 - The model-card FLEURS numbers for the four initial SOVEREIGN comparison languages are publisher-reported WER/CER: Assamese 19.5/5.4, Bengali 14.4/4.6, Hindi 10.4/3.9 and Odia 19.7/4.7. The displayed comparison columns are ML Kit, Apple Speech and Apple Dictation; they do **not** establish the tweet's Whisper Large v3 claim. SOVEREIGN must reproduce its own same-audio comparison before drawing conclusions.
@@ -19,7 +19,7 @@ Add Telegram TinyASR as a **small, offline CPU challenger**, not as a replacemen
 Branch: `sovereign-tinyasr-eval-2026-12-30`
 
 The integration adds:
-- `experiments/tinyasr_runtime.py`: immutable model/library revisions, language-to-pack routing, download cache, decompression and SHA-256 verification against the upstream manifest.
+- `experiments/tinyasr_runtime.py`: immutable model/library revisions, language-to-pack routing, download cache, compressed archive SHA-256 verification against the upstream manifest, atomic decompression and separate recording of the decompressed runtime hash.
 - `experiments/tinyasr_runner/`: a small Rust worker which loads each pack once, then handles multiple utterances and language codes over a local binary pipe.
 - `experiments/run_fleurs_validation_four_language.py`: optional `tinyasr_int4` backend in the existing matched benchmark.
 - `experiments/test_tinyasr_runtime.py` and added integration tests for language mapping, pack reuse, checksum verification and paired scoring.
@@ -50,10 +50,16 @@ Recommended sequence:
 1. Start with the four-language CPU result. Do not fine-tune merely because the package is small.
 2. Before modifying shared packs, build a complete regression set for every language in that pack. The Assamese/Odia pack also contains Gujarati, Bengali, Punjabi and Sinhala. The Hindi pack also contains Marathi and Urdu. A Hindi-only or Assamese/Odia-only update could silently damage the other languages.
 3. Prepare mono 16 kHz audio and JSONL rows with `audio`, `text`, and `id`. Preserve the checkpoint's exact tokenizer, token IDs and language ordering. Keep publisher DEV out of training and checkpoint selection.
-4. Use the upstream recipes and the pack's own original/dequantized checkpoint. Dequantized initialization requires `--partial-init`; inspect the missing/loaded tensor report. Run `train/finetune.sh --dry-run` first.
+4. Use the upstream recipes and the pack's own original/dequantized checkpoint only after the model licence is resolved. Dequantized initialization requires `--partial-init`; inspect the missing/loaded tensor report. Run `train/finetune.sh --dry-run` first.
 5. Add general-domain replay to avoid overfitting to a narrow domain. Start with the guide's conservative `--max-duration 600`, then adjust only after a successful step.
 6. Average the last 3–5 cooldown checkpoints, run the prescribed QAT path, and export a new runtime pack. Keep the original pack untouched.
 7. Evaluate the updated pack against the same DEV clips and the full shared-pack regression set. Promote only after reproducible improvements and broader speaker-safe conversational evaluation.
+
+## Integrity and licence follow-up
+
+The first live CPU run passed the Rust build and 42 tests, then stopped at the first ASR pack because the implementation compared the manifest's archive SHA-256 with the decompressed `.tzf` bytes. The manifest value was correct: Hugging Face's pinned file page shows archive SHA-256 `5199fb8981ed019731d7baa1b078043607814b9c10ee76f0ef741a4583d9c83d`, exactly matching the manifest's `runtime_sha256`. SOVEREIGN now checks the downloaded `.tzf.gz` archive against that value **before** decompression, records the decompressed runtime hash separately, and also pins the Silero VAD gzip SHA-256 (`4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13`).
+
+The model card and Hub metadata disagree on the model-weight licence. This is a separate issue from the Rust library's Apache-2.0 change. Keep the model research-only until Telegram or the model publisher resolves the discrepancy in the actual model card/licence files.
 
 ## Current training and compute status
 
@@ -67,6 +73,8 @@ Recommended sequence:
 - [TinyASR model card and benchmark table](https://huggingface.co/TelegramMessenger/TinyASR)
 - [TinyASR fine-tuning guide](https://huggingface.co/TelegramMessenger/TinyASR/blob/main/train/README.md)
 - [TinyASR float32 checkpoint manifest and runtime hashes](https://huggingface.co/TelegramMessenger/TinyASR/blob/main/checkpoints/manifest.json)
-- [Pinned Apache-2.0 model metadata revision](https://huggingface.co/TelegramMessenger/TinyASR/commit/fd84d0d9d53869464859e521b7e783ddae89f056)
+- [Pinned model README showing its GPL-3.0-or-later declaration](https://huggingface.co/TelegramMessenger/TinyASR/blob/fd84d0d9d53869464859e521b7e783ddae89f056/README.md)
+- [Pinned shared Indic pack archive metadata and SHA-256](https://huggingface.co/TelegramMessenger/TinyASR/blob/fd84d0d9d53869464859e521b7e783ddae89f056/models/gu-bn-pa-si-or-as.tzf.gz)
+- [Pinned VAD archive SHA-256](https://huggingface.co/TelegramMessenger/TinyASR/blob/fd84d0d9d53869464859e521b7e783ddae89f056/models/silero_vad.onnx.gz)
 - [TinyASR Rust runtime source](https://github.com/dkaraush/tinyasr)
 - [Runtime licence change commit](https://github.com/dkaraush/tinyasr/commit/ded454fb883c967cbb970a866170ada4b7f85fc9)
