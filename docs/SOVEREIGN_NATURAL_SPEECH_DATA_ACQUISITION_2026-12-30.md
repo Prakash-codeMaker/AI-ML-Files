@@ -189,7 +189,7 @@ Every retained clip/cut must carry these fields in protected local storage:
 - `dataset_id`, immutable `dataset_revision`, `license`, `license_source`;
 - `language`, source `split`, `task_name`/scenario class when supplied;
 - relative `audio_path`, exact `audio_sha256`, verified duration, sample rate and channel count;
-- `speaker_hmac` only (never raw speaker ID);
+- `speaker_hmac` only (never raw speaker ID); optional `speaker_namespace` only when a trusted cross-corpus identity registry is shared.
 - transcript, transcript source (`gold` or `pseudo`), normalization version and quality flags.
 
 Do not put raw speaker IDs, speaker HMACs, transcripts, local paths, audio, per-row predictions, district or demographic fields in a public repository or CI artifact. Public artifacts should contain aggregate counts, error statistics and hashes that cannot identify individual rows.
@@ -237,7 +237,7 @@ A source is not marked "ready" until all of these pass:
 
 ## Next execution sequence
 
-1. Account holder reviews and obtains access for IndicVoices, VAANI transcription-part, Kathbath and Numo on their respective gated dataset pages. Kathbath rights must be clarified before use.
+1. Account holder reviews and obtains access for IndicVoices and VAANI transcription-part first. Kathbath rights must be clarified before use; Numo is an optional read-speech supplement; Shrutilipi is an optional Bengali/Hindi/Odia broadcast-domain supplement, each with separate gated access and source-specific acceptance.
 2. Resolve immutable dataset commit SHAs, inspect exact config/split schemas and download sizes, then sample only target-language TRAIN/VALID rows first. For Numo, create a speaker-grouped internal DEV from its one data split.
 3. Run the source-specific integrity checks and speaker split audit; publish only aggregate preflight results.
 4. Combine only the verified TRAIN partitions into a balanced four-language manifest; keep VALID partitions independent.
