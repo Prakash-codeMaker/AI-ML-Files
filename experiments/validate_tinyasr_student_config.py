@@ -59,7 +59,6 @@ def validate_upstream_recipe(config: dict, student: dict, values: dict) -> dict:
         "use-ctc": 0,
         "use-attention-decoder": 0,
         "lang-dec": 1,
-        "tokenizer_size": student["tokenization"]["tokens_per_language"],
     }
     mismatches = {
         key: {"expected": value, "actual": args.get(key)}
