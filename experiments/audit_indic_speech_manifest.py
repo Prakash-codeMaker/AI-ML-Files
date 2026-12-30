@@ -14,6 +14,7 @@ import json
 import os
 import re
 import sys
+import tempfile
 import unicodedata
 from collections import defaultdict
 from pathlib import Path
@@ -46,10 +47,30 @@ def load_hmac_key(env_name: str) -> bytes:
     return key
 
 
-def speaker_token(key: bytes, dataset_id: str, language: str, speaker_id: str) -> str:
-    # Namespacing avoids accidental collisions between unrelated source-local IDs.
-    message = f"{dataset_id}\0{language}\0{speaker_id}".encode("utf-8")
+def speaker_token(key: bytes, dataset_id: str, language: str, speaker_id: str,
+                  speaker_namespace: str | None = None) -> str:
+    # Use dataset_id by default so unrelated source-local IDs never collide.
+    # A caller may provide the same trusted namespace for IDs known to share
+    # an identity registry across corpora; this enables cross-corpus leakage checks.
+    namespace = (speaker_namespace or dataset_id).strip()
+    message = f"{namespace}\0{language}\0{speaker_id}".encode("utf-8")
     return hmac.new(key, message, hashlib.sha256).hexdigest()
+
+
+def validate_output_paths(input_path: Path, output_path: Path, summary_path: Path) -> None:
+    paths = (input_path.expanduser().resolve(), output_path.expanduser().resolve(),
+             summary_path.expanduser().resolve())
+    if len(set(paths)) != 3:
+        raise ManifestError("input, output and summary paths must be three distinct files")
+    for destination in (output_path, summary_path):
+        if destination.is_symlink():
+            raise ManifestError("output and summary destinations must not be symbolic links")
+    if input_path.exists():
+        for destination in (output_path, summary_path):
+            if destination.exists() and os.path.samefile(input_path, destination):
+                raise ManifestError("output or summary destination refers to the input file")
+    if output_path.exists() and summary_path.exists() and os.path.samefile(output_path, summary_path):
+        raise ManifestError("output and summary destinations must not refer to the same file")
 
 
 def safe_relative_path(value: Any) -> str:
@@ -111,10 +132,15 @@ def normalize_record(row: dict[str, Any], line_number: int, key: bytes) -> dict[
     speaker_id = str(row["speaker_id"]).strip()
     if not speaker_id:
         raise ManifestError(f"line {line_number}: speaker_id must be non-empty")
-    speaker_hmac = speaker_token(key, dataset_id, language, speaker_id)
+    speaker_namespace_raw = row.get("speaker_namespace")
+    speaker_namespace = str(speaker_namespace_raw).strip() if speaker_namespace_raw is not None else dataset_id
+    if not speaker_namespace:
+        raise ManifestError(f"line {line_number}: speaker_namespace must be non-empty when supplied")
+    speaker_hmac = speaker_token(key, dataset_id, language, speaker_id, speaker_namespace)
 
     clean = {
         "dataset_id": dataset_id,
+        "speaker_namespace": speaker_namespace,
         "dataset_revision": revision,
         "license": license_id,
         "license_source": license_source,
@@ -133,6 +159,7 @@ def normalize_record(row: dict[str, Any], line_number: int, key: bytes) -> dict[
 
 def audit_manifest(input_path: Path, output_path: Path, summary_path: Path,
                    *, key: bytes, require_all_languages: bool = True) -> dict[str, Any]:
+    validate_output_paths(input_path, output_path, summary_path)
     speaker_sets: dict[str, dict[str, set[str]]] = defaultdict(lambda: {"train": set(), "dev": set()})
     audio_hashes: dict[str, tuple[str, str, int]] = {}
     counts = {lang: {"train": 0, "dev": 0} for lang in LANGUAGES}
@@ -141,11 +168,16 @@ def audit_manifest(input_path: Path, output_path: Path, summary_path: Path,
     seen_rows = 0
     output_path.parent.mkdir(parents=True, exist_ok=True)
     summary_path.parent.mkdir(parents=True, exist_ok=True)
-    output_path.unlink(missing_ok=True)
-    summary_path.unlink(missing_ok=True)
+    temp_output: Path | None = None
+    temp_summary: Path | None = None
 
     try:
-        with input_path.open("r", encoding="utf-8") as source, output_path.open("w", encoding="utf-8") as cleaned:
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=output_path.parent,
+            prefix=f".{output_path.name}.", suffix=".tmp", delete=False,
+        ) as staged_output:
+            temp_output = Path(staged_output.name)
+        with input_path.open("r", encoding="utf-8") as source, temp_output.open("w", encoding="utf-8") as cleaned:
             for line_number, raw in enumerate(source, start=1):
                 if not raw.strip():
                     continue
@@ -210,18 +242,32 @@ def audit_manifest(input_path: Path, output_path: Path, summary_path: Path,
                 for a, b, c in sorted(dataset_revisions)
             ],
             "unique_clip_hashes": len(audio_hashes),
+            "cross_corpus_speaker_linking": "enabled only for rows with a shared trusted speaker_namespace",
             "test_split_accessed_by_this_tool": False,
             "raw_speaker_ids_written": False,
             "speaker_hmac_key_written": False,
             "output_manifest_contains_transcripts_and_local_paths": True,
             "notice": "Keep both output files on protected local storage; do not upload them or their rows to CI.",
         }
-        summary_path.write_text(json.dumps(summary, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=summary_path.parent,
+            prefix=f".{summary_path.name}.", suffix=".tmp", delete=False,
+        ) as staged_summary:
+            temp_summary = Path(staged_summary.name)
+            staged_summary.write(json.dumps(summary, indent=2, sort_keys=True) + "\n")
+
+        # Publish only after all schema, duplicate, coverage and speaker checks pass.
+        os.replace(temp_output, output_path)
+        temp_output = None
+        os.replace(temp_summary, summary_path)
+        temp_summary = None
         return summary
-    except Exception:
-        output_path.unlink(missing_ok=True)
-        summary_path.unlink(missing_ok=True)
-        raise
+    finally:
+        # Existing successful outputs are preserved when a new audit fails.
+        if temp_output is not None:
+            temp_output.unlink(missing_ok=True)
+        if temp_summary is not None:
+            temp_summary.unlink(missing_ok=True)
 
 
 def main() -> int:
