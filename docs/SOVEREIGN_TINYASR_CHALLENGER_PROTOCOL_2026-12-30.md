@@ -14,7 +14,7 @@ Upstream claims are not treated as SOVEREIGN results. The comparison must run th
 |---|---|---|---|
 | Pravega beam+LM | `dheeyantra/pravega-streaming-asr-v1` | `5c3ef886ca037b9b5d0df62348796ce2dcdca69c` | full-context beam |
 | IndicConformer 600M INT8 CTC export | `yashwork-byte/indic-conformer-600m-int8-onnx` | `9c590ef62f537c30de47df62e525539938549f13` | CTC, CPU ONNX |
-| TinyASR INT4 | `TelegramMessenger/TinyASR` | `444b8ff30da9237f4b0e9532bf483d158dde40cb` | native C API, full-context file mode, beam 4 |
+| TinyASR INT4 | `TelegramMessenger/TinyASR` | `fd84d0d9d53869464859e521b7e783ddae89f056` | native C API, full-context file mode, beam 4 |
 
 TinyASR runtime source is pinned to `dkaraush/tinyasr` commit `c2e03f26442ab2e4b9e14c3919a85eede2f86d84`, C API version 10. The exact model/runtime provenance and licence references are in [third_party/tinyasr/UPSTREAM.md](../third_party/tinyasr/UPSTREAM.md).
 
