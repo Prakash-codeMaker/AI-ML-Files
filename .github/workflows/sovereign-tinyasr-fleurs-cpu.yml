@@ -17,7 +17,7 @@ on:
       sample_count_per_language:
         description: "Deterministic FLEURS validation clips per language (10–100)"
         required: true
-        default: "30"
+        default: "100"
         type: string
 
 permissions:
@@ -80,7 +80,7 @@ jobs:
 
       - name: Validate requested sample size
         env:
-          SAMPLE_COUNT: ${{ inputs.sample_count_per_language || '30' }}
+          SAMPLE_COUNT: ${{ inputs.sample_count_per_language || '100' }}
         run: |
           python - <<'PY'
           import os
@@ -92,7 +92,7 @@ jobs:
 
       - name: Run matched Pravega beam versus TinyASR INT4 benchmark
         env:
-          SAMPLE_COUNT: ${{ inputs.sample_count_per_language || '30' }}
+          SAMPLE_COUNT: ${{ inputs.sample_count_per_language || '100' }}
           SOVEREIGN_TINYASR_BINARY: experiments/tinyasr_runner/target/release/tinyasr_runner
         run: |
           python experiments/run_fleurs_validation_four_language.py \
