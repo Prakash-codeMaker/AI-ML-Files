@@ -17,11 +17,12 @@ TRACKS = ("track_a_non_overlap", "track_b_overlap")
 
 def _metric(turns, recording_groups, errors, *, latency=0.2):
     units = turns * 10
+    safe_units = max(units, 1)
     return {
         "turns": turns,
         "recording_groups": recording_groups,
-        "WER": errors / units,
-        "CER": (errors * 2) / (units * 3),
+        "WER": errors / safe_units if units else None,
+        "CER": (errors * 2) / (safe_units * 3) if units else None,
         "wer_errors": errors,
         "wer_units": units,
         "cer_errors": errors * 2,
