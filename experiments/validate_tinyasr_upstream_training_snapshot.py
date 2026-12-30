@@ -81,6 +81,17 @@ def cli_flags(source: str) -> list[str]:
     """Collect long argparse options visible in the upstream source text."""
     pattern = r"add_argument\(\s*['\"](--[A-Za-z0-9_-]+)"
     return sorted(set(re.findall(pattern, source)))
+
+def matched_context(source: str, terms: tuple[str, ...], radius: int = 1) -> list[str]:
+    """Return deduplicated public source lines around selected entrypoint references."""
+    lines = source.splitlines()
+    selected: set[int] = set()
+    for index, line in enumerate(lines):
+        if any(term.lower() in line.lower() for term in terms):
+            selected.update(range(max(0, index - radius), min(len(lines), index + radius + 1)))
+    return [f"{index + 1}: {lines[index].rstrip()}" for index in sorted(selected)]
+
+
 def inspect(config_path: Path, output: Path | None = None) -> dict[str, Any]:
     config = json.loads(config_path.read_text(encoding="utf-8"))
     upstream = config["upstream"]
@@ -116,6 +127,7 @@ def inspect(config_path: Path, output: Path | None = None) -> dict[str, Any]:
         prepare_text = (snapshot_dir / "train/prepare_cuts.py").read_text(encoding="utf-8")
         tokenizer_text = (snapshot_dir / "train/train_tokenizer.py").read_text(encoding="utf-8")
         export_text = (snapshot_dir / "train/export_tzf_zapformer.py").read_text(encoding="utf-8")
+        finetune_text = (snapshot_dir / "train/finetune.sh").read_text(encoding="utf-8")
         required_readme_terms = ("CUDA", "torchaudio", "k2", "icefall", "--dry-run")
         missing_terms = [term for term in required_readme_terms if term not in readme]
         if missing_terms:
@@ -150,6 +162,10 @@ def inspect(config_path: Path, output: Path | None = None) -> dict[str, Any]:
             "recipe_structure": json_structure(recipe),
             "c6_recipe_args": recipe.get("args", {}),
             "c6_tokenizer_size": recipe.get("tokenizer_size"),
+            "entrypoint_context": {
+                "train/finetune.sh": matched_context(finetune_text, ("run.py", "recipes/", "--training-root"), radius=2),
+                "train/run.py": matched_context(run_text, ("zapformer_c6", "recipes/", "load_recipe", "json.load"), radius=1),
+            },
             "upstream_cli_flags": {
                 "train/run.py": cli_flags(run_text),
                 "train/prepare_cuts.py": cli_flags(prepare_text),
