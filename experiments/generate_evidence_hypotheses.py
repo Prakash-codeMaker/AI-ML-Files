@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import re
 import sys
@@ -89,6 +90,9 @@ def normalize_source_row(row: dict[str, Any], line: int) -> dict[str, Any]:
     if not audio_path.is_file():
         raise FileNotFoundError(f"line {line}: local audio file does not exist")
     domain = str(row.get("domain", "unknown")).strip().lower() or "unknown"
+    allowed_domains = {"read", "extempore", "conversation", "code_mixed", "telephony", "noisy", "broadcast_news", "unknown"}
+    if domain not in allowed_domains:
+        raise GenerationError(f"line {line}: unsupported domain; use the controlled domain vocabulary")
     duration = row.get("duration_seconds")
     if duration is not None:
         if isinstance(duration, bool):
@@ -113,7 +117,13 @@ def normalize_source_row(row: dict[str, Any], line: int) -> dict[str, Any]:
     if duration is not None:
         clean["duration_seconds"] = duration
     if row.get("snr_db") is not None:
-        clean["snr_db"] = float(row["snr_db"])
+        try:
+            snr = float(row["snr_db"])
+        except (TypeError, ValueError) as exc:
+            raise GenerationError(f"line {line}: snr_db must be numeric") from exc
+        if not math.isfinite(snr) or not -20.0 <= snr <= 80.0:
+            raise GenerationError(f"line {line}: snr_db is outside the accepted finite range")
+        clean["snr_db"] = snr
     return clean
 
 
@@ -218,6 +228,10 @@ def generate_hypotheses(rows: list[dict[str, Any]], engine: Any,
             try:
                 for source in rows:
                     audio, duration, _ = engine.read_audio(source["audio_path"])
+                    expected_duration = source.get("duration_seconds")
+                    if expected_duration is not None and abs(float(expected_duration) - float(duration)) > max(0.2, 0.02 * float(duration)):
+                        raise GenerationError(f"{source['clip_id']}: manifest/audio duration mismatch")
+                    row_map[(source["language"], source["clip_id"])]["duration_seconds"] = float(duration)
                     route = {
                         "backend": "indicconformer_int8",
                         "decoder": spec["decoder"],
@@ -246,6 +260,14 @@ def generate_hypotheses(rows: list[dict[str, Any]], engine: Any,
                 try:
                     for source in language_rows:
                         audio, duration, _ = engine.read_audio(source["audio_path"])
+                        expected_duration = source.get("duration_seconds")
+                        if expected_duration is not None and abs(float(expected_duration) - float(duration)) > max(0.2, 0.02 * float(duration)):
+                            raise GenerationError(f"{source['clip_id']}: manifest/audio duration mismatch")
+                        output_item = row_map[(source["language"], source["clip_id"])]
+                        existing_duration = output_item.get("duration_seconds")
+                        if existing_duration is not None and abs(float(existing_duration) - float(duration)) > 0.01:
+                            raise GenerationError(f"{source['clip_id']}: candidate preprocessing duration drift")
+                        output_item["duration_seconds"] = float(duration)
                         route_for_row = {**route, "language": source["language"]}
                         text, elapsed, _ = engine.transcribe_one(
                             model, route_for_row, audio, duration
@@ -291,20 +313,33 @@ def generate_hypotheses(rows: list[dict[str, Any]], engine: Any,
     return output_rows, summary
 
 
-def write_jsonl_atomic(path: Path, rows: list[dict[str, Any]]) -> None:
+def _atomic_write(path: Path, writer) -> None:
     path = path.expanduser()
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.is_symlink():
-        raise GenerationError("output destination must not be a symbolic link")
+        raise GenerationError("output destinations must not be symbolic links")
     fd, temp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
     temp = Path(temp_name)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            for row in rows:
-                handle.write(json.dumps(row, ensure_ascii=False, sort_keys=True) + "\n")
+            writer(handle)
         os.replace(temp, path)
     finally:
         temp.unlink(missing_ok=True)
+
+
+def write_jsonl_atomic(path: Path, rows: list[dict[str, Any]]) -> None:
+    def writer(handle):
+        for row in rows:
+            handle.write(json.dumps(row, ensure_ascii=False, sort_keys=True) + "\n")
+    _atomic_write(path, writer)
+
+
+def write_json_atomic(path: Path, value: dict[str, Any]) -> None:
+    def writer(handle):
+        json.dump(value, handle, ensure_ascii=False, indent=2, sort_keys=True)
+        handle.write("\n")
+    _atomic_write(path, writer)
 
 
 def main() -> int:
@@ -337,8 +372,7 @@ def main() -> int:
             rows, engine, args.candidates, threads=args.threads, offline=args.offline
         )
         write_jsonl_atomic(output_path, output_rows)
-        summary_path.parent.mkdir(parents=True, exist_ok=True)
-        summary_path.write_text(json.dumps(summary, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        write_json_atomic(summary_path, summary)
     except (OSError, GenerationError, ValueError, RuntimeError, ImportError) as exc:
         print(f"EVIDENCE HYPOTHESIS GENERATION FAILED: {exc}", file=sys.stderr)
         return 2
