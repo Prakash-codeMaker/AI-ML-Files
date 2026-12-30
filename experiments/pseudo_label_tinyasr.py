@@ -118,6 +118,10 @@ def _is_immutable_revision(value: str) -> bool:
         return True
     if re.fullmatch(r"v?\d+(?:\.\d+){1,3}(?:[-+][a-z0-9.-]+)?", value):
         return True
+    # The full-length IndicVoices archive release versions are immutable per-language
+    # data snapshots (v1-v5), distinct from the pinned Hub parquet revision.
+    if re.fullmatch(r"archive-v[1-5]", value):
+        return True
     return False
 
 
