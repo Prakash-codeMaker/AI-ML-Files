@@ -24,6 +24,8 @@ from train_fleurs_micro_ctc_pilot import (
     LANGUAGE_ORDER,
     MicroCTC,
     audio_to_array,
+    collate_batch,
+    encode_text,
     decode_greedy_with_diagnostics,
     deterministic_samples,
     make_features,
@@ -141,6 +143,75 @@ def evaluate_split(
     }
 
 
+def train_gold_only_overfit_probe(
+    tokens: list[str],
+    train_by_language: dict[str, list[dict[str, Any]]],
+    *,
+    updates: int = 640,
+    threads: int = 4,
+    seed: int = 20261231,
+) -> dict[str, Any]:
+    """Test whether the same architecture can memorize 4 gold TRAIN clips/language."""
+    torch.manual_seed(seed)
+    torch.set_num_threads(threads)
+    vocab = {token: index for index, token in enumerate(tokens)}
+    filters = mel_filterbank()
+    fixed_batches: dict[str, list[dict[str, Any]]] = {}
+    probe_records: dict[str, list[dict[str, Any]]] = {}
+    for lang in LANGUAGE_ORDER:
+        selected = train_by_language[lang][:4]
+        if len(selected) != 4:
+            raise RuntimeError(f"expected four gold TRAIN clips for {lang}")
+        probe_records[lang] = selected
+        fixed_batches[lang] = [{
+            "features": make_features(row["waveform"], filters),
+            "target": torch.tensor(encode_text(row["reference"], vocab), dtype=torch.long),
+            "language": lang,
+        } for row in selected]
+
+    model = MicroCTC(vocabulary_size=len(tokens))
+    optimizer = torch.optim.AdamW(model.parameters(), lr=1e-3, weight_decay=1e-4)
+    criterion = torch.nn.CTCLoss(blank=0, zero_infinity=True)
+    losses: list[float] = []
+    model.train()
+    for step in range(updates):
+        lang = LANGUAGE_ORDER[step % len(LANGUAGE_ORDER)]
+        x, lengths, targets, target_lengths = collate_batch(fixed_batches[lang])
+        optimizer.zero_grad(set_to_none=True)
+        logits = model(x, lengths)
+        loss = criterion(
+            logits.log_softmax(-1).transpose(0, 1),
+            targets,
+            lengths,
+            target_lengths,
+        )
+        if not torch.isfinite(loss):
+            raise RuntimeError(f"non-finite overfit-probe CTC loss at update {step + 1}")
+        loss.backward()
+        torch.nn.utils.clip_grad_norm_(model.parameters(), 5.0)
+        optimizer.step()
+        losses.append(float(loss.detach()))
+
+    metrics = evaluate_split(model, tokens, probe_records, batch_size=4)
+    return {
+        "updates": updates,
+        "clips": 16,
+        "clips_per_language": 4,
+        "gold_only": True,
+        "optimizer": "AdamW",
+        "learning_rate": 1e-3,
+        "loss_first_10_mean": statistics.mean(losses[:10]),
+        "loss_last_10_mean": statistics.mean(losses[-10:]),
+        "loss_min": min(losses),
+        "evaluation": metrics,
+        "interpretation_note": (
+            "A tiny fixed gold TRAIN set is repeatedly optimized only as an "
+            "implementation/optimization sanity check. It is not a model-quality "
+            "benchmark and no VALIDATION/TEST records enter this probe's loss."
+        ),
+    }
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--checkpoint", type=Path, required=True)
@@ -197,6 +268,10 @@ def main() -> int:
         ),
         "validation_diagnostics": evaluate_split(
             model, tokens, validation_by_language, batch_size=8
+        ),
+        "gold_only_overfit_probe": train_gold_only_overfit_probe(
+            tokens, train_by_language, updates=640, threads=args.threads,
+            seed=args.seed + 1,
         ),
         "interpretation_note": (
             "Comparing gold TRAIN against VALIDATION helps separate optimization/"
