@@ -219,6 +219,18 @@ python experiments/audit_indic_speech_manifest.py \
 
 The default gate requires all four languages, both TRAIN and DEV/VALID rows, immutable revisions, no TEST records, unique clip hashes, and zero speaker-HMAC overlap between TRAIN and DEV within each language. Use `--allow-partial-coverage` only when auditing a single source/config before building the complete four-language manifest. The cleaned JSONL still contains transcripts and local paths: it is a private training asset, not a CI artifact. The summary contains counts/hours and source revisions only. It does not decode audio or validate transcription accuracy; separately run deterministic waveform-decode and annotation-alignment checks on a stratified sample.
 
+## Gated IndicVoices first-access preflight
+
+A dedicated Kaggle CPU notebook is available at `experiments/kaggle_indicvoices_access_preflight.ipynb`. Raw import URL:
+
+`https://raw.githubusercontent.com/Prakash-codeMaker/AI-ML-Files/sovereign-natural-speech-data-plan-2026-12-30/experiments/kaggle_indicvoices_access_preflight.ipynb`
+
+This is a bounded access/schema check, not a training run. Before use, the account holder must review and accept the official [IndicVoices access conditions](https://huggingface.co/datasets/ai4bharat/IndicVoices), then place a Hugging Face read token in Kaggle Secrets under the name `HF_TOKEN`. Never put the token in notebook source, output, GitHub or chat.
+
+The notebook verifies the current account can read the repository, freezes the returned 40-character revision, resolves the four language configs without guessing, and reads at most 16 rows each from the publisher TRAIN and VALID splits. It does not load publisher TEST, decode waveforms, write audio or emit transcript/speaker/path values. The aggregate JSON report includes only the revision, config/split names, feature names and bounded sample counts. A successful small sample does not prove full speaker separation, transcript quality, corpus duration or training readiness.
+
+Kaggle setup: import the notebook from the raw URL, add `HF_TOKEN` as a Kaggle Secret, leave Accelerator set to None/CPU, enable Internet, then use Save Version → Save & Run All. Attach only `SOVEREIGN-IndicVoices-access-preflight.json`. If repository metadata access is denied, stop; the access gate must be accepted on Hugging Face by the account holder.
+
 ## Acceptance gates before a source is allowed into training
 
 A source is not marked "ready" until all of these pass:
