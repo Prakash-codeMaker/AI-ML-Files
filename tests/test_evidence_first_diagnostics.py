@@ -105,7 +105,7 @@ class EvidenceFirstDiagnosticsTests(unittest.TestCase):
         rows = copy.deepcopy(self.rows)
         for row in rows:
             if row["split"] == "dev":
-                row["hypotheses"][1]["latency_ms"] = None
+                row["hypotheses"]["model_b"]["latency_ms"] = None
         report = build_diagnostics(rows, self.policy, bootstrap_reps=200, seed=23)
         runtime = report["runtime"]["adaptive_router"]
         self.assertEqual(
@@ -117,9 +117,11 @@ class EvidenceFirstDiagnosticsTests(unittest.TestCase):
         report = build_diagnostics(self.rows, self.policy, bootstrap_reps=200, seed=23)
         serialized = json.dumps(report, ensure_ascii=False)
         self.assertNotIn("reference_gold", serialized)
-        self.assertNotIn("speaker_hmac", serialized)
-        self.assertNotIn("clip_id", serialized)
         self.assertNotIn("spoken words stay the same", serialized)
+        self.assertNotIn("wrong words from model", serialized)
+        for row in self.rows:
+            self.assertNotIn(row["speaker_hmac"], serialized)
+            self.assertNotIn(row["clip_id"], serialized)
         self.assertFalse(report["privacy"]["private_content_exported"])
 
     def test_policy_must_be_human_gold_and_speaker_disjoint(self):
