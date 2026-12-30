@@ -13,6 +13,7 @@ sys.path.insert(0, str(ROOT / "experiments"))
 from pseudo_label_tinyasr import (  # noqa: E402
     DataContractError,
     character_edit_similarity,
+    select_pseudo_label_rows,
     validate_manifest_row,
 )
 from validate_tinyasr_student_config import validate  # noqa: E402
@@ -76,6 +77,19 @@ class TinyASRDistillationContractTests(unittest.TestCase):
         row = dict(self.base_row, split="test")
         with self.assertRaises(DataContractError):
             self.validate(row)
+
+    def test_pseudo_label_defaults_exclude_hindi_gold_only(self) -> None:
+        rows = [
+            dict(self.base_row, language="assamese"),
+            dict(self.base_row, language="bengali"),
+            dict(self.base_row, language="odia"),
+            dict(self.base_row, language="hindi"),
+        ]
+        selected = select_pseudo_label_rows(rows)
+        self.assertEqual(set(selected), {"assamese", "bengali", "odia"})
+        self.assertNotIn("hindi", selected)
+        with self.assertRaises(DataContractError):
+            select_pseudo_label_rows(rows, ("hindi", "tamil"))
 
     def test_indicvoices_archive_version_is_accepted(self) -> None:
         row = dict(self.base_row, dataset_id="ai4bharat/IndicVoices", dataset_revision="archive-v3")
