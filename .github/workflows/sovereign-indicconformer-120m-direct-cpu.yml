@@ -1,0 +1,91 @@
+name: SOVEREIGN IndicConformer-120M direct matched CPU benchmark
+
+on:
+  push:
+    branches:
+      - sovereign-frontier-research-2026-12-29
+    paths:
+      - ".github/workflows/sovereign-indicconformer-120m-direct-cpu.yml"
+      - "experiments/run_fleurs_validation_four_language.py"
+      - "sovereign_fast/indicconformer_120m_onnx.py"
+      - "sovereign_fast/transcribe.py"
+  workflow_dispatch:
+    inputs:
+      sample_count_per_language:
+        description: "Deterministic FLEURS validation clips per language"
+        required: true
+        default: "30"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sovereign-indicconformer-120m-direct-${{ github.ref }}-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  matched-cpu-benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      OMP_NUM_THREADS: "4"
+      MKL_NUM_THREADS: "4"
+      CUDA_VISIBLE_DEVICES: ""
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      TOKENIZERS_PARALLELISM: "false"
+      HF_TOKEN: ${{ secrets.HF_TOKEN }}
+      SAMPLE_COUNT: ${{ inputs.sample_count_per_language || '30' }}
+    steps:
+      - name: Checkout isolated SOVEREIGN research branch
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+      - name: Install CPU-only PyTorch
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.6,<3"
+      - name: Install pinned ASR and ONNX CPU dependencies
+        run: |
+          python -m pip install \
+            "numpy>=2" \
+            "soundfile>=0.13.1" \
+            "datasets>=3.0,<5" \
+            "huggingface_hub>=2.4,<3" \
+            "onnxruntime>=1.20,<2" \
+            "librosa>=0.10.2,<1" \
+            "sentencepiece>=0.2" \
+            "lhotse>=1.30,<2" \
+            "safetensors>=0.4,<1" \
+            "sherpa-onnx==1.13.0"
+      - name: Validate sample count
+        run: |
+          python - <<'PY'
+          import os
+          count = int(os.environ["SAMPLE_COUNT"])
+          if not 10 <= count <= 100:
+              raise SystemExit("sample_count_per_language must be between 10 and 100")
+          print(f"Matched FLEURS validation sample: {count} clips per language")
+          PY
+      - name: Run Pravega vs IndicConformer-120M on exact same FLEURS clips
+        run: |
+          python experiments/run_fleurs_validation_four_language.py \
+            --out-dir /tmp/sovereign-indicconformer-120m-direct \
+            --models pravega_beam indicconformer_120m_ctc \
+            --sample-count-per-language "$SAMPLE_COUNT" \
+            --seed 20261229 \
+            --threads 4 \
+            --bootstrap-replicates 5000
+      - name: Upload aggregate metrics only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sovereign-indicconformer-120m-direct-metrics
+          path: |
+            /tmp/sovereign-indicconformer-120m-direct/summary.json
+            /tmp/sovereign-indicconformer-120m-direct/prediction_metrics.jsonl
+          if-no-files-found: ignore
+          retention-days: 30
