@@ -153,16 +153,29 @@ Important boundaries:
 - Do not pool Common Voice with FLEURS, NortheastBench or eQOURSE.
 - TinyASR remains research-only until its model-weight licence conflict is resolved. This evaluation performed no training, fine-tuning, or optimizer updates.
 
-## Expanded Common Voice speaker sample — running
+## Expanded Common Voice speaker sample — retry blocked before inference
 
-The first 193-clip/120-speaker run is complete and favorable on average, but it is still a deliberately small pilot. A second, larger run is now underway:
-- Workflow: [52714301871](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52714301871).
-- Speaker target cap: **100 per language**; use all available speakers where fewer than 100 exist (Assamese and Odia), and cap each selected speaker at **two clips**.
-- Same pinned Common Voice 19 `test` files, exact audio/reference pairing, CPU/4 threads, and speaker-cluster bootstrap.
-- This expansion uses a new deterministic sample seed. It is a separate analysis and must not be pooled with the completed 30-speaker pilot.
-- **No score is available yet**; the workflow is still in setup/build/inference stages.
+The 30-speaker pilot is complete, but the planned expansion to up to 100 speakers per language **has not produced a score**:
+- Attempt: [workflow #52714301871](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52714301871).
+- Rust worker build passed; the unit-test import failed before inference because the selector's default argument still referenced the removed `SPEAKERS_PER_LANGUAGE` constant.
+- The default was corrected to a fixed 30 for the standalone selection helper in commit `0e5562aa52def826558c687ff162064a23eed00d`. The 100-speaker target is still selected explicitly by the benchmark runner.
+- The latest workflow file and runner include the fix, but no rerun has been confirmed. The failed attempt's benchmark step was skipped; it must not be represented as an inference run.
 
-The purpose is to check whether the 6.88 pp macro WER pilot gain persists with broader speaker coverage before making any stronger model-selection claim.
+The 193-clip/120-speaker pilot remains the only completed Common Voice result. Keep the proposed expanded sample separate and do not infer its performance from the pilot.
+
+## Indic DiarBench locked conversational release gate
+
+The repository already contains a stricter, frozen Indic DiarBench protocol. I am reusing that protocol instead of the duplicate row-reading preflight, which has been removed:
+- Canonical dataset: `sarvamai/indic-diarbench`, pinned revision `2edac741ebf5aa3b669dfef9a584ddb344d210e4`, CC BY 4.0.
+- The existing metadata/Parquet-footer preflight passed [#52566974313](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52566974313); it reads zero test rows, zero transcript values and zero audio payloads.
+- Synthetic evaluator CI passed [#52575114432](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52575114432).
+- CPU-only synthetic model-cache preflight passed [#52575295100](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52575295100), including Pravega and third-party IndicConformer CTC/RNNT. It uses synthetic silence only.
+- The frozen first-pass model set in that separate protocol is Pravega beam+LM and IndicConformer-600M INT8 CTC/RNNT. **TinyASR is not yet included in that frozen candidate set.**
+- The one-time locked evaluator requires a deliberate `RUN_ONCE` input. It remains unstarted. No DiarBench test rows have been opened for ASR scoring.
+
+That existing protocol is intentionally test-only: 150 ms context padding, separate non-overlap and overlap tracks, matched audio hashes, Unicode grapheme CER, recording-level bootstrap clusters and aggregate-only artifact output. Do not silently switch the pinned dataset revision, add a train/validation split, or claim a DiarBench TinyASR result.
+
+The next project gate is to add TinyASR as an explicitly frozen candidate, run its synthetic-only model preflight and evaluator tests, and preserve the recording/overlap/privacy contract before the locked test is opened. The current TinyASR model-weight licence conflict remains a research-use restriction; no distribution or fine-tuning is implied.
 
 ## Fine-tuning path if the benchmark earns it
 
