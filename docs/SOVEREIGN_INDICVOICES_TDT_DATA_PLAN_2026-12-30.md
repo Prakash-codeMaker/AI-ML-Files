@@ -69,3 +69,7 @@ Free CPU workflows can validate schema, split contracts, manifests, tokenizer/co
 ## Verified upstream recipe pin
 
 The CPU-only source preflight [#52752668287](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52752668287) passed against TinyASR revision `0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239`. It verified the official C6 recipe at `train/recipes/zapformer_c6.json`, plus `train/run.py`, `train/prepare_cuts.py`, tokenizer/export scripts and the Zapformer/TDT source trees (22 Zapformer Python files; 15 TDT-related files). The preflight downloaded source files only; it fetched no model weights or dataset audio.
+
+## Metadata-only local preflight utility
+
+The new `experiments/audit_indicvoices_metadata.py` script audits the exact pinned dataset without selecting the audio column. It requires `HF_TOKEN`, a 32-byte `SOVEREIGN_SPEAKER_HMAC_KEY`, and a full immutable `--revision`. It scans `train` and `valid` and emits local aggregate counts, duration buckets, task/scenario distributions and per-language HMAC speaker overlap only. It writes no transcript values, raw speaker IDs or audio. Unit tests run in GitHub CI without accessing the gated dataset. See the runbook for invocation.
