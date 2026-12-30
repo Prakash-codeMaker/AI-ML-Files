@@ -105,11 +105,10 @@ class TinyASRPack:
                 result.append(raw.decode("utf-8"))
         return tuple(result)
 
-    @staticmethod
-    def _drain(file_ptr: ctypes.c_void_p) -> list[str]:
+    def _drain(self, file_ptr: ctypes.c_void_p) -> list[str]:
         words: list[str] = []
         while True:
-            raw = TinyASRPack._active_lib.sovereign_tinyasr_file_next(file_ptr)
+            raw = self.lib.sovereign_tinyasr_file_next(file_ptr)
             if raw is None:
                 break
             try:
@@ -125,10 +124,6 @@ class TinyASRPack:
                 if text:
                     words.append(text)
         return words
-
-    # The native C API stores no per-file state in the model object. This
-    # reference is used only while _drain is called synchronously.
-    _active_lib: Any = None
 
     def transcribe(
         self,
@@ -172,7 +167,6 @@ class TinyASRPack:
             )
         file_ptr = ctypes.c_void_p(file_value)
         pieces: list[str] = []
-        self.__class__._active_lib = self.lib
         try:
             for offset in range(0, signal.size, chunk_samples):
                 chunk = np.ascontiguousarray(
@@ -187,7 +181,6 @@ class TinyASRPack:
             pieces.extend(self._drain(file_ptr))
         finally:
             self.lib.sovereign_tinyasr_file_free(file_ptr)
-            self.__class__._active_lib = None
 
         # Upstream emits text segments/words. Joining with spaces preserves
         # word boundaries in Indic scripts; punctuation is normalized by the
