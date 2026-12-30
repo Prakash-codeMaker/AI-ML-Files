@@ -27,6 +27,7 @@ from train_fleurs_micro_ctc_pilot import (
     decode_greedy_with_diagnostics,
     deterministic_samples,
     make_features,
+    mel_filterbank,
     normalize_text,
     prepare_records,
     score_text,
@@ -48,7 +49,7 @@ def evaluate_split(
     entropies: list[float] = []
 
     items = []
-    filters = __import__("train_fleurs_micro_ctc_pilot").mel_filterbank()
+    filters = mel_filterbank()
     for lang in LANGUAGE_ORDER:
         for row in records_by_language[lang]:
             items.append({
