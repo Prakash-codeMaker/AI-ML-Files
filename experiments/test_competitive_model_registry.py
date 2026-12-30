@@ -10,7 +10,7 @@ class CompetitiveModelRegistryTests(unittest.TestCase):
         cls.registry = json.loads(cls.registry_path.read_text(encoding="utf-8"))
 
     def test_registry_has_date_scope_and_candidates(self):
-        self.assertEqual(self.registry["as_of"], "2026-12-29")
+        self.assertEqual(self.registry["as_of"], "2026-12-30")
         self.assertIn("Indian", self.registry["scope"])
         self.assertGreaterEqual(len(self.registry["candidates"]), 10)
 
@@ -33,6 +33,16 @@ class CompetitiveModelRegistryTests(unittest.TestCase):
         row = next(x for x in self.registry["candidates"] if x["id"] == "qwen3-asr")
         self.assertEqual(row["coverage"]["languages"], 30)
         self.assertIn("not a complete", row["coverage"]["detail"])
+
+    def test_tinyasr_is_registered_as_a_matched_indic_challenger(self):
+        row = next(x for x in self.registry["candidates"] if x["id"] == "telegram-tinyasr-int4")
+        self.assertEqual(row["license"]["declared"], "Apache-2.0")
+        self.assertEqual(row["coverage"]["languages"], 12)
+        self.assertIn("not one universal", row["coverage"]["detail"])
+        self.assertEqual(
+            row["publisher_claims"]["status"],
+            "publisher_reported_unverified_by_SOVEREIGN",
+        )
 
     def test_required_protocol_forbids_test_leakage(self):
         policy = " ".join(self.registry["required_protocol"]).lower()
