@@ -136,6 +136,26 @@ class IndicVoicesArchivePrepTests(unittest.TestCase):
                 min_duration=1.0, max_duration=30.0, ffmpeg=str(fake_ffmpeg),
             )
 
+    def test_full_archive_coverage_gate_requires_all_five_versions(self):
+        fake_bin = self.base / "bin-full"
+        fake_bin.mkdir()
+        fake_ffmpeg = fake_bin / "fake-ffmpeg"
+        fake_ffmpeg.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        fake_ffmpeg.chmod(0o755)
+        with self.assertRaisesRegex(ValueError, "missing archive versions"):
+            prepare_archive_sample(
+                self.source,
+                self.base / "must-not-be-created",
+                secret=SECRET,
+                languages=["assamese"],
+                speakers_per_language=2,
+                clips_per_speaker=1,
+                min_duration=1.0,
+                max_duration=30.0,
+                ffmpeg=str(fake_ffmpeg),
+                require_all_archive_versions=True,
+            )
+
     def test_missing_or_malformed_sidecars_fail_closed(self):
         folder = self.source / "Hindi" / "v1" / "train"
         folder.mkdir(parents=True)
