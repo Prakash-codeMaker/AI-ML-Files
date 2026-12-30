@@ -51,11 +51,11 @@ The earlier FLEURS read-speech and Common Voice speaker-grouped results also sho
 
 The proposed research contribution is the particular **CPU-first, speaker-safe, version-pinned, language/domain-conditioned decision pipeline** and its measured behaviour on the four Indic languages. Whether that integration is sufficiently novel for a research claim remains unproven and requires a separate literature review.
 
-## Architecture: SOVEREIGN Evidence-First Cascade
+## Architecture: SOVEREIGN Evidence-First Router
 
 ### Stage 1 — candidate generation
 
-Run at least two genuinely different recognisers on the same speech segment. Initial candidates are local/offline systems already present in the SOVEREIGN evaluation stack:
+For the research/training pass, run at least two genuinely different recognisers on the same speech segment. This complete candidate fan-out lets us measure complementarity and oracle headroom. Initial candidates are local/offline systems already present in the SOVEREIGN evaluation stack:
 
 - IndicConformer RNNT and CTC: separate decoders, not aliases for one output.
 - Pravega beam + language model.
@@ -79,6 +79,8 @@ For each utterance and candidate, derive privacy-safe features from candidate ou
 The target for each TRAIN utterance is the candidate (or tied candidates) with the lowest WER against its **human-gold** reference. A small listwise-softmax model is fitted with ordinary CPU arithmetic. No acoustic weights are updated. Pseudo-labels are not accepted as references for training this gate.
 
 This is a selection problem, not majority voting. Raw confidence from different models is not compared directly; it is standardized within each model/language using TRAIN only.
+
+**Compute boundary:** the current prototype is a candidate selector, not yet a compute-saving cascade. Its research pass consumes all candidate outputs for a clip. A later production cascade should run one inexpensive first-pass recogniser, accept high-confidence clips, and invoke a second specialist only for clips predicted to be risky. That fast-path/escalation gate must be separately calibrated and shown to reduce end-to-end CPU cost without sacrificing accuracy. Do not claim this saving until it is implemented and measured.
 
 ### Stage 2.5 — spend annotation effort where the system is uncertain
 
