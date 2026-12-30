@@ -131,7 +131,7 @@ jobs:
             --audio-root "$RUNNER_TEMP/fleurs14/audio" \
             --exclusion-ledger experiments/fleurs14_exclusion_ledger_2026-12-29.json \
             --output-dir "$RUNNER_TEMP/sovereign-600m-last-block" \
-            --steps 100 \
+            --steps 500 \
             --head-lr 1e-5 \
             --encoder-lr 5e-7 \
             --seed 20261230
