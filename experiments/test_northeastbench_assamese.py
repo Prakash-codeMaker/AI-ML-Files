@@ -27,6 +27,21 @@ class NortheastBenchAssameseTests(unittest.TestCase):
         self.assertEqual(array.ndim, 1)
         self.assertEqual(len(array), 16000)
 
+    def test_audio_array_decodes_encoded_wav_bytes_without_torchcodec(self):
+        import io
+        import soundfile as sf
+
+        wav = io.BytesIO()
+        sf.write(wav, np.zeros(16000, dtype=np.float32), 16000, format="WAV")
+        array, sr = bench._audio_array({
+            "bytes": wav.getvalue(),
+            "path": None,
+            "sampling_rate": 16000,
+        })
+        self.assertEqual(sr, 16000)
+        self.assertEqual(array.ndim, 1)
+        self.assertEqual(len(array), 16000)
+
     def test_aggregate_metrics_are_micro_weighted(self):
         rows = [
             {"wer_errors": 2, "wer_units": 10, "cer_errors": 5, "cer_units": 30,
