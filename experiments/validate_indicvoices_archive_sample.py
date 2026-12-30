@@ -29,7 +29,8 @@ TINYASR_FIELDS = {
 GOLD_FIELDS = {
     "audio_path", "audio_sha256", "language", "speaker_hmac", "split",
     "dataset_id", "dataset_revision", "license", "license_source",
-    "duration_seconds", "scenario", "task_name", "text", "cut_id",
+    "duration_seconds", "scenario", "task_name", "text", "source_text",
+    "eou_marker_added", "cut_id",
 }
 
 
@@ -153,9 +154,23 @@ def validate_sample(
             if "speaker_id" in gold or "speaker_hmac" not in gold:
                 raise SampleValidationError(f"{language} row {row_number}: gold manifest leaked raw speaker ID")
 
+            source_text = " ".join(
+                str(gold.get("source_text") or "")
+                .replace("\\r", " ").replace("\\n", " ").split()
+            )
             transcript = str(gold.get("text") or "")
-            if not transcript.strip() or transcript != tiny.get("text"):
-                raise SampleValidationError(f"{language} row {row_number}: transcript mismatch or empty")
+            eou_marker_added = not source_text.endswith('"')
+            expected_target = source_text if not eou_marker_added else source_text + '"'
+            if (
+                not source_text
+                or transcript != expected_target
+                or bool(gold.get("eou_marker_added")) != eou_marker_added
+                or transcript != tiny.get("text")
+                or not transcript.endswith('"')
+            ):
+                raise SampleValidationError(
+                    f"{language} row {row_number}: transcript/EoU target mismatch"
+                )
             duration = float(tiny.get("duration") or 0.0)
             gold_duration = float(gold.get("duration_seconds") or 0.0)
             if duration <= 0 or abs(duration - gold_duration) > 0.001:
