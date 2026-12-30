@@ -278,6 +278,50 @@ def inspect(config_path: Path, output: Path | None = None) -> dict[str, Any]:
         tokenizer_text = (snapshot_dir / "train/train_tokenizer.py").read_text(encoding="utf-8")
         export_text = (snapshot_dir / "train/export_tzf_zapformer.py").read_text(encoding="utf-8")
         finetune_text = (snapshot_dir / "train/finetune.sh").read_text(encoding="utf-8")
+        trainer_path = snapshot_dir / "train/zapformer_v10/train.py"
+        if not trainer_path.is_file():
+            raise FileNotFoundError("Pinned snapshot is missing train/zapformer_v10/train.py")
+        trainer_text = trainer_path.read_text(encoding="utf-8")
+
+        prepare_contract_terms = (
+            "--input",
+            "--lang",
+            "--out-cuts",
+            "--out-mix",
+            "CutSet.from_cuts",
+            "Recording.from_file",
+            "row['text']",
+        )
+        missing_prepare_terms = [
+            term for term in prepare_contract_terms if term not in prepare_text
+        ]
+        if missing_prepare_terms:
+            raise ValueError(
+                "Pinned prepare_cuts.py no longer matches the documented JSONL/Lhotse "
+                "contract; missing: " + ", ".join(missing_prepare_terms)
+            )
+        audio_key_patterns = ("row['audio']", 'row["audio"]', "row.get('audio'", 'row.get("audio"')
+        if not any(term in prepare_text for term in audio_key_patterns):
+            raise ValueError("Pinned prepare_cuts.py does not read the documented audio field")
+
+        tokenizer_contract_terms = (
+            "--text",
+            "--output-dir",
+            "--size",
+            "SentencePieceTrainer.train",
+            "model_type='bpe'",
+            "normalization_rule_name='identity'",
+            "byte_fallback=False",
+            "split_digits=True",
+        )
+        missing_tokenizer_terms = [
+            term for term in tokenizer_contract_terms if term not in tokenizer_text
+        ]
+        if missing_tokenizer_terms:
+            raise ValueError(
+                "Pinned train_tokenizer.py no longer matches the documented SentencePiece "
+                "contract; missing: " + ", ".join(missing_tokenizer_terms)
+            )
         required_readme_terms = ("CUDA", "torchaudio", "k2", "icefall", "--dry-run")
         missing_terms = [term for term in required_readme_terms if term not in readme]
         if missing_terms:
@@ -320,15 +364,22 @@ def inspect(config_path: Path, output: Path | None = None) -> dict[str, Any]:
                 "train/finetune.sh": matched_context(finetune_text, ("run.py", "recipes/", "--training-root", "INIT_CKPT", "TOK_DIR", "MIX_JSON", "DEV_CUTS", "MODEL_LANGS", "GPUS"), radius=2),
                 "train/run.py": matched_context(run_text, ("zapformer_c6", "recipes/", "load_recipe", "json.load", "--init", "--partial-init", "--config", "--dry-run", "a.dry_run", "subprocess", "print(", "command ="), radius=8),
                 "train/prepare_cuts.py": matched_context(prepare_text, ("add_argument", "audio", "row['audio']", 'row["audio"]', "duration", "text", "lang", "CutSet", "Recording.from_file", "out_cuts", "out_mix"), radius=4),
-                "train/train_tokenizer.py": matched_context(tokenizer_text, ("add_argument", "--text", "SentencePieceTrainer", "model_prefix", "vocab_size", "output_dir", "size"), radius=3),
+                "train/train_tokenizer.py": matched_context(tokenizer_text, ("add_argument", "--text", "SentencePieceTrainer", "model_prefix", "vocab_size", "output_dir", "size", "normalization_rule_name", "byte_fallback", "split_digits"), radius=3),
+                "train/zapformer_v10/train.py": matched_context(trainer_text, ("tokenizer", "tok_dir", "sentencepiece", "SentencePiece", "vocab_size", "lang"), radius=3),
             },
             "data_pipeline_contract_observations": {
-                "prepare_cuts_has_audio_field_reference": "row['audio']" in prepare_text or 'row["audio"]' in prepare_text,
-                "prepare_cuts_has_text_reference": '"text"' in prepare_text or "'text'" in prepare_text,
+                "prepare_cuts_has_audio_field_reference": any(term in prepare_text for term in audio_key_patterns),
+                "prepare_cuts_has_text_reference": "row['text']" in prepare_text or 'row["text"]' in prepare_text,
                 "prepare_cuts_has_duration_reference": "duration" in prepare_text,
                 "prepare_cuts_has_language_flag": "--lang" in prepare_text,
+                "prepare_cuts_builds_lhotse_cutset": "CutSet.from_cuts" in prepare_text,
                 "tokenizer_has_text_input_flag": "--text" in tokenizer_text,
-                "tokenizer_uses_sentencepiece_trainer": "SentencePieceTrainer" in tokenizer_text,
+                "tokenizer_has_output_dir_flag": "--output-dir" in tokenizer_text,
+                "tokenizer_vocab_size_flag": "--size" in tokenizer_text,
+                "tokenizer_uses_sentencepiece_trainer": "SentencePieceTrainer.train" in tokenizer_text,
+                "tokenizer_identity_normalization": "normalization_rule_name='identity'" in tokenizer_text,
+                "tokenizer_byte_fallback_disabled": "byte_fallback=False" in tokenizer_text,
+                "tokenizer_split_digits": "split_digits=True" in tokenizer_text,
             },
             "upstream_cli_flags": {
                 "train/run.py": cli_flags(run_text),
