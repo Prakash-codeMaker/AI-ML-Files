@@ -72,6 +72,22 @@ class IndicDiarBenchEvaluatorTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             evaluator.normalize_condition("broadcast")
 
+    def test_language_shard_selection_is_canonical_and_fail_closed(self):
+        self.assertEqual(
+            evaluator.normalize_selected_languages(("odia", "assamese")),
+            ("assamese", "odia"),
+        )
+        self.assertEqual(
+            evaluator.normalize_selected_languages(("hindi",)),
+            ("hindi",),
+        )
+        with self.assertRaisesRegex(ValueError, "at least one"):
+            evaluator.normalize_selected_languages(())
+        with self.assertRaisesRegex(ValueError, "duplicates"):
+            evaluator.normalize_selected_languages(("hindi", "hindi"))
+        with self.assertRaisesRegex(ValueError, "unsupported"):
+            evaluator.normalize_selected_languages(("tamil",))
+
     def test_both_sides_of_cross_speaker_overlap_are_excluded(self):
         segments = [
             {"speaker_id":"A", "transcript":"one", "start_time":0.1, "end_time":1.0},
@@ -237,6 +253,57 @@ class IndicDiarBenchEvaluatorTests(unittest.TestCase):
         self.assertAlmostEqual(high, 10.0)
         self.assertEqual(comparison["per_language"]["hindi"]["recording_groups"], 3)
         self.assertIn("near_field", comparison["by_condition"])
+        self.assertEqual(len(comparison["macro_bootstrap_draws_pp"]), 200)
+        self.assertEqual(
+            len(comparison["by_condition"]["near_field"]["macro_bootstrap_draws_pp"]),
+            200,
+        )
+
+    def test_language_shards_merge_to_same_macro_bootstrap_draws(self):
+        baseline, candidate = [], []
+        recording_errors = (0, 4, 2)
+        candidate_errors = (0, 0, 1)
+        for language in evaluator.TARGET_LANGUAGES:
+            for recording_index, recording in enumerate(("r1", "r2", "r3")):
+                for turn in (0, 1):
+                    baseline.append(make_row(
+                        language, recording, turn,
+                        errors=recording_errors[recording_index],
+                    ))
+                    candidate.append(make_row(
+                        language, recording, turn,
+                        errors=candidate_errors[recording_index],
+                    ))
+        replicates, seed = 250, 98765
+        full = evaluator.paired_recording_bootstrap(
+            {
+                "pravega_beam": baseline,
+                "indicconformer_int8_ctc": candidate,
+            },
+            replicates=replicates,
+            seed=seed,
+        )["comparisons"]["indicconformer_int8_ctc"]["macro_bootstrap_draws_pp"]
+        per_language = {}
+        for language in evaluator.TARGET_LANGUAGES:
+            base_rows = [row for row in baseline if row["language"] == language]
+            cand_rows = [row for row in candidate if row["language"] == language]
+            per_language[language] = evaluator.paired_recording_bootstrap(
+                {
+                    "pravega_beam": base_rows,
+                    "indicconformer_int8_ctc": cand_rows,
+                },
+                replicates=replicates,
+                seed=seed,
+            )["comparisons"]["indicconformer_int8_ctc"]["macro_bootstrap_draws_pp"]
+        merged = [
+            sum(per_language[language][index] for language in evaluator.TARGET_LANGUAGES)
+            / len(evaluator.TARGET_LANGUAGES)
+            for index in range(replicates)
+        ]
+        self.assertEqual(len(full), replicates)
+        self.assertGreater(len({round(value, 8) for value in full}), 1)
+        for actual, expected in zip(full, merged):
+            self.assertAlmostEqual(actual, expected, places=10)
 
     def test_recording_bootstrap_refuses_single_cluster_language(self):
         baseline = [make_row(language, "only-one-recording", 0, errors=2)
