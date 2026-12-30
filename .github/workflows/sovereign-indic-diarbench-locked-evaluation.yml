@@ -34,7 +34,7 @@ jobs:
   locked-evaluation:
     if: ${{ (github.event_name == 'workflow_dispatch' && inputs.confirm_locked_test == 'RUN_ONCE') || (github.event_name == 'push' && github.event.head_commit.message == 'RUN SOVEREIGN TINYASR INDIC DIARBENCH LOCKED EVALUATION') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 720
+    timeout-minutes: 360
     env:
       HF_HUB_DISABLE_TELEMETRY: "1"
       HF_HUB_DISABLE_IMPLICIT_TOKEN: "1"
