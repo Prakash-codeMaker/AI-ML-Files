@@ -104,7 +104,7 @@ The sample is too small and speaker coverage too limited to establish conversati
 - Latest synthetic preflight: https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52716413586
 - Model-preflight job completed successfully. It built and tested the pinned TinyASR worker, verified model assets, compiled the evaluator, passed 21 synthetic evaluator tests, smoke-tested models using synthetic silence only, and confirmed that publisher TEST data was not accessed.
 - Manifest artifact: https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52716413586/artifacts/18226697037
-- **No DiarBench real-speech accuracy result exists.** The locked one-time TEST workflow has not been started. Do not start it as a routine rerun or use its TEST split for training, tuning, routing, or candidate selection.
+- **No DiarBench real-speech accuracy result exists.** The four-model synthetic preflight [#52716413586](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52716413586) recorded zero publisher TEST rows/audio/transcripts during that preflight only. A later one-time locked attempt [#52688505338](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52688505338) streamed a publisher TEST row and failed annotation validation on an invalid segment time interval, before audio decoding, ASR inference or metrics. The TEST split has therefore been opened; the one-time attempt is consumed and must not be rerun or repurposed. The only uploaded artifact was the synthetic model-preflight manifest [#18215410731](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52688505338/artifacts/18215410731). No DiarBench WER/CER result exists.
 
 ### Expanded Common Voice speaker sample — completed after the earlier failed attempt
 
