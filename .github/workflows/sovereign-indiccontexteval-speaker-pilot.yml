@@ -144,7 +144,7 @@ jobs:
         run: |
           python experiments/run_indiccontexteval_speaker_pilot.py \
             --out-dir /tmp/sovereign-indiccontexteval-speaker-pilot \
-            --models pravega_beam indicconformer_int8_ctc indicconformer_int8_rnnt sravaani15_gguf_q8 \
+            --models pravega_beam indicconformer_int8_ctc indicconformer_int8_rnnt sravaani15_gguf_q8 tinyasr_int4 \
             --max-speakers-per-language "$MAX_SPEAKERS" \
             --threads 1 \
             --bootstrap-replicates 2000 \
