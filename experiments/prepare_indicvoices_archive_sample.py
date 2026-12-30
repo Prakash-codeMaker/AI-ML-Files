@@ -352,7 +352,7 @@ def prepare_archive_sample(
                     # Official TinyASR prepare_cuts.py consumes the publisher-style
                     # audio_filepath/text/duration/lang JSONL contract.
                     tinyasr_row = {
-                        "audio_filepath": final_audio_path,
+                        "audio": final_audio_path,
                         "text": segment.text,
                         "duration": round(actual_duration, 6),
                         "lang": LANG_CODES[language],
