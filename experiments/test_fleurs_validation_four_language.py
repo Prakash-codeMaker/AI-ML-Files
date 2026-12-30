@@ -477,7 +477,7 @@ class FleursValidationBenchmarkTests(unittest.TestCase):
         with fake_imports({"google": fake_google}):
             with patch.dict("os.environ", {
                 "GOOGLE_CLOUD_PROJECT": "sovereign-test-project",
-                "GOOGLE_CLOUD_LOCATION": "global",
+                "GOOGLE_CLOUD_LOCATION": "us",
             }, clear=True):
                 client = bench._load_gemini()
 
@@ -485,9 +485,24 @@ class FleursValidationBenchmarkTests(unittest.TestCase):
         self.assertEqual(FakeGenAI.called, {
             "enterprise": True,
             "project": "sovereign-test-project",
-            "location": "global",
+            "location": "us",
         })
 
+
+    def test_gemini_loader_rejects_unsupported_region_for_current_transcribe(self):
+        class FakeGenAI:
+            @classmethod
+            def Client(cls, **kwargs):
+                raise AssertionError("client must not be constructed for an unsupported region")
+
+        fake_google = SimpleNamespace(genai=FakeGenAI)
+        with fake_imports({"google": fake_google}):
+            with patch.dict("os.environ", {
+                "GOOGLE_CLOUD_PROJECT": "sovereign-test-project",
+                "GOOGLE_CLOUD_LOCATION": "global",
+            }, clear=True):
+                with self.assertRaisesRegex(ValueError, "only in Google Cloud multi-regions"):
+                    bench._load_gemini()
 
     def test_gemini_35_sync_transcription_uses_verbatim_and_language_hint(self):
         class FakeSoundFile:
