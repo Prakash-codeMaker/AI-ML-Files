@@ -216,6 +216,21 @@ class EvidenceHypothesisGenerationTests(unittest.TestCase):
         with self.assertRaisesRegex(GenerationError, "source recording leakage"):
             load_source_manifest(self.manifest)
 
+
+    def test_rejects_recording_hmac_shared_between_train_and_dev(self):
+        rows = self.make_rows()
+        rows[1]["recording_hmac"] = rows[0]["recording_hmac"] = "d" * 64
+        self.write_rows(rows)
+        with self.assertRaisesRegex(GenerationError, "source recording HMAC leakage"):
+            load_source_manifest(self.manifest)
+
+    def test_rejects_malformed_recording_hmac(self):
+        rows = self.make_rows()
+        rows[0]["recording_hmac"] = "not-a-valid-hmac"
+        self.write_rows(rows)
+        with self.assertRaisesRegex(GenerationError, "recording_hmac must be a 64-character"):
+            load_source_manifest(self.manifest)
+
     def test_rejects_test_rows_before_any_model_is_loaded(self):
         rows = self.make_rows()
         rows[0]["split"] = "test"
