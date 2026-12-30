@@ -308,6 +308,32 @@ def inspect(config_path: Path, output: Path | None = None) -> dict[str, Any]:
         if not any(term in prepare_text for term in audio_key_patterns):
             raise ValueError("Pinned prepare_cuts.py does not read the documented audio field")
 
+        v5tok_contract_terms = (
+            'os.environ.get("V5_LANGS"',
+            'os.environ.get("V5_TOK_SIZE"',
+            'f"{d}/{b}/tokenizer.model"',
+            "SHARED + k * SIZE + i",
+            "LANGS.index(l)",
+        )
+        missing_v5tok_terms = [
+            term for term in v5tok_contract_terms if term not in v5tok_text
+        ]
+        if missing_v5tok_terms:
+            raise ValueError(
+                "Pinned v5tok.py no longer matches the language-specific tokenizer "
+                "block contract; missing: " + ", ".join(missing_v5tok_terms)
+            )
+        if "V5_LANGS" not in run_text:
+            raise ValueError(
+                "Pinned run.py does not set/forward V5_LANGS; language order could fall "
+                "back to the v5tok.py default and corrupt multilingual token IDs"
+            )
+        if "V5_TOK_SIZE" not in run_text:
+            raise ValueError(
+                "Pinned run.py does not set/forward V5_TOK_SIZE; tokenizer block size "
+                "could diverge from the 1024-piece language tokenizers"
+            )
+
         tokenizer_contract_terms = (
             "--text",
             "--output-dir",
@@ -366,7 +392,7 @@ def inspect(config_path: Path, output: Path | None = None) -> dict[str, Any]:
             "c6_tokenizer_size": recipe.get("tokenizer_size"),
             "entrypoint_context": {
                 "train/finetune.sh": matched_context(finetune_text, ("run.py", "recipes/", "--training-root", "INIT_CKPT", "TOK_DIR", "MIX_JSON", "DEV_CUTS", "MODEL_LANGS", "GPUS"), radius=2),
-                "train/run.py": matched_context(run_text, ("zapformer_c6", "recipes/", "load_recipe", "json.load", "--init", "--partial-init", "--config", "--dry-run", "a.dry_run", "subprocess", "print(", "command ="), radius=8),
+                "train/run.py": matched_context(run_text, ("zapformer_c6", "recipes/", "load_recipe", "json.load", "--init", "--partial-init", "--config", "--dry-run", "a.dry_run", "V5_LANGS", "V5_TOK_SIZE", "subprocess", "print(", "command ="), radius=5),
                 "train/prepare_cuts.py": matched_context(prepare_text, ("add_argument", "audio", "row['audio']", 'row["audio"]', "duration", "text", "lang", "CutSet", "Recording.from_file", "out_cuts", "out_mix"), radius=4),
                 "train/train_tokenizer.py": matched_context(tokenizer_text, ("add_argument", "--text", "SentencePieceTrainer", "model_prefix", "vocab_size", "output_dir", "size", "normalization_rule_name", "byte_fallback", "split_digits"), radius=3),
                 "train/zapformer_v10/train.py": matched_context(trainer_text, ("tokenizer", "tok_dir", "v5_tok_dir", "bpe_model", "sentencepiece", "SentencePiece", "vocab_size", "lang", "sp.encode"), radius=4),
@@ -386,7 +412,11 @@ def inspect(config_path: Path, output: Path | None = None) -> dict[str, Any]:
                 "tokenizer_byte_fallback_disabled": "byte_fallback=False" in tokenizer_text,
                 "tokenizer_split_digits": "split_digits=True" in tokenizer_text,
                 "trainer_uses_language_aware_encoder": "sp.encode(t, l)" in trainer_text or "sp.encode(text, lang)" in trainer_text,
-                "v5tok_exposes_language_list": "LANGS" in v5tok_text,
+                "run_py_sets_v5_langs": "V5_LANGS" in run_text,
+                "run_py_sets_v5_tok_size": "V5_TOK_SIZE" in run_text,
+                "v5tok_exposes_language_list": 'os.environ.get("V5_LANGS"' in v5tok_text,
+                "v5tok_reads_per_language_tokenizer_models": 'f"{d}/{b}/tokenizer.model"' in v5tok_text,
+                "v5tok_builds_disjoint_global_language_blocks": "SHARED + k * SIZE + i" in v5tok_text,
                 "v5tok_uses_sentencepiece": "SentencePieceProcessor" in v5tok_text,
             },
             "upstream_cli_flags": {
