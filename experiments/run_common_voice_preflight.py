@@ -25,7 +25,7 @@ def main() -> int:
     except ImportError as exc:
         raise SystemExit(f"Missing preflight dependency: {exc}") from exc
 
-    info = HfApi().dataset_info(DATASET_ID, repo_type="dataset")
+    info = HfApi().dataset_info(DATASET_ID)
     revision = info.sha
     if not revision or len(revision) != 40:
         raise RuntimeError(f"Could not resolve immutable dataset revision: {revision!r}")
