@@ -282,7 +282,8 @@ def build_diagnostics(
 
     static_by_clip: dict[str, str] = {}
     adaptive_by_clip: dict[str, str] = {}
-    oracle_by_clip: dict[str, str] = {}
+    oracle_wer_by_clip: dict[str, str] = {}
+    oracle_cer_by_clip: dict[str, str] = {}
     for row in dev_rows:
         language = row["language"]
         static_system = static_systems.get(language)
@@ -290,9 +291,15 @@ def build_diagnostics(
             raise DiagnosticError(f"{language}: static policy candidate is unavailable")
         static_by_clip[row["clip_id"]] = static_system
         adaptive_by_clip[row["clip_id"]] = _predict_row(policy, row)[0]
-        oracle_by_clip[row["clip_id"]] = min(
+        oracle_wer_by_clip[row["clip_id"]] = min(
             sorted(row["hypotheses"]),
             key=lambda system: wer_parts(
+                row["reference_gold"], row["hypotheses"][system]["text"]
+            )[0],
+        )
+        oracle_cer_by_clip[row["clip_id"]] = min(
+            sorted(row["hypotheses"]),
+            key=lambda system: cer_parts(
                 row["reference_gold"], row["hypotheses"][system]["text"]
             )[0],
         )
@@ -300,7 +307,8 @@ def build_diagnostics(
     quality = {
         "train_selected_static": _aggregate_quality(dev_rows, static_by_clip),
         "adaptive_router": _aggregate_quality(dev_rows, adaptive_by_clip),
-        "oracle_upper_bound_only": _aggregate_quality(dev_rows, oracle_by_clip),
+        "oracle_wer_selected_upper_bound_only": _aggregate_quality(dev_rows, oracle_wer_by_clip),
+        "oracle_cer_selected_upper_bound_only": _aggregate_quality(dev_rows, oracle_cer_by_clip),
     }
     quality["static_minus_adaptive_improvement_pp"] = {
         metric: (
