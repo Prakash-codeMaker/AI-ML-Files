@@ -9,6 +9,8 @@ on:
       - "third_party/tinyasr/**"
       - "sovereign_fast/tinyasr_capi.py"
       - "experiments/run_tinyasr_fleurs_comparison.py"
+      - "experiments/tinyasr_unicode_diagnostics.py"
+      - "experiments/test_tinyasr_unicode_diagnostics.py"
       - "experiments/run_fleurs_validation_four_language.py"
       - "sovereign_fast/indicconformer_model_onnx.py"
       - "sovereign_fast/transcribe.py"
@@ -167,7 +169,12 @@ jobs:
         run: |
           python -m py_compile sovereign_fast/tinyasr_capi.py
           python -m py_compile experiments/run_tinyasr_fleurs_comparison.py
+          python -m py_compile experiments/tinyasr_unicode_diagnostics.py
+          python -m py_compile experiments/test_tinyasr_unicode_diagnostics.py
           python -m py_compile experiments/run_fleurs_validation_four_language.py
+          cd experiments
+          python -m unittest -v test_tinyasr_unicode_diagnostics.py
+          cd ..
           python - <<'PY'
           import torch
           import onnxruntime as ort
