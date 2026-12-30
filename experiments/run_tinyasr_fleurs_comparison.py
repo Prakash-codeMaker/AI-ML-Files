@@ -43,9 +43,9 @@ from sovereign_fast.tinyasr_capi import TinyASRPack  # noqa: E402
 
 TINYASR_RUNTIME_COMMIT = "c2e03f26442ab2e4b9e14c3919a85eede2f86d84"
 TINYASR_WEIGHTS_REPO = "TelegramMessenger/TinyASR"
-TINYASR_WEIGHTS_REVISION = "fd84d0d9d53869464859e521b7e783ddae89f056"
+TINYASR_WEIGHTS_REVISION = "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239"
 TINYASR_API_VERSION = 10
-TINYASR_PACK_SHA256 = {
+TINYASR_PACK_DISTRIBUTION_SHA256 = {
     "gu-bn-pa-si-or-as.tzf": "5199fb8981ed019731d7baa1b078043607814b9c10ee76f0ef741a4583d9c83d",
     "hi-mr-ur.tzf": "e3e961db0dfb0fc7508b70015280a1e7aae97d5a458840ca08b7d475e59a94ed",
 }
@@ -74,14 +74,6 @@ def require_pack_paths(models_dir: Path) -> tuple[Path, Path, Path]:
     missing = [str(path) for path in paths if not path.is_file()]
     if missing:
         raise FileNotFoundError(f"Missing uncompressed TinyASR model assets: {missing}")
-    for pack_path in paths[:2]:
-        expected = TINYASR_PACK_SHA256[pack_path.name]
-        actual = sha256_file(pack_path)
-        if actual != expected:
-            raise RuntimeError(
-                f"TinyASR pack checksum mismatch for {pack_path.name}: "
-                f"expected {expected}, got {actual}"
-            )
     return paths
 
 
@@ -328,11 +320,12 @@ def run_benchmark(
             "language_codes": LANGUAGE_CODES,
             "pack_files": [group_1.name, group_2.name],
             "silero_vad_file": vad.name,
-            "pack_sha256": {
+            "pack_sha256_uncompressed": {
                 group_1.name: sha256_file(group_1),
                 group_2.name: sha256_file(group_2),
                 vad.name: sha256_file(vad),
             },
+            "pack_sha256_distribution": TINYASR_PACK_DISTRIBUTION_SHA256,
             "pack_bytes": {
                 group_1.name: group_1.stat().st_size,
                 group_2.name: group_2.stat().st_size,
