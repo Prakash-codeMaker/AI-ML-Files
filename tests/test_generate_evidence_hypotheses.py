@@ -220,7 +220,7 @@ class EvidenceHypothesisGenerationTests(unittest.TestCase):
         hypotheses_path = self.root / "matched_hypotheses.jsonl"
         with hypotheses_path.open("w", encoding="utf-8") as handle:
             for row in generated:
-                handle.write(json.dumps(row, ensure_ascii=False) + "\\n")
+                handle.write(json.dumps(row, ensure_ascii=False) + "\n")
 
         # This is the exact JSONL shape written by the real generator. Verify
         # the shared evidence manifest loader accepts it before training.
