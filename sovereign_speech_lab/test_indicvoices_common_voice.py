@@ -66,6 +66,15 @@ class CommonVoiceStagerTests(unittest.TestCase):
             "dataset_id": "fsicoli/common_voice_19_0",
             "revision": "590c8abec6cf7c8d06e650f1438e60332a796e11",
             "split": "test",
+            "selection": {
+                "seed": 20261230,
+                "speaker_target_cap_per_language": 100,
+                "max_clips_per_speaker": 2,
+            },
+            "hmac_namespace": "cv28-client-group",
+            "selected_clip_row_count": len(clip_hashes),
+            "selected_unique_audio_hash_count": len(clip_hashes),
+            "excluded_speaker_count": len(speaker_ids),
             "selected_clip_sha256": list(clip_hashes),
             "excluded_speaker_key_hmac_sha256": [
                 opaque_speaker_key(value, SECRET) for value in speaker_ids
@@ -177,6 +186,8 @@ class CommonVoiceStagerTests(unittest.TestCase):
         self.assertEqual(report["cv19_speaker_rows_excluded_from_cv28"]["bn"], 1)
         self.assertEqual(report["cv19_audio_hash_rows_excluded_from_cv28"]["as"], 1)
         self.assertEqual(report["historical_exposure_ledger_sha256"], hashlib.sha256(ledger.read_bytes()).hexdigest())
+        self.assertEqual(report["historical_cv19_selected_clip_rows"], 1)
+        self.assertEqual(report["historical_cv19_unique_audio_hashes"], 1)
 
         records = []
         for split in ("train", "dev", "test"):
