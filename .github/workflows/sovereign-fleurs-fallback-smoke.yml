@@ -35,7 +35,7 @@ jobs:
       - name: Install bounded public FLEURS dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install "numpy>=1.24,<3" "datasets>=3.3,<4" "soundfile>=0.12"
+          python -m pip install -r experiments/requirements-fleurs-fallback.txt
       - name: Compile smoke test
         run: python -m py_compile experiments/ci_smoke_fleurs_public.py
       - name: Stream and decode capped real FLEURS TRAIN/VALIDATION rows
