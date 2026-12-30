@@ -11,6 +11,16 @@ on:
       - "experiments/tinyasr_runtime.py"
       - "experiments/tinyasr_runner/**"
       - "sovereign_fast/**"
+  pull_request:
+    branches:
+      - sovereign-600m-last-block-cpu-2026-12-30
+    paths:
+      - ".github/workflows/sovereign-common-voice-speaker-test.yml"
+      - "experiments/run_common_voice_speaker_test.py"
+      - "experiments/test_common_voice_speaker_test.py"
+      - "experiments/tinyasr_runtime.py"
+      - "experiments/tinyasr_runner/**"
+      - "sovereign_fast/**"
   workflow_dispatch:
 
 permissions:
