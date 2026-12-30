@@ -2048,7 +2048,7 @@
         "https://github.com/dkaraush/tinyasr",
         "https://github.com/dkaraush/tinyasr/commit/ded454fb883c967cbb970a866170ada4b7f85fc9"
       ],
-      "next_action": "Keep TinyASR as a non-default research challenger. The completed 1,000-utterance external Assamese test shows a modest 0.96 pp WER gain, a 0.19 pp CER regression, and 3.95x lower CPU latency. Prioritize a larger speaker-diverse extempore/conversational and noisy-speech evaluation with speaker-clustered uncertainty where possible; continue to track the exploratory Odia regression. IndicVoices remains gated until the account holder personally accepts its terms. Do not fine-tune, bundle, distribute, or promote the model weights until evaluation gates and the upstream model-weight licence conflict are resolved.",
+      "next_action": "Await the in-progress speaker-balanced Common Voice 19 test comparison; interpret read-speech metrics separately and keep model-training overlap unknown. Continue to require natural conversational/noisy speech evidence and publisher resolution of the model-weight licence conflict before production adoption or distribution.",
       "evaluation": {
         "status": "400_clip_matched_cpu_replication_completed",
         "date": "2026-12-30",
@@ -2447,6 +2447,55 @@
             "No confidence interval calculated.",
             "This is not conversational turn-taking or noisy-field validation.",
             "Model-weight licence conflict remains unresolved; research-only."
+          ]
+        },
+        "common_voice_19_speaker_test": {
+          "status": "preflight_passed_inference_in_progress",
+          "run_id": 52695525412,
+          "run_url": "https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52695525412",
+          "preflight_run_id": 52695175925,
+          "preflight_run_url": "https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52695175925",
+          "dataset": "fsicoli/common_voice_19_0",
+          "dataset_revision": "590c8abec6cf7c8d06e650f1438e60332a796e11",
+          "dataset_license": "CC0-1.0",
+          "dataset_provenance": "Unofficial Hugging Face mirror of Mozilla Common Voice 19.0.",
+          "split": "test",
+          "source_counts": {
+            "assamese": {
+              "clips": 552,
+              "speakers": 36,
+              "max_clips_per_speaker": 238
+            },
+            "bengali": {
+              "clips": 9343,
+              "speakers": 7351,
+              "max_clips_per_speaker": 2
+            },
+            "hindi": {
+              "clips": 3287,
+              "speakers": 329,
+              "max_clips_per_speaker": 97
+            },
+            "odia": {
+              "clips": 848,
+              "speakers": 51,
+              "max_clips_per_speaker": 503
+            }
+          },
+          "selection": {
+            "speakers_per_language": 30,
+            "max_clips_per_speaker": 2,
+            "seed": 20261230
+          },
+          "uncertainty": "Paired speaker-cluster bootstrap, 2,000 replicates, within-language.",
+          "inference": "CPU, Pravega full-context beam versus TinyASR INT4 full-context second pass beam 4.",
+          "audio_and_transcripts_uploaded": false,
+          "model_training_data_overlap": "Unknown; speaker IDs support clustering within this dataset's test split but do not establish absence from model training data.",
+          "limitations": [
+            "Preflight only has passed; benchmark inference remains in progress and has no result yet.",
+            "Common Voice is prompted/read speech, not spontaneous conversation or noisy-field speech.",
+            "The Hugging Face repository is an unofficial mirror; split mapping/provenance should be reviewed before formal external claims.",
+            "Do not pool with FLEURS, eQOURSE or NortheastBench metrics."
           ]
         }
       }
