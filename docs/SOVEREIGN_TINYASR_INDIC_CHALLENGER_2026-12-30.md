@@ -61,6 +61,31 @@ Mean latency was **0.340 s/clip** for TinyASR and **2.460 s/clip** for Pravega b
 
 The downloadable aggregate-only result artifact is attached to the workflow run. The detailed local copy used for this report is `sovereign_tinyasr_fleurs_metrics_2026-12-30.json`.
 
+## Larger matched CPU replication — 30 December 2026
+
+The 100-clip-per-language replication completed successfully:
+- Run: [52685386968](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52685386968)
+- **400 matched clips total:** 100 per language, same FLEURS validation revision and deterministic selection seed `20261229`.
+- CPU / 4 threads; TinyASR full-context second pass, beam 4; Pravega beam baseline.
+- 2,000 paired sentence-group bootstrap replicates, seed `20262220`.
+- Publisher TEST was not loaded. No speaker IDs are available in this converted FLEURS view.
+
+| Language | Pravega WER | TinyASR WER | WER gain | Pravega CER | TinyASR CER | CER gain |
+|---|---:|---:|---:|---:|---:|---:|
+| Assamese | 23.02% | **18.82%** | **4.21 pp** | 6.83% | **5.14%** | **1.69 pp** |
+| Bengali | 18.77% | **16.01%** | **2.76 pp** | 5.75% | **5.27%** | **0.48 pp** |
+| Hindi | 16.64% | **13.06%** | **3.59 pp** | 7.70% | **7.15%** | **0.56 pp** |
+| Odia | 21.76% | **19.64%** | **2.12 pp** | 5.74% | **4.86%** | **0.88 pp** |
+| **Macro average** | **20.05%** | **16.88%** | **3.17 pp** | **6.50%** | **5.60%** | **0.90 pp** |
+
+Micro WER was **19.84% → 16.65%** (3.19 pp gain). The overall paired macro-WER improvement was **3.17 pp**, with a sentence-group bootstrap 95% CI of **1.94–4.35 pp**. All four per-language WER intervals were above zero: Assamese **2.05–6.67 pp**, Bengali **0.63–4.75 pp**, Hindi **0.71–6.23 pp**, and Odia **0.07–4.17 pp**. The Odia lower bound is close to zero, so its language-specific advantage is less decisive than the aggregate result.
+
+Mean latency was **0.338 s/clip** for TinyASR and **2.392 s/clip** for Pravega beam (about **7.08× faster** in this run). Mean real-time factor was **0.0281 vs 0.2026**.
+
+**Replication decision:** The aggregate accuracy and speed advantage survived an increase from 30 to 100 clips per language. Unlike the 30-clip pilot, Hindi CER also improved in this larger sample (7.70% → 7.15%). This is a stronger development result and supports carrying TinyASR forward as a lightweight Indic ASR candidate. It does **not** establish conversational/noisy-speech performance, speaker-independent generalization, or deployment readiness. FLEURS is read speech and sentence-group IDs are not speakers.
+
+**Next research gate:** Run a separate speaker-aware, conversational/noisy-speech evaluation before training. In parallel, resolve the upstream model-weight licence disagreement before distributing model weights or using them in a closed-source product. Do not treat the larger FLEURS result as permission to bundle the model.
+
 ## Fine-tuning path if the benchmark earns it
 
 Upstream checkpoints are much larger than the compressed runtime packs. The relevant checkpoint manifest entries are:
