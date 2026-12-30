@@ -136,7 +136,7 @@ The sample is too small and speaker coverage too limited to establish conversati
 - 160 optimizer updates on four CPU threads; elapsed ~1,798 seconds; loss first-10 mean 22.54, last-10 mean 4.32, minimum 4.22.
 - Actual checkpoint: 559,957 parameters; 2,250,384 bytes (2.1461 MiB); no INT4/TZF export.
 - Validation macro WER/CER: student 100.00%/100.00%; TinyASR 15.21%/5.78%; Pravega 18.15%/7.23%. The student has complete language coverage but is unusable on this DEV sample. The aggregate score alone does not establish whether the cause is blank collapse, vocabulary/decoding behavior or generalization failure.
-- A follow-up on the same isolated PR branch has been configured for 640 updates, staged LR decay and aggregate-only decoder diagnostics (blank-frame fraction, nonblank-frame count, unique nonblank labels and predicted/reference grapheme-length ratio). Workflow #52721041457 was pending/queued at the latest inspection; no follow-up result exists yet.
+- A follow-up on the same isolated PR branch has been configured for 640 updates, staged LR decay and aggregate-only decoder diagnostics (blank-frame fraction, nonblank-frame count, unique nonblank labels and predicted/reference grapheme-length ratio). Workflow #52721041457 is now in progress: runtime/model-pack setup and CPU contract tests passed, and the FLEURS TRAIN-only 640-update / VALIDATION stage is active. No follow-up metrics or checkpoint artifact exists yet.
 - This small BiGRU/character-CTC feasibility baseline is separate from the intended CUDA-dependent Zapformer-v10/TDT Micro-v0 path. Do not represent it as the intended architecture or a deployment candidate.
 
 ## Parallel research tracks
