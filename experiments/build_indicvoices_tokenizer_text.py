@@ -117,7 +117,7 @@ def build_tokenizer_text(
         "languages": summaries,
         "total_training_lines": sum(item["training_lines"] for item in summaries.values()),
         "transcript_values_printed": False,
-        "source_audio_reopened": False,
+        "archive_source_audio_reopened": False,
         "publisher_valid_test_accessed": False,
     }
 
