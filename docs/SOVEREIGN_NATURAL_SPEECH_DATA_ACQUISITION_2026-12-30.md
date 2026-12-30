@@ -202,6 +202,12 @@ The branch adds `experiments/audit_indic_speech_manifest.py`. It consumes a loca
 
 Required input fields are `dataset_id`, full 40-character `dataset_revision`, `license`, `license_source`, `language`, `split`, relative `audio_path`, clip/crop-level `audio_sha256`, `duration_seconds`, `transcript`, and the source `speaker_id`. Optional `task_name` and `scenario` are retained; all other columns—including demographics and geography—are dropped. The speaker secret is read from `SOVEREIGN_SPEAKER_HMAC_KEY` (at least 32 bytes) and never written.
 
+Optional `speaker_namespace` is for the rare case where two corpora expose IDs from the **same trusted speaker-identity registry**. If supplied, it must be identical across those source manifests for the same identity domain; this lets the auditor detect cross-corpus TRAIN/DEV speaker reuse without exporting raw IDs. When absent, the namespace defaults to `dataset_id`, so unrelated source-local IDs are never falsely treated as the same person. Never set a shared namespace merely because two datasets both use numeric or short speaker IDs. The emitted `speaker_hmac` remains HMAC-only; the namespace label is non-identifying metadata.
+
+The auditor checks exact clip-hash duplicates across the entire combined JSONL, including across corpus IDs. It cannot infer a human speaker match across unrelated datasets when there is no trusted shared identity key; acoustic/voiceprint matching is deliberately not attempted by this privacy-safe manifest tool.
+
+Output and summary paths must be distinct from each other and the source input. The auditor rejects symlink destinations and same-file/hard-link collisions, stages results in temporary files, and publishes them only after the full manifest passes. A failed re-audit therefore does not truncate the source input or destroy a previously accepted output.
+
 Example invocation after generating a local four-language JSONL:
 ```bash
 export SOVEREIGN_SPEAKER_HMAC_KEY="$(openssl rand -hex 32)"
