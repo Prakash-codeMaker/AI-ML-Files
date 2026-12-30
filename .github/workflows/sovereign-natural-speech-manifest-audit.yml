@@ -6,8 +6,12 @@ on:
       - "experiments/audit_indic_speech_manifest.py"
       - "experiments/preflight_gated_speech_corpora.py"
       - "experiments/kaggle_indicvoices_access_preflight.ipynb"
+      - "experiments/preflight_indicvoices_raw_archives.py"
+      - "experiments/kaggle_indicvoices_raw_archive_preflight.ipynb"
       - "tests/test_audit_indic_speech_manifest.py"
       - "tests/test_kaggle_indicvoices_access_preflight_notebook.py"
+      - "tests/test_preflight_indicvoices_raw_archives.py"
+      - "tests/test_kaggle_indicvoices_raw_archive_notebook.py"
       - ".github/workflows/sovereign-natural-speech-manifest-audit.yml"
   push:
     branches:
@@ -16,8 +20,12 @@ on:
       - "experiments/audit_indic_speech_manifest.py"
       - "experiments/preflight_gated_speech_corpora.py"
       - "experiments/kaggle_indicvoices_access_preflight.ipynb"
+      - "experiments/preflight_indicvoices_raw_archives.py"
+      - "experiments/kaggle_indicvoices_raw_archive_preflight.ipynb"
       - "tests/test_audit_indic_speech_manifest.py"
       - "tests/test_kaggle_indicvoices_access_preflight_notebook.py"
+      - "tests/test_preflight_indicvoices_raw_archives.py"
+      - "tests/test_kaggle_indicvoices_raw_archive_notebook.py"
       - ".github/workflows/sovereign-natural-speech-manifest-audit.yml"
 
 permissions:
@@ -34,8 +42,10 @@ jobs:
         with:
           python-version: "3.11"
       - name: Compile local preflight tools
-        run: python -m py_compile experiments/audit_indic_speech_manifest.py experiments/preflight_gated_speech_corpora.py
+        run: python -m py_compile experiments/audit_indic_speech_manifest.py experiments/preflight_gated_speech_corpora.py experiments/preflight_indicvoices_raw_archives.py
       - name: Validate gated-data preflight notebook JSON and Python cells
-        run: python -m unittest discover -s tests -p "test_kaggle_indicvoices_access_preflight_notebook.py" -v
-      - name: Run local fixture tests only
+        run: python -m unittest discover -s tests -p "test_kaggle_indicvoices_*_notebook.py" -v
+      - name: Run raw archive safety fixture tests only
+        run: python -m unittest discover -s tests -p "test_preflight_indicvoices_raw_archives.py" -v
+      - name: Run manifest auditor fixture tests only
         run: python -m unittest discover -s tests -p "test_audit_indic_speech_manifest.py" -v
