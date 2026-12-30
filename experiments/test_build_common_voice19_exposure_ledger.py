@@ -66,6 +66,7 @@ class ExposureLedgerTests(unittest.TestCase):
             output,
             download_fn=fake_download_fn,
             languages={"as": "assamese"},
+            expected_sample_counts={"as": (30, 30)},
         )
         self.assertEqual(result["selected_clip_count"], 30)
         ledger_text = output.read_text(encoding="utf-8")
@@ -77,6 +78,8 @@ class ExposureLedgerTests(unittest.TestCase):
         self.assertEqual(document["split"], "test")
         self.assertFalse(document["audio_written"])
         self.assertEqual(len(document["selected_clip_sha256"]), 30)
+        self.assertEqual(document["selected_clip_row_count"], 30)
+        self.assertEqual(document["selected_unique_audio_hash_count"], 30)
         self.assertEqual(len(document["excluded_speaker_key_hmac_sha256"]), 30)
         validated = load_historical_exposure_ledger(output, SECRET)
         self.assertEqual(validated["selected_clip_count"], 30)
