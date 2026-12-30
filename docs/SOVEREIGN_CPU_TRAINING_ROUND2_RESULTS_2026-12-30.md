@@ -126,3 +126,33 @@ Across all 14 benchmark languages (448 DEV examples), micro WER moved **25.8647%
 The earlier 100-update run [#52677736017](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52677736017) used the same pinned base, split sample and seed. Its four-language priority macro was 16.3227% WER / 5.8029% CER, compared with 16.3577% / 5.8542% after 500 updates. The 500-step model is therefore not the preferred candidate by these point estimates; the longer run improved Bengali more but gave back some Odia improvement.
 
 **Decision:** keep both adapters as research artifacts, package the 100-step adapter as the best measured four-language point-estimate candidate, and do not promote either model. The 500-step run is a useful negative control against simply increasing the update budget. Both remain adapters on the third-party 600M base, not independently trained SOVEREIGN architectures. Independent speaker-disjoint natural-speech confirmation is still missing.
+
+## 9. Full 100-step research checkpoint packaged and reload-verified
+
+Packaging workflow: [GitHub Actions run 52816592841](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52816592841)  
+Artifact: [`sovereign-indicconformer-600m-merged-100step-research-candidate`, ID 18266554551](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52816592841/artifacts/18266554551)
+
+The workflow:
+- Retrieved the 100-step adapter from successful source run #52677736017 (the best current four-priority-language macro point estimate).
+- Verified the source summary, adapter SHA-256 and publisher TEST exclusion.
+- Re-downloaded the pinned base and verified SHA-256 `5d33cd4c21b5ec60c51e292b9d8af065b67ad1e80135266a0546ec5c60148426`.
+- Strictly loaded the CTC decoder and final encoder block into the base.
+- Saved the full NeMo checkpoint, restored the saved `.nemo` file, and verified all adapter tensors matched exactly after reload.
+- Uploaded the full candidate checkpoint and JSON provenance manifest.
+
+| Field | Verified value |
+|---|---|
+| File | `sovereign_indicconformer_600m_ctc_merged.nemo` |
+| Size | 2,519,951,360 bytes |
+| SHA-256 | `40a08df615ef84670ded485a546ed710159ef64d3d29989b6b8333d8e31316bf` |
+| Base SHA-256 | `5d33cd4c21b5ec60c51e292b9d8af065b67ad1e80135266a0546ec5c60148426` |
+| Adapter SHA-256 | `5477b6b4536795801d4711664d4d46843ebb85ebb425a6544829fed709929778` |
+| CTC state tensors | 2 |
+| Final encoder block tensors | 40 |
+| State load | Strict |
+| Reload verification | Exact adapter tensor equality |
+| Source optimizer updates | 100 |
+| Publisher TEST accessed | No |
+| Promotion eligible | No |
+
+This is now a full, reloadable experimental checkpoint artifact rather than a detached adapter. It is still a **SOVEREIGN fine-tune of the third-party AI4Bharat IndicConformer-600M base**, not a from-scratch SOVEREIGN acoustic architecture. It retains the original base size and has not been shown to improve natural conversational speech. The measured per-language table and Assamese regression in the original 100-step report remain the controlling quality evidence; this packaging step itself does not change accuracy.
