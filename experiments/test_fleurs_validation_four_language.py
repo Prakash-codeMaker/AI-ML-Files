@@ -555,9 +555,10 @@ class FleursValidationBenchmarkTests(unittest.TestCase):
             "language_codes": ["as-IN"],
         })
 
-        current_hypothesis, current_elapsed = bench._transcribe_gemini(
-            (client, FakeTypes), [0.0] * 16000, "assamese",
-        )
+        with fake_imports({"soundfile": FakeSoundFile}):
+            current_hypothesis, current_elapsed = bench._transcribe_gemini(
+                (client, FakeTypes), [0.0] * 16000, "assamese",
+            )
         self.assertEqual(current_hypothesis, "অসমীয়া বাক্য")
         self.assertGreaterEqual(current_elapsed, 0.0)
         self.assertEqual(client.models.args["model"], "gemini-transcribe-1")
