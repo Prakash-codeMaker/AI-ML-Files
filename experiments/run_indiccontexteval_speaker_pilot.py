@@ -605,7 +605,8 @@ def run_benchmark(samples_by_language: dict[str, list[dict[str, Any]]], output_d
         "model_revisions": {
             "pravega_beam": PRAVEGA_REV,
             "indicconformer": fleurs.MODEL_INDICCONFORMER_REVISION,
-            "sravaani15_gguf_q8": fleurs.MODEL_SRAVAANI15_GGUF_REVISION,\n            "tinyasr_int4": f"{tinyasr_runtime.TINYASR_REPO}@{tinyasr_runtime.TINYASR_REVISION}; runtime {tinyasr_runtime.TINYASR_LIBRARY_REVISION}",
+            "sravaani15_gguf_q8": fleurs.MODEL_SRAVAANI15_GGUF_REVISION,
+            "tinyasr_int4": f"{tinyasr_runtime.TINYASR_REPO}@{tinyasr_runtime.TINYASR_REVISION}; runtime {tinyasr_runtime.TINYASR_LIBRARY_REVISION}",
         },
         "metrics": metrics,
         "paired_speaker_cluster_bootstrap": bootstrap,
