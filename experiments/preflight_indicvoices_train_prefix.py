@@ -260,11 +260,12 @@ def inspect_train_prefix(language: str, prefix_bytes: int, target_speakers: int,
     seen_speakers: set[str] = set()
     selected_speakers: set[str] = set()
     selected_hashes: set[str] = set()
-    sample_paths: list[tuple[str, str]] = []
+    sample_paths: list[tuple[str, float]] = []
     prefix_reader = None
     prefix_complete = False
     prefix_truncated = False
     member_count = 0
+    wav_seen_count = 0
     max_recordings_scanned = target_speakers * 32 + 128
     scanned_pair_count = 0
     segment_count = usable_count = 0
@@ -299,10 +300,11 @@ def inspect_train_prefix(language: str, prefix_bytes: int, target_speakers: int,
                             stem = name[:-5]
                             json_records[stem] = row
                         elif suffix == ".wav":
+                            wav_seen_count += 1
                             stem = name[:-4]
                             digest = hashlib.sha256()
                             sample_path = None
-                            should_sample_audio = len(sample_paths) < sample_wavs + 16
+                            should_sample_audio = wav_seen_count <= sample_wavs + 16
                             if should_sample_audio and member.size <= MAX_WAV_SAMPLE_BYTES:
                                 sample_path = os.path.join(sample_dir, f"sample-{member_count:06d}.wav")
                             opened = open(sample_path, "wb") if sample_path else None
