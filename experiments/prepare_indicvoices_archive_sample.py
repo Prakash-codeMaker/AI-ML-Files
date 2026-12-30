@@ -46,6 +46,7 @@ class Segment:
     speaker_hmac: str
     scenario: str
     task_name: str
+    archive_revision: str
     cut_id: str
     speaker_rank: int
     clip_rank: int
@@ -209,6 +210,10 @@ def scan_and_select(
                 speaker_hmac=speaker_hmac,
                 scenario=scenario,
                 task_name=task_name,
+                archive_revision="archive-" + next(
+                    part.casefold() for part in relative_json.parts
+                    if part.casefold() in ARCHIVE_VERSIONS
+                ),
                 cut_id=cut_id,
                 speaker_rank=speaker_rank,
                 clip_rank=clip_rank,
@@ -341,12 +346,47 @@ def prepare_archive_sample(
                         ffmpeg_path, segment, wav_path
                     )
                     relative_audio = wav_path.relative_to(staging).as_posix()
-                    row = {
-                        "audio": relative_audio,
+                    final_audio_path = str((output_dir.resolve() / relative_audio).resolve())
+                    samples = int(round(actual_duration * SAMPLE_RATE))
+
+                    # Official TinyASR prepare_cuts.py consumes the publisher-style
+                    # audio_filepath/text/duration/lang JSONL contract.
+                    tinyasr_row = {
+                        "audio_filepath": final_audio_path,
                         "text": segment.text,
+                        "duration": round(actual_duration, 6),
+                        "lang": LANG_CODES[language],
+                        "samples": samples,
+                        "speaker_id": segment.speaker_hmac,
+                        "scenario": segment.scenario,
+                        "task_name": segment.task_name,
                         "id": segment.cut_id,
                     }
-                    manifest.write(json.dumps(row, ensure_ascii=False) + "\n")
+                    manifest.write(json.dumps(tinyasr_row, ensure_ascii=False) + "\n")
+
+                    # Separate privacy-preserving gold manifest for SOVEREIGN's
+                    # TRAIN-only data contract and future speaker-aware audits.
+                    gold_row = {
+                        "audio_path": relative_audio,
+                        "audio_sha256": audio_sha256,
+                        "language": language,
+                        "speaker_hmac": segment.speaker_hmac,
+                        "split": "train",
+                        "dataset_id": "ai4bharat/IndicVoices",
+                        "dataset_revision": segment.archive_revision,
+                        "license": "CC-BY-4.0",
+                        "license_source": "https://ai4bharat.iitm.ac.in/datasets/indicvoices",
+                        "duration_seconds": round(actual_duration, 6),
+                        "scenario": segment.scenario,
+                        "task_name": segment.task_name,
+                        "transcript": segment.text,
+                        "cut_id": segment.cut_id,
+                    }
+                    with (staging / f"gold_train_{language}.jsonl").open(
+                        "a", encoding="utf-8", newline="\\n"
+                    ) as gold_manifest:
+                        gold_manifest.write(json.dumps(gold_row, ensure_ascii=False) + "\n")
+
                     summaries[language].setdefault("materialized_audio_sha256", {})[segment.cut_id] = audio_sha256
                     summaries[language].setdefault("materialized_duration_seconds", {})[segment.cut_id] = round(actual_duration, 6)
 
