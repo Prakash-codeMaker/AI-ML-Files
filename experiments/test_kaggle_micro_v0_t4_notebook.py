@@ -39,6 +39,10 @@ class KaggleMicroV0T4NotebookTests(unittest.TestCase):
         self.assertIn("fleurs14_exclusion_ledger_2026-12-29.json", self.code)
         self.assertIn("publisher_test_split_accessed", self.code)
 
+    def test_sovereign_data_preparation_code_revision_is_pinned(self):
+        self.assertIn("74750fb37b21d0964e37248f90943c7f24c7e73c", self.code)
+        self.assertIn("SOVEREIGN_CODE_REVISION", self.code)
+
     def test_upstream_source_and_icefall_revisions_are_immutable(self):
         self.assertIn("0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239", self.code)
         self.assertIn("e22bc78f9827ce4059cd4598c19ad08415802c0a", self.code)
