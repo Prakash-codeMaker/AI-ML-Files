@@ -314,6 +314,9 @@ def inspect(config_path: Path, output: Path | None = None) -> dict[str, Any]:
             'f"{d}/{b}/tokenizer.model"',
             "SHARED + k * SIZE + i",
             "TOKLANGS.index(BASE(lang))",
+            "EOU, QOPEN, QCLOSE = 12, 13, 14",
+            "SPECIAL.index('\\\"')",
+            "endswith('\\\"')",
         )
         missing_v5tok_terms = [
             term for term in v5tok_contract_terms if term not in v5tok_text
@@ -332,6 +335,8 @@ def inspect(config_path: Path, output: Path | None = None) -> dict[str, Any]:
             "normalization_rule_name='identity'",
             "byte_fallback=False",
             "split_digits=True",
+            "user_defined_symbols=",
+            "'\\\"'",
         )
         missing_tokenizer_terms = [
             term for term in tokenizer_contract_terms if term not in tokenizer_text
@@ -347,6 +352,20 @@ def inspect(config_path: Path, output: Path | None = None) -> dict[str, Any]:
             raise ValueError(
                 "Pinned upstream guide does not contain expected training prerequisites: "
                 + ", ".join(missing_terms)
+            )
+        runner_tokenizer_contract = (
+            "V5_LANGS=a.langs",
+            "V5_TOK_DIR=str(a.tok_dir)",
+            "V5_TOK_SIZE=str(config['tokenizer_size'])",
+            "V5_OWN_PIECES=env.get('V5_OWN_PIECES', a.langs)",
+        )
+        missing_runner_terms = [
+            term for term in runner_tokenizer_contract if term not in run_text
+        ]
+        if missing_runner_terms:
+            raise ValueError(
+                "Pinned run.py no longer wires the exact ordered language/tokenizer "
+                "environment; missing: " + ", ".join(missing_runner_terms)
             )
         if "--dry-run" not in run_text and "dry_run" not in run_text:
             raise ValueError("Pinned upstream run.py does not expose dry-run behavior")
@@ -406,7 +425,12 @@ def inspect(config_path: Path, output: Path | None = None) -> dict[str, Any]:
                 "v5tok_exposes_language_list": 'os.environ.get("V5_LANGS"' in v5tok_text,
                 "v5tok_reads_per_language_tokenizer_models": 'f"{d}/{b}/tokenizer.model"' in v5tok_text,
                 "v5tok_builds_disjoint_global_language_blocks": "SHARED + k * SIZE + i" in v5tok_text,
+                "v5tok_uses_reserved_eou_id_12": "EOU, QOPEN, QCLOSE = 12, 13, 14" in v5tok_text,
+                "v5tok_maps_trailing_quote_to_eou": "endswith('" + '"' + "')" in v5tok_text,
                 "v5tok_uses_sentencepiece": "SentencePieceProcessor" in v5tok_text,
+                "runner_sets_v5_lang_order_from_cli": "V5_LANGS=a.langs" in run_text,
+                "runner_sets_v5_tok_size_from_recipe": "V5_TOK_SIZE=str(config['tokenizer_size'])" in run_text,
+                "runner_sets_v5_tok_dir": "V5_TOK_DIR=str(a.tok_dir)" in run_text,
             },
             "upstream_cli_flags": {
                 "train/run.py": cli_flags(run_text),
