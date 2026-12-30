@@ -166,9 +166,21 @@ These sources should extend the primary IndicVoices/VAANI collection, not replac
 | VAANI transcription-part | Reported | Reported | Reported | Reported | Spontaneous / prompted audio | Gated; verify current config matrix |
 | Kathbath | No | Yes | Yes | Yes | Human-labelled speech, speaker metadata | Gated; reconcile licence |
 | Numo Indic Speech | No | Yes | Yes | No | Large scripted read-speech | Gated; CC BY 4.0 |
+| Shrutilipi | No | Yes | Yes | Yes | AIR radio/news broadcast speech | Gated; broadcast-only supplement |
 | Common Voice 28 | Yes | Yes | Yes | Yes | Scripted read-speech | MCD access; CC0 |
 
 Counts and hours above are publisher-card/repository statements, not locally audited totals. Do not combine these source totals as though they were deduplicated hours. Cross-corpus leakage, speaker overlap, source lineage, rights and audio duplication must be checked first.
+
+### Candidate E — Shrutilipi (AIR news/broadcast domain; supplementary only)
+
+- Dataset: `ai4bharat/Shrutilipi`; dataset card: https://huggingface.co/datasets/ai4bharat/Shrutilipi
+- The publisher describes a labelled ASR corpus mined from parallel audio/text at document scale from All India Radio news bulletins. It reports more than 6,400 hours across 12 languages: Bengali, Gujarati, Hindi, Kannada, Malayalam, Marathi, Odia, Punjabi, Sanskrit, Tamil, Telugu and Urdu. It does **not** cover Assamese.
+- Hub metadata declares CC BY 4.0. As checked on 30 December 2026, the repository is gated and requires the account holder to accept Hugging Face access conditions. The Hub page reports about 271 GB of repository data; do not fetch the full corpus by default.
+- The card documents language-specific `train` loading examples, but its overview does not establish a speaker-disjoint DEV split, speaker-ID semantics, or recording-level grouping. Inspect the full schema and immutable revision before using any rows. Do not assume that shuffled sentence-level rows are independent.
+- Treat this source as a **broadcast/news-domain supervised supplement**, not spontaneous conversation, not extempore speech, and not natural conversational gold. Radio news has different microphones, speaking styles, named entities and lexical distributions. Keep it in its own source/domain bucket and report its contribution separately.
+- If the schema exposes stable bulletin/recording/program identifiers, make all local splits by the coarsest reliable source-recording group (and inspect repeated bulletins, syndicated content and overlapping cuts). If no reliable grouping key exists, keep it TRAIN-only after rights and transcript-quality review; do not claim speaker-independent validation or use it for final evaluation.
+- Before training, verify audio/text alignment and mined-transcript quality on a stratified sample, check clip/audio hashes against IndicVoices, VAANI, FLEURS, Common Voice and prior SOVEREIGN data, preserve source attribution, and retain the publisher's licence notice. The CC BY 4.0 declaration is a useful starting point, not a substitute for the required source-specific provenance and use review.
+- Decision: **optional Bengali/Hindi/Odia broadcast-domain supplement after primary natural-speech gold has passed its gates**. It does not solve Assamese coverage and must not dominate the four-language sampling mixture.
 
 ## Unified manifest contract
 
@@ -230,6 +242,7 @@ A source is not marked "ready" until all of these pass:
 ## Sources inspected
 
 - IndicVoices dataset card: https://huggingface.co/datasets/ai4bharat/IndicVoices
+- Shrutilipi dataset card and access/metadata status checked 30 December 2026: https://huggingface.co/datasets/ai4bharat/Shrutilipi
 - IndicVoices repository: https://github.com/AI4Bharat/IndicVoices
 - IndicVoices paper: https://arxiv.org/abs/2403.01926
 - VAANI dataset: https://huggingface.co/datasets/ARTPARK-IISc/Vaani
