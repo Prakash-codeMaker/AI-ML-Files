@@ -1,0 +1,100 @@
+name: SOVEREIGN IndicVoices v1 VALID real-data preflight
+
+on:
+  push:
+    branches:
+      - sovereign-natural-speech-data-plan-2026-12-30
+    paths:
+      - ".github/workflows/indicvoices-v1-valid-real-data.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sovereign-indicvoices-v1-valid-preflight
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    name: Download and inspect official v1 VALID archives only
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out the exact pushed revision
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install audio metadata decoder
+        run: python -m pip install --disable-pip-version-check soundfile
+
+      - name: Run bounded official archive preflight
+        id: preflight
+        shell: bash
+        run: |
+          set +e
+          REPORT_PATH="$RUNNER_TEMP/indicvoices_v1_valid_preflight.json"
+          OUTPUT_DIR="$RUNNER_TEMP/indicvoices-v1-valid-archives"
+          python experiments/preflight_indicvoices_raw_archives.py \
+            --download \
+            --output-dir "$OUTPUT_DIR" \
+            --sample-audio-per-archive 8 \
+            --max-total-bytes 1000000000 \
+            --report "$REPORT_PATH" \
+            > "$RUNNER_TEMP/preflight.log" 2>&1
+          status=$?
+          if [ ! -f "$REPORT_PATH" ]; then
+            STATUS_CODE="$status" REPORT_PATH="$REPORT_PATH" python - <<'PY'
+          import json, os
+          report = {
+              "dataset": "ai4bharat/IndicVoices",
+              "scope": "four official v1 VALID archives only; no TRAIN or TEST objects requested",
+              "status": "failed",
+              "exit_code": int(os.environ["STATUS_CODE"]),
+              "failure_stage": "archive download or inspection",
+              "raw_identifiers_or_transcript_values_emitted": False,
+              "test_split_accessed": False,
+          }
+          with open(os.environ["REPORT_PATH"], "w", encoding="utf-8") as handle:
+              json.dump(report, handle, indent=2)
+              handle.write("\\n")
+          PY
+          fi
+          echo "Preflight exit code: $status"
+          if [ "$status" -ne 0 ]; then
+            echo "Archive preflight failed. The JSON artifact contains a privacy-safe failure summary."
+            exit "$status"
+          fi
+          echo "Archive preflight completed. Aggregate report is ready."
+
+      - name: Write dataset attribution record
+        if: always()
+        run: |
+          cat > "$RUNNER_TEMP/INDICVOICES_ATTRIBUTION.txt" <<'EOF'
+          Dataset: IndicVoices — Towards building an Inclusive Multilingual Speech Dataset for Indian Languages
+          Publisher: AI4Bharat
+          License declared by publisher: Creative Commons Attribution 4.0 International (CC BY 4.0)
+          Dataset card: https://huggingface.co/datasets/ai4bharat/IndicVoices
+          Publisher repository: https://github.com/AI4Bharat/IndicVoices
+          Paper: Tahir Javed et al., "IndicVoices: Towards building an Inclusive Multilingual Speech Dataset for Indian Languages", ACL Findings 2024, pp. 10740–10782.
+          DOI / paper record: https://arxiv.org/abs/2403.01926
+          Source archives: publisher-linked E2E Networks object store.
+          Scope downloaded by this workflow: Assamese, Bengali, Hindi, Odia v1 VALID only.
+          No TRAIN or publisher TEST archives are requested. Raw archives are ephemeral on the hosted runner and are not uploaded as workflow artifacts.
+          EOF
+
+      - name: Upload aggregate report and attribution only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: indicvoices-v1-valid-preflight
+          path: |
+            ${{ runner.temp }}/indicvoices_v1_valid_preflight.json
+            ${{ runner.temp }}/INDICVOICES_ATTRIBUTION.txt
+          if-no-files-found: warn
+          retention-days: 1
