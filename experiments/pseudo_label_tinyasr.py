@@ -362,6 +362,15 @@ def generate_pseudo_labels(
                                     continue
                         finally:
                             del pravega
+        accepted_by_language = {
+            language: values["accepted"]
+            for language, values in counts.items()
+        }
+        if any(value == 0 for value in accepted_by_language.values()):
+            raise RuntimeError(
+                "Refusing to finalize an incomplete pseudo-label set; "
+                f"zero accepted consensus labels for {accepted_by_language}"
+            )
         temp_path.replace(output_path)
     except Exception:
         temp_path.unlink(missing_ok=True)
