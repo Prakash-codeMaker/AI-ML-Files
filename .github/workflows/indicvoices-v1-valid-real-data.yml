@@ -42,6 +42,7 @@ jobs:
           import importlib.util
           import json
           import os
+          import re
           from pathlib import Path
           import shutil
 
@@ -124,6 +125,9 @@ jobs:
                   entry["status"] = "failed"
                   entry["error_type"] = type(exc).__name__
                   entry["failure_category"] = failure_category(str(exc))
+                  safe_message = " ".join(str(exc).split())
+                  safe_message = re.sub(r"(?i)(?:[a-z]:)?[/\\\\][^\\s]+", "[path]", safe_message)
+                  entry["failure_reason"] = safe_message[:180]
               finally:
                   report["languages"][language] = entry
                   write_report()
