@@ -11,6 +11,8 @@ on:
       - "experiments/validate_tinyasr_student_config.py"
       - "experiments/audit_indicvoices_metadata.py"
       - "experiments/plan_indicvoices_train_sample.py"
+      - "experiments/prepare_indicvoices_archive_sample.py"
+      - "tests/test_indicvoices_archive_preparation.py"
       - "tests/test_indicvoices_train_sample_planner.py"
       - "experiments/requirements-indicvoices-preflight.txt"
       - "tests/test_indicvoices_metadata_audit.py"
@@ -56,6 +58,7 @@ jobs:
             experiments/validate_tinyasr_student_config.py \
             experiments/audit_indicvoices_metadata.py \
             experiments/plan_indicvoices_train_sample.py \
+            experiments/prepare_indicvoices_archive_sample.py \
             sovereign_fast/tinyasr_capi.py \
             sovereign_fast/transcribe.py
 
@@ -75,6 +78,9 @@ jobs:
 
       - name: Run deterministic IndicVoices TRAIN sample-planner tests without accessing the gated dataset
         run: python -m unittest discover -s tests -p 'test_indicvoices_train_sample_planner.py' -v
+
+      - name: Run IndicVoices archive preparation tests with synthetic audio only
+        run: python -m unittest discover -s tests -p 'test_indicvoices_archive_preparation.py' -v
 
       - name: Assert this is a CPU-only preflight, not a model training run
         run: |
