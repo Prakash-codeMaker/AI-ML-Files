@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - "experiments/audit_indic_speech_manifest.py"
+      - "experiments/preflight_gated_speech_corpora.py"
       - "tests/test_audit_indic_speech_manifest.py"
       - ".github/workflows/sovereign-natural-speech-manifest-audit.yml"
   push:
@@ -11,6 +12,7 @@ on:
       - main
     paths:
       - "experiments/audit_indic_speech_manifest.py"
+      - "experiments/preflight_gated_speech_corpora.py"
       - "tests/test_audit_indic_speech_manifest.py"
       - ".github/workflows/sovereign-natural-speech-manifest-audit.yml"
 
@@ -27,5 +29,7 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+      - name: Compile local preflight tools
+        run: python -m py_compile experiments/audit_indic_speech_manifest.py experiments/preflight_gated_speech_corpora.py
       - name: Run local fixture tests only
         run: python -m unittest discover -s tests -p "test_audit_indic_speech_manifest.py" -v
