@@ -1,6 +1,6 @@
 # SOVEREIGN — Indic DiarBench locked four-language evaluation protocol
 
-**Status:** Metadata/Parquet-footer preflight passed; ASR evaluation has not been run and the publisher TEST rows remain unopened.  
+**Status:** Metadata preflight passed; the one-time TEST evaluation was attempted on 30 December 2026 but stopped during annotation validation before ASR inference or metric generation. The test split has been opened and is not available for subsequent tuning or reruns of this candidate.  
 **Dataset:** `sarvamai/indic-diarbench`  
 **Immutable dataset revision:** `2edac741ebf5aa3b669dfef9a584ddb344d210e4`  
 **Split:** `test` only, for each selected language configuration.  
@@ -108,3 +108,22 @@ A positive ASR finding is a lower paired WER on the same retained turn crops, wi
 - Pinned Hindi test Parquet: https://huggingface.co/datasets/sarvamai/indic-diarbench/tree/2edac741ebf5aa3b669dfef9a584ddb344d210e4/Hindi
 - Pinned Odia test Parquet: https://huggingface.co/datasets/sarvamai/indic-diarbench/tree/2edac741ebf5aa3b669dfef9a584ddb344d210e4/Odia
 - Paper: https://arxiv.org/abs/2607.23808
+
+
+## TinyASR frozen-candidate addendum (30 December 2026)
+
+The frozen model matrix now includes upstream TinyASR INT4 in addition to Pravega and IndicConformer CTC/RNNT. TinyASR provenance is pinned to runtime commit `c2e03f26442ab2e4b9e14c3919a85eede2f86d84`, model snapshot `0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239`, and native C API v10. The Hindi Zipformer pack is kept separate from the Assamese/Bengali/Odia Zapformer pack.
+
+The workflow builds the native library from the exact runtime commit, downloads both pinned INT4 packs and VAD, and checksums the archives and decompressed assets. The synthetic-silence preflight verifies the runtime binary, Python binding, C bridge and asset fingerprints. It smoke-tests Hindi, Assamese, Bengali and Odia without accessing any dataset split. The locked test run rejects any mismatch against that preflight manifest.
+
+At evaluation, TinyASR uses explicit language selection with full-context file mode and beam 4. It receives the exact same Track A and Track B turn crops and normalization as the other systems. This is ASR-only: no speaker diarization or automatic language identification is inferred from its output. Only the aggregate summary is uploaded.
+
+The synthetic-only DiarBench evaluator suite passed in [Actions run 52687718102](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52687718102). The publisher TEST split remains unopened as of this addendum. The eventual locked run is a one-time final evaluation; results must not be reused to train, pseudo-label, tune, route or select a modified checkpoint. Any future candidate requires independent development data and a new declared release evaluation.
+
+## One-time locked evaluation execution record (30 December 2026)
+
+Workflow [run 52688505338](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52688505338) completed its pinned CPU model preflight successfully. TinyASR native runtime/API and both quantized pack groups passed their synthetic checks; the weight packs and VAD matched the generated hash/byte manifest. Pravega and IndicConformer loaded on CPU. PyTorch was CPU-only and CUDA was unavailable. The preflight manifest recorded zero dataset rows, audio or transcripts read during that preflight.
+
+After preflight verification, the locked evaluator opened the pinned publisher TEST stream and stopped in annotation validation with an invalid segment time interval. This occurred before audio decoding, model scoring, crop spooling or metric generation. The job therefore produced no ASR metrics. The sole artifact [18215410731](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52688505338/artifacts/18215410731) is the synthetic-only model-preflight manifest; no evaluation summary was uploaded.
+
+Because this is a one-time public-test gate and an annotation contract failure rather than an infrastructure interruption, this candidate is not rerun against the same TEST split. Do not modify the validator based on this test observation and then treat a second score as an untouched result. Future development must use a separate development corpus/split. This run is an execution failure, not evidence for or against TinyASR ASR quality.

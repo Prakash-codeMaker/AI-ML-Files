@@ -4,9 +4,14 @@ on:
   push:
     branches:
       - sovereign-frontier-research-2026-12-29
+      - sovereign-tinyasr-challenger-2026-12-30
     paths:
       - "experiments/indic_diarbench_evaluator.py"
       - "experiments/test_indic_diarbench_evaluator.py"
+      - "experiments/indic_diarbench_contract.py"
+      - "experiments/run_tinyasr_fleurs_comparison.py"
+      - "sovereign_fast/tinyasr_capi.py"
+      - "third_party/tinyasr/sovereign_tinyasr_bridge.c"
       - ".github/workflows/sovereign-indic-diarbench-evaluator-tests.yml"
   workflow_dispatch:
 

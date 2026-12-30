@@ -1,0 +1,222 @@
+name: SOVEREIGN TinyASR four-language FLEURS CPU challenger
+
+on:
+  push:
+    branches:
+      - sovereign-tinyasr-challenger-2026-12-30
+    paths:
+      - ".github/workflows/sovereign-tinyasr-fleurs-cpu.yml"
+      - "third_party/tinyasr/**"
+      - "sovereign_fast/tinyasr_capi.py"
+      - "experiments/run_tinyasr_fleurs_comparison.py"
+      - "experiments/tinyasr_unicode_diagnostics.py"
+      - "experiments/test_tinyasr_unicode_diagnostics.py"
+      - "experiments/run_fleurs_validation_four_language.py"
+      - "sovereign_fast/indicconformer_model_onnx.py"
+      - "sovereign_fast/transcribe.py"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sovereign-tinyasr-fleurs-cpu-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  OMP_NUM_THREADS: "4"
+  MKL_NUM_THREADS: "4"
+  OPENBLAS_NUM_THREADS: "4"
+  TOKENIZERS_PARALLELISM: "false"
+  HF_HUB_DISABLE_TELEMETRY: "1"
+  HF_HUB_DISABLE_PROGRESS_BARS: "1"
+  CUDA_VISIBLE_DEVICES: ""
+
+jobs:
+  tinyasr-matched-validation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - name: Checkout isolated TinyASR challenger branch
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install pinned CPU PyTorch
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch==2.6.0"
+
+      - name: Install local benchmark and ONNX CPU dependencies
+        run: |
+          python -m pip install \
+            "numpy>=2" \
+            "soundfile>=0.13.1" \
+            "datasets>=3.0,<5" \
+            "transformers==5.27.1" \
+            "accelerate>=1.2,<2" \
+            "safetensors>=0.4,<1" \
+            "huggingface_hub>=2.4,<3" \
+            "sentencepiece>=0.2" \
+            "lhotse>=1.30,<2" \
+            "onnxruntime>=1.20,<2"
+
+      - name: Install Rust 1.87.0 toolchain
+        uses: dtolnay/rust-toolchain@nightly
+
+      - name: Verify nightly Rust toolchain
+        run: |
+          rustc --version --verbose
+          cargo --version
+
+      - name: Install C compiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential curl gzip
+
+      - name: Fetch pinned TinyASR runtime source
+        env:
+          TINYASR_RUNTIME_COMMIT: c2e03f26442ab2e4b9e14c3919a85eede2f86d84
+        run: |
+          set -euo pipefail
+          git clone https://github.com/dkaraush/tinyasr.git "$RUNNER_TEMP/tinyasr"
+          git -C "$RUNNER_TEMP/tinyasr" checkout "$TINYASR_RUNTIME_COMMIT"
+          test "$(git -C "$RUNNER_TEMP/tinyasr" rev-parse HEAD)" = "$TINYASR_RUNTIME_COMMIT"
+          grep -q 'license = "Apache-2.0"' "$RUNNER_TEMP/tinyasr/Cargo.toml"
+          grep -q 'uint32_t tinyasr_version' "$RUNNER_TEMP/tinyasr/include/tinyasr.h"
+          grep -q 'tinyasr_file_new' "$RUNNER_TEMP/tinyasr/include/tinyasr.h"
+          cp "$RUNNER_TEMP/tinyasr/LICENSE" "$RUNNER_TEMP/TINYASR_RUNTIME_LICENSE.txt"
+
+      - name: Compile pinned TinyASR C API library and bridge
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/tinyasr"
+          RUSTFLAGS="-C relocation-model=pic" cargo build --release --features c-api
+          test -s target/release/libtinyasr.a
+          cc -shared -fPIC \
+            -I "$RUNNER_TEMP/tinyasr/include" \
+            "$GITHUB_WORKSPACE/third_party/tinyasr/sovereign_tinyasr_bridge.c" \
+            "$RUNNER_TEMP/tinyasr/target/release/libtinyasr.a" \
+            -ldl -lpthread -lm \
+            -o "$RUNNER_TEMP/libsovereign_tinyasr.so"
+          test -s "$RUNNER_TEMP/libsovereign_tinyasr.so"
+          ldd "$RUNNER_TEMP/libsovereign_tinyasr.so"
+
+      - name: Download exact TinyASR INT4 language packs and Silero VAD
+        env:
+          TINYASR_WEIGHTS_REVISION: 0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/tinyasr-models"
+          base="https://huggingface.co/TelegramMessenger/TinyASR/resolve/$TINYASR_WEIGHTS_REVISION/models"
+          curl --fail --location --retry 4 --retry-delay 3 \
+            "$base/gu-bn-pa-si-or-as.tzf.gz?download=true" \
+            --output "$RUNNER_TEMP/tinyasr-models/gu-bn-pa-si-or-as.tzf.gz"
+          curl --fail --location --retry 4 --retry-delay 3 \
+            "$base/hi-mr-ur.tzf.gz?download=true" \
+            --output "$RUNNER_TEMP/tinyasr-models/hi-mr-ur.tzf.gz"
+          curl --fail --location --retry 4 --retry-delay 3 \
+            "$base/silero_vad.onnx.gz?download=true" \
+            --output "$RUNNER_TEMP/tinyasr-models/silero_vad.onnx.gz"
+          gzip -t "$RUNNER_TEMP/tinyasr-models/gu-bn-pa-si-or-as.tzf.gz"
+          gzip -t "$RUNNER_TEMP/tinyasr-models/hi-mr-ur.tzf.gz"
+          gzip -t "$RUNNER_TEMP/tinyasr-models/silero_vad.onnx.gz"
+          gzip -dc "$RUNNER_TEMP/tinyasr-models/gu-bn-pa-si-or-as.tzf.gz" \
+            > "$RUNNER_TEMP/tinyasr-models/gu-bn-pa-si-or-as.tzf"
+          gzip -dc "$RUNNER_TEMP/tinyasr-models/hi-mr-ur.tzf.gz" \
+            > "$RUNNER_TEMP/tinyasr-models/hi-mr-ur.tzf"
+          gzip -dc "$RUNNER_TEMP/tinyasr-models/silero_vad.onnx.gz" \
+            > "$RUNNER_TEMP/tinyasr-models/silero_vad.onnx"
+          python - <<'PY'
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+
+          root = Path(os.environ["RUNNER_TEMP"]) / "tinyasr-models"
+          names = [
+              "gu-bn-pa-si-or-as.tzf.gz",
+              "gu-bn-pa-si-or-as.tzf",
+              "hi-mr-ur.tzf.gz",
+              "hi-mr-ur.tzf",
+              "silero_vad.onnx.gz",
+              "silero_vad.onnx",
+          ]
+          assets = {}
+          for name in names:
+              path = root / name
+              if not path.is_file() or path.stat().st_size == 0:
+                  raise SystemExit(f"Missing or empty TinyASR asset: {name}")
+              digest = hashlib.sha256(path.read_bytes()).hexdigest()
+              assets[name] = {"bytes": path.stat().st_size, "sha256": digest}
+          manifest = {
+              "repository": "TelegramMessenger/TinyASR",
+              "revision": os.environ["TINYASR_WEIGHTS_REVISION"],
+              "assets": assets,
+          }
+          (root / "asset_checksums.json").write_text(
+              json.dumps(manifest, indent=2, sort_keys=True) + "\n",
+              encoding="utf-8",
+          )
+          print(json.dumps(manifest, indent=2))
+          PY
+
+      - name: Compile SOVEREIGN TinyASR integration and benchmark tests
+        run: |
+          python -m py_compile sovereign_fast/tinyasr_capi.py
+          python -m py_compile experiments/run_tinyasr_fleurs_comparison.py
+          python -m py_compile experiments/tinyasr_unicode_diagnostics.py
+          python -m py_compile experiments/test_tinyasr_unicode_diagnostics.py
+          python -m py_compile experiments/run_fleurs_validation_four_language.py
+          cd experiments
+          python -m unittest -v test_tinyasr_unicode_diagnostics.py
+          cd ..
+          python - <<'PY'
+          import torch
+          import onnxruntime as ort
+          import soundfile, datasets, transformers
+          assert torch.cuda.is_available() is False
+          assert "CPUExecutionProvider" in ort.get_available_providers()
+          print({
+              "torch": torch.__version__,
+              "cuda_available": torch.cuda.is_available(),
+              "onnx_providers_available": ort.get_available_providers(),
+              "datasets": datasets.__version__,
+              "transformers": transformers.__version__,
+              "soundfile": soundfile.__version__,
+          })
+          PY
+
+      - name: Run TinyASR native API and language-pack smoke test
+        run: |
+          python experiments/run_tinyasr_fleurs_comparison.py \
+            --library "$RUNNER_TEMP/libsovereign_tinyasr.so" \
+            --models-dir "$RUNNER_TEMP/tinyasr-models" \
+            --out-dir "$RUNNER_TEMP/tinyasr-smoke" \
+            --threads 4 \
+            --smoke-only
+
+      - name: Run matched four-language FLEURS validation benchmark
+        run: |
+          python experiments/run_tinyasr_fleurs_comparison.py \
+            --library "$RUNNER_TEMP/libsovereign_tinyasr.so" \
+            --models-dir "$RUNNER_TEMP/tinyasr-models" \
+            --out-dir "$RUNNER_TEMP/sovereign-tinyasr-fleurs" \
+            --sample-count-per-language 30 \
+            --seed 20261229 \
+            --threads 4 \
+            --bootstrap-replicates 2000
+
+      - name: Upload aggregate benchmark report only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sovereign-tinyasr-fleurs-four-language-cpu-results
+          path: |
+            ${{ runner.temp }}/sovereign-tinyasr-fleurs/summary.json
+          if-no-files-found: ignore
+          retention-days: 30

@@ -1,6 +1,17 @@
 name: SOVEREIGN Indic DiarBench locked four-language CPU evaluation
 
 on:
+  push:
+    branches:
+      - sovereign-tinyasr-challenger-2026-12-30
+    paths:
+      - ".github/workflows/sovereign-indic-diarbench-locked-evaluation.yml"
+      - "experiments/indic_diarbench_evaluator.py"
+      - "experiments/indic_diarbench_contract.py"
+      - "experiments/test_indic_diarbench_evaluator.py"
+      - "experiments/run_tinyasr_fleurs_comparison.py"
+      - "sovereign_fast/tinyasr_capi.py"
+      - "third_party/tinyasr/sovereign_tinyasr_bridge.c"
   workflow_dispatch:
     inputs:
       confirm_locked_test:
@@ -19,11 +30,12 @@ concurrency:
   group: sovereign-indic-diarbench-locked-test
   cancel-in-progress: false
 
+# One-shot final evaluation: public TEST is opened once and is never a tuning source.
 jobs:
   locked-evaluation:
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.confirm_locked_test == 'RUN_ONCE' }}
+    if: ${{ (github.event_name == 'workflow_dispatch' && inputs.confirm_locked_test == 'RUN_ONCE') || (github.event_name == 'push' && github.event.head_commit.message == 'RUN SOVEREIGN TINYASR INDIC DIARBENCH LOCKED EVALUATION') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 720
+    timeout-minutes: 360
     env:
       HF_HUB_DISABLE_TELEMETRY: "1"
       HF_HUB_DISABLE_IMPLICIT_TOKEN: "1"
@@ -61,15 +73,90 @@ jobs:
           if torch.version.cuda is not None:
               raise SystemExit("CUDA-enabled PyTorch wheel detected on CPU-only runner.")
           PY
-      - name: Compile frozen evaluator
-        run: python -m py_compile experiments/indic_diarbench_evaluator.py
+      - name: Install Rust nightly and native build tools
+        uses: dtolnay/rust-toolchain@nightly
+      - name: Install C compiler and archive tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential curl gzip
+      - name: Fetch pinned TinyASR native runtime
+        env:
+          TINYASR_RUNTIME_COMMIT: c2e03f26442ab2e4b9e14c3919a85eede2f86d84
+        run: |
+          set -euo pipefail
+          git clone https://github.com/dkaraush/tinyasr.git "$RUNNER_TEMP/tinyasr"
+          git -C "$RUNNER_TEMP/tinyasr" checkout "$TINYASR_RUNTIME_COMMIT"
+          test "$(git -C "$RUNNER_TEMP/tinyasr" rev-parse HEAD)" = "$TINYASR_RUNTIME_COMMIT"
+          grep -q 'license = "Apache-2.0"' "$RUNNER_TEMP/tinyasr/Cargo.toml"
+          cargo --version
+      - name: Compile TinyASR C API and SOVEREIGN bridge
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/tinyasr"
+          RUSTFLAGS="-C relocation-model=pic" cargo build --release --features c-api
+          test -s target/release/libtinyasr.a
+          cc -shared -fPIC \
+            -I "$RUNNER_TEMP/tinyasr/include" \
+            "$GITHUB_WORKSPACE/third_party/tinyasr/sovereign_tinyasr_bridge.c" \
+            "$RUNNER_TEMP/tinyasr/target/release/libtinyasr.a" \
+            -ldl -lpthread -lm \
+            -o "$RUNNER_TEMP/libsovereign_tinyasr.so"
+          test -s "$RUNNER_TEMP/libsovereign_tinyasr.so"
+      - name: Download pinned TinyASR INT4 packs and VAD
+        env:
+          TINYASR_WEIGHTS_REVISION: 0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/tinyasr-models"
+          base="https://huggingface.co/TelegramMessenger/TinyASR/resolve/$TINYASR_WEIGHTS_REVISION/models"
+          for asset in gu-bn-pa-si-or-as.tzf.gz hi-mr-ur.tzf.gz silero_vad.onnx.gz; do
+            curl --fail --location --retry 4 --retry-delay 3 \
+              "$base/$asset?download=true" \
+              --output "$RUNNER_TEMP/tinyasr-models/$asset"
+            gzip -t "$RUNNER_TEMP/tinyasr-models/$asset"
+            gzip -dc "$RUNNER_TEMP/tinyasr-models/$asset" \
+              > "$RUNNER_TEMP/tinyasr-models/${asset%.gz}"
+          done
+          python - <<'PY'
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+          root = Path(os.environ["RUNNER_TEMP"]) / "tinyasr-models"
+          names = [
+              "gu-bn-pa-si-or-as.tzf.gz", "gu-bn-pa-si-or-as.tzf",
+              "hi-mr-ur.tzf.gz", "hi-mr-ur.tzf",
+              "silero_vad.onnx.gz", "silero_vad.onnx",
+          ]
+          assets = {}
+          for name in names:
+              path = root / name
+              if not path.is_file() or not path.stat().st_size:
+                  raise SystemExit(f"Missing or empty TinyASR asset: {name}")
+              assets[name] = {
+                  "bytes": path.stat().st_size,
+                  "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+              }
+          (root / "asset_checksums.json").write_text(json.dumps({
+              "repository": "TelegramMessenger/TinyASR",
+              "revision": os.environ["TINYASR_WEIGHTS_REVISION"],
+              "assets": assets,
+          }, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+          print(json.dumps(assets, indent=2, sort_keys=True))
+          PY
+      - name: Compile frozen evaluator and TinyASR binding
+        run: |
+          python -m py_compile experiments/indic_diarbench_evaluator.py
+          python -m py_compile sovereign_fast/tinyasr_capi.py
       - name: Download and smoke-test exact model pins using synthetic silence only
         run: |
           python experiments/indic_diarbench_evaluator.py \
             --model-preflight-only \
             --out-dir /tmp/sovereign-diarbench-model-preflight \
             --source-commit "$GITHUB_SHA" \
-            --threads 4
+            --threads 4 \
+            --tinyasr-library "$RUNNER_TEMP/libsovereign_tinyasr.so" \
+            --tinyasr-models-dir "$RUNNER_TEMP/tinyasr-models"
       - name: Verify model preflight manifest exists before opening TEST
         run: |
           test -s /tmp/sovereign-diarbench-model-preflight/model-preflight.json
@@ -81,7 +168,9 @@ jobs:
             --out-dir /tmp/sovereign-diarbench-evaluation \
             --source-commit "$GITHUB_SHA" \
             --threads 4 \
-            --bootstrap-replicates 5000
+            --bootstrap-replicates 5000 \
+            --tinyasr-library "$RUNNER_TEMP/libsovereign_tinyasr.so" \
+            --tinyasr-models-dir "$RUNNER_TEMP/tinyasr-models"
       - name: Upload only sanitized aggregate metadata and evaluation summary
         if: always()
         uses: actions/upload-artifact@v4

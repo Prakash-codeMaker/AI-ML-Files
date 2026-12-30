@@ -83,7 +83,19 @@ PRAVEGA_REPO = "dheeyantra/pravega-streaming-asr-v1"
 PRAVEGA_REVISION = "5c3ef886ca037b9b5d0df62348796ce2dcdca69c"
 INDICCONFORMER_REPO = "yashwork-byte/indic-conformer-600m-int8-onnx"
 INDICCONFORMER_REVISION = "9c590ef62f537c30de47df62e525539938549f13"
+TINYASR_WEIGHTS_REPO = "TelegramMessenger/TinyASR"
+TINYASR_WEIGHTS_REVISION = "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239"
+TINYASR_RUNTIME_REPO = "dkaraush/tinyasr"
+TINYASR_RUNTIME_COMMIT = "c2e03f26442ab2e4b9e14c3919a85eede2f86d84"
+TINYASR_API_VERSION = 10
 MODEL_SET = {
+    "tinyasr_int4": {
+        "repo": TINYASR_WEIGHTS_REPO,
+        "revision": TINYASR_WEIGHTS_REVISION,
+        "runtime_repo": TINYASR_RUNTIME_REPO,
+        "runtime_commit": TINYASR_RUNTIME_COMMIT,
+        "decoder": "native C API, full-context file mode, beam 4",
+    },
     "pravega_beam": {
         "repo": PRAVEGA_REPO,
         "revision": PRAVEGA_REVISION,
@@ -797,6 +809,44 @@ def resource_peak_rss_mb() -> float:
     return float(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss) / 1024.0
 
 
+def _sha256_path(path: Path) -> str:
+    digest = hashlib.sha256()
+    with Path(path).open("rb") as handle:
+        for block in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def tinyasr_runtime_fingerprints(
+    library_path: Path,
+    models_dir: Path,
+) -> dict[str, Any]:
+    """Fingerprint the exact local runtime, binding, bridge and pinned weight assets."""
+    from experiments.run_tinyasr_fleurs_comparison import (
+        load_asset_checksum_manifest,
+        require_pack_paths,
+    )
+
+    library_path = Path(library_path).expanduser().resolve()
+    models_dir = Path(models_dir).expanduser().resolve()
+    if not library_path.is_file():
+        raise FileNotFoundError(f"TinyASR native library is missing: {library_path}")
+    packs = require_pack_paths(models_dir)
+    manifest = load_asset_checksum_manifest(models_dir, packs)
+    manifest_path = models_dir / "asset_checksums.json"
+    binding = ROOT / "sovereign_fast" / "tinyasr_capi.py"
+    bridge = ROOT / "third_party" / "tinyasr" / "sovereign_tinyasr_bridge.c"
+    if not binding.is_file() or not bridge.is_file():
+        raise FileNotFoundError("TinyASR binding or C bridge source is missing")
+    return {
+        "native_library_sha256": _sha256_path(library_path),
+        "python_binding_sha256": _sha256_path(binding),
+        "c_bridge_sha256": _sha256_path(bridge),
+        "asset_manifest_sha256": _sha256_path(manifest_path),
+        "assets": manifest["assets"],
+    }
+
+
 def _set_cpu_threads(threads: int):
     import torch
     if not 1 <= threads <= 16:
@@ -808,8 +858,15 @@ def _set_cpu_threads(threads: int):
         pass
 
 
-def model_preflight(*, threads: int, source_commit: str, output_path: Path) -> dict[str, Any]:
-    """Download and smoke-test pinned models on synthetic silence only."""
+def model_preflight(
+    *,
+    threads: int,
+    source_commit: str,
+    output_path: Path,
+    tinyasr_library_path: Path,
+    tinyasr_models_dir: Path,
+) -> dict[str, Any]:
+    """Download and smoke-test all pinned models on synthetic silence only."""
     import numpy as np
     import onnxruntime as ort
     import torch
@@ -866,6 +923,41 @@ def model_preflight(*, threads: int, source_commit: str, output_path: Path) -> d
             smoke[language][decoding + "_synthetic_smoke_seconds"] = inference_elapsed
     del indic
 
+    # TinyASR is smoke-tested with synthetic silence only. The two quantized
+    # packs are distinct architecture groups and are loaded one at a time.
+    from sovereign_fast.tinyasr_capi import TinyASRPack
+    from experiments.run_tinyasr_fleurs_comparison import require_pack_paths
+
+    group_1, group_2, vad = require_pack_paths(tinyasr_models_dir)
+    tinyasr_smoke = {}
+    synthetic_started = time.perf_counter()
+    for pack_name, pack_path, requested_codes in (
+        ("gu-bn-pa-si-or-as.tzf", group_1, ("as", "bn", "or")),
+        ("hi-mr-ur.tzf", group_2, ("hi",)),
+    ):
+        started = time.perf_counter()
+        with TinyASRPack(
+            tinyasr_library_path, pack_path, vad, threads=threads
+        ) as tinyasr:
+            if int(tinyasr.lib.sovereign_tinyasr_version()) != TINYASR_API_VERSION:
+                raise RuntimeError("TinyASR C API version mismatch in model preflight")
+            available = {code.lower() for code in tinyasr.languages}
+            missing = sorted(set(requested_codes) - available)
+            if missing:
+                raise RuntimeError(f"{pack_name} is missing language codes: {missing}")
+            for code in requested_codes:
+                result = tinyasr.transcribe(synthetic_audio, code, beam=4)
+                if not isinstance(result, str):
+                    raise RuntimeError("TinyASR synthetic smoke returned a non-string")
+            tinyasr_smoke[pack_name] = {
+                "requested_languages": list(requested_codes),
+                "available_languages": list(tinyasr.languages),
+                "load_and_smoke_seconds": time.perf_counter() - started,
+            }
+    tinyasr_fingerprints = tinyasr_runtime_fingerprints(
+        tinyasr_library_path, tinyasr_models_dir
+    )
+
     if torch.version.cuda is not None or torch.cuda.is_available():
         raise RuntimeError("A CUDA-enabled or CUDA-available PyTorch runtime was detected")
 
@@ -879,6 +971,9 @@ def model_preflight(*, threads: int, source_commit: str, output_path: Path) -> d
         "dataset_audio_downloaded": False,
         "dataset_transcripts_read": False,
         "models": MODEL_SET,
+        "tinyasr_runtime_assets": tinyasr_fingerprints,
+        "tinyasr_synthetic_smoke": tinyasr_smoke,
+        "tinyasr_smoke_total_seconds": time.perf_counter() - synthetic_started,
         "indicconformer_load_seconds": indic_load,
         "per_language_model_smoke": smoke,
         "threads": threads,
@@ -901,6 +996,7 @@ def validate_model_preflight_manifest(
     *,
     source_commit: str,
     current_script_hash: str,
+    current_tinyasr_assets: Mapping[str, Any],
 ) -> dict[str, Any]:
     """Fail closed unless the cache smoke test froze the exact code and model pins."""
     if summary.get("status") != "passed":
@@ -913,22 +1009,40 @@ def validate_model_preflight_manifest(
         raise ValueError("model-preflight manifest model pins do not match")
     if summary.get("evaluator_script_sha256") != current_script_hash:
         raise ValueError("evaluator code changed after model preflight; repeat the preflight")
+    if summary.get("tinyasr_runtime_assets") != dict(current_tinyasr_assets):
+        raise ValueError("TinyASR runtime, bridge or weight assets changed after model preflight")
     return dict(summary)
 
 
-def verify_model_preflight(path: Path, source_commit: str) -> dict[str, Any]:
+def verify_model_preflight(
+    path: Path,
+    source_commit: str,
+    tinyasr_library_path: Path,
+    tinyasr_models_dir: Path,
+) -> dict[str, Any]:
     if not path.is_file():
         raise FileNotFoundError("successful model-preflight manifest is required before TEST access")
     summary = json.loads(path.read_text(encoding="utf-8"))
     current_hash = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
+    current_assets = tinyasr_runtime_fingerprints(
+        tinyasr_library_path, tinyasr_models_dir
+    )
     return validate_model_preflight_manifest(
         summary,
         source_commit=source_commit,
         current_script_hash=current_hash,
+        current_tinyasr_assets=current_assets,
     )
 
 
-def _score_all_models(samples_by_track, *, threads: int, offline: bool):
+def _score_all_models(
+    samples_by_track,
+    *,
+    threads: int,
+    offline: bool,
+    tinyasr_library_path: Path,
+    tinyasr_models_dir: Path,
+):
     import torch
     from experiments.run_fleurs_validation_four_language import (
         _load_indicconformer_int8,
@@ -1006,6 +1120,50 @@ def _score_all_models(samples_by_track, *, threads: int, offline: bool):
     finally:
         del indic
 
+    # Score TinyASR on the same speaker-attributed turn crops. Load each pack
+    # once and keep the Hindi Zipformer separate from the Zapformer pack.
+    from sovereign_fast.tinyasr_capi import TinyASRPack
+    from experiments.run_tinyasr_fleurs_comparison import require_pack_paths
+
+    group_1, group_2, vad = require_pack_paths(tinyasr_models_dir)
+    for pack_path, languages in (
+        (group_1, ("assamese", "bengali", "odia")),
+        (group_2, ("hindi",)),
+    ):
+        started = time.perf_counter()
+        with TinyASRPack(
+            tinyasr_library_path, pack_path, vad, threads=threads
+        ) as tinyasr:
+            model_load_seconds["tinyasr_int4"][pack_path.name] = (
+                time.perf_counter() - started
+            )
+            available = {code.lower() for code in tinyasr.languages}
+            for language in languages:
+                code = contract_language_code(language)
+                if code.lower() not in available:
+                    raise RuntimeError(
+                        f"TinyASR pack {pack_path.name} lacks {language} ({code})"
+                    )
+                for track in TRACK_NAMES:
+                    for item in samples_by_track[track][language]:
+                        audio = _load_spooled_audio(item)
+                        started_inference = time.perf_counter()
+                        try:
+                            hypothesis = tinyasr.transcribe(audio, code, beam=4)
+                            elapsed = time.perf_counter() - started_inference
+                        finally:
+                            del audio
+                        scored_by_track[track]["tinyasr_int4"].append({
+                            **score_pair(item["reference"], hypothesis),
+                            "crop_key": item["crop_key"],
+                            "crop_sha256": item["crop_sha256"],
+                            "recording_id": item["recording_id"],
+                            "language": item["language"],
+                            "condition": item["condition"],
+                            "latency_seconds": elapsed,
+                            "audio_seconds": item["audio_seconds"],
+                        })
+
     matched_by_track = {}
     for track in TRACK_NAMES:
         baseline_rows = scored_by_track[track][PRIMARY_BASELINE]
@@ -1031,6 +1189,8 @@ def run_locked_evaluation(
     model_preflight_path: Path,
     output_dir: Path,
     source_commit: str,
+    tinyasr_library_path: Path,
+    tinyasr_models_dir: Path,
     threads: int = 4,
     bootstrap_replicates: int = BOOTSTRAP_REPLICATES,
 ) -> dict[str, Any]:
@@ -1040,7 +1200,12 @@ def run_locked_evaluation(
         raise ValueError("CPU thread count must be between 1 and 16")
     if bootstrap_replicates < 1000:
         raise ValueError("at least 1000 recording-cluster bootstrap replicates are required")
-    verify_model_preflight(model_preflight_path, source_commit)
+    preflight_manifest = verify_model_preflight(
+        model_preflight_path,
+        source_commit,
+        tinyasr_library_path,
+        tinyasr_models_dir,
+    )
     import torch
     output_dir = Path(output_dir)
     if output_dir.exists() and any(output_dir.iterdir()):
@@ -1053,7 +1218,11 @@ def run_locked_evaluation(
         # evaluator source hash are frozen and the synthetic model preflight passed.
         samples_by_track, dataset_diagnostics = iter_locked_samples(spool_dir)
         scored_by_track, model_load_seconds, matched_by_track = _score_all_models(
-            samples_by_track, threads=threads, offline=True,
+            samples_by_track,
+            threads=threads,
+            offline=True,
+            tinyasr_library_path=tinyasr_library_path,
+            tinyasr_models_dir=tinyasr_models_dir,
         )
     
         metrics: dict[str, Any] = {}
@@ -1124,6 +1293,7 @@ def run_locked_evaluation(
                 "raw_or_pseudonymous_identifiers_exported": False,
             },
             "models": MODEL_SET,
+            "tinyasr_runtime_assets": preflight_manifest["tinyasr_runtime_assets"],
             "track_definitions": {
                 TRACK_A: {
                     "name": "Track A — non-overlapping ASR",
@@ -1175,6 +1345,8 @@ def run_locked_evaluation(
                 "Track A and Track B are separate ASR-only oracle-turn-crop metrics; they are not DER, cpWER, WDER or diarized speaker-attributed ASR.",
                 "Track A excludes cross-speaker overlaps. Track B is a stress test and must never be combined into the primary score.",
                 "All candidates process identical crop hashes within each track.",
+                "TinyASR uses explicit language selection and full-context file mode with beam 4; automatic language identification and streaming are not measured.",
+                "TinyASR Hindi weights use the separate pinned Zipformer pack; Assamese/Bengali/Odia use the Zapformer pack.",
                 "Results are one-time public-test evidence; do not use for training, tuning, prompt choice, threshold calibration, language routing or default route selection.",
                 "Indic DiarBench is public; this is a SOVEREIGN-held-out evaluation, not a secret or globally uncontaminated benchmark.",
                 "This first local comparison includes Pravega beam and a third-party public IndicConformer INT8 ONNX export; it is not the complete publisher-comparator matrix.",
@@ -1204,6 +1376,8 @@ def main() -> None:
     parser.add_argument("--source-commit", default=os.environ.get("GITHUB_SHA", ""))
     parser.add_argument("--threads", type=int, default=4)
     parser.add_argument("--bootstrap-replicates", type=int, default=BOOTSTRAP_REPLICATES)
+    parser.add_argument("--tinyasr-library", type=Path, required=True)
+    parser.add_argument("--tinyasr-models-dir", type=Path, required=True)
     args = parser.parse_args()
 
     if args.model_preflight_only:
@@ -1211,6 +1385,8 @@ def main() -> None:
             threads=args.threads,
             source_commit=args.source_commit,
             output_path=args.out_dir / "model-preflight.json",
+            tinyasr_library_path=args.tinyasr_library,
+            tinyasr_models_dir=args.tinyasr_models_dir,
         )
     else:
         if args.model_preflight_summary is None:
@@ -1221,6 +1397,8 @@ def main() -> None:
             model_preflight_path=args.model_preflight_summary,
             output_dir=args.out_dir,
             source_commit=args.source_commit,
+            tinyasr_library_path=args.tinyasr_library,
+            tinyasr_models_dir=args.tinyasr_models_dir,
             threads=args.threads,
             bootstrap_replicates=args.bootstrap_replicates,
         )
