@@ -69,3 +69,21 @@ The synthetic CI only verifies code, split isolation, privacy output and the dec
 ## Privacy
 
 Input hypotheses JSONL contains gold references, transcripts, clip IDs and speaker HMACs. Never commit it, upload it as a CI artifact, or attach it to a pull request. The policy and evaluation report contain aggregate/model metadata only and do not export per-row records. CI uses synthetic fixtures.
+
+
+## Timed segments inside shared source recordings
+
+The matched-hypothesis generator now supports a segment manifest when one audio file contains multiple annotated utterances (for example, conversational corpora with start_seconds and end_seconds per segment).
+
+The private source JSONL may include either audio_start_seconds / audio_end_seconds or the source's start_seconds / end_seconds fields. Both boundaries must be present, finite, non-negative, ordered and within the 60-minute reader limit. duration_seconds, when supplied with offsets, means the **segment duration** and must agree with end - start.
+
+The generator:
+- reads and resamples each source recording once per candidate pass through the pinned audio reader;
+- sorts rows by local source path so adjacent segments reuse one decoded recording without caching the entire corpus;
+- slices the 16 kHz mono waveform at the requested boundaries before invoking each recogniser;
+- records the resulting segment duration in the matched-hypothesis manifest; and
+- rejects any exact source audio path that appears in both TRAIN and DEV, even where the speakers differ.
+
+For eQOURSE-style rows, map audio_file to a protected local audio_path, start_seconds and end_seconds to the matching offset fields, transcript to reference_gold, and speaker_id to a project HMAC scoped to the source recording when the publisher's IDs are only recording-local. Split by whole recording before generating hypotheses; do not randomly split utterances from one conversation across TRAIN and DEV.
+
+This is a data-ingestion and segmentation capability, not an evaluation result. eQOURSE remains a tiny, simulated-call pipeline smoke source only. If its recording inventory does not provide multiple independent recordings per target language, it cannot support a speaker-disjoint TRAIN/DEV ASR experiment. Never export the source's speaker names, gender, age, region, dialect or free-form transcript values to GitHub or CI.
