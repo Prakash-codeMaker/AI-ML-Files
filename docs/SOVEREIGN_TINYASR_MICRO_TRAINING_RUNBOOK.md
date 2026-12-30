@@ -113,7 +113,7 @@ Use `assamese`, `bengali`, `hindi` or `odia` as the language. The models directo
 
 **Use this route for actual audio preparation.** The HF metadata-only row-index planner above is a separate diagnostic; its row indexes are not a mapping to the full-length archive filenames. The archive route below samples directly from the publisher's paired audio/JSON sidecars.
 
-The publisher's dataset card says the full-length audio is distributed as incremental, non-overlapping `v1`–`v5` archives. Each extracted recording has a matching `.json` sidecar. AI4Bharat's own data-preparation source shows that each sidecar contains recording-level `speaker_id`, `scenario`, `task_name`, and paired `verbatim`/`normalized` segment arrays; the paired items carry start/end timestamps and transcript text. The official preparation code pairs each JSON sidecar with a same-basename `.wav` or `.flac` file. This project consumes the publisher's `normalized` segment text and does not rewrite the transcript beyond trimming surrounding whitespace.
+The publisher's dataset card says the full-length audio is distributed as incremental, non-overlapping `v1`–`v5` archives. Each extracted recording has a matching `.json` sidecar. AI4Bharat's own data-preparation source shows that each sidecar contains recording-level `speaker_id`, `scenario`, `task_name`, and paired `verbatim`/`normalized` segment arrays; the paired items carry start/end timestamps and transcript text. The official preparation code pairs each JSON sidecar with a same-basename `.wav` or `.flac` file. This project preserves the publisher's normalized segment string in `source_text`; the model target separately collapses CR/LF and repeated whitespace, then appends TinyASR v5's terminal double-quote EOU marker exactly once when absent.
 
 Download and extract the language archives locally into a root whose layout is:
 
@@ -208,6 +208,48 @@ python "$TINYASR/train/train_tokenizer.py" --text "$TEXT/odia.txt"     --output-
 ```
 
 The tokenizer helper validates the private paired sample first and writes only `gold_train` transcript lines; it never includes pseudo labels or development/test text. Keep both the text files and tokenizer model files private. The exact tokenizer output layout is `TOK_DIR/LANGUAGE`, as described in the pinned upstream script.
+
+### Validate the complete local training bundle
+
+After the four language cutsets and four tokenizer models have been created, run the final artifact gate:
+
+```bash
+python experiments/validate_indicvoices_training_bundle.py \
+  --sample-dir "$DATA" \
+  --cuts-dir "$DATA/cuts" \
+  --tokenizer-text-dir "$TEXT" \
+  --tokenizer-dir "$TOK_DIR" \
+  --output-manifest /private/work/indicvoices-training-bundle.json
+```
+
+The validator compares every Lhotse cut ID, supervision transcript, language and duration against the matching TinyASR gold TRAIN manifest. It verifies each per-language mix file points only to its intended cutset, then creates `cuts/mix.json` containing exactly the four verified cut manifests. It loads each tokenizer model with SentencePiece, checks the exact 1,024-piece size and defined EOU quote symbol, verifies the fixed `as,bn,hi,or` order, and records each tokenizer's SHA-256 hash in the private training-bundle manifest. The bundle summary contains no transcript values, speaker identifiers or audio paths. It does not launch training.
+
+### Run the real-path upstream scratch dry-run
+
+Choose a development cutset made only from IndicVoices `valid` or FLEURS `validation`. Do not use publisher `test`. The training-bundle check above covers TRAIN artifacts; the development cutset remains a separately prepared DEV-only input.
+
+```bash
+SOVEREIGN_ROOT=$(pwd)
+TRAINING_ROOT="$TINYASR/train/support"
+EXP_DIR=/private/work/sovereign-micro-dryrun
+DEV_CUTS=/private/work/approved-dev-cuts.jsonl.gz
+python "$TINYASR/train/run.py" \
+  --training-root "$TRAINING_ROOT" \
+  --config "$SOVEREIGN_ROOT/experiments/configs/sovereign_tinyasr_micro_v0_recipe.json" \
+  --exp-dir "$EXP_DIR" \
+  --tok-dir "$TOK_DIR" \
+  --mix "$DATA/cuts/mix.json" \
+  --dev "$DEV_CUTS" \
+  --langs as,bn,hi,or \
+  --gpus 0 \
+  --start-step 0 \
+  --end-step 8 \
+  --cooldown 2 \
+  --max-duration 600 \
+  --dry-run
+```
+
+This invokes the pinned upstream launcher with the real local tokenizer, mixture and DEV paths, but `--dry-run` exits before dependency/file checks and before training. Therefore the output verifies exact command construction only; it does not establish that CUDA, k2, Lhotse or the actual cut data are usable. Do not remove `--dry-run` until the real DEV path, CUDA environment and compute authorization are independently ready.
 
 ### Multilingual v5 token-ID contract
 
