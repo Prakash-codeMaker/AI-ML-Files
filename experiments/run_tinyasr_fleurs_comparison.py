@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-import os
 import sys
 import time
 from pathlib import Path
@@ -57,13 +56,6 @@ LANGUAGE_CODES = {
     "hindi": "hi",
     "odia": "or",
 }
-PACK_FOR_LANGUAGE = {
-    "assamese": "gu-bn-pa-si-or-as.tzf",
-    "bengali": "gu-bn-pa-si-or-as.tzf",
-    "odia": "gu-bn-pa-si-or-as.tzf",
-    "hindi": "hi-mr-ur.tzf",
-}
-
 
 def sha256_file(path: Path) -> str:
     digest = hashlib.sha256()
@@ -82,6 +74,14 @@ def require_pack_paths(models_dir: Path) -> tuple[Path, Path, Path]:
     missing = [str(path) for path in paths if not path.is_file()]
     if missing:
         raise FileNotFoundError(f"Missing uncompressed TinyASR model assets: {missing}")
+    for pack_path in paths[:2]:
+        expected = TINYASR_PACK_SHA256[pack_path.name]
+        actual = sha256_file(pack_path)
+        if actual != expected:
+            raise RuntimeError(
+                f"TinyASR pack checksum mismatch for {pack_path.name}: "
+                f"expected {expected}, got {actual}"
+            )
     return paths
 
 
@@ -189,14 +189,6 @@ def run_benchmark(
         raise FileExistsError(f"Output directory must be empty: {output_dir}")
 
     group_1, group_2, vad = require_pack_paths(models_dir)
-    for pack_path in (group_1, group_2):
-        expected = TINYASR_PACK_SHA256[pack_path.name]
-        actual = sha256_file(pack_path)
-        if actual != expected:
-            raise RuntimeError(
-                f"TinyASR pack checksum mismatch for {pack_path.name}: "
-                f"expected {expected}, got {actual}"
-            )
     import soundfile
 
     # This is the same deterministic reservoir and seed convention used by
