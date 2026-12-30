@@ -108,3 +108,14 @@ A positive ASR finding is a lower paired WER on the same retained turn crops, wi
 - Pinned Hindi test Parquet: https://huggingface.co/datasets/sarvamai/indic-diarbench/tree/2edac741ebf5aa3b669dfef9a584ddb344d210e4/Hindi
 - Pinned Odia test Parquet: https://huggingface.co/datasets/sarvamai/indic-diarbench/tree/2edac741ebf5aa3b669dfef9a584ddb344d210e4/Odia
 - Paper: https://arxiv.org/abs/2607.23808
+
+
+## TinyASR frozen-candidate addendum (30 December 2026)
+
+The frozen model matrix now includes upstream TinyASR INT4 in addition to Pravega and IndicConformer CTC/RNNT. TinyASR provenance is pinned to runtime commit `c2e03f26442ab2e4b9e14c3919a85eede2f86d84`, model snapshot `0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239`, and native C API v10. The Hindi Zipformer pack is kept separate from the Assamese/Bengali/Odia Zapformer pack.
+
+The workflow builds the native library from the exact runtime commit, downloads both pinned INT4 packs and VAD, and checksums the archives and decompressed assets. The synthetic-silence preflight verifies the runtime binary, Python binding, C bridge and asset fingerprints. It smoke-tests Hindi, Assamese, Bengali and Odia without accessing any dataset split. The locked test run rejects any mismatch against that preflight manifest.
+
+At evaluation, TinyASR uses explicit language selection with full-context file mode and beam 4. It receives the exact same Track A and Track B turn crops and normalization as the other systems. This is ASR-only: no speaker diarization or automatic language identification is inferred from its output. Only the aggregate summary is uploaded.
+
+The synthetic-only DiarBench evaluator suite passed in [Actions run 52687718102](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52687718102). The publisher TEST split remains unopened as of this addendum. The eventual locked run is a one-time final evaluation; results must not be reused to train, pseudo-label, tune, route or select a modified checkpoint. Any future candidate requires independent development data and a new declared release evaluation.
