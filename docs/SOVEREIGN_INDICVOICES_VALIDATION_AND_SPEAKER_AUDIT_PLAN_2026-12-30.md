@@ -36,7 +36,7 @@ Only the minimum fields needed for speech evaluation should be read. In particul
 | Odia | `odia` | 5,245 | 394,263 |
 | **Total** | | **19,846** | **1,643,977** |
 
-These are metadata row counts, not measured hours or accepted/verified ASR clips. The README lists only publisher TRAIN and VALID splits for these configs. Do not assume an independent publisher TEST split exists.
+These are metadata row counts, not measured hours or accepted/verified ASR clips. The README lists only publisher TRAIN and VALID splits for these configs. Do not assume an independent publisher TEST split exists. The 2024 IndicVoices paper describes a speaker-exclusive test set relative to training, but that does not prove the same held-out package is exposed by this current Hub snapshot. Until its availability and exact revision are verified, treat the paper's test set as unavailable rather than assuming that `valid` is the paper's test split.
 
 ## 3. Required gate and preflight sequence
 
@@ -48,8 +48,9 @@ These are metadata row counts, not measured hours or accepted/verified ASR clips
 6. Stream/inspect only the minimal metadata needed to calculate speaker overlap and split coverage. Avoid downloading or materializing full audio merely to perform the overlap audit.
 7. If a metadata-only projection is not supported by the gated dataset endpoint or requires downloading full audio shards, stop and ask for an approved private storage/compute plan instead of silently pulling large data.
 8. Run a complete HMAC-based TRAIN↔VALID speaker-overlap audit per language. Report counts only. If any speaker crosses the split, VALID is not speaker-disjoint for that language and must not be used as a speaker-independent benchmark.
-9. Inspect the `scenario` and `task_name` distributions and durations by language. Confirm which examples are read, extempore, conversational or other source-defined tasks. Do not infer domains from filenames or demographic attributes.
-10. Only after the metadata audit passes should the permitted audio subset be materialized for a locked DEV evaluation. Keep publisher VALID out of training and pseudo-labeling.
+9. Check whether the original paper's speaker-exclusive test package is actually present in the approved release and can be accessed under the same terms. Pin it separately if available. If not, reserve speaker groups from publisher TRAIN into internal TRAIN/DEV/held-out partitions using a private HMAC split seed; call the result an internal speaker-held-out test, not the publisher's test.
+10. Inspect the `scenario` and `task_name` distributions and durations by language. Confirm which examples are read, extempore, conversational or other source-defined tasks. Do not infer domains from filenames or demographic attributes.
+11. Only after the metadata audit passes should the permitted audio subset be materialized for a locked DEV evaluation. Keep publisher VALID out of training and pseudo-labeling.
 
 ## 4. Benchmark design after access and split audit
 
