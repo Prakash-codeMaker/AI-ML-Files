@@ -79,11 +79,8 @@ def json_structure(value: Any, depth: int = 0) -> Any:
 
 def cli_flags(source: str) -> list[str]:
     """Collect long argparse options visible in the upstream source text."""
-    return sorted(set(re.findall(
-        r"add_argument\(\s*['\"](--[A-Za-z0-9_-]+)"
-    )))
-
-
+    pattern = r"add_argument\(\s*['\"](--[A-Za-z0-9_-]+)"
+    return sorted(set(re.findall(pattern, source)))
 def inspect(config_path: Path, output: Path | None = None) -> dict[str, Any]:
     config = json.loads(config_path.read_text(encoding="utf-8"))
     upstream = config["upstream"]
