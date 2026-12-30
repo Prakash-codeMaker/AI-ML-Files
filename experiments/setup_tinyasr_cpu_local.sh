@@ -3,7 +3,7 @@ set -euo pipefail
 
 # Build the exact TinyASR C API integration and download its pinned INT4 packs.
 # Usage: bash experiments/setup_tinyasr_cpu_local.sh /absolute/output/directory
-OUT_DIR="\${1:-$HOME/.cache/sovereign-tinyasr}"
+OUT_DIR="${1:-$HOME/.cache/sovereign-tinyasr}"
 OUT_DIR="$(mkdir -p "$OUT_DIR" && cd "$OUT_DIR" && pwd)"
 RUNTIME_COMMIT="c2e03f26442ab2e4b9e14c3919a85eede2f86d84"
 WEIGHTS_REVISION="0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239"
@@ -50,7 +50,7 @@ for ASSET in gu-bn-pa-si-or-as.tzf.gz hi-mr-ur.tzf.gz silero_vad.onnx.gz; do
   TARGET="$MODELS_DIR/$ASSET"
   curl --fail --location --retry 4 --retry-delay 3 "$BASE_URL/$ASSET?download=true" --output "$TARGET"
   gzip -t "$TARGET"
-  gzip -dc "$TARGET" > "$MODELS_DIR/\${ASSET%.gz}"
+  gzip -dc "$TARGET" > "$MODELS_DIR/${ASSET%.gz}"
 done
 
 WEIGHTS_REVISION="$WEIGHTS_REVISION" MODELS_DIR="$MODELS_DIR" python3 - <<'PY'
