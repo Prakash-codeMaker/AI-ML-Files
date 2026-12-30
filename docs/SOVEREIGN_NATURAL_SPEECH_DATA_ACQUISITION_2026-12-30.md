@@ -526,3 +526,18 @@ Added a local-only clip-level sample preparation tool, `experiments/prepare_indi
 This is a reproducible preparation path only. It has **not** been run against real TRAIN audio in this change; its tests use synthetic WAV/tar fixtures. It does not access publisher VALID or TEST, does not start model training, and does not claim a WER/CER result. The sample remains prefix-bounded and must not be described as representative of the complete source corpus.
 
 The first CI attempt exposed and fixed an auditor aggregation-scope bug for the optional source-object revision scheme. The corrected head passed [workflow run #52813962733](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52813962733): compilation plus 10 notebook-safety tests, 8 raw-archive tests, 23 auditor tests, 5 speaker-group holdout tests and 6 new sample-preparer tests. All tests are synthetic fixtures; no data archive was fetched by CI.
+
+## First real bounded TRAIN sample, speaker DEV split and integrity audit — 31 December 2026 IST
+
+The ephemeral CPU workflow [#52815980590](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52815980590) successfully ran the new private sample-preparation script, the HMAC-ranked whole-speaker split builder and the local manifest auditor.
+
+- Read exactly 128 MiB of official v1 TRAIN prefix for each target language (512 MiB total); HTTP 206 range responses verified.
+- Extracted 2,670 unique normalized gold clip rows from 107 sampled speakers and 124 unique source recordings (218,319,814 bytes of clip audio).
+- Internal 10% speaker-grouped DEV: 260 clips / 0.3149 hours; TRAIN: 2,410 clips / 2.8886 hours.
+- Manifest auditor passed with zero TRAIN/DEV speaker overlap in all four languages, zero source-recording overlap, zero source-path overlap and zero duplicate clip hashes.
+- No publisher VALID or TEST was requested. No training job was started.
+- Only aggregate JSON summaries and attribution were uploaded. Raw audio, transcripts, speaker IDs, row-level manifests and the HMAC key remained under the ephemeral runner's temporary directory and were removed at job exit.
+
+**Critical adequacy limitation:** Odia provided only 11 speakers within its first 128 MiB prefix; its DEV holdout is one speaker, two clips and 0.0029 hours (about 10.4 seconds). This passes the structural integrity auditor but is not a usable Odia model-selection set. Assamese, Bengali and Hindi DEV are also small (0.0621 / 0.1119 / 0.1380 hours respectively). This result validates the real-data ingestion and split pipeline, not corpus representativeness or model readiness.
+
+Detailed results: [SOVEREIGN IndicVoices v1 TRAIN bounded sample, split and audit](https://github.com/Prakash-codeMaker/AI-ML-Files/blob/sovereign-natural-speech-data-plan-2026-12-30/docs/SOVEREIGN_INDICVOICES_V1_TRAIN_BOUNDED_SAMPLE_SPLIT_AUDIT_2026-12-31.md).
