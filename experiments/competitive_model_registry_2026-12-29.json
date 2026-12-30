@@ -2031,17 +2031,20 @@
         "status": "publisher_reported_unverified_by_SOVEREIGN"
       },
       "license": {
-        "declared": "Apache-2.0",
-        "category": "permissive",
-        "access": "Public Hugging Face model repository",
+        "declared": "Conflicting upstream declarations: current Hugging Face Hub metadata says Apache-2.0; the README at the pinned model revision says GPL-3.0-or-later",
+        "category": "unresolved_research_only",
+        "access": "Public Hugging Face model repository; model weights are downloaded only for isolated research. Upstream Rust runtime repository changed to Apache-2.0, but that does not independently resolve the model-weight licence.",
         "pinned_model_revision": "fd84d0d9d53869464859e521b7e783ddae89f056",
-        "project_decision": "matched_benchmark_then_optional_adaptation; keep model and tokenizer revisions pinned"
+        "pinned_runtime_revision": "c2e03f26442ab2e4b9e14c3919a85eede2f86d84",
+        "project_decision": "research_only_until_publisher_resolves_model_card_vs_hub_metadata_conflict"
       },
       "source_urls": [
         "https://huggingface.co/TelegramMessenger/TinyASR",
-        "https://huggingface.co/TelegramMessenger/TinyASR/blob/main/train/README.md",
-        "https://huggingface.co/TelegramMessenger/TinyASR/blob/main/checkpoints/manifest.json",
-        "https://huggingface.co/TelegramMessenger/TinyASR/commit/fd84d0d9d53869464859e521b7e783ddae89f056",
+        "https://huggingface.co/TelegramMessenger/TinyASR/blob/fd84d0d9d53869464859e521b7e783ddae89f056/README.md",
+        "https://huggingface.co/TelegramMessenger/TinyASR/blob/fd84d0d9d53869464859e521b7e783ddae89f056/train/README.md",
+        "https://huggingface.co/TelegramMessenger/TinyASR/blob/fd84d0d9d53869464859e521b7e783ddae89f056/checkpoints/manifest.json",
+        "https://huggingface.co/TelegramMessenger/TinyASR/blob/fd84d0d9d53869464859e521b7e783ddae89f056/models/gu-bn-pa-si-or-as.tzf.gz",
+        "https://huggingface.co/TelegramMessenger/TinyASR/blob/fd84d0d9d53869464859e521b7e783ddae89f056/models/silero_vad.onnx.gz",
         "https://github.com/dkaraush/tinyasr",
         "https://github.com/dkaraush/tinyasr/commit/ded454fb883c967cbb970a866170ada4b7f85fc9"
       ],
