@@ -1,0 +1,214 @@
+name: SOVEREIGN FLEURS TinyASR Micro-v0 data preparation
+
+on:
+  push:
+    branches:
+      - sovereign-tinyasr-student-distill-2026-12-30
+    paths:
+      - ".github/workflows/sovereign-fleurs-tinyasr-data-prep.yml"
+      - "experiments/prepare_fleurs14_manifest.py"
+      - "experiments/prepare_fleurs_tinyasr_bundle.py"
+      - "experiments/test_prepare_fleurs_tinyasr_bundle.py"
+      - "experiments/fleurs14_manifest_contract.py"
+      - "experiments/fleurs14_exclusion_ledger_2026-12-29.json"
+      - "experiments/configs/sovereign_tinyasr_micro_v0_recipe.json"
+  workflow_dispatch:
+    inputs:
+      train_per_language:
+        description: "Gold TRAIN clips per language"
+        required: true
+        default: "512"
+        type: string
+      dev_per_language:
+        description: "DEV clips per language"
+        required: true
+        default: "128"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sovereign-fleurs-tinyasr-data-prep-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  prepare-read-speech-bundle:
+    if: ${{ (github.event_name == 'push' && github.event.head_commit.message == 'RUN SOVEREIGN FLEURS MICRO DATA PREP') || github.event_name == 'workflow_dispatch' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      OMP_NUM_THREADS: "2"
+      MKL_NUM_THREADS: "2"
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      HF_HUB_DISABLE_PROGRESS_BARS: "1"
+      TOKENIZERS_PARALLELISM: "false"
+      ROOT: ${{ runner.temp }}/sovereign-fleurs-tinyasr
+      TRAIN_PER_LANGUAGE: ${{ inputs.train_per_language || '512' }}
+      DEV_PER_LANGUAGE: ${{ inputs.dev_per_language || '128' }}
+    steps:
+      - name: Checkout isolated Micro research branch
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install free CPU data-preparation dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch==2.6.0" "torchaudio==2.6.0"
+          python -m pip install "numpy==1.26.4" "datasets>=3.0,<5" "soundfile>=0.13.1" "scipy>=1.11,<2" "sentencepiece==0.2.0" "lhotse>=1.30,<2" "huggingface_hub>=0.27"
+
+      - name: Compile and run synthetic data-contract tests
+        run: |
+          python -m py_compile experiments/prepare_fleurs14_manifest.py experiments/prepare_fleurs_tinyasr_bundle.py experiments/test_prepare_fleurs_tinyasr_bundle.py
+          python -m unittest discover -s experiments -p 'test_prepare_fleurs_tinyasr_bundle.py' -v
+
+      - name: Validate bounded sample sizes
+        run: |
+          python - <<'PY'
+          import os
+          train, dev = int(os.environ["TRAIN_PER_LANGUAGE"]), int(os.environ["DEV_PER_LANGUAGE"])
+          if not 64 <= train <= 2048 or not 32 <= dev <= 512:
+              raise SystemExit("TRAIN must be 64..2048 and DEV must be 32..512 per language")
+          print({"train_per_language": train, "dev_per_language": dev, "languages": 4})
+          PY
+
+      - name: Materialize pinned FLEURS publisher TRAIN and VALIDATION only
+        run: |
+          python experiments/prepare_fleurs_tinyasr_bundle.py \
+            --output-dir "$ROOT" \
+            --train-per-language "$TRAIN_PER_LANGUAGE" \
+            --dev-per-language "$DEV_PER_LANGUAGE" \
+            --exclusion-ledger experiments/fleurs14_exclusion_ledger_2026-12-29.json
+
+      - name: Download pinned TinyASR preparation source only — no model weights
+        run: |
+          python - <<'PY'
+          from huggingface_hub import snapshot_download
+          path = snapshot_download(
+              repo_id="TelegramMessenger/TinyASR",
+              repo_type="model",
+              revision="0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+              allow_patterns=[
+                  "train/README.md",
+                  "train/recipes/zapformer_c6.json",
+                  "train/run.py",
+                  "train/prepare_cuts.py",
+                  "train/train_tokenizer.py",
+                  "train/requirements.txt",
+                  "train/zapformer_v10/**/*.py",
+                  "train/zapformer_v10/*.py",
+                  "train/support/**/*.py",
+                  "train/support/*.py",
+              ],
+              ignore_patterns=["*.safetensors", "*.pt", "*.pth", "*.onnx", "*.tzf", "*.tzf.gz", "*.bin", "*.wav", "*.flac"],
+              local_dir=__import__("os").environ["RUNNER_TEMP"] + "/tinyasr-source",
+          )
+          print({"pinned_source_present": True, "source_dir": path, "weights_downloaded": False})
+          PY
+
+      - name: Build Lhotse cuts and four 1024-piece gold TRAIN tokenizers
+        run: |
+          set -euo pipefail
+          SRC="$RUNNER_TEMP/tinyasr-source"
+          CUTS="$ROOT/cuts"
+          TOK="$ROOT/tokenizers"
+          mkdir -p "$CUTS" "$TOK"
+          declare -A CODE=( [assamese]=as [bengali]=bn [hindi]=hi [odia]=or )
+          for lang in assamese bengali hindi odia; do
+            code="${CODE[$lang]}"
+            python "$SRC/train/prepare_cuts.py" --input "$ROOT/tinyasr/train_$lang.jsonl" --lang "$code" --min-duration 1.0 --max-duration 30.0 --out-cuts "$CUTS/train_$code.jsonl.gz" --out-mix "$CUTS/mix_$code.json"
+            python "$SRC/train/prepare_cuts.py" --input "$ROOT/tinyasr/dev_$lang.jsonl" --lang "$code" --min-duration 1.0 --max-duration 30.0 --out-cuts "$CUTS/dev_$code.jsonl.gz" --out-mix "$CUTS/dev_mix_$code.json"
+            python "$SRC/train/train_tokenizer.py" --text "$ROOT/tokenizer_text/$lang.txt" --output-dir "$TOK/$code" --size 1024
+          done
+
+      - name: Validate cuts, tokenizers, and upstream scratch-mode command construction
+        run: |
+          python - <<'PY'
+          import gzip, hashlib, json, os, pathlib, shlex, subprocess, sys
+          from lhotse import CutSet
+          import sentencepiece as spm
+          root = pathlib.Path(os.environ["ROOT"])
+          src = pathlib.Path(os.environ["RUNNER_TEMP"]) / "tinyasr-source"
+          cuts, tok = root / "cuts", root / "tokenizers"
+          mix = {}
+          dev_all = cuts / "dev_all.jsonl.gz"
+          cut_counts = {}
+          with gzip.open(dev_all, "wt", encoding="utf-8") as out:
+              for code in ("as", "bn", "hi", "or"):
+                  train_path, dev_path = cuts / f"train_{code}.jsonl.gz", cuts / f"dev_{code}.jsonl.gz"
+                  train_set, dev_set = CutSet.from_file(train_path), CutSet.from_file(dev_path)
+                  if len(train_set) == 0 or len(dev_set) == 0:
+                      raise SystemExit(f"empty Lhotse cutset for {code}")
+                  cut_counts[code] = {"train": len(train_set), "dev": len(dev_set)}
+                  with gzip.open(dev_path, "rt", encoding="utf-8") as handle:
+                      for line in handle:
+                          out.write(line)
+                  mix.update(json.loads((cuts / f"mix_{code}.json").read_text(encoding="utf-8")))
+                  processor = spm.SentencePieceProcessor(model_file=str(tok / code / "tokenizer.model"))
+                  if processor.get_piece_size() != 1024 or processor.piece_to_id('"') <= 0:
+                      raise SystemExit(f"invalid tokenizer vocabulary/EOU for {code}")
+          combined_dev = CutSet.from_file(dev_all)
+          if len(combined_dev) != sum(v["dev"] for v in cut_counts.values()):
+              raise SystemExit("combined multilingual DEV cutset count mismatch")
+          (cuts / "mix.json").write_text(json.dumps(mix, indent=2) + "\n", encoding="utf-8")
+          if not mix:
+              raise SystemExit("combined train mix is empty")
+          dry_root = pathlib.Path(os.environ["RUNNER_TEMP"]) / "icefall-placeholder"
+          dry_root.mkdir(exist_ok=True)
+          exp = pathlib.Path(os.environ["RUNNER_TEMP"]) / "micro-v0-dry-run"
+          cmd = [
+              sys.executable, str(src / "train/run.py"),
+              "--training-root", str((src / "train/support").resolve()),
+              "--icefall-root", str(dry_root.resolve()),
+              "--config", str(pathlib.Path("experiments/configs/sovereign_tinyasr_micro_v0_recipe.json").resolve()),
+              "--exp-dir", str(exp.resolve()),
+              "--tok-dir", str(tok.resolve()),
+              "--mix", str((cuts / "mix.json").resolve()),
+              "--dev", str(dev_all.resolve()),
+              "--langs", "as,bn,hi,or",
+              "--gpus", "0",
+              "--start-step", "0",
+              "--end-step", "8",
+              "--cooldown", "2",
+              "--max-duration", "600",
+              "--dry-run",
+          ]
+          completed = subprocess.run(cmd, capture_output=True, text=True, check=True, timeout=60)
+          command_text = completed.stdout.strip().splitlines()[-1]
+          command = shlex.split(command_text)
+          if "--init" in command or "--v5-init" in command:
+              raise SystemExit("scratch training command unexpectedly requests an initialization checkpoint")
+          summary = {
+              "status": "fleurs_micro_training_bundle_prepared",
+              "dataset_revision": "70bb2e84b976b7e960aa89f1c648e09c59f894dd",
+              "upstream_tinyasr_revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+              "languages": cut_counts,
+              "tokenizer_vocab_size": 1024,
+              "tokenizer_sha256": {c: hashlib.sha256((tok / c / "tokenizer.model").read_bytes()).hexdigest() for c in ("as","bn","hi","or")},
+              "combined_dev_cuts": len(combined_dev),
+              "combined_train_mix_entries": len(mix),
+              "upstream_scratch_command": "validated",
+              "training_performed": False,
+              "publisher_test_split_accessed": False,
+              "audio_or_transcript_artifacts_uploaded": False,
+              "natural_speech_claim": False,
+          }
+          (root / "ci_bundle_validation_summary.json").write_text(json.dumps(summary, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+          print(json.dumps(summary, indent=2))
+          PY
+
+      - name: Upload aggregate bundle diagnostics only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sovereign-fleurs-tinyasr-bundle-summary
+          path: |
+            ${{ runner.temp }}/sovereign-fleurs-tinyasr/bundle_summary.json
+            ${{ runner.temp }}/sovereign-fleurs-tinyasr/ci_bundle_validation_summary.json
+          if-no-files-found: ignore
+          retention-days: 30
