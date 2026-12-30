@@ -78,6 +78,15 @@ def sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
+def format_v5_training_target(value: str) -> tuple[str, bool]:
+    """Append TinyASR v5's terminal double-quote EOU marker exactly once."""
+    text = " ".join(str(value or "").replace("\\r", " ").replace("\\n", " ").split())
+    if not text:
+        raise ValueError("cannot format an empty pseudo-label target")
+    marker_added = not text.endswith('"')
+    return (text if not marker_added else text + '"'), marker_added
+
+
 def normalize_text(value: str) -> str:
     value = unicodedata.normalize("NFC", str(value or "")).casefold()
     chars: list[str] = []
@@ -345,6 +354,9 @@ def generate_pseudo_labels(
                                         counts[language]["rejected_low_agreement"] += 1
                                         continue
 
+                                    training_target, eou_marker_added = format_v5_training_target(
+                                        tiny_text
+                                    )
                                     pseudo = {
                                         "schema_version": 1,
                                         "label_type": "sequence_level_distillation",
@@ -363,7 +375,8 @@ def generate_pseudo_labels(
                                             "source_channels": audio_meta["source_channels"],
                                             "sample_rate_hz": 16000,
                                         },
-                                        "transcript": tiny_text.strip(),
+                                        "transcript": training_target,
+                                        "target_eou_marker_added": eou_marker_added,
                                         "teacher_tinyasr": tiny_text.strip(),
                                         "teacher_pravega": pravega_text.strip(),
                                         "teacher_agreement_similarity": round(agreement, 6),
@@ -373,7 +386,7 @@ def generate_pseudo_labels(
                                             "pravega": PRAVEGA_REV,
                                         },
                                         "tinyasr_pack": pack_name,
-                                        "target_policy": "TinyASR transcript accepted only after Pravega agreement",
+                                        "target_policy": "TinyASR transcript accepted only after Pravega agreement; append v5 EOU marker exactly once",
                                     }
                                     out.write(
                                         json.dumps(pseudo, ensure_ascii=False, sort_keys=True) + "\n"
@@ -406,6 +419,7 @@ def generate_pseudo_labels(
     return {
         "status": "completed",
         "protocol": "TRAIN-only TinyASR/Pravega consensus pseudo-labelling",
+        "target_format": "append v5 EOU double-quote marker exactly once after agreement; teacher hypotheses retained without synthetic marker",
         "pseudo_label_languages": sorted(selected_by_language),
         "gold_only_languages_excluded": sorted(set(LANGUAGE_CODES) - set(selected_by_language)),
         "languages": counts,
