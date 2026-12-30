@@ -52,11 +52,12 @@ class KaggleMicroV0T4NotebookTests(unittest.TestCase):
         self.assertIn("argv.index('--use-fp16')+1] == '1'", self.code)
         self.assertNotIn("'--init'", self.code)
         self.assertIn("tdt_kernel is not None", self.code)
+        self.assertIn("import pruned_tdt", self.code)
 
     def test_outputs_omit_audio_and_transcript_rows(self):
         self.assertIn("audio_or_transcript_in_package", self.code)
         self.assertIn("False,", self.code)
-        self.assertIn("no audio or transcripts", "".join(
+        self.assertIn("no audio or transcripts are included", "".join(
             cell.get("source", [])
             for cell in self.nb["cells"]
             if cell.get("cell_type") == "markdown"
