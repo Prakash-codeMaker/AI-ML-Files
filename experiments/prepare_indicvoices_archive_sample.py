@@ -75,7 +75,7 @@ def _safe_category(value: Any) -> str:
 
 def format_v5_training_target(value: Any) -> tuple[str, str, bool]:
     """Keep the normalized source text and append v5's EOU marker exactly once."""
-    source_text = " ".join(str(value or "").replace("\\r", " ").replace("\\n", " ").split())
+    source_text = " ".join(str(value or "").replace("\r", " ").replace("\n", " ").split())
     if not source_text:
         raise ValueError("normalized transcript is empty")
     marker_added = not source_text.endswith('"')
