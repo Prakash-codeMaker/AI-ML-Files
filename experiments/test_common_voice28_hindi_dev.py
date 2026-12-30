@@ -106,10 +106,12 @@ class CommonVoiceHindiDevTests(unittest.TestCase):
                 baseline.append({
                     "speaker_hmac": speaker, "audio_sha256": base_hash,
                     "wer_errors": 2, "wer_units": 10,
+                    "cer_errors": 3, "cer_units": 20,
                 })
                 candidate.append({
                     "speaker_hmac": speaker, "audio_sha256": base_hash,
                     "wer_errors": 1, "wer_units": 10,
+                    "cer_errors": 2, "cer_units": 20,
                 })
         first = paired_speaker_bootstrap(
             {"indicconformer_int8_ctc": baseline, "tinyasr_int4": candidate},
