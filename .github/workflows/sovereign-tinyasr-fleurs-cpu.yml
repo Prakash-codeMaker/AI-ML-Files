@@ -60,6 +60,7 @@ jobs:
             "safetensors>=0.4,<1" \
             "huggingface_hub>=2.4,<3" \
             "sentencepiece>=0.2" \
+            "lhotse>=1.30,<2" \
             "onnxruntime>=1.20,<2"
 
       - name: Install Rust 1.87.0 toolchain
