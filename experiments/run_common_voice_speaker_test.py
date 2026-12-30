@@ -55,7 +55,7 @@ def select_balanced_rows(
     rows: list[dict[str, str]],
     language: str,
     *,
-    speaker_count: int = SPEAKERS_PER_LANGUAGE,
+    speaker_count: int = 30,
     clips_per_speaker: int = MAX_CLIPS_PER_SPEAKER,
     seed: int = DEFAULT_SEED,
 ) -> list[dict[str, str]]:
