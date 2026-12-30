@@ -50,6 +50,31 @@ The sample selection reuses the same FLEURS reservoir sampler as the established
 - Outputs contain aggregate numerical metrics, revision IDs, pack checksums and counts only.
 - No audio, reference transcripts, hypotheses or per-clip prediction files are uploaded.
 
+
+## Hindi Unicode error diagnostics
+
+The FLEURS challenger now records an aggregate-only grapheme-level edit profile for each model and language. It aligns the same NFC/casefold-normalized text used by the scorer, then counts insertions, deletions and substitutions by Unicode class. It separately counts diagnostic touches involving Devanagari dependent vowel signs, nukta, virama/halant, nasal/visarga marks and letters.
+
+Implementation:
+- `experiments/tinyasr_unicode_diagnostics.py`
+- `experiments/test_tinyasr_unicode_diagnostics.py`
+
+The profile contains language-level category counts only. It does not store utterance text, references, hypotheses, audio or clip identifiers. The headline WER/CER scoring path is unchanged. These categories can indicate whether errors are concentrated around written marks or broader grapheme changes; they do **not**, by themselves, prove a tokenizer or acoustic-model root cause. The added synthetic tests are run by the FLEURS CPU workflow before the benchmark.
+
+## Natural multi-speaker evaluation
+
+TinyASR has also been added to the frozen Indic DiarBench candidate matrix:
+- Dataset: `sarvamai/indic-diarbench`, immutable revision `2edac741ebf5aa3b669dfef9a584ddb344d210e4`, CC BY 4.0.
+- Four target-language test configs have 273 clips in total: Assamese 27, Bengali 104, Hindi 94 and Odia 48. This is natural multi-speaker speech with speaker-labelled turns and overlap metadata.
+- Track A scores non-overlapping speaker turns. Track B scores overlapping turns separately as a stress test. The two tracks are never pooled.
+- Confidence intervals resample whole `recording_id` clusters within language. All candidates receive identical 16 kHz crops with 150 ms context padding, verified by crop-key and waveform hashes.
+- TinyASR uses explicit language hints and full-context file mode, beam 4. Its Hindi Zipformer pack is kept separate from the Assamese/Bengali/Odia Zapformer pack.
+- The evaluator exports only the aggregate summary. It does not export audio, transcript, hypotheses, speaker IDs, sample IDs or recording IDs.
+
+This is a **one-time SOVEREIGN-held-out public test**, not a speaker-disjoint development set or a secret global test. Its outputs must not be used for training, pseudo-labelling, tuning, language routing or candidate selection for a subsequent run. It does not measure diarization, cpWER, WDER or DER. A separate Common Voice 28 DEV evaluation is still the appropriate route for iterative speaker-isolated development; those locale packages must be obtained from Mozilla Data Collective and are not staged by this workflow.
+
+The DiarBench synthetic-only regression passed in [run 52687718102](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52687718102): all 20 evaluator tests passed and the no-dataset/no-model-assets guard passed. The locked test has not yet been opened.
+
 ## Decision gate
 
 TinyASR remains an optional challenger until the run succeeds and its results are inspected. Even if its FLEURS score is better, it must also pass a separate natural conversational, code-switch and speaker-disjoint evaluation before any default routing change. No protected SOVEREIGN checkpoint is changed by this experiment.
