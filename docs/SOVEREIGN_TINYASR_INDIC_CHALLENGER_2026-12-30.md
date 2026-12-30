@@ -35,6 +35,32 @@ For the four current benchmark languages, the worker loads three runtime packs:
 
 The benchmark runs TinyASR's full-context second pass at beam width 4, with CPU threads set explicitly. It scores the **same selected audio hashes and references** as Pravega beam, and reports per-language WER/CER, RTF/latency and paired sentence-group bootstrap intervals. It uses the FLEURS `validation` split only. FLEURS rows in this converted dataset do not supply reliable speaker IDs, so its uncertainty unit is the sentence group and the run is **not described as speaker-disjoint**. It never loads publisher TEST.
 
+## First matched CPU result — 30 December 2026
+
+The corrected GitHub Actions run completed successfully:
+- Run: [52680943257](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52680943257)
+- 120 matched clips total: 30 clips per language, deterministic seed `20261229`.
+- Dataset: `google/fleurs` at `70bb2e84b976b7e960aa89f1c648e09c59f894dd`, `validation` split only.
+- Hardware path: GitHub-hosted CPU, 4 threads; TinyASR full-context second pass, beam 4.
+- Both systems were scored on the same selected clip IDs, audio hashes and references.
+- Paired sentence-group bootstrap: 2,000 replicates, seed `20262220`. Publisher TEST was not accessed.
+
+| Language | Pravega WER | TinyASR WER | WER change | Pravega CER | TinyASR CER | CER change |
+|---|---:|---:|---:|---:|---:|---:|
+| Assamese | 21.79% | 16.85% | −4.95 pp | 7.62% | 4.14% | −3.49 pp |
+| Bengali | 21.50% | 16.04% | −5.45 pp | 5.38% | 3.95% | −1.43 pp |
+| Hindi | 15.93% | 14.67% | −1.26 pp | 7.40% | 9.92% | +2.52 pp (worse) |
+| Odia | 23.79% | 21.00% | −2.79 pp | 6.83% | 5.20% | −1.62 pp |
+| **Macro average** | **20.75%** | **17.14%** | **−3.61 pp** | **6.81%** | **5.80%** | **−1.00 pp** |
+
+The paired sentence-group bootstrap 95% CI for aggregate macro WER improvement was **1.29 to 5.53 percentage points**. Per-language intervals were Assamese 0.33–9.64 pp, Bengali 3.30–7.60 pp, Hindi −5.23–5.96 pp and Odia −1.13–6.55 pp. Thus the aggregate signal is encouraging, but the Hindi and Odia per-language intervals do not establish an individual win.
+
+Mean latency was **0.340 s/clip** for TinyASR and **2.460 s/clip** for Pravega beam (about **7.2× faster** in this run). Mean real-time factor was 0.0281 versus 0.2070. These are CPU measurement results for this specific implementation and sample, not device-wide guarantees.
+
+**Interpretation:** TinyASR is now a strong lightweight Indic challenger and deserves a larger, fixed-sample replication. It is not yet selected as the universal foundation. Hindi CER regression, small sample size, absence of speaker IDs, read-speech-only coverage and unresolved model-weight licensing remain material constraints. Do not fine-tune or promote based only on this run. First repeat at the maximum 100 clips per language, preserve the same baseline and scoring protocol, then evaluate conversational/noisy audio and all languages sharing each model pack.
+
+The downloadable aggregate-only result artifact is attached to the workflow run. The detailed local copy used for this report is `sovereign_tinyasr_fleurs_metrics_2026-12-30.json`.
+
 ## Fine-tuning path if the benchmark earns it
 
 Upstream checkpoints are much larger than the compressed runtime packs. The relevant checkpoint manifest entries are:
