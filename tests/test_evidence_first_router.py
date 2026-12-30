@@ -84,7 +84,7 @@ class EvidenceFirstRouterTests(unittest.TestCase):
         return Path(temp.name)
 
     def test_adaptive_cpu_router_learns_confidence_and_beats_static_control(self):
-        rows = self.make_rows()
+        rows = self.load(self.make_rows())
         policy, report = train_and_evaluate(rows, bootstrap_reps=300, seed=23)
         self.assertEqual(report["train_dev_speaker_overlap"], 0)
         self.assertFalse(report["test_rows_accessed"])
@@ -101,7 +101,7 @@ class EvidenceFirstRouterTests(unittest.TestCase):
         self.assertEqual(len(policy["feature_means"]), len(policy["weights"]))
 
     def test_inference_policy_requires_pinned_candidate_revisions_and_no_reference(self):
-        rows = self.make_rows()
+        rows = self.load(self.make_rows())
         policy, _ = train_and_evaluate(rows, bootstrap_reps=300, seed=23)
         inference_row = {
             "language": "Assamese",
@@ -130,7 +130,7 @@ class EvidenceFirstRouterTests(unittest.TestCase):
             predict_system(policy, broken)
 
     def test_public_policy_contains_no_private_speaker_or_transcript_rows(self):
-        policy, report = train_and_evaluate(self.make_rows(), bootstrap_reps=300, seed=23)
+        policy, report = train_and_evaluate(self.load(self.make_rows()), bootstrap_reps=300, seed=23)
         serialized = json.dumps({"policy": policy, "report": report}, ensure_ascii=False)
         self.assertNotIn("reference_gold", serialized)
         self.assertNotIn("speaker_hmac", serialized)
@@ -164,7 +164,8 @@ class EvidenceFirstRouterTests(unittest.TestCase):
 
     def test_model_ids_must_be_consistent_within_each_language(self):
         rows = self.make_rows()
-        rows[0]["hypotheses"].pop()
+        hindi_train_row = next(row for row in rows if row["language"] == "hindi" and row["split"] == "train")
+        hindi_train_row["hypotheses"].pop()
         with self.assertRaisesRegex(RouterError, "inconsistent candidate set"):
             self.load(rows)
 
