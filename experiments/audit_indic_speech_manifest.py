@@ -29,13 +29,6 @@ LANGUAGE_ALIASES = {
 REVISION_RE = re.compile(r"^[0-9a-f]{40}$")
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 ALLOWED_SPLITS = {"train": "train", "dev": "dev", "valid": "dev", "validation": "dev"}
-OUTPUT_FIELDS = (
-    "dataset_id", "dataset_revision", "license", "license_source",
-    "language", "split", "audio_path", "audio_sha256", "duration_seconds",
-    "transcript", "task_name", "scenario", "speaker_hmac",
-)
-
-
 class ManifestError(ValueError):
     pass
 
@@ -247,7 +240,7 @@ def main() -> int:
             require_all_languages=not args.allow_partial_coverage,
         )
     except (OSError, ManifestError) as exc:
-        print(f"PRELIGHT FAILED: {exc}", file=sys.stderr)
+        print(f"PREFLIGHT FAILED: {exc}", file=sys.stderr)
         return 2
     print(json.dumps(summary, indent=2, sort_keys=True))
     return 0
