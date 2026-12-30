@@ -319,11 +319,11 @@ def inspect(config_path: Path, output: Path | None = None) -> dict[str, Any]:
             "entrypoint_context": {
                 "train/finetune.sh": matched_context(finetune_text, ("run.py", "recipes/", "--training-root", "INIT_CKPT", "TOK_DIR", "MIX_JSON", "DEV_CUTS", "MODEL_LANGS", "GPUS"), radius=2),
                 "train/run.py": matched_context(run_text, ("zapformer_c6", "recipes/", "load_recipe", "json.load", "--init", "--partial-init", "--config", "--dry-run", "a.dry_run", "subprocess", "print(", "command ="), radius=8),
-                "train/prepare_cuts.py": matched_context(prepare_text, ("add_argument", "audio_filepath", "duration", "text", "lang", "CutSet", "Recording.from_file", "out_cuts", "out_mix"), radius=3),
+                "train/prepare_cuts.py": matched_context(prepare_text, ("add_argument", "audio", "row['audio']", 'row["audio"]', "duration", "text", "lang", "CutSet", "Recording.from_file", "out_cuts", "out_mix"), radius=4),
                 "train/train_tokenizer.py": matched_context(tokenizer_text, ("add_argument", "--text", "SentencePieceTrainer", "model_prefix", "vocab_size", "output_dir", "size"), radius=3),
             },
             "data_pipeline_contract_observations": {
-                "prepare_cuts_has_audio_filepath_reference": "audio_filepath" in prepare_text,
+                "prepare_cuts_has_audio_field_reference": "row['audio']" in prepare_text or 'row["audio"]' in prepare_text,
                 "prepare_cuts_has_text_reference": '"text"' in prepare_text or "'text'" in prepare_text,
                 "prepare_cuts_has_duration_reference": "duration" in prepare_text,
                 "prepare_cuts_has_language_flag": "--lang" in prepare_text,
