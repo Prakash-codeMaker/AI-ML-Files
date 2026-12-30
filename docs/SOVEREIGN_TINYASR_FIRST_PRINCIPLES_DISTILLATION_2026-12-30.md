@@ -40,6 +40,23 @@ The current Zapformer C6 recipe uses:
 
 The official training notes describe CUDA, PyTorch/torchaudio/k2 and icefall requirements, plus checkpoint averaging, a short INT4 group-64 QAT phase and a TZF exporter. The inference C API returns transcript word events and timestamps, not teacher probability distributions. Therefore the first distillation path will be sequence-level pseudo-label distillation; true logit-KL distillation needs an instrumented float32 teacher in the training stack.
 
+## Existing SOVEREIGN adaptation control
+
+A separate CPU-only pilot on the official IndicConformer 600M checkpoint completed on 30 December 2026: [workflow run 52677736017](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52677736017).
+
+It updated only the final Conformer encoder block plus the CTC head for 100 optimizer steps. The other 23 encoder blocks, the RNNT path and the remaining model parameters were frozen. It used 896 TRAIN and 448 DEV clips from the pinned 14-language FLEURS split, with 32 DEV clips per language.
+
+For the four SOVEREIGN target languages, the macro scores were:
+
+| Metric | Frozen base | Final-block + CTC adapter | Change |
+|---|---:|---:|---:|
+| Macro WER | 16.87% | 16.32% | -0.55 pp |
+| Macro CER | 5.92% | 5.80% | -0.12 pp |
+
+Per-language WER (base → adapted): Assamese 18.88 → 19.36%; Bengali 15.81 → 14.74%; Hindi 10.84 → 10.23%; Odia 21.95 → 20.96%. Assamese regressed, so this small mean gain does not meet the all-language promotion gate. DEV is read speech, not speaker-disjoint natural speech. The run itself marks `promotion_eligible: false`.
+
+The adapter is about 124 MB and still requires the 2.52 GB base checkpoint. This experiment is a useful partial-adaptation control, not a smaller standalone ASR model. It makes the need for an actually compact student clearer.
+
 ## Proposed SOVEREIGN teacher set
 
 - TinyASR Zapformer pack: Assamese, Bengali and Odia.
