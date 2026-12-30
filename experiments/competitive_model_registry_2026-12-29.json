@@ -2048,7 +2048,7 @@
         "https://github.com/dkaraush/tinyasr",
         "https://github.com/dkaraush/tinyasr/commit/ded454fb883c967cbb970a866170ada4b7f85fc9"
       ],
-      "next_action": "Keep TinyASR as a non-default challenger after the 400-clip FLEURS replication. Prioritize larger multi-speaker extempore/conversational evaluation; specifically address the Odia regression. IndicVoices is gated and must not be accessed until the account holder accepts its terms. Model weights remain research-only until their upstream licence disagreement is resolved.",
+      "next_action": "Keep TinyASR as a non-default research challenger. The completed 1,000-utterance external Assamese test shows a modest 0.96 pp WER gain, a 0.19 pp CER regression, and 3.95x lower CPU latency. Prioritize a larger speaker-diverse extempore/conversational and noisy-speech evaluation with speaker-clustered uncertainty where possible; continue to track the exploratory Odia regression. IndicVoices remains gated until the account holder personally accepts its terms. Do not fine-tune, bundle, distribute, or promote the model weights until evaluation gates and the upstream model-weight licence conflict are resolved.",
       "evaluation": {
         "status": "400_clip_matched_cpu_replication_completed",
         "date": "2026-12-30",
@@ -2373,6 +2373,80 @@
             "Odia regresses in both WER and CER and must remain flagged.",
             "Absolute WERs are high for both systems.",
             "Exploratory smoke test, not a deployment or production acceptance test."
+          ]
+        },
+        "northeastbench_assamese_test": {
+          "status": "completed_external_assamese_test_mixed_wer_cer",
+          "run_id": 52690795074,
+          "run_url": "https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52690795074",
+          "artifact_url": "https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52690795074/artifacts/18216153184",
+          "date": "2026-12-30",
+          "dataset": "MWirelabs/northeastbench-speech",
+          "dataset_revision": "8cd644834210fe0ee822a284e7dfe6f81ac9b0f8",
+          "dataset_config": "Assamese",
+          "split": "test",
+          "dataset_license": "CC-BY-4.0",
+          "utterances": 1000,
+          "source_counts": {
+            "vaani": 1000
+          },
+          "baseline": "pravega_beam",
+          "device": "CPU",
+          "threads": 4,
+          "tinyasr_decoder": "full-context second pass",
+          "beam": 4,
+          "metrics": {
+            "micro_WER_percent": {
+              "pravega_beam": 23.99083569714161,
+              "tinyasr_int4": 23.030765873881737,
+              "improvement_percentage_points": 0.9600698232598737
+            },
+            "micro_CER_percent": {
+              "pravega_beam": 7.262870385697733,
+              "tinyasr_int4": 7.451167032326966,
+              "improvement_percentage_points": -0.1882966396291999
+            },
+            "mean_latency_seconds_per_utterance": {
+              "pravega_beam": 0.7020130499419981,
+              "tinyasr_int4": 0.17779947997099657,
+              "speedup_ratio": 3.9483414127899223
+            },
+            "mean_RTF": {
+              "pravega_beam": 0.1688358400358912,
+              "tinyasr_int4": 0.04243000316434807,
+              "speedup_ratio": 3.979161617827924
+            }
+          },
+          "error_counts": {
+            "wer_errors": {
+              "pravega_beam": 2199,
+              "tinyasr_int4": 2111
+            },
+            "wer_units": 9166,
+            "cer_errors": {
+              "pravega_beam": 3510,
+              "tinyasr_int4": 3601
+            },
+            "cer_units": 48328
+          },
+          "model_load_seconds": {
+            "pravega_beam": 13.722794962000023,
+            "tinyasr_int4": 2.444440047999933
+          },
+          "uncertainty": "No confidence interval calculated.",
+          "speaker_disjoint": false,
+          "speaker_disjoint_verification": "Not independently verifiable: test metadata exposes no speaker IDs; dataset card states Vaani native test split is used.",
+          "conversational_or_noisy": false,
+          "publisher_test_accessed": false,
+          "audio_or_hypotheses_uploaded": false,
+          "fine_tuning_or_optimizer_updates": false,
+          "limitations": [
+            "Assamese-only; do not pool with FLEURS or eQOURSE smoke metrics.",
+            "WER improves modestly by 0.96 pp while CER regresses by 0.19 pp.",
+            "Speaker-disjoint status cannot be independently verified from exposed test metadata.",
+            "No confidence interval calculated.",
+            "This is not conversational turn-taking or noisy-field validation.",
+            "Model-weight licence conflict remains unresolved; research-only."
           ]
         }
       }
