@@ -497,7 +497,7 @@ def _transcribe_saaras(client, audio, language: str):
         response = client.speech_to_text.transcribe(
             file=wav_file,
             model=MODEL_SAARAS_ID,
-            mode="verbatim",
+            mode="transcribe",
             language_code=SAARAS_LANGUAGE_CODES[language],
         )
         elapsed = time.perf_counter() - started
