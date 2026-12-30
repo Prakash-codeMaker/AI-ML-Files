@@ -1,0 +1,71 @@
+name: SOVEREIGN TinyASR student distillation preflight
+
+on:
+  push:
+    branches:
+      - sovereign-tinyasr-student-distill-2026-12-30
+    paths:
+      - ".github/workflows/sovereign-tinyasr-distill-preflight.yml"
+      - "experiments/configs/sovereign_tinyasr_zapformer_micro_v0.json"
+      - "experiments/pseudo_label_tinyasr.py"
+      - "experiments/validate_tinyasr_student_config.py"
+      - "experiments/SOVEREIGN_TINYASR_DISTILLATION_DATA_CONTRACT.md"
+      - "tests/test_tinyasr_distillation_contract.py"
+      - "sovereign_fast/tinyasr_capi.py"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sovereign-tinyasr-distill-preflight-\${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CUDA_VISIBLE_DEVICES: ""
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      TOKENIZERS_PARALLELISM: "false"
+    steps:
+      - name: Checkout isolated distillation branch
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install only the CPU test dependency
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "numpy==2.2.1"
+
+      - name: Compile student config and pseudo-label code
+        run: |
+          python -m py_compile \
+            experiments/pseudo_label_tinyasr.py \
+            experiments/validate_tinyasr_student_config.py \
+            sovereign_fast/tinyasr_capi.py
+
+      - name: Validate the compact student architecture contract
+        run: |
+          python experiments/validate_tinyasr_student_config.py
+
+      - name: Run data isolation and text agreement unit tests
+        run: |
+          python -m unittest tests.test_tinyasr_distillation_contract -v
+
+      - name: Assert this is a CPU-only preflight, not a model training run
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          cfg = json.loads(Path("experiments/configs/sovereign_tinyasr_zapformer_micro_v0.json").read_text())
+          assert cfg["compute"]["paid_compute_authorized"] is False
+          assert cfg["compute"]["cuda_training_required_for_real_training"] is True
+          assert cfg["promotion_gates"]["protected_checkpoint_mutation"] is False
+          assert cfg["data"]["allowed_training_split"] == "train"
+          print("Preflight passed; no model weights, speech samples or transcripts were downloaded.")
+          PY
