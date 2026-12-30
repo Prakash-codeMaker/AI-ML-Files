@@ -11,6 +11,7 @@ import argparse
 import hashlib
 import hmac
 import json
+import math
 import os
 import re
 import sys
@@ -55,6 +56,15 @@ def speaker_token(key: bytes, dataset_id: str, language: str, speaker_id: str,
     # an identity registry across corpora; this enables cross-corpus leakage checks.
     namespace = (speaker_namespace or dataset_id).strip()
     message = f"{namespace}\0{language}\0{speaker_id}".encode("utf-8")
+    return hmac.new(key, message, hashlib.sha256).hexdigest()
+
+def recording_token(key: bytes, recording_namespace: str, recording_id: str) -> str:
+    """Create a stable, non-reversible token for source-recording group checks."""
+    namespace = recording_namespace.strip()
+    identity = recording_id.strip()
+    if not namespace or not identity:
+        raise ManifestError("recording namespace and recording ID must be non-empty")
+    message = f"{namespace}\0{identity}".encode("utf-8")
     return hmac.new(key, message, hashlib.sha256).hexdigest()
 
 
@@ -115,16 +125,51 @@ def normalize_record(row: dict[str, Any], line_number: int, key: bytes) -> dict[
     split = ALLOWED_SPLITS[split_raw]
 
     audio_path = safe_relative_path(row["audio_path"])
+    recording_id = str(row.get("recording_id") or audio_path).strip()
+    recording_namespace = str(row.get("recording_namespace") or dataset_id).strip()
+    if not recording_id or not recording_namespace:
+        raise ManifestError(f"line {line_number}: recording_id/recording_namespace must be non-empty")
+    recording_hmac = recording_token(key, recording_namespace, recording_id)
     audio_sha256 = str(row["audio_sha256"]).strip().lower()
     if not SHA256_RE.fullmatch(audio_sha256):
         raise ManifestError(f"line {line_number}: audio_sha256 must be a clip-level SHA-256 digest")
 
+    if isinstance(row["duration_seconds"], bool):
+        raise ManifestError(f"line {line_number}: duration_seconds must be numeric")
     try:
         duration = float(row["duration_seconds"])
     except (TypeError, ValueError) as exc:
         raise ManifestError(f"line {line_number}: duration_seconds must be numeric") from exc
-    if not (0.05 <= duration <= 3600.0):
-        raise ManifestError(f"line {line_number}: duration_seconds outside the accepted (0.05, 3600] range")
+    if not math.isfinite(duration) or not (0.05 <= duration <= 3600.0):
+        raise ManifestError(f"line {line_number}: duration_seconds outside the accepted finite (0.05, 3600] range")
+
+    start_value = row.get("audio_start_seconds")
+    if start_value is None:
+        start_value = row.get("start_seconds")
+    end_value = row.get("audio_end_seconds")
+    if end_value is None:
+        end_value = row.get("end_seconds")
+    if (start_value is None) != (end_value is None):
+        raise ManifestError(f"line {line_number}: both segment start and end seconds are required")
+    segment_start = segment_end = None
+    if start_value is not None:
+        if isinstance(start_value, bool) or isinstance(end_value, bool):
+            raise ManifestError(f"line {line_number}: segment offsets must be numeric")
+        try:
+            segment_start = float(start_value)
+            segment_end = float(end_value)
+        except (TypeError, ValueError) as exc:
+            raise ManifestError(f"line {line_number}: segment offsets must be numeric") from exc
+        if (not math.isfinite(segment_start) or not math.isfinite(segment_end)
+                or segment_start < 0.0 or segment_end <= segment_start
+                or segment_end > 3600.0):
+            raise ManifestError(f"line {line_number}: invalid finite segment time range")
+        segment_duration = segment_end - segment_start
+        if segment_duration < 0.05:
+            raise ManifestError(f"line {line_number}: segment duration must be at least 0.05 seconds")
+        if abs(duration - segment_duration) > max(0.02, 0.01 * segment_duration):
+            raise ManifestError(f"line {line_number}: duration_seconds does not match segment offsets")
+        duration = segment_duration
 
     transcript = row["transcript"]
     if not isinstance(transcript, str) or not unicodedata.normalize("NFC", transcript).strip():
@@ -167,6 +212,7 @@ def normalize_record(row: dict[str, Any], line_number: int, key: bytes) -> dict[
         "split": split,
         "audio_path": audio_path,
         "audio_sha256": audio_sha256,
+        "recording_hmac": recording_hmac,
         "duration_seconds": round(duration, 6),
         "transcript": unicodedata.normalize("NFC", transcript),
         "transcript_source": transcript_source,
@@ -174,6 +220,9 @@ def normalize_record(row: dict[str, Any], line_number: int, key: bytes) -> dict[
         "scenario": str(row.get("scenario", "")).strip(),
         "speaker_hmac": speaker_hmac,
     }
+    if segment_start is not None:
+        clean["audio_start_seconds"] = round(segment_start, 6)
+        clean["audio_end_seconds"] = round(segment_end, 6)
     if transcript_source == "pseudo":
         clean["teacher_id"] = teacher_id
         clean["teacher_revision"] = teacher_revision
@@ -185,6 +234,9 @@ def audit_manifest(input_path: Path, output_path: Path, summary_path: Path,
     validate_output_paths(input_path, output_path, summary_path)
     speaker_sets: dict[str, dict[str, set[str]]] = defaultdict(lambda: {"train": set(), "dev": set()})
     audio_hashes: dict[str, tuple[str, str, int]] = {}
+    recording_splits: dict[str, tuple[str, int]] = {}
+    audio_path_splits: dict[str, tuple[str, int]] = {}
+    recording_sets = {"train": set(), "dev": set()}
     counts = {lang: {"train": 0, "dev": 0} for lang in LANGUAGES}
     seconds = {lang: {"train": 0.0, "dev": 0.0} for lang in LANGUAGES}
     transcript_sources = {
@@ -225,6 +277,29 @@ def audit_manifest(input_path: Path, output_path: Path, summary_path: Path,
                         f"({prior_lang}/{prior_split}); deduplicate before training"
                     )
                 audio_hashes[digest] = (lang, split, line_number)
+
+                recording_hmac = clean["recording_hmac"]
+                prior_recording = recording_splits.get(recording_hmac)
+                if prior_recording is not None and prior_recording[0] != split:
+                    raise ManifestError(
+                        f"line {line_number}: source recording leakage between TRAIN and DEV "
+                        f"(first seen on line {prior_recording[1]})"
+                    )
+                recording_splits.setdefault(recording_hmac, (split, line_number))
+                recording_sets[split].add(recording_hmac)
+
+                # A shared source path is also a recording identity guard. This
+                # catches split errors even when an input accidentally assigns
+                # different recording IDs to segments from the same local file.
+                audio_path = clean["audio_path"]
+                prior_path = audio_path_splits.get(audio_path)
+                if prior_path is not None and prior_path[0] != split:
+                    raise ManifestError(
+                        f"line {line_number}: source audio path leakage between TRAIN and DEV "
+                        f"(first seen on line {prior_path[1]})"
+                    )
+                audio_path_splits.setdefault(audio_path, (split, line_number))
+
                 speaker_sets[lang][split].add(clean["speaker_hmac"])
                 counts[lang][split] += 1
                 seconds[lang][split] += clean["duration_seconds"]
@@ -271,6 +346,13 @@ def audit_manifest(input_path: Path, output_path: Path, summary_path: Path,
                 for a, b, c in sorted(dataset_revisions)
             ],
             "unique_clip_hashes": len(audio_hashes),
+            "recording_integrity": {
+                "train_unique_recordings": len(recording_sets["train"]),
+                "dev_unique_recordings": len(recording_sets["dev"]),
+                "train_dev_recording_overlap": len(recording_sets["train"] & recording_sets["dev"]),
+                "source_audio_path_train_dev_overlap": 0,
+                "recording_hmacs_not_raw_ids": True,
+            },
             "cross_corpus_speaker_linking": "enabled only for rows with a shared trusted speaker_namespace",
             "test_split_accessed_by_this_tool": False,
             "raw_speaker_ids_written": False,
