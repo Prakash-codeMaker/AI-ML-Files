@@ -5,7 +5,7 @@ from pathlib import Path
 
 import numpy as np
 
-import indic_diarbench_evaluator as evaluator
+from experiments import indic_diarbench_evaluator as evaluator
 
 
 def make_row(language, recording, crop_index, *, condition="near_field", errors=0):
@@ -49,7 +49,7 @@ class IndicDiarBenchEvaluatorTests(unittest.TestCase):
         self.assertIn("research-only", evaluator.MODEL_SET["tinyasr_int4"]["weight_license_status"])
 
     def test_tinyasr_language_pack_routes_are_pinned_for_four_targets(self):
-        from tinyasr_runtime import (
+        from experiments.tinyasr_runtime import (
             TINYASR_LIBRARY_REVISION,
             TINYASR_REVISION,
             tinyasr_pack_for_language,
