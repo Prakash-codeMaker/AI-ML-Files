@@ -86,18 +86,30 @@ Mean latency was **0.338 s/clip** for TinyASR and **2.392 s/clip** for Pravega b
 
 **Next research gate:** Run a separate speaker-aware, conversational/noisy-speech evaluation before training. In parallel, resolve the upstream model-weight licence disagreement before distributing model weights or using them in a closed-source product. Do not treat the larger FLEURS result as permission to bundle the model.
 
-## Independent external Assamese test — workflow in progress
+## Independent external Assamese test — completed (mixed result)
 
-A second public evaluation track has been added using **MWirelabs/NortheastBench-Speech**, an 8-language, CC BY 4.0 test suite introduced in the 2026 EMNLP NE-MultiSpeech paper:
+A separate evaluation-only comparison completed against **MWirelabs/NortheastBench-Speech**, an 8-language, CC BY 4.0 test suite introduced in the 2026 EMNLP NE-MultiSpeech paper:
+- Workflow: [52690795074](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52690795074); job completed successfully and aggregate-only artifact was uploaded.
 - Dataset revision: `8cd644834210fe0ee822a284e7dfe6f81ac9b0f8`.
-- Target config/split: `Assamese/test`, exactly 1,000 utterances.
-- The dataset is evaluation-only; no training or fine-tuning is performed.
-- Its README says the Assamese test config uses Vaani's native test split. Test metadata exposes gender/state/district but no speaker ID; therefore speaker-disjoint evaluation is **not independently verifiable** for this Assamese config.
-- The script verifies identical audio/reference ordering with a dataset fingerprint, scores Pravega beam and TinyASR full-context beam 4 on the same audio, and uploads aggregate metrics only.
+- Target config/split: `Assamese/test`, exactly **1,000 utterances**, all 1,000 sourced from Vaani.
+- CPU / 4 threads; Pravega full-context beam versus TinyASR full-context second pass, beam 4; same audio rows/references, 16 kHz mono-compatible float32.
+- The runner verified dataset row/audio/reference alignment by a pinned dataset revision and audio-reference fingerprint. Audio and hypotheses were not uploaded; aggregate metrics only were uploaded.
+- Artifact: [sovereign-tinyasr-northeastbench-assamese-52690795074](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52690795074/artifacts/18216153184).
 
-Latest corrected workflow: [52690795074](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52690795074). It has passed the Rust build and all 10 contract tests and is currently executing the 1,000-utterance inference pass. No NE benchmark score is available yet. Earlier attempts stopped before inference due, respectively, to a Python import-path issue and the Hugging Face Audio decoder's `torchcodec` requirement; both were corrected (repository root added to `sys.path`, `Audio(decode=False)` plus SoundFile decoding).
+| Metric | Pravega beam | TinyASR INT4 | TinyASR change |
+|---|---:|---:|---:|
+| Micro WER | 23.99% | **23.03%** | **0.96 pp better** |
+| Micro CER | **7.26%** | 7.45% | 0.19 pp worse |
+| Mean latency / utterance | 0.702 s | **0.178 s** | **3.95× faster** |
+| Mean RTF | 0.1688 | **0.0424** | **3.98× faster** |
 
-This evaluation is **Assamese-only**, from an external Vaani-source test set. Do not pool it with FLEURS results or describe it as conversational/noisy or speaker-disjoint. It is an independent domain/recording-source check, not a replacement for the four-language FLEURS benchmark.
+The 1,000-utterance test contains 9,166 WER units and 48,328 CER units. Pravega produced 2,199 WER errors and 3,510 CER errors; TinyASR produced 2,111 WER errors and 3,601 CER errors. No confidence interval was calculated for this run.
+
+**Interpretation:** This external Assamese result is a modest WER improvement with a small CER regression, while retaining a substantial CPU speed advantage. It is a useful independent-source check, but it is not a clean accuracy win across metrics and does not overturn the broader decision: TinyASR remains a research challenger, not the default or production ASR backend. Do not overstate a 0.96 pp WER gain as a major model-quality improvement.
+
+The dataset card says the Vaani native test split is used, but the exposed test rows do not include speaker IDs. Speaker-disjoint evaluation is therefore **not independently verifiable**. This is Assamese-only and is not conversational turn-taking or noisy-field validation. Do not pool it with FLEURS or the 41-segment eQOURSE smoke test because their sources, text styles and scoring conditions differ.
+
+**Next research gate:** Obtain a larger, truly speaker-diverse extempore/conversational and noisy-speech evaluation, with speaker-clustered confidence intervals where speaker metadata permits. Keep the Odia regression from the tiny eQOURSE smoke test explicitly tracked. IndicVoices remains gated; the account holder must personally accept its access conditions before it can be used. No fine-tuning or optimizer updates were performed in this external test.
 
 ## Fine-tuning path if the benchmark earns it
 
