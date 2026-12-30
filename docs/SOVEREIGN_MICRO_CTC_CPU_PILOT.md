@@ -71,3 +71,19 @@ The student scored 100% WER and grapheme CER in all four languages on the 96-cli
 A separate rerun has been configured for 640 updates with a staged learning-rate reduction. It adds aggregate-only CTC decoding diagnostics (blank-frame fraction, nonblank frames, unique nonblank labels and predicted/reference grapheme-length ratio) to help distinguish decoder collapse from generalization failure. The original completed checkpoint remains preserved as an experiment artifact; no main model or default route is changed.
 
 The follow-up must pass tests and produce validation metrics before the student can be considered useful. This feasibility baseline remains distinct from the intended Zapformer-v10/TDT Micro-v0 training path.
+
+
+## Second training run — blank-collapse diagnosis — 30 December 2026
+
+Workflow: https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52721041457  
+Checkpoint + aggregate artifact: https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52721041457/artifacts/18239192156
+
+The 640-update follow-up completed successfully on the free four-thread CPU runner in 7,264.71 seconds (~2.02 hours). Loss first-10 mean was 22.54, last-10 mean 3.80, minimum 3.61. Despite the lower loss, the student again scored 100.00% macro WER and grapheme CER on the same 96-clip FLEURS VALIDATION set.
+
+The aggregate decoder diagnostics now establish the immediate failure mode: in Assamese, Bengali, Hindi and Odia, mean blank-frame fraction was 1.0; mean nonblank frame count was 0; unique nonblank label count was 0; and predicted/reference grapheme ratio was 0. The student emitted only CTC blank frames on the entire validation sample. The classifier's learned blank bias is not itself unusually large, so a bias-only adjustment is not justified by this checkpoint.
+
+This is a confirmed CTC blank-collapse failure. Extending the same training recipe from 160 to 640 updates did not fix it. Do not simply increase updates again or promote this model.
+
+### Gold TRAIN versus VALIDATION audit
+
+A separate diagnostic workflow (#52749320766) loads this exact checkpoint and re-evaluates only the same 48 gold TRAIN clips and 24 VALIDATION clips per language. The audit will compare split-level WER/CER, blank frame rate, nonblank activity, posterior blank probability, frame entropy and top-1 token distribution. It uploads aggregate-only results. Publisher TEST is never loaded. This audit is intended to determine whether the CTC setup cannot fit even the training subset or whether a train/development generalization gap is the primary failure.
