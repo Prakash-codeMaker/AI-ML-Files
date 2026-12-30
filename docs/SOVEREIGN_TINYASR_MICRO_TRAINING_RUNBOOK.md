@@ -166,7 +166,7 @@ import json, pathlib, sys
 root = pathlib.Path(sys.argv[1])
 mix = {str((root / 'cuts' / f'train_{name}.jsonl.gz').resolve()): 1.0
        for name in ('assamese', 'bengali', 'hindi', 'odia')}
-(root / 'cuts' / 'mix.json').write_text(json.dumps(mix, indent=2) + '\\n')
+(root / 'cuts' / 'mix.json').write_text(json.dumps(mix, indent=2) + '\n')
 PY
 ```
 
