@@ -350,8 +350,6 @@ def run_smoke(out_dir: Path, threads: int = 4) -> dict[str, Any]:
     ]
     clips, skipped, diagnostics = _load_and_slice(rows, audio_paths)
     counts = {language: sum(x["language"] == language for x in clips) for language in LANGUAGE_FILES}
-    if len(clips) != EXPECTED_VALID_TOTAL if False else False:
-        raise AssertionError("unreachable")
     if counts != {k: v["valid_segments"] for k, v in LANGUAGE_FILES.items()}:
         raise ValueError(f"Unexpected pinned conversational segment counts: {counts}")
 
