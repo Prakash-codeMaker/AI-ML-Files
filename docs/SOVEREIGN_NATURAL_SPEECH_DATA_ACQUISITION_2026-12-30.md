@@ -384,3 +384,49 @@ This change still does not download audio, inspect actual waveform boundaries, v
 ## Direct hand-off contract for the hypothesis generator — 30 December 2026
 
 The cleaned local manifest now includes downstream aliases: `clip_id` is the unique clip SHA-256, `reference_gold` carries the NFC-normalized transcript, and `reference_source` mirrors the gold/pseudo provenance label. The existing `transcript` fields remain for corpus-audit workflows. Human-gold TRAIN/DEV rows therefore have the field names expected by the local hypothesis generator without manual transcript copying or row-level editing. Pseudo rows retain their explicit `pseudo` label and remain rejected by the hypothesis generator's human-gold-only gate.
+
+
+## Official IndicVoices raw-archive route and bounded acquisition sizing — 30 December 2026
+
+A second official distribution path was verified so the project is not blocked on the Hugging Face browser session alone. The upstream [AI4Bharat/IndicVoices README](https://github.com/AI4Bharat/IndicVoices) links its data-download page and documents the paired full-recording `.wav` + `.json` archive format. The README's IndicASR preparation notes state that the versioned language archives are distinct subsets (the published instructions mention v1–v5) and that all required versions must be combined for a full-language corpus. It documents a preprocessing step that chunks utterances using the annotation's `verbatim[].start` / `end` times, preserves `verbatim` and `normalized` text, and builds separate TRAIN and VALID manifests. The upstream config sets `test_ds.manifest_filepath: null`; the raw workflow need not open publisher TEST.
+
+The linked E2E Networks object-store listing is publicly readable at:
+
+`https://iv-release.objectstore.e2enetworks.net/?list-type=2&prefix=dmu_release%2F&max-keys=1000`
+
+The live listing was inspected by version prefix on 30 December 2026. For the four SOVEREIGN target languages, 46 archive objects were listed (23 TRAIN and 23 VALID). TRAIN archive version coverage is Assamese v1–v5; Bengali v1–v6; Hindi v1–v6; and Odia v1–v6. No Assamese v6 object appeared in the listing. The bucket contains v1–v4 objects dated 10 July 2025, v5 objects dated 9 March 2026, and v6 objects dated 11 June 2026. Object-store listing metadata gives the following aggregate compressed object sizes:
+
+| Language | TRAIN archives | TRAIN compressed size | VALID archives | VALID compressed size |
+|---|---:|---:|---:|---:|
+| Assamese | 5 | 193.50 GiB | 5 | 1.79 GiB |
+| Bengali | 6 | 147.14 GiB | 6 | 1.17 GiB |
+| Hindi | 6 | 179.44 GiB | 6 | 1.74 GiB |
+| Odia | 6 | 169.94 GiB | 6 | 1.23 GiB |
+| **Total** | **23** | **690.03 GiB** | **23** | **5.93 GiB** |
+
+These are compressed archive-object sizes from the listing, not extracted audio sizes, hours, row counts, or a proof of split/speaker independence. A bounded first-format probe could use the four v1 VALID archives, totalling 928,416,880 bytes (0.865 GiB compressed), then verify actual archive members, JSON schema, audio pairing, sample rate, segment timing, language tags, transcript fields and recording/speaker grouping. That is only a v1 subset, not the complete current VALID inventory. The full four-language VALID archive set is about 5.93 GiB compressed. The four-language TRAIN archives total about 690.03 GiB compressed; do not launch a full download on a constrained Kaggle runtime.
+
+### Current Hugging Face metadata cross-check
+
+The public Hub API currently identifies dataset revision `c96f9088f138cf89d419da7e8e643e1f05c00a87` (last modified 15 June 2026), with gated mode `auto`. Its public card metadata reports the following per-config split counts:
+
+| Config | TRAIN rows | VALID rows |
+|---|---:|---:|
+| Assamese | 469,187 | 5,062 |
+| Bengali | 335,367 | 4,009 |
+| Hindi | 445,160 | 5,530 |
+| Odia | 394,263 | 5,245 |
+| **Total** | **1,643,977** | **19,846** |
+
+These are current public metadata counts, not a successful read of gated rows or downloaded parquet. The Hub API still reports the repository as gated; public metadata and the public raw-archive object listing do not constitute proof that a given account has accepted every current access condition. The object-store route is linked from the upstream publisher repository, not an unofficial mirror, but retain the published CC BY 4.0 attribution and comply with the dataset's current conditions.
+
+### Approved next step and integrity boundaries
+
+1. Start with only the four v1 VALID archives (0.865 GiB compressed) as a raw-format and decode smoke test; do not treat that subset as the complete VALID split or as a benchmark.
+2. Inventory archive members before extraction. Accept only expected language/version/VALID paths, reject path traversal and duplicate members, and extract into a private local workspace.
+3. Parse paired JSON annotations and source audio locally. Crop segments using their source `verbatim` time boundaries only after checking finite ordered offsets, recording duration and sample-rate conversion. Keep all segments from one source recording together.
+4. Export only the required fields: source revision/provenance, language, publisher split, relative audio path, clip SHA-256, duration/segment offsets, selected human-gold reference, speaker ID and source recording ID. Do not export demographics, raw speaker identifiers, or unsanitized transcript variants to public artifacts.
+5. Run the existing local manifest auditor with an appropriate full 40-character source commit SHA and a private HMAC key. Preserve publisher TRAIN/VALID labels. Do not move VALID into training; do not read publisher TEST.
+6. Only after the smoke test passes should a separate storage/compute plan be made for any TRAIN acquisition. The roughly 690 GiB compressed four-language TRAIN inventory is not a practical default download for Kaggle.
+
+No archive object, audio waveform, transcript row, speaker identifier, or gated parquet row was downloaded or inspected during this metadata-only check. The SOVEREIGN synthetic CI results remain synthetic-only; no WER, model-quality, data-quality or training-readiness result is claimed.
