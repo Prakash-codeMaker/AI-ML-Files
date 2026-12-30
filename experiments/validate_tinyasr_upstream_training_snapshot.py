@@ -159,11 +159,12 @@ def inspect(config_path: Path, output: Path | None = None) -> dict[str, Any]:
             "revision": revision,
             "recipe_path": expected_source,
             "recipe_top_level_keys": sorted(recipe.keys()),
+            "recipe_entrypoint": recipe.get("recipe"),
             "recipe_structure": json_structure(recipe),
             "c6_recipe_args": recipe.get("args", {}),
             "c6_tokenizer_size": recipe.get("tokenizer_size"),
             "entrypoint_context": {
-                "train/finetune.sh": matched_context(finetune_text, ("run.py", "recipes/", "--training-root"), radius=2),
+                "train/finetune.sh": matched_context(finetune_text, ("run.py", "recipes/", "--training-root", "INIT_CKPT", "TOK_DIR", "MIX_JSON", "DEV_CUTS", "MODEL_LANGS", "GPUS"), radius=2),
                 "train/run.py": matched_context(run_text, ("zapformer_c6", "recipes/", "load_recipe", "json.load"), radius=1),
             },
             "upstream_cli_flags": {
