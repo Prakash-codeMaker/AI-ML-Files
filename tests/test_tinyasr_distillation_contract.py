@@ -61,6 +61,17 @@ class TinyASRDistillationContractTests(unittest.TestCase):
         with self.assertRaises(DataContractError):
             self.validate(row)
 
+
+    def test_indicvoices_valid_split_is_rejected_for_pseudo_labelling(self) -> None:
+        row = dict(self.base_row, split="valid")
+        with self.assertRaises(DataContractError):
+            self.validate(row)
+
+    def test_fleurs_validation_split_is_rejected_for_pseudo_labelling(self) -> None:
+        row = dict(self.base_row, split="validation")
+        with self.assertRaises(DataContractError):
+            self.validate(row)
+
     def test_publisher_test_row_is_rejected(self) -> None:
         row = dict(self.base_row, split="test")
         with self.assertRaises(DataContractError):
@@ -123,6 +134,10 @@ class TinyASRDistillationContractTests(unittest.TestCase):
         self.assertEqual(result["status"], "valid_research_config")
         self.assertEqual(result["languages"], ["as", "bn", "hi", "or"])
         self.assertIsNone(result["parameter_count"])
+        self.assertEqual(result["data_split_contract"]["development_splits"], {
+            "ai4bharat/IndicVoices": "valid",
+            "google/fleurs": "validation",
+        })
 
 
 if __name__ == "__main__":
