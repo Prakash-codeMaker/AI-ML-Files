@@ -143,8 +143,22 @@ python experiments/prepare_indicvoices_archive_sample.py \
 
 Keep `--require-all-archive-versions` for the full four-language corpus sample after all five archive versions are present for each language. Omit it only for an explicitly partial smoke sample; `summary.json` records the versions actually scanned per language.
 
-The script scans only TRAIN sidecars, filters invalid/empty segments and publisher-marked speaker segments, deterministically caps speakers/clips with keyed HMAC rankings, and transcodes only selected segments with FFmpeg. It verifies every output is mono 16 kHz, PCM16 WAV and within 150 ms of the source segment duration; it records output audio SHA-256 values in the local `summary.json`. Local `train_<language>.jsonl` manifests have the exact TinyASR `{audio,text,id}` schema. Output is refused inside the Git repository, inside the source archive tree, or over an existing directory. No raw speaker IDs, demographics, or source archive paths are written.
+The script scans only TRAIN sidecars, filters invalid/empty segments and publisher-marked speaker segments, deterministically caps speakers/clips with keyed HMAC rankings, and transcodes only selected segments with FFmpeg. It verifies every output is mono 16 kHz, PCM16 WAV and within 150 ms of the source segment duration; it records output audio SHA-256 values in the local `summary.json`.
 
+It emits two paired private manifests:
+
+- `train_<language>.jsonl`: the publisher-style TinyASR `prepare_cuts.py` input shape (`audio_filepath`, `text`, `duration`, `lang`, `samples`, `speaker_id`, `scenario`, `task_name`, `id`). `speaker_id` contains only the HMAC, never the source ID.
+- `gold_train_<language>.jsonl`: the SOVEREIGN gold-data contract (`audio_path`, `audio_sha256`, `language`, `speaker_hmac`, `split=train`, `dataset_id`, `dataset_revision=archive-vN`, license/provenance, duration, task/scenario and `text`). This is the gold transcript source for independent training and future speaker-aware audits.
+
+Validate both paired manifests and all selected audio before conversion:
+
+```bash
+python experiments/validate_indicvoices_archive_sample.py \\
+  --sample-dir /private/work/sovereign-indicvoices-sample \\
+  --require-all-archive-versions
+```
+
+The validator confirms row-for-row transcript/audio identity, split=TRAIN, archive release version, source license, SHA-256, speaker HMAC, path containment, mono 16 kHz PCM16 format and sample/duration consistency. It prints aggregate counts only; it never prints transcript text, audio paths or speaker HMACs. The output is refused inside the Git repository, inside the source archive tree, or over an existing directory. No raw speaker IDs, demographics, or source archive paths are written.
 Install the exact pinned TinyASR training-source snapshot and its data-prep requirements locally (do not use `main`):
 
 ```bash
