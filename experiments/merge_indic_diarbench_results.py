@@ -326,7 +326,7 @@ def merge_shard_summaries(shards: list[dict[str, Any]]) -> dict[str, Any]:
         matched = [
             shard["matched_crop_sets"].get(track, {})
             for shard in ordered
-            if shard["matched_crop_sets"].get(track, {}).get("turns_per_model")
+            if int(shard["matched_crop_sets"].get(track, {}).get("unique_crops", 0)) > 0
         ]
         turn_counts = {name: 0 for name in model_names}
         for shard_match in matched:
@@ -379,12 +379,19 @@ def merge_shard_summaries(shards: list[dict[str, Any]]) -> dict[str, Any]:
         "matched_crop_sets": matched_crop_sets,
         "metrics_by_track": metrics_by_track,
         "paired_recording_cluster_bootstrap_by_track": bootstrap_by_track,
+        "source_recording_groups_by_language": {
+            language: int(
+                by_language[language]["dataset_diagnostics"][language].get(
+                    "unique_recording_groups", 0
+                )
+            )
+            for language in LANGUAGES
+        },
         "bootstrap_recording_groups_by_track": {
             track: {
-                language: (
-                    by_language[language]["paired_recording_cluster_bootstrap_by_track"]
-                    .get(track, {}).get("recording_groups_by_language", {}).get(language)
-                )
+                language: by_language[language]["metrics_by_track"][track]
+                ["models"][BASELINE]["per_language"].get(language, {})
+                .get("recording_groups")
                 for language in LANGUAGES
             }
             for track in TRACKS
