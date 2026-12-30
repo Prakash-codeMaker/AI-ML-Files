@@ -150,8 +150,8 @@ The script scans only TRAIN sidecars, filters invalid/empty segments and publish
 
 It emits two paired private manifests:
 
-- `train_<language>.jsonl`: the exact pinned TinyASR `prepare_cuts.py` JSONL shape (`audio`, `text`, optional `id`/`duration`) plus `lang`, `samples`, pseudonymous `speaker_id`, `scenario` and `task_name`. `speaker_id` contains only the HMAC, never the source ID.
-- `gold_train_<language>.jsonl`: the SOVEREIGN gold-data contract (`audio_path`, `audio_sha256`, `language`, `speaker_hmac`, `split=train`, `dataset_id`, `dataset_revision=archive-vN`, license/provenance, duration, task/scenario, training `text`, original `source_text`, `eou_marker_added` and `cut_id`). The training `text` ends with the upstream v5 EOU quote token; `source_text` preserves the publisher-normalized text. This is the gold transcript source for independent training and future speaker-aware audits.
+- `train_<language>.jsonl`: the exact pinned TinyASR `prepare_cuts.py` JSONL shape (`audio`, `text`, optional `id`/`duration`) plus `lang`, `samples`, pseudonymous `speaker_id`, `scenario` and `task_name`. Its `audio` path is relative to the manifest's own directory, exactly as the pinned converter resolves it. `speaker_id` contains only the HMAC, never the source ID.
+- `gold_train_<language>.jsonl`: the SOVEREIGN gold-data contract (`audio_path`, `audio_sha256`, `language`, `speaker_hmac`, `split=train`, `dataset_id`, `dataset_revision=archive-vN`, license/provenance, duration, task/scenario, training `text`, original `source_text`, `eou_marker_added` and `cut_id`). The training `text` ends with the upstream v5 EOU quote token; `source_text` preserves the original normalized sidecar string exactly. This is the gold transcript source for independent training and future speaker-aware audits.
 
 Validate both paired manifests and all selected audio before conversion:
 
