@@ -6,6 +6,9 @@ on:
       - "experiments/prepare_indicvoices_train_sample.py"
       - "experiments/build_speaker_group_holdout.py"
       - "experiments/audit_indic_speech_manifest.py"
+      - "experiments/assess_asr_dev_readiness.py"
+      - "tests/test_prepare_indicvoices_train_sample.py"
+      - "tests/test_assess_asr_dev_readiness.py"
       - ".github/workflows/sovereign-indicvoices-private-bounded-sample.yml"
   workflow_dispatch:
 
@@ -57,8 +60,9 @@ jobs:
           python experiments/prepare_indicvoices_train_sample.py \
             --output-dir "$PRIVATE_OUTPUT" \
             --prefix-mib-per-language 128 \
+            --prefix-mib-by-language "assamese=64,bengali=64,hindi=64,odia=320" \
             --max-total-mib 512 \
-            --target-speakers-per-language 32 \
+            --target-speakers-per-language 64 \
             --max-recordings-per-speaker 2 \
             --max-segments-per-language 1500 \
             --max-output-mib 1024
@@ -74,9 +78,14 @@ jobs:
             --output "$PRIVATE_OUTPUT/manifest_audited.jsonl" \
             --summary "$PRIVATE_OUTPUT/audit_summary.json"
 
+          python experiments/assess_asr_dev_readiness.py \
+            --audit-summary "$PRIVATE_OUTPUT/audit_summary.json" \
+            --output "$PRIVATE_OUTPUT/readiness_report.json"
+
           cp "$PRIVATE_OUTPUT/sample_report.json" "$AGGREGATE_DIR/"
           cp "$PRIVATE_OUTPUT/split_summary.json" "$AGGREGATE_DIR/"
           cp "$PRIVATE_OUTPUT/audit_summary.json" "$AGGREGATE_DIR/"
+          cp "$PRIVATE_OUTPUT/readiness_report.json" "$AGGREGATE_DIR/"
           cat > "$AGGREGATE_DIR/ATTRIBUTION.txt" <<'EOF'
           Dataset: IndicVoices — Towards building an Inclusive Multilingual Speech Dataset for Indian Languages
           Publisher: AI4Bharat
@@ -111,17 +120,20 @@ jobs:
                   elif isinstance(item, list):
                       stack.extend(item)
           names = {p.name for p in root.iterdir()}
-          expected = {"sample_report.json", "split_summary.json", "audit_summary.json", "ATTRIBUTION.txt"}
+          expected = {"sample_report.json", "split_summary.json", "audit_summary.json", "readiness_report.json", "ATTRIBUTION.txt"}
           if names != expected:
               raise SystemExit(f"Unexpected aggregate export files: {sorted(names)}")
           sample = json.loads((root / "sample_report.json").read_text(encoding="utf-8"))
           split = json.loads((root / "split_summary.json").read_text(encoding="utf-8"))
           audit = json.loads((root / "audit_summary.json").read_text(encoding="utf-8"))
+          readiness = json.loads((root / "readiness_report.json").read_text(encoding="utf-8"))
           if sample.get("status") != "passed" or split.get("status") != "passed" or audit.get("status") != "passed":
-              raise SystemExit("One or more private sample/split/audit gates did not pass")
+              raise SystemExit("One or more private sample/split/integrity gates did not pass")
+          if readiness.get("status") not in {"blocked", "pilot_ready", "promotion_ready"}:
+              raise SystemExit("DEV readiness report has an unknown status")
           if audit.get("test_split_accessed_by_this_tool") is not False:
               raise SystemExit("Unexpected publisher TEST access marker")
-          print("Aggregate-only export boundary and all three status gates passed.")
+          print(f"Aggregate-only export boundary passed; integrity=passed; DEV readiness={readiness['status']}.")
           PY
 
       - name: Upload aggregate-only report (no audio, transcripts, IDs or manifests)
