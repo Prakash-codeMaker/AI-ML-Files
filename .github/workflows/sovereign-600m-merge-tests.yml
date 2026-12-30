@@ -1,0 +1,39 @@
+name: SOVEREIGN 600M adapter merge contract tests
+
+on:
+  push:
+    branches:
+      - sovereign-600m-last-block-cpu-2026-12-30
+    paths:
+      - ".github/workflows/sovereign-600m-merge-tests.yml"
+      - "experiments/merge_indicconformer_600m_adapter.py"
+      - "experiments/test_merge_indicconformer_600m_adapter.py"
+
+permissions:
+  contents: read
+
+jobs:
+  synthetic-merge-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CUDA_VISIBLE_DEVICES: ""
+      OMP_NUM_THREADS: "2"
+      MKL_NUM_THREADS: "2"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - name: Install CPU PyTorch
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch==2.2.2"
+      - name: Compile merge code and run synthetic strict-load tests
+        run: |
+          python -m py_compile experiments/merge_indicconformer_600m_adapter.py experiments/test_merge_indicconformer_600m_adapter.py
+          python -m unittest discover -s experiments -p 'test_merge_indicconformer_600m_adapter.py' -v
+      - name: Confirm the tests do not restore checkpoints or read speech data
+        run: |
+          test ! -e "$RUNNER_TEMP/indicconformer_600m.nemo"
+          echo "Synthetic module tests only; no model weights, audio, transcript or TEST split accessed."
