@@ -119,8 +119,8 @@ def _alignment(reference: list[str], hypothesis: list[str]) -> list[tuple[str, s
 
 def unicode_error_profile(reference: str, hypothesis: str) -> dict[str, Any]:
     """Return per-utterance category counts only; no text is retained."""
-    ref = regex.findall(r"\\X", _normalize(reference))
-    hyp = regex.findall(r"\\X", _normalize(hypothesis))
+    ref = regex.findall(r"\X", _normalize(reference))
+    hyp = regex.findall(r"\X", _normalize(hypothesis))
     substitutions: Counter[str] = Counter()
     deletions: Counter[str] = Counter()
     insertions: Counter[str] = Counter()
