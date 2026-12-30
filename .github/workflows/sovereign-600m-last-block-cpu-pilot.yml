@@ -15,7 +15,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: sovereign-600m-last-block-cpu-\${{ github.ref }}
+  group: sovereign-600m-last-block-cpu-${{ github.ref }}
   cancel-in-progress: false
 
 env:
@@ -142,9 +142,9 @@ jobs:
         with:
           name: sovereign-600m-last-block-cpu-pilot
           path: |
-            \${{ runner.temp }}/sovereign-600m-last-block/training_summary.json
-            \${{ runner.temp }}/sovereign-600m-last-block/sovereign_600m_last_block_ctc_adapter.pt
-            \${{ runner.temp }}/fleurs14/train_summary.json
-            \${{ runner.temp }}/fleurs14/dev_summary.json
+            ${{ runner.temp }}/sovereign-600m-last-block/training_summary.json
+            ${{ runner.temp }}/sovereign-600m-last-block/sovereign_600m_last_block_ctc_adapter.pt
+            ${{ runner.temp }}/fleurs14/train_summary.json
+            ${{ runner.temp }}/fleurs14/dev_summary.json
           if-no-files-found: ignore
           retention-days: 14
