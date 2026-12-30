@@ -150,7 +150,7 @@
         "https://objectstore.e2enetworks.net/indicconformer/models/indicconformer_stt_multi_hybrid_rnnt_600m.nemo",
         "https://github.com/AI4Bharat/indicConformer-finetuning/tree/71e782a6baef6b1e63b7f617687b645984877ac3"
       ],
-      "next_action": "Complete strict FLEURS14 TRAIN/DEV manifest CI, then run the prepared 100-update frozen-encoder Kaggle T4x2 smoke. Verify the candidate checkpoint and compare frozen base versus adapted model on the exact same DEV set; do not promote from the smoke alone.",
+      "next_action": "Use the verified official checkpoint as the Track A foundation. Run the guarded Kaggle T4x2 100-update smoke via manual import (no Kaggle API key needed), then move to gated IndicVoices/VAANI natural speech after access/rights review. Prioritize RNNT quality and an Odia-specific CTC/RNNT ablation.",
       "pinned_checkpoint": {
         "source_url": "https://objectstore.e2enetworks.net/indicconformer/models/indicconformer_stt_multi_hybrid_rnnt_600m.nemo",
         "sha256": "5d33cd4c21b5ec60c51e292b9d8af065b67ad1e80135266a0546ec5c60148426",
@@ -236,7 +236,8 @@
           "training_performed": false,
           "interpretation": "Official checkpoint restore and synthetic RNNT/CTC forward verified. No gradients, optimizer steps, real audio, dataset or ASR quality evaluated."
         }
-      }
+      },
+      "observed_in_domain_reference": "A 2026 speaker-disjoint IndicVoices study identifies the unfine-tuned 600M model as the strongest in-domain baseline among eight systems on Assamese/Bengali/Hindi/Odia. SOVEREIGN's current CPU results use a third-party INT8 export, not the official FP32 foundation checkpoint."
     },
     {
       "id": "sravaani-1.5-official",
@@ -1242,7 +1243,7 @@
         },
         "interpretation": "Both heads have better four-language macro WER point estimates than Pravega with 1.9-2.9x lower mean RTF on this sample, but paired intervals cross zero. CTC has lower CER than Pravega; RNNT has slightly higher macro CER. Odia is a CTC weak spot; RNNT improves it. Not a statistically decisive universal winner."
       },
-      "next_action": "Promote RNNT as the strongest limited candidate for Bengali/Hindi code-mixed CPU transcription, with Pravega beam as the Odia and Assamese fallback until those languages are independently validated. Validate this preview route on another multi-speaker corpus before default routing.",
+      "next_action": "Prioritize RNNT decoder fine-tuning/ablation on verified human gold, with separate Odia diagnosis. Compare CTC for latency/CER, but keep routing unchanged until a fresh four-language speaker-disjoint natural-speech DEV shows consistent gains.",
       "implemented_adapter": {
         "benchmark_runner": "experiments/run_fleurs_validation_four_language.py",
         "local_cpu_cli": "sovereign_fast/transcribe.py",
@@ -1563,6 +1564,75 @@
         },
         "status": "clean_rerun_success",
         "decision": "RNNT is the quality-first head on this three-language sample with a speaker-cluster interval excluding zero overall; CTC is fastest/lowest-CER with a macro WER interval crossing zero. Odia remains a weakness."
+      },
+      "observed_speaker_grouped_context_evaluation_latest": {
+        "dataset": "ai4bharat/IndicContextEval",
+        "dataset_revision": "d9c03758652771b6ac9dc98d06a5ba6e15c6bd5a",
+        "workflow_run": 52721515888,
+        "workflow_artifact_id": 18230489804,
+        "sample_segments": 228,
+        "speakers": {
+          "bengali": 30,
+          "hindi": 30,
+          "odia": 19,
+          "total": 79
+        },
+        "split_policy": "evaluation-only; same selected audio across all models; no tuning/training/pseudo-labeling",
+        "primary_metric": "macro native WER with 2x per-segment error cap",
+        "bootstrap": {
+          "replicates": 2000,
+          "cluster": "speaker",
+          "baseline": "pravega_beam",
+          "positive_improvement_means_candidate_lower_WER": true
+        },
+        "metrics": {
+          "ctc": {
+            "macro_native_wer_percent": 17.7777,
+            "macro_native_cer_percent": 5.0171,
+            "mean_latency_seconds": 2.0169,
+            "mean_rtf": 0.1662,
+            "improvement_vs_pravega_pp": 0.5035,
+            "ci95_pp": [
+              -0.3897,
+              1.3712
+            ]
+          },
+          "rnnt": {
+            "macro_native_wer_percent": 17.0601,
+            "macro_native_cer_percent": 5.1134,
+            "mean_latency_seconds": 2.2325,
+            "mean_rtf": 0.1839,
+            "improvement_vs_pravega_pp": 1.2555,
+            "ci95_pp": [
+              0.4186,
+              2.0783
+            ]
+          },
+          "per_language": {
+            "bengali": {
+              "pravega_wer": 17.54,
+              "ctc_wer": 16.78,
+              "rnnt_wer": 15.19
+            },
+            "hindi": {
+              "pravega_wer": 16.31,
+              "ctc_wer": 15.08,
+              "rnnt_wer": 14.34
+            },
+            "odia": {
+              "pravega_wer": 21.04,
+              "ctc_wer": 21.48,
+              "rnnt_wer": 21.65
+            }
+          }
+        },
+        "decision": "RNNT is the strongest tested accuracy path on this limited Bengali/Hindi/Odia contextual sample; CTC is lower latency and lower CER but its WER interval includes zero. Odia is still a regression for both heads. Do not change default routing or claim all-four-language superiority.",
+        "limitations": [
+          "No Assamese",
+          "Selected 228-segment sample, not a full conversational turn-taking benchmark",
+          "No official SraVaani checkpoint score",
+          "No independent re-test on a second natural-speech corpus yet"
+        ]
       }
     },
     {
@@ -1699,7 +1769,7 @@
         "status": "matched four-language FLEURS CPU benchmark completed; local CLI integration remains optional follow-up",
         "default_routing_changed": false
       },
-      "next_action": "Retain as compact fast CPU alternative. Before CLI promotion, package transcribe.cpp as an optional local C++ build, verify Windows CPU build, measure peak RAM/cold-start and long-form limitations, and run conversational/code-switch tests. Keep separate from official SraVaani 1.5 checkpoints and from the eight-language Sherpa conversion.",
+      "next_action": "Retain as a separate compact CPU latency reference only. Do not use as an accuracy teacher or default route; compare official gated SraVaani 1.5 checkpoint separately.",
       "observed_natural_speech_smoke": {
         "run_id": 52521591730,
         "dataset": "eQOURSE/multilingual-speech",
@@ -1809,6 +1879,29 @@
         },
         "status": "clean_rerun_success",
         "note": "See top-level speaker_grouped_context_evaluation for complete protocol, recording/speaker counts, paired bootstrap and caveats."
+      },
+      "observed_speaker_grouped_context_evaluation_latest": {
+        "dataset": "ai4bharat/IndicContextEval",
+        "dataset_revision": "d9c03758652771b6ac9dc98d06a5ba6e15c6bd5a",
+        "workflow_run": 52721515888,
+        "workflow_artifact_id": 18230489804,
+        "sample_segments": 228,
+        "speakers": {
+          "bengali": 30,
+          "hindi": 30,
+          "odia": 19,
+          "total": 79
+        },
+        "macro_native_wer_percent": 24.0184,
+        "macro_native_cer_percent": 17.061,
+        "mean_latency_seconds": 2.4997,
+        "mean_rtf": 0.2055,
+        "improvement_vs_pravega_pp": -5.7285,
+        "ci95_pp": [
+          -7.4397,
+          -4.0012
+        ],
+        "interpretation": "This community Q8 GGUF conversion is materially worse than Pravega on this speaker-grouped contextual sample; do not substitute for the official checkpoint."
       }
     },
     {
@@ -1907,6 +2000,24 @@
         },
         "status": "clean_rerun_success",
         "note": "See top-level speaker_grouped_context_evaluation for complete protocol, recording/speaker counts, paired bootstrap and caveats."
+      },
+      "observed_speaker_grouped_context_evaluation_latest": {
+        "dataset": "ai4bharat/IndicContextEval",
+        "dataset_revision": "d9c03758652771b6ac9dc98d06a5ba6e15c6bd5a",
+        "workflow_run": 52721515888,
+        "workflow_artifact_id": 18230489804,
+        "sample_segments": 228,
+        "speakers": {
+          "bengali": 30,
+          "hindi": 30,
+          "odia": 19,
+          "total": 79
+        },
+        "macro_native_wer_percent": 18.2979,
+        "macro_native_cer_percent": 5.4707,
+        "mean_latency_seconds": 3.7573,
+        "mean_rtf": 0.3141,
+        "role": "baseline"
       }
     },
     {
@@ -2141,6 +2252,90 @@
         "https://aclanthology.org/2026.aacl-srw.38/"
       ],
       "next_action": "Do not use as a zero-shot four-language baseline without first validating script/language behavior. For the fine-tuned track, reproduce the paper's fine-tune settings on permitted SOVEREIGN TRAIN data and compare on speaker-disjoint DEV; requires GPU and a compute plan."
+    },
+    {
+      "id": "telegram-tinyasr-int4",
+      "model_ids": [
+        "TelegramMessenger/TinyASR"
+      ],
+      "family": "Telegram TinyASR INT4",
+      "role": [
+        "latency_first_cpu_reference",
+        "compact_student_architecture_reference"
+      ],
+      "architecture": "Language-pack-specific compact streaming transducer; Hindi pack is Zipformer and other evaluated target-language packs are Zapformer.",
+      "coverage": {
+        "languages": 4,
+        "detail": "SOVEREIGN evaluation has covered Assamese, Bengali, Hindi and Odia; exact model packs and model IDs are pinned in each run."
+      },
+      "capabilities": [
+        "int4",
+        "offline_cpu",
+        "streaming",
+        "native_script"
+      ],
+      "license": {
+        "declared": "Conflict: Hugging Face model card metadata reports Apache-2.0 while the pinned README reports GPL-3.0-or-later.",
+        "category": "unresolved",
+        "project_decision": "research-only; do not redistribute, repackage, or use as the shipped model until the publisher clarifies the applicable weight license."
+      },
+      "source_urls": [
+        "https://huggingface.co/TelegramMessenger/TinyASR",
+        "https://github.com/dkaraush/tinyasr"
+      ],
+      "observed_fleurs": {
+        "workflow_run": 52687298447,
+        "dataset": "google/fleurs",
+        "clips": 120,
+        "wer_macro_percent": 17.53,
+        "cer_macro_percent": 5.98,
+        "pravega_wer_macro_percent": 20.75,
+        "interpretation": "Matched read-speech result; sentence-group rather than speaker-cluster uncertainty."
+      },
+      "observed_common_voice": {
+        "workflow_run": 52717296674,
+        "dataset": "Common Voice 19",
+        "clips": 454,
+        "speakers": 287,
+        "wer_macro_percent": 20.84,
+        "cer_macro_percent": 13.64,
+        "pravega_wer_macro_percent": 25.25,
+        "paired_speaker_cluster_improvement_pp": 4.41,
+        "ci95_pp": [
+          2.64,
+          6.38
+        ],
+        "interpretation": "Publisher TEST split on a mirror; consumed and not to be reused for tuning/training."
+      },
+      "observed_speaker_grouped_context_evaluation_latest": {
+        "dataset": "ai4bharat/IndicContextEval",
+        "dataset_revision": "d9c03758652771b6ac9dc98d06a5ba6e15c6bd5a",
+        "workflow_run": 52721515888,
+        "workflow_artifact_id": 18230489804,
+        "sample_segments": 228,
+        "speakers": {
+          "bengali": 30,
+          "hindi": 30,
+          "odia": 19,
+          "total": 79
+        },
+        "macro_native_wer_percent": 20.9802,
+        "macro_native_cer_percent": 11.2089,
+        "mean_latency_seconds": 0.8914,
+        "mean_rtf": 0.0735,
+        "improvement_vs_pravega_pp": -2.6846,
+        "ci95_pp": [
+          -4.6161,
+          -0.9821
+        ],
+        "per_language_wer_percent": {
+          "bengali": 15.68,
+          "hindi": 25,
+          "odia": 22.26
+        },
+        "interpretation": "~4.2x faster than Pravega but significantly worse aggregate native WER. Large Hindi regression; use as speed reference only."
+      },
+      "next_action": "Retain for speed/quantization research only. Do not use as the flagship accuracy teacher; the speaker-grouped contextual sample reveals a large Hindi regression. Resolve the upstream model-weight license conflict before redistribution."
     }
   ],
   "required_protocol": [
