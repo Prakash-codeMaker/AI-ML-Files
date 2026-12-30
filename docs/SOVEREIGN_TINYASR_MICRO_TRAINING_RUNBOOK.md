@@ -169,7 +169,8 @@ python train/run.py \
   --start-step 0 \
   --end-step 6000 \
   --cooldown 1500 \
+  --max-duration 600 \
   --dry-run
 ```
 
-Do not set `--init`, `--partial-init` or `--qat` for the scratch float32 run. The first real run, once a CUDA/k2/icefall environment and authorized GPU budget are available, should begin with a one-GPU small-data smoke test and the upstream guide's conservative `--max-duration 600`; only then scale. The dry-run command above has not itself been run here because the current runner has no CUDA/k2 environment, no gated IndicVoices data, no local training manifests and no authorized paid GPU budget. The source/recipe contract is validated; full training is not yet executed.
+Do not set `--init`, `--partial-init` or `--qat` for the scratch float32 run. The first real run, once a CUDA/k2/icefall environment and authorized GPU budget are available, should begin with a one-GPU small-data smoke test and the upstream guide's conservative `--max-duration 600`; only then scale. The actual pinned `train/run.py --dry-run` command-construction path was exercised successfully in CPU preflight [#52757237178](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52757237178). It used an 8-step placeholder launch (`--start-step 0`, `--end-step 8`, `--cooldown 2`), confirmed `--start-batch 0`, emitted the four-language mix/dev wiring and did not include `--init` or `--v5-init`. The placeholder paths were not opened or consumed. This proves the upstream launcher accepts scratch-mode arguments; it is not a full dry-run against real manifests, a CUDA test, or training. The 6000-step command above is the documented future run shape, with the guide's conservative `--max-duration 600`; that longer command has not been executed.
