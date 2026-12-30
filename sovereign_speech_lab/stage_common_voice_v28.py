@@ -105,6 +105,15 @@ def load_historical_exposure_ledger(path: Path, secret: bytes) -> dict[str, Any]
             "Historical exposure ledger was built with a different speaker HMAC key; "
             "use the same private SOVEREIGN_SPEAKER_HMAC_KEY"
         )
+    selection = ledger.get("selection")
+    if not isinstance(selection, dict) or (
+        selection.get("seed") != 20261230
+        or selection.get("speaker_target_cap_per_language") != 100
+        or selection.get("max_clips_per_speaker") != 2
+    ):
+        raise ValueError("Historical exposure ledger does not match the original CV19 sample selection")
+    if ledger.get("hmac_namespace") != "cv28-client-group":
+        raise ValueError("Historical exposure ledger uses an unexpected speaker HMAC namespace")
     clip_hashes = ledger.get("selected_clip_sha256")
     speaker_keys = ledger.get("excluded_speaker_key_hmac_sha256")
     if not isinstance(clip_hashes, list) or not isinstance(speaker_keys, list):
@@ -118,13 +127,23 @@ def load_historical_exposure_ledger(path: Path, secret: bytes) -> dict[str, Any]
         raise ValueError("Historical ledger contains duplicate hashes")
     if not clip_hashes or not speaker_keys:
         raise ValueError("Historical exposure ledger is empty")
+    row_count = ledger.get("selected_clip_row_count")
+    unique_hash_count = ledger.get("selected_unique_audio_hash_count")
+    speaker_count = ledger.get("excluded_speaker_count")
+    if not isinstance(row_count, int) or row_count <= 0:
+        raise ValueError("Historical ledger has an invalid selected clip row count")
+    if unique_hash_count != len(clip_hashes) or row_count < unique_hash_count:
+        raise ValueError("Historical ledger audio hash counts do not match its hash list")
+    if speaker_count != len(speaker_keys):
+        raise ValueError("Historical ledger speaker count does not match its HMAC list")
     return {
         "clip_hashes": set(clip_hashes),
         "speaker_keys": set(speaker_keys),
         "sha256": hashlib.sha256(raw).hexdigest(),
         "source": expected_source,
-        "selected_clip_count": len(clip_hashes),
-        "excluded_speaker_count": len(speaker_keys),
+        "selected_clip_row_count": row_count,
+        "selected_unique_audio_hash_count": unique_hash_count,
+        "excluded_speaker_count": speaker_count,
     }
 
 
@@ -449,7 +468,8 @@ def stage(
         "operator_confirmed_current_mcd_terms_and_restrictions": True,
         "historical_exposure_ledger_sha256": ledger["sha256"],
         "historical_exposure_source": ledger["source"],
-        "historical_cv19_selected_clips_excluded_by_audio_hash": ledger["selected_clip_count"],
+        "historical_cv19_selected_clip_rows": ledger["selected_clip_row_count"],
+        "historical_cv19_unique_audio_hashes": ledger["selected_unique_audio_hash_count"],
         "historical_cv19_speakers_excluded_by_hmac": ledger["excluded_speaker_count"],
         "cv19_speaker_tokens_matched_in_cv28": len(excluded_speaker_keys),
         "cv19_speaker_rows_excluded_from_cv28": dict(excluded_speaker_rows),
