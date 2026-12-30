@@ -80,3 +80,8 @@ The new `experiments/audit_indicvoices_metadata.py` script audits the exact pinn
 The upstream-compatible recipe file is `experiments/configs/sovereign_tinyasr_micro_v0_recipe.json`. Its structure is validated against the pinned upstream C6 recipe. The latest successful preflight [#52756111679](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52756111679) confirmed that only five encoder args differ; 42 others, TDT durations/chunk sizes/left contexts, tokenizer size (1024) and C6 environment settings are preserved.
 
 Upstream `train/run.py` explicitly supports scratch training: omit `--init` and pass `--start-step 0`. The stock `finetune.sh` wrapper is not suitable for this use because it requires a matching float32 `INIT_CKPT` and defaults to start step 1000. Use the direct run.py path documented in the Micro training runbook. The source/recipe check has passed, but no actual training/dry-run with CUDA, k2, icefall or local cuts has been executed here.
+
+
+## Direct upstream command-generation check
+
+CPU preflight [#52757237178](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52757237178) ran the pinned `train/run.py --dry-run` using placeholder data/tokenizer/mix/dev paths and an 8-step scratch command. It successfully generated the expected Zapformer-v10 TDT command with four languages, `--start-batch 0`, all Micro encoder/TDT settings and the expected Lhotse mix/dev paths, without `--init` or `--v5-init`. Because `--dry-run` returns before file-existence checks and trainer launch, this is a command-generation check only—not a real data dry-run, CUDA test or training result.
