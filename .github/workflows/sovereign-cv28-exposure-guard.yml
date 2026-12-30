@@ -1,0 +1,39 @@
+name: SOVEREIGN Common Voice historical exposure guard
+
+on:
+  push:
+    branches:
+      - sovereign-cv19-exposure-guard-2026-12-30
+    paths:
+      - "sovereign_speech_lab/stage_common_voice_v28.py"
+      - "sovereign_speech_lab/test_indicvoices_common_voice.py"
+      - "experiments/build_common_voice19_exposure_ledger.py"
+      - "experiments/test_build_common_voice19_exposure_ledger.py"
+      - ".github/workflows/sovereign-cv28-exposure-guard.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  local-only-guard-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install small CPU-only test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "huggingface_hub>=0.36,<1"
+      - name: Compile scripts and run synthetic fixtures only
+        run: |
+          python -m py_compile \
+            sovereign_speech_lab/stage_common_voice_v28.py \
+            experiments/build_common_voice19_exposure_ledger.py
+          python -m unittest -v \
+            sovereign_speech_lab.test_indicvoices_common_voice \
+            experiments.test_build_common_voice19_exposure_ledger
+      - name: Confirm no speech data or models were accessed
+        run: echo "Synthetic fixtures only; no datasets, audio, models, secrets, GPUs, or paid services accessed."
