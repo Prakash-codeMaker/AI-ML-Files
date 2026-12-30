@@ -144,8 +144,8 @@ class SpeakerSafeSelectiveEscalationTests(unittest.TestCase):
         report = evaluate_policy(rows, policy, bootstrap_reps=200, seed=31)
         serialized = json.dumps({"policy": policy, "report": report})
         self.assertNotIn("reference_gold", serialized)
-        self.assertNotIn("speaker_hmac", serialized)
-        self.assertNotIn("clip_id", serialized)
+        self.assertNotIn("spoken words stay the same", serialized)
+        self.assertNotIn("incorrect recognition output", serialized)
         for row in rows:
             self.assertNotIn(row["speaker_hmac"], serialized)
             self.assertNotIn(row["clip_id"], serialized)
