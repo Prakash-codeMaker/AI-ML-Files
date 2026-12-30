@@ -26,7 +26,7 @@ These are row counts, not verified hours. The dataset schema contains `audio_fil
 ## Access, versioning and privacy
 
 1. The dataset is gated. Obtain access with the user's own Hugging Face account and review CC BY 4.0 attribution obligations.
-2. Resolve and pin the full immutable dataset commit before reading rows. Never use the moving `main` alias or a short abbreviated UI commit as a manifest revision.
+2. Use the pinned full IndicVoices dataset commit `c96f9088f138cf89d419da7e8e643e1f05c00a87` (the full commit behind the current dataset-card README snapshot retrieved on 30 Dec 2026). Never use the moving `main` alias or abbreviated `c96f908` as a manifest revision.
 3. Use `HF_TOKEN` only from a local environment variable or an approved private secret. Never commit it, print it, or upload it.
 4. HMAC the source `speaker_id` with a private project key. Do not store raw speaker IDs, demographics, district, state, area or occupation in public artifacts.
 5. Hash exact audio bytes. Preserve dataset ID, full revision, license source, language, task/scenario and duration in local manifests.
@@ -43,7 +43,7 @@ These are row counts, not verified hours. The dataset schema contains `audio_fil
 
 ## First ingestion sequence
 
-1. Metadata-only preflight: pin revision; validate four config names and schema; count rows and speakers; report duration, scenario/task distributions; measure train/valid speaker overlap; no audio decoding or export.
+1. Metadata-only preflight at revision `c96f9088f138cf89d419da7e8e643e1f05c00a87`: validate four lowercase config names and schema; count rows and speakers; report duration, scenario/task distributions; measure train/valid speaker overlap; no audio decoding or export.
 2. Bounded sample: select a deterministic, speaker-balanced subset of TRAIN, capped per speaker and stratified across available scenario/task labels. Confirm local disk and GPU staging capacity before increasing the cap.
 3. Audio preparation: materialize only selected audio; convert to mono 16 kHz; verify decode, duration and SHA-256; keep source audio private.
 4. Gold manifests: produce upstream TinyASR JSONL/Lhotse train inputs with human reference text intact. Never overwrite gold text with teacher output.
