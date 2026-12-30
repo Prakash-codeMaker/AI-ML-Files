@@ -71,7 +71,7 @@ jobs:
             --input "$PRIVATE_OUTPUT/source_train_manifest.jsonl" \
             --output "$PRIVATE_OUTPUT/train_dev_manifest.jsonl" \
             --summary "$PRIVATE_OUTPUT/split_summary.json" \
-            --dev-fraction 0.10
+            --dev-fraction 0.20
 
           python experiments/audit_indic_speech_manifest.py \
             --input "$PRIVATE_OUTPUT/train_dev_manifest.jsonl" \
