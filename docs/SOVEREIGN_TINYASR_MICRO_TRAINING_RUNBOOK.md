@@ -24,10 +24,13 @@ python experiments/pseudo_label_tinyasr.py \
   --output /private/work/sovereign-pseudo-train.jsonl \
   --summary /private/work/sovereign-pseudo-summary.json \
   --threads 4 \
-  --min-agreement 0.88
+  --min-agreement 0.88 \
+  --languages assamese,bengali,odia
 ```
 
 The script stores the TinyASR and Pravega hypotheses, agreement score, source hashes, license metadata, dataset revision and speaker HMAC locally. Do not upload its JSONL output or any transcript file to GitHub Actions artifacts.
+
+The default pseudo-label eligibility is Assamese, Bengali and Odia only. Hindi is excluded from pseudo-labelling and remains gold-only until an independent Hindi natural-speech DEV qualification passes. The CLI makes the selected languages explicit with `--languages`; do not override this to include Hindi for the first IndicVoices run.
 
 ## 1B. Primary natural-speech source: IndicVoices
 
