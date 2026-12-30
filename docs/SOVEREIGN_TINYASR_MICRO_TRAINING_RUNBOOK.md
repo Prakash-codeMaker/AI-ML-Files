@@ -153,8 +153,8 @@ It emits two paired private manifests:
 Validate both paired manifests and all selected audio before conversion:
 
 ```bash
-python experiments/validate_indicvoices_archive_sample.py \\
-  --sample-dir /private/work/sovereign-indicvoices-sample \\
+python experiments/validate_indicvoices_archive_sample.py \
+  --sample-dir /private/work/sovereign-indicvoices-sample \
   --require-all-archive-versions
 ```
 
