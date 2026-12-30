@@ -80,7 +80,7 @@ def json_structure(value: Any, depth: int = 0) -> Any:
 def cli_flags(source: str) -> list[str]:
     """Collect long argparse options visible in the upstream source text."""
     return sorted(set(re.findall(
-        r"add_argument\\(\\s*[\"'](--[A-Za-z0-9_-]+)", source
+        r"add_argument\(\s*['\"](--[A-Za-z0-9_-]+)"
     )))
 
 
