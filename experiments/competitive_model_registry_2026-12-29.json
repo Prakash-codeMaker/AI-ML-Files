@@ -2048,7 +2048,7 @@
         "https://github.com/dkaraush/tinyasr",
         "https://github.com/dkaraush/tinyasr/commit/ded454fb883c967cbb970a866170ada4b7f85fc9"
       ],
-      "next_action": "Keep TinyASR non-default and research-only. Preserve the completed FLEURS, NortheastBench and Common Voice pilot results. The expanded Common Voice follow-up failed before inference; its code fix is committed but a rerun is unconfirmed. The next stronger conversational evaluation is the already-pinned Indic DiarBench protocol (revision 2edac741...), whose metadata, synthetic evaluator tests and CPU model-cache preflight have passed. Add TinyASR to that frozen candidate set and complete synthetic-only checks before the one-time locked test is intentionally opened. Keep model-weight licence restrictions, no fine-tuning, no distribution.",
+      "next_action": "Keep TinyASR as a non-default research challenger. Preserve completed FLEURS, NortheastBench and Common Voice pilot results, and record that the expanded Common Voice follow-up failed before inference. TinyASR is now a fourth candidate in the existing locked Indic DiarBench protocol, but the fresh synthetic-only model-cache preflight and evaluator tests must pass before the one-time publisher TEST gate. Keep model weights research-only due the unresolved licence conflict; do not fine-tune, distribute or change default routing.",
       "evaluation": {
         "status": "400_clip_matched_cpu_replication_completed",
         "date": "2026-12-30",
@@ -2685,31 +2685,48 @@
           "note": "No expanded-sample accuracy metrics exist. The completed 30-speaker pilot remains the only Common Voice result. Do not treat the failed attempt as a benchmark."
         },
         "indic_diarbench_locked_release_gate": {
-          "status": "existing_metadata_and_synthetic_preflights_passed_locked_test_not_opened",
+          "status": "tinyasr_added_to_frozen_candidate_set_fresh_synthetic_model_preflight_pending",
           "dataset": "sarvamai/indic-diarbench",
           "dataset_revision": "2edac741ebf5aa3b669dfef9a584ddb344d210e4",
           "dataset_license": "CC-BY-4.0",
-          "target_languages": [
-            "Assamese",
-            "Bengali",
-            "Hindi",
-            "Odia"
-          ],
           "publisher_test_rows_read": false,
-          "metadata_preflight_run_id": 52566974313,
-          "metadata_preflight_run_url": "https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52566974313",
-          "synthetic_evaluator_ci_run_id": 52575114432,
-          "synthetic_evaluator_ci_run_url": "https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52575114432",
-          "synthetic_model_preflight_run_id": 52575295100,
-          "synthetic_model_preflight_run_url": "https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52575295100",
-          "frozen_candidates": [
-            "pravega_beam",
-            "indicconformer_int8_ctc",
-            "indicconformer_int8_rnnt"
-          ],
-          "tinyasr_in_frozen_model_set": false,
+          "existing_metadata_preflight_run_id": 52566974313,
+          "existing_metadata_preflight_run_url": "https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52566974313",
+          "existing_synthetic_evaluator_ci_run_id": 52575114432,
+          "existing_synthetic_evaluator_ci_run_url": "https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52575114432",
+          "prior_three_model_cache_preflight_run_id": 52575295100,
+          "prior_three_model_cache_preflight_url": "https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52575295100",
+          "prior_preflight_valid_for_updated_model_set": false,
+          "frozen_models": {
+            "pravega_beam": {
+              "repo": "dheeyantra/pravega-streaming-asr-v1",
+              "revision": "5c3ef886ca037b9b5d0df62348796ce2dcdca69c",
+              "decoder": "beam+LM"
+            },
+            "indicconformer_int8_ctc": {
+              "repo": "yashwork-byte/indic-conformer-600m-int8-onnx",
+              "revision": "9c590ef62f537c30de47df62e525539938549f13",
+              "decoder": "CTC"
+            },
+            "indicconformer_int8_rnnt": {
+              "repo": "yashwork-byte/indic-conformer-600m-int8-onnx",
+              "revision": "9c590ef62f537c30de47df62e525539938549f13",
+              "decoder": "RNNT"
+            },
+            "tinyasr_int4": {
+              "repo": "TelegramMessenger/TinyASR",
+              "revision": "fd84d0d9d53869464859e521b7e783ddae89f056",
+              "runtime_repo": "https://github.com/dkaraush/tinyasr",
+              "runtime_revision": "c2e03f26442ab2e4b9e14c3919a85eede2f86d84",
+              "decoder": "full-context second pass, beam=4",
+              "weight_license_status": "conflicting GPL-3.0-or-later model README and Apache-2.0 Hub metadata; research-only"
+            }
+          },
+          "synthetic_preflight_workflow": "RUN SOVEREIGN DIARBENCH MODEL CACHE PREFLIGHT",
+          "synthetic_preflight_status": "pending",
           "locked_test_manual_input": "RUN_ONCE",
-          "next_action": "Add TinyASR as an explicitly frozen candidate to the existing evaluator and test its model on synthetic silence only; preserve the existing protocol and do not open publisher TEST until the frozen model set/evaluator passes the gates and the account holder intentionally authorizes the one-time run."
+          "locked_test_started": false,
+          "next_action": "Run the updated synthetic-only four-model CPU model preflight, Rust worker tests and evaluator contract tests. The previous three-model manifest is stale. Only after the exact source commit passes all frozen checks may the account holder intentionally authorize the one-time RUN_ONCE publisher TEST evaluation. Do not use the test rows for tuning or default routing."
         }
       }
     }
