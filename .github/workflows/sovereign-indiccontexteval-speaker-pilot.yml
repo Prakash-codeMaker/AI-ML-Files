@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - sovereign-indiccontexteval-speaker-eval-2026-12-29
+      - sovereign-indiccontexteval-tinyasr-2026-12-30
     paths:
       - ".github/workflows/sovereign-indiccontexteval-speaker-pilot.yml"
       - "experiments/run_indiccontexteval_speaker_pilot.py"
@@ -11,6 +12,8 @@ on:
       - "experiments/run_fleurs_validation_four_language.py"
       - "experiments/test_fleurs_validation_four_language.py"
       - "sovereign_fast/**"
+      - "experiments/tinyasr_runtime.py"
+      - "experiments/tinyasr_runner/**"
       - "docs/SOVEREIGN_INDICCONTEXTEVAL_SPEAKER_EVAL_PLAN_2026-12-29.md"
   workflow_dispatch:
     inputs:
@@ -105,9 +108,15 @@ jobs:
             "lhotse>=1.30,<2" \
             "sherpa-onnx==1.13.0" \
             "onnxruntime>=1.20,<2"
+      - name: Set up stable Rust
+        uses: dtolnay/rust-toolchain@stable
+      - name: Test and build pinned TinyASR CPU worker
+        run: |
+          cargo test --manifest-path experiments/tinyasr_runner/Cargo.toml
+          cargo build --release --manifest-path experiments/tinyasr_runner/Cargo.toml
       - name: Compile and run all relevant regression tests
         run: |
-          python -m compileall -q sovereign_fast experiments/run_fleurs_validation_four_language.py experiments/run_indiccontexteval_speaker_pilot.py
+          python -m compileall -q sovereign_fast experiments/run_fleurs_validation_four_language.py experiments/run_indiccontexteval_speaker_pilot.py experiments/tinyasr_runtime.py
           python -m unittest discover -s experiments -p 'test_fleurs_validation_four_language.py' -v
           python -m unittest discover -s experiments -p 'test_indiccontexteval_speaker_pilot.py' -v
       - name: Validate pinned dataset and target-language contract
@@ -135,7 +144,7 @@ jobs:
         run: |
           python experiments/run_indiccontexteval_speaker_pilot.py \
             --out-dir /tmp/sovereign-indiccontexteval-speaker-pilot \
-            --models pravega_beam indicconformer_int8_ctc indicconformer_int8_rnnt sravaani15_gguf_q8 \
+            --models pravega_beam indicconformer_int8_ctc indicconformer_int8_rnnt sravaani15_gguf_q8 tinyasr_int4 \
             --max-speakers-per-language "$MAX_SPEAKERS" \
             --threads 1 \
             --bootstrap-replicates 2000 \
