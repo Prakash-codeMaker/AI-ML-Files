@@ -12,7 +12,7 @@ Required fields:
 | `audio_sha256` | SHA-256 of the exact source audio file bytes. |
 | `language` | One of `assamese`, `bengali`, `hindi`, `odia`. |
 | `speaker_hmac` | Stable 64-character HMAC-SHA256 identifier for the speaker, produced with a private project secret. |
-| `split` | Exactly `train` for pseudo-labelling. `dev`, `validation`, `test`, `eval` and unknown values are rejected. |
+| `split` | Exactly `train` for pseudo-labelling. `dev`, `valid`, `validation`, `test`, `eval` and unknown values are rejected. IndicVoices calls its held-out split `valid`; FLEURS calls its held-out split `validation`. |
 | `dataset_id` | Exact upstream dataset repository/name. |
 | `dataset_revision` | Immutable dataset commit or release revision; moving aliases such as `main`, `master`, `latest` are rejected. |
 | `license` | License identifier of the dataset and recording. |
@@ -33,7 +33,7 @@ This is a noise filter, not proof that the label is correct. Agreement can prese
 
 ## Split and speaker isolation
 
-- This script accepts TRAIN only. It fails closed on any non-TRAIN row.
+- This script accepts TRAIN only. It fails closed on any non-TRAIN row. IndicVoices uses `train` / `valid`; FLEURS uses `train` / `validation`. Both held-out split names are forbidden for pseudo-labelling.
 - Dataset revision, license and source audio hash are required per row.
 - Duplicate audio hashes are rejected.
 - Speaker HMACs are required. The secret used to generate them must not be committed or uploaded.
@@ -60,3 +60,8 @@ For each language, retain counts of:
 - accepted total audio hours
 
 Report teacher revisions, TinyASR pack revision and checksums, Pravega model revision, agreement threshold, resampling policy and seed. Never report the acceptance rate alone as model quality.
+
+
+## IndicVoices-specific split mapping
+
+The gated `ai4bharat/IndicVoices` dataset exposes `train` and `valid` (not `dev`). The read-speech `google/fleurs` source exposes `train` and `validation`. Preserve these exact names in manifests and reports. Both `valid` and `validation` are development-only and must be rejected by `pseudo_label_tinyasr.py`. Never relabel either split as `train` or use it for pseudo-labelling. Compare HMACed speaker IDs across each source's train/development split before claiming speaker-disjoint evaluation.
