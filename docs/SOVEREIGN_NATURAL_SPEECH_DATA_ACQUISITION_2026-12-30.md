@@ -453,3 +453,60 @@ The notebook installs only the small `soundfile` reader, asks for no GPU, and do
 Added synthetic archive fixtures covering successful WAV/JSON pairing, bounded WAV decoding, speaker/identifier redaction, missing/extra pairs, invalid time ranges, audio-duration overrun, unsafe tar paths and unexpected file types. Notebook JSON/Python compilation is also checked in CI. These tests do not download source archives and are not real-data results.
 
 The current ChatGPT execution container could not resolve external DNS, so the four v1 VALID objects were **not** downloaded or decoded in this environment. The remote Kaggle notebook is ready, but its live execution and the real-data aggregate report remain pending a Kaggle CPU session with Internet enabled. No WER, dataset-quality or speaker-disjointness claim is made from the synthetic tests.
+
+
+## Empirical TRAIN/VALID speaker-overlap result — 30 December 2026
+
+The bounded raw-archive TRAIN pilot and full matching v1 VALID inventory comparison have now been run on the official publisher object store. This section supersedes any assumption that publisher v1 VALID is automatically speaker-disjoint.
+
+### Bounded TRAIN prefix result
+
+The workflow used HTTP 206 byte ranges and read no more than 64 MiB per language (256 MiB total cap). It stopped after 32 distinct speakers where possible; Odia reached its prefix cap first.
+
+| Language | Compressed TRAIN bytes read | Complete WAV/JSON pairs | Distinct TRAIN speakers sampled | Annotation segments | Sample WAV decode |
+|---|---:|---:|---:|---:|---:|
+| Assamese | 23,068,672 | 32 | 32 | 632 | 8/8 |
+| Bengali | 31,457,280 | 32 | 32 | 700 | 8/8 |
+| Hindi | 36,700,160 | 32 | 32 | 776 | 8/8 |
+| Odia | 67,108,864 | 52 | 11 | 298 | 8/8 |
+
+The full four v1 TRAIN objects sum to 83,722,705,075 bytes (about 77.97 GiB) compressed. The run read 158,334,976 bytes (151 MiB) total, not the full archives.
+
+### Complete v1 VALID comparison
+
+The matching v1 VALID archives were fully scanned for annotation speaker identities and exact WAV hashes:
+
+| Language | VALID recordings | VALID distinct speakers | VALID segments |
+|---|---:|---:|---:|
+| Assamese | 62 | 54 | 446 |
+| Bengali | 104 | 91 | 547 |
+| Hindi | 106 | 81 | 558 |
+| Odia | 120 | 97 | 347 |
+
+### Measured overlap
+
+| Language | TRAIN speakers also found in VALID | Exact WAV hash duplicates |
+|---|---:|---:|
+| Assamese | 1 of 32 | 0 |
+| Bengali | 3 of 32 | 0 |
+| Hindi | 9 of 32 | 0 |
+| Odia | 1 of 11 | 0 |
+
+**Decision:** v1 VALID is not treated as speaker-independent DEV for SOVEREIGN model selection or promotion. The result is based on a bounded TRAIN prefix, so it does not estimate the complete global overlap rate. It is nevertheless sufficient to reject the assumption of zero overlap. Preserve publisher VALID as a separately labelled comparison set, not a speaker-independent DEV set. No publisher TEST was requested.
+
+### Internal speaker-group DEV construction
+
+The repository now includes `experiments/build_speaker_group_holdout.py`. This utility takes a protected local TRAIN-only JSONL and assigns whole speakers—not clips—to a deterministic internal DEV holdout using a keyed HMAC ranking. Its default target is 10% of unique speakers per language (bounded to leave at least one speaker in both TRAIN and DEV). The same `SOVEREIGN_SPEAKER_HMAC_KEY` must be used by the builder and `experiments/audit_indic_speech_manifest.py`.
+
+- It rejects VALID/TEST rows as input; only source TRAIN rows are accepted.
+- All clips for a speaker remain on the same side of the split.
+- Use `speaker_namespace` only when the sources genuinely share a trusted speaker-ID registry.
+- The split output remains a protected local manifest containing raw speaker IDs, transcripts and local audio paths. The aggregate summary contains counts only.
+- Run the existing manifest auditor after splitting; it additionally checks exact clip hashes, source-recording HMAC overlap, source audio path overlap and speaker HMAC overlap.
+- Synthetic tests cover deterministic repeatability, whole-speaker grouping, TEST/VALID rejection, low speaker-count failure and downstream auditor compatibility.
+
+GitHub Actions [run #52809943284](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52809943284) passed the new split-builder tests, existing manifest auditor tests and archive safety tests.
+
+**Important limitation:** the deterministic split utility has passed synthetic tests but has not yet been run on a complete private four-language TRAIN manifest. The bounded prefix experiment also did not retain source audio or manifest rows, and it did not train a model. A representative authorised TRAIN acquisition, local split, and full manifest audit remain the gate before serious training.
+
+Detailed evidence: [SOVEREIGN IndicVoices v1 TRAIN prefix and leakage results](https://github.com/Prakash-codeMaker/AI-ML-Files/blob/sovereign-natural-speech-data-plan-2026-12-30/docs/SOVEREIGN_INDICVOICES_V1_TRAIN_PREFIX_AND_LEAKAGE_RESULTS_2026-12-30.md). Workflow: [bounded TRAIN prefix and VALID leakage check](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52809192725).
