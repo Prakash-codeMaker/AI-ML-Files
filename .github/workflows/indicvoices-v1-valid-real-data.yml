@@ -68,19 +68,14 @@ jobs:
           echo "Preflight exit code: $status"
           if [ "$status" -ne 0 ]; then
             python - "$RUNNER_TEMP/preflight.log" <<'PY'
-          import json, pathlib, re, sys
+          import json, pathlib, sys, urllib.request
           raw = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8", errors="replace")
-          obj = None
-          decoder = json.JSONDecoder()
-          for match in re.finditer(r"(?m)^\\s*\\{", raw):
-              try:
-                  candidate, _ = decoder.raw_decode(raw[match.start():])
-              except json.JSONDecodeError:
-                  continue
-              if isinstance(candidate, dict) and candidate.get("status") == "failed":
-                  obj = candidate
-          message = str((obj or {}).get("message", "")).lower()
-          error_type = str((obj or {}).get("error_type", "unknown"))
+          try:
+              obj = json.loads(raw.strip())
+          except json.JSONDecodeError:
+              obj = {}
+          message = str(obj.get("message", "")).lower() if isinstance(obj, dict) else ""
+          error_type = str(obj.get("error_type", "unknown")) if isinstance(obj, dict) else "unknown"
           language = next((x for x in ("assamese", "bengali", "hindi", "odia") if message.startswith(x + ":")), "unknown")
           if any(x in message for x in ("name resolution", "getaddrinfo", "temporary failure in name", "nodename nor servname")):
               category = "DNS resolution failure"
@@ -90,13 +85,34 @@ jobs:
               category = "source endpoint returned HTTP 403"
           elif "404" in message or "not found" in message:
               category = "source object not found"
-          elif "etag" in message or "content-length" in message or "last-modified" in message:
+          elif any(x in message for x in ("etag", "content-length", "last-modified")):
               category = "pinned source metadata mismatch"
-          elif "pairing mismatch" in message or "segment" in message or "archive" in message or "wav" in message or "json" in message:
+          elif any(x in message for x in ("pairing mismatch", "segment", "archive", "wav", "json")):
               category = "archive structure or annotation validation failure"
           else:
               category = "unclassified preflight failure"
           print(f"Sanitized diagnostic: category={category}; error_type={error_type}; language={language}; raw message omitted")
+          try:
+              req = urllib.request.Request(
+                  "https://iv-release.objectstore.e2enetworks.net/dmu_release/v1_Assamese_valid.tgz",
+                  method="HEAD",
+                  headers={"User-Agent": "SOVEREIGN-IndicVoices-preflight-diagnostic/1.0"},
+              )
+              with urllib.request.urlopen(req, timeout=15) as response:
+                  print(f"Publisher endpoint HEAD probe: reachable; HTTP {response.status}")
+          except Exception as exc:
+              msg = str(exc).lower()
+              if any(x in msg for x in ("name resolution", "getaddrinfo", "temporary failure in name", "nodename nor servname")):
+                  probe = "DNS resolution failure"
+              elif "timed out" in msg or "timeout" in msg:
+                  probe = "network timeout"
+              elif "403" in msg or "forbidden" in msg:
+                  probe = "HTTP 403"
+              elif "404" in msg or "not found" in msg:
+                  probe = "HTTP 404"
+              else:
+                  probe = "other network or endpoint error"
+              print(f"Publisher endpoint HEAD probe: {probe}; exception={type(exc).__name__}; details omitted")
           PY
             echo "Archive preflight failed. The JSON artifact contains a privacy-safe failure summary."
             exit "$status"
