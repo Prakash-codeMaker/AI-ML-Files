@@ -119,6 +119,39 @@ class PrepareIndicVoicesTrainSampleTests(unittest.TestCase):
         with self.assertRaises(sample.SampleError):
             sample.parse_annotation(raw)
 
+    def test_parse_per_language_prefix_budget_overrides(self):
+        parsed = sample.parse_prefix_budget_overrides(
+            "assamese=64,bengali=64,hindi=64,odia=320"
+        )
+        self.assertEqual(parsed, {
+            "assamese": 64, "bengali": 64, "hindi": 64, "odia": 320,
+        })
+
+    def test_prefix_budget_parser_rejects_duplicates_and_unknown_languages(self):
+        with self.assertRaisesRegex(sample.SampleError, "duplicate"):
+            sample.parse_prefix_budget_overrides("odia=128,odia=256")
+        with self.assertRaisesRegex(sample.SampleError, "unsupported"):
+            sample.parse_prefix_budget_overrides("tamil=128")
+
+    def test_per_language_budget_respects_global_512_mib_ceiling(self):
+        budgets, total = sample.resolve_prefix_budgets(
+            ["assamese", "bengali", "hindi", "odia"],
+            128,
+            512,
+            {"assamese": 64, "bengali": 64, "hindi": 64, "odia": 320},
+        )
+        self.assertEqual(total, 512)
+        self.assertEqual(budgets["odia"], 320)
+
+    def test_per_language_budget_cannot_exceed_global_ceiling(self):
+        with self.assertRaisesRegex(sample.SampleError, "exceeding max_total_mib"):
+            sample.resolve_prefix_budgets(
+                ["assamese", "bengali", "hindi", "odia"],
+                128,
+                512,
+                {"assamese": 64, "bengali": 64, "hindi": 64, "odia": 321},
+            )
+
     def test_archive_member_path_traversal_is_rejected(self):
         with self.assertRaises(sample.SampleError):
             sample.safe_member_name("../../private.wav")
