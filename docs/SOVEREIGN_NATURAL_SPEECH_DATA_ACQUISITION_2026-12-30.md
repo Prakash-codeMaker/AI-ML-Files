@@ -379,3 +379,8 @@ The first-stage local manifest auditor now accepts timed utterance segments insi
 Every source row may carry `recording_id` and, where a trusted cross-corpus recording registry exists, `recording_namespace`. The auditor HMACs this identity with the same local secret-key boundary used for speaker tokens. Raw recording IDs and namespaces are not written to the cleaned manifest. Rows with the same recording HMAC may not cross TRAIN/DEV, even if their speakers and extracted clip files differ. It independently rejects one local source audio path used across both splits, protecting against inconsistent recording IDs. Without explicit recording metadata, the relative source audio path is used as the recording identity fallback.
 
 This change still does not download audio, inspect actual waveform boundaries, verify a publisher's license, or claim that a corpus has enough independent recordings. It validates source-manifest metadata only; waveform crop bounds are checked later by the pinned local recogniser runner. All regression tests use synthetic fixtures.
+
+
+## Direct hand-off contract for the hypothesis generator — 30 December 2026
+
+The cleaned local manifest now includes downstream aliases: `clip_id` is the unique clip SHA-256, `reference_gold` carries the NFC-normalized transcript, and `reference_source` mirrors the gold/pseudo provenance label. The existing `transcript` fields remain for corpus-audit workflows. Human-gold TRAIN/DEV rows therefore have the field names expected by the local hypothesis generator without manual transcript copying or row-level editing. Pseudo rows retain their explicit `pseudo` label and remain rejected by the hypothesis generator's human-gold-only gate.
