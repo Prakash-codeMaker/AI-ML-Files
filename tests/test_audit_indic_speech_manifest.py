@@ -38,6 +38,7 @@ class IndicSpeechManifestAuditTests(unittest.TestCase):
             "audio_sha256": hashlib.sha256(digest_seed.encode()).hexdigest(),
             "duration_seconds": 2.5,
             "transcript": "নমস্কাৰ नमस्ते",
+            "transcript_source": "gold",
             "speaker_id": speaker,
             "gender": "must-not-be-exported",
             "district": "must-not-be-exported",
@@ -149,6 +150,37 @@ class IndicSpeechManifestAuditTests(unittest.TestCase):
 
         self.assertEqual(self.output.read_text(encoding="utf-8"), accepted_manifest)
         self.assertEqual(self.summary.read_text(encoding="utf-8"), accepted_summary)
+
+    def test_pseudo_transcript_in_dev_is_rejected(self):
+        rows = self.complete_rows()
+        rows[1]["transcript_source"] = "pseudo"
+        rows[1]["teacher_id"] = "local-teacher"
+        rows[1]["teacher_revision"] = "a" * 40
+        self.write_rows(rows)
+        with self.assertRaisesRegex(ManifestError, "pseudo transcripts are TRAIN-only"):
+            audit_manifest(self.input, self.output, self.summary, key=self.key)
+        self.assertFalse(self.output.exists())
+
+    def test_pseudo_train_requires_pinned_teacher_metadata(self):
+        rows = self.complete_rows()
+        rows[0]["transcript_source"] = "pseudo"
+        self.write_rows(rows)
+        with self.assertRaisesRegex(ManifestError, "requires teacher_id"):
+            audit_manifest(self.input, self.output, self.summary, key=self.key)
+
+    def test_pseudo_train_records_teacher_and_provenance_counts(self):
+        rows = self.complete_rows()
+        rows[0]["transcript_source"] = "pseudo"
+        rows[0]["teacher_id"] = "sovereign-pravega-teacher"
+        rows[0]["teacher_revision"] = "b" * 64
+        self.write_rows(rows)
+        result = audit_manifest(self.input, self.output, self.summary, key=self.key)
+        self.assertEqual(result["languages"]["assamese"]["transcript_sources"]["train"]["pseudo"], 1)
+        self.assertEqual(result["languages"]["assamese"]["transcript_sources"]["train"]["gold"], 0)
+        output_rows = [json.loads(line) for line in self.output.read_text(encoding="utf-8").splitlines()]
+        self.assertEqual(output_rows[0]["transcript_source"], "pseudo")
+        self.assertEqual(output_rows[0]["teacher_id"], "sovereign-pravega-teacher")
+        self.assertEqual(output_rows[0]["teacher_revision"], "b" * 64)
 
     def test_revision_must_be_immutable_full_sha(self):
         rows = self.complete_rows()
