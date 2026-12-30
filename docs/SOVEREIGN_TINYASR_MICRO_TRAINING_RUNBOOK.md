@@ -105,6 +105,73 @@ python -m sovereign_fast.transcribe ./recording.wav \
 
 Use `assamese`, `bengali`, `hindi` or `odia` as the language. The models directory must contain both upstream pack files and `silero_vad.onnx`; the route selects the correct pack for the requested language. Model load and inference latency are reported separately.
 
+
+## 1D. Full-length archive → mono 16 kHz WAV → TinyASR JSONL → Lhotse cuts
+
+**Use this route for actual audio preparation.** The HF metadata-only row-index planner above is a separate diagnostic; its row indexes are not a mapping to the full-length archive filenames. The archive route below samples directly from the publisher's paired audio/JSON sidecars.
+
+The publisher's dataset card says the full-length audio is distributed as incremental, non-overlapping `v1`–`v5` archives. Each extracted recording has a matching `.json` sidecar. AI4Bharat's own data-preparation source shows that each sidecar contains recording-level `speaker_id`, `scenario`, `task_name`, and paired `verbatim`/`normalized` segment arrays; the paired items carry start/end timestamps and transcript text. The official preparation code pairs each JSON sidecar with a same-basename `.wav` or `.flac` file. This project consumes the publisher's `normalized` segment text and does not rewrite the transcript beyond trimming surrounding whitespace.
+
+Download and extract the language archives locally into a root whose layout is:
+
+```text
+INDICVOICES_ROOT/
+  Assamese/v1/train/<recording>.wav
+  Assamese/v1/train/<recording>.json
+  Assamese/v2/train/...
+  Bengali/v1/train/...
+  Hindi/v1/train/...
+  Odia/v1/train/...
+```
+
+Keep `valid` and `test` directories outside the intended source scan if convenient. The preparation program enumerates only `<Language>/v1..v5/train/`; it does not list or open publisher `valid`/`test` folders. For full source coverage use all five archive versions for each of the four target languages. A partial version set is acceptable only for an explicitly limited smoke sample; the program reports exactly which archive versions were present.
+
+Set the same private HMAC key used for the metadata audit. No Hugging Face token is needed for this local archive-sidecar stage:
+
+```bash
+export SOVEREIGN_SPEAKER_HMAC_KEY='[private key of at least 32 UTF-8 bytes]'
+python experiments/prepare_indicvoices_archive_sample.py \
+  --archive-root /data/INDICVOICES_ROOT \
+  --output-dir /private/work/sovereign-indicvoices-sample \
+  --languages assamese,bengali,hindi,odia \
+  --speakers-per-language 64 \
+  --clips-per-speaker 8 \
+  --min-duration 1.0 \
+  --max-duration 30.0
+```
+
+The script scans only TRAIN sidecars, filters invalid/empty segments and publisher-marked speaker segments, deterministically caps speakers/clips with keyed HMAC rankings, and transcodes only selected segments with FFmpeg. It verifies every output is mono 16 kHz, PCM16 WAV and within 150 ms of the source segment duration; it records output audio SHA-256 values in the local `summary.json`. Local `train_<language>.jsonl` manifests have the exact TinyASR `{audio,text,id}` schema. Output is refused inside the Git repository, inside the source archive tree, or over an existing directory. No raw speaker IDs, demographics, or source archive paths are written.
+
+Install the exact pinned TinyASR training-source snapshot and its data-prep requirements locally (do not use `main`):
+
+```bash
+hf download TelegramMessenger/TinyASR \
+  --revision 0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239 \
+  --include 'train/*' \
+  --local-dir /private/work/TinyASR
+```
+
+Then create per-language Lhotse cuts using the pinned upstream `train/prepare_cuts.py`:
+
+```bash
+DATA=/private/work/sovereign-indicvoices-sample
+TINYASR=/private/work/TinyASR
+mkdir -p "$DATA/cuts"
+python "$TINYASR/train/prepare_cuts.py" --input "$DATA/train_assamese.jsonl" --lang as --out-cuts "$DATA/cuts/train_assamese.jsonl.gz"
+python "$TINYASR/train/prepare_cuts.py" --input "$DATA/train_bengali.jsonl"  --lang bn --out-cuts "$DATA/cuts/train_bengali.jsonl.gz"
+python "$TINYASR/train/prepare_cuts.py" --input "$DATA/train_hindi.jsonl"    --lang hi --out-cuts "$DATA/cuts/train_hindi.jsonl.gz"
+python "$TINYASR/train/prepare_cuts.py" --input "$DATA/train_odia.jsonl"     --lang or --out-cuts "$DATA/cuts/train_odia.jsonl.gz"
+python - "$DATA" <<'PY'
+import json, pathlib, sys
+root = pathlib.Path(sys.argv[1])
+mix = {str((root / 'cuts' / f'train_{name}.jsonl.gz').resolve()): 1.0
+       for name in ('assamese', 'bengali', 'hindi', 'odia')}
+(root / 'cuts' / 'mix.json').write_text(json.dumps(mix, indent=2) + '\\n')
+PY
+```
+
+Before training, inspect every cut manifest count, total hours, duration extrema, language label, audio existence and the four-path mixture. The per-language sample caps are for a small pipeline smoke test, not a final training corpus. The first real trainer check remains `train/run.py --dry-run` with the Micro-v0 overlay; actual training still requires the upstream CUDA/k2/icefall environment and explicit compute authorization.
+
 ## 2. Gold plus pseudo-label mixture
 
 Keep human-transcribed gold data as a separate source of truth. For controlled runs, compare sampling weights:
