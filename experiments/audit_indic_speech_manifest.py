@@ -1,0 +1,257 @@
+#!/usr/bin/env python3
+"""Audit a local four-language speech manifest and replace raw speaker IDs with HMACs.
+
+This utility never downloads data. Input JSONL and output files must stay on
+protected local storage; do not upload manifests, transcripts, paths or speaker
+HMACs to CI artifacts or public repositories.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import hmac
+import json
+import os
+import re
+import sys
+import unicodedata
+from collections import defaultdict
+from pathlib import Path
+from typing import Any
+
+LANGUAGES = ("assamese", "bengali", "hindi", "odia")
+LANGUAGE_ALIASES = {
+    "as": "assamese", "assamese": "assamese",
+    "bn": "bengali", "bengali": "bengali",
+    "hi": "hindi", "hindi": "hindi",
+    "or": "odia", "odia": "odia", "oriya": "odia",
+}
+REVISION_RE = re.compile(r"^[0-9a-f]{40}$")
+SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+ALLOWED_SPLITS = {"train": "train", "dev": "dev", "valid": "dev", "validation": "dev"}
+OUTPUT_FIELDS = (
+    "dataset_id", "dataset_revision", "license", "license_source",
+    "language", "split", "audio_path", "audio_sha256", "duration_seconds",
+    "transcript", "task_name", "scenario", "speaker_hmac",
+)
+
+
+class ManifestError(ValueError):
+    pass
+
+
+def load_hmac_key(env_name: str) -> bytes:
+    raw = os.environ.get(env_name, "")
+    if not raw:
+        raise ManifestError(f"required environment variable {env_name} is not set")
+    try:
+        key = bytes.fromhex(raw) if re.fullmatch(r"[0-9a-fA-F]{64,}", raw) else raw.encode("utf-8")
+    except ValueError as exc:
+        raise ManifestError(f"{env_name} must be UTF-8 text or hexadecimal key material") from exc
+    if len(key) < 32:
+        raise ManifestError(f"{env_name} must contain at least 32 bytes")
+    return key
+
+
+def speaker_token(key: bytes, dataset_id: str, language: str, speaker_id: str) -> str:
+    # Namespacing avoids accidental collisions between unrelated source-local IDs.
+    message = f"{dataset_id}\0{language}\0{speaker_id}".encode("utf-8")
+    return hmac.new(key, message, hashlib.sha256).hexdigest()
+
+
+def safe_relative_path(value: Any) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise ManifestError("audio_path must be a non-empty relative path")
+    path = Path(value)
+    if path.is_absolute() or ".." in path.parts:
+        raise ManifestError("audio_path must be relative and must not escape the local audio root")
+    return path.as_posix()
+
+
+def normalize_record(row: dict[str, Any], line_number: int, key: bytes) -> dict[str, Any]:
+    required = (
+        "dataset_id", "dataset_revision", "license", "license_source",
+        "language", "split", "audio_path", "audio_sha256", "duration_seconds",
+        "transcript", "speaker_id",
+    )
+    missing = [field for field in required if field not in row or row[field] is None]
+    if missing:
+        raise ManifestError(f"line {line_number}: missing required field(s): {', '.join(missing)}")
+
+    dataset_id = str(row["dataset_id"]).strip()
+    revision = str(row["dataset_revision"]).strip().lower()
+    license_id = str(row["license"]).strip()
+    license_source = str(row["license_source"]).strip()
+    if not dataset_id or not license_id or not license_source.startswith(("https://", "http://")):
+        raise ManifestError(f"line {line_number}: dataset_id, license and license_source must be valid")
+    if not REVISION_RE.fullmatch(revision):
+        raise ManifestError(f"line {line_number}: dataset_revision must be a full 40-character commit SHA")
+
+    language_raw = str(row["language"]).strip().lower()
+    language = LANGUAGE_ALIASES.get(language_raw)
+    if language not in LANGUAGES:
+        raise ManifestError(f"line {line_number}: unsupported target language {language_raw!r}")
+
+    split_raw = str(row["split"]).strip().lower()
+    if split_raw == "test":
+        raise ManifestError(f"line {line_number}: TEST rows are forbidden in this development/training audit")
+    if split_raw not in ALLOWED_SPLITS:
+        raise ManifestError(f"line {line_number}: split must be TRAIN or DEV/VALIDATION")
+    split = ALLOWED_SPLITS[split_raw]
+
+    audio_path = safe_relative_path(row["audio_path"])
+    audio_sha256 = str(row["audio_sha256"]).strip().lower()
+    if not SHA256_RE.fullmatch(audio_sha256):
+        raise ManifestError(f"line {line_number}: audio_sha256 must be a clip-level SHA-256 digest")
+
+    try:
+        duration = float(row["duration_seconds"])
+    except (TypeError, ValueError) as exc:
+        raise ManifestError(f"line {line_number}: duration_seconds must be numeric") from exc
+    if not (0.05 <= duration <= 3600.0):
+        raise ManifestError(f"line {line_number}: duration_seconds outside the accepted (0.05, 3600] range")
+
+    transcript = row["transcript"]
+    if not isinstance(transcript, str) or not unicodedata.normalize("NFC", transcript).strip():
+        raise ManifestError(f"line {line_number}: transcript must be non-empty text")
+
+    speaker_id = str(row["speaker_id"]).strip()
+    if not speaker_id:
+        raise ManifestError(f"line {line_number}: speaker_id must be non-empty")
+    speaker_hmac = speaker_token(key, dataset_id, language, speaker_id)
+
+    clean = {
+        "dataset_id": dataset_id,
+        "dataset_revision": revision,
+        "license": license_id,
+        "license_source": license_source,
+        "language": language,
+        "split": split,
+        "audio_path": audio_path,
+        "audio_sha256": audio_sha256,
+        "duration_seconds": round(duration, 6),
+        "transcript": unicodedata.normalize("NFC", transcript),
+        "task_name": str(row.get("task_name", "")).strip(),
+        "scenario": str(row.get("scenario", "")).strip(),
+        "speaker_hmac": speaker_hmac,
+    }
+    return clean
+
+
+def audit_manifest(input_path: Path, output_path: Path, summary_path: Path,
+                   *, key: bytes, require_all_languages: bool = True) -> dict[str, Any]:
+    speaker_sets: dict[str, dict[str, set[str]]] = defaultdict(lambda: {"train": set(), "dev": set()})
+    audio_hashes: dict[str, tuple[str, str, int]] = {}
+    counts = {lang: {"train": 0, "dev": 0} for lang in LANGUAGES}
+    seconds = {lang: {"train": 0.0, "dev": 0.0} for lang in LANGUAGES}
+    dataset_revisions: set[tuple[str, str, str]] = set()
+    seen_rows = 0
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    summary_path.parent.mkdir(parents=True, exist_ok=True)
+    output_path.unlink(missing_ok=True)
+    summary_path.unlink(missing_ok=True)
+
+    try:
+        with input_path.open("r", encoding="utf-8") as source, output_path.open("w", encoding="utf-8") as cleaned:
+            for line_number, raw in enumerate(source, start=1):
+                if not raw.strip():
+                    continue
+                try:
+                    row = json.loads(raw)
+                except json.JSONDecodeError as exc:
+                    raise ManifestError(f"line {line_number}: invalid JSON: {exc.msg}") from exc
+                if not isinstance(row, dict):
+                    raise ManifestError(f"line {line_number}: each JSONL row must be an object")
+                clean = normalize_record(row, line_number, key)
+                lang, split = clean["language"], clean["split"]
+                digest = clean["audio_sha256"]
+                prior = audio_hashes.get(digest)
+                if prior is not None:
+                    prior_lang, prior_split, prior_line = prior
+                    raise ManifestError(
+                        f"line {line_number}: duplicate clip audio hash already seen on line {prior_line} "
+                        f"({prior_lang}/{prior_split}); deduplicate before training"
+                    )
+                audio_hashes[digest] = (lang, split, line_number)
+                speaker_sets[lang][split].add(clean["speaker_hmac"])
+                counts[lang][split] += 1
+                seconds[lang][split] += clean["duration_seconds"]
+                dataset_revisions.add((clean["dataset_id"], clean["dataset_revision"], clean["license"]))
+                cleaned.write(json.dumps(clean, ensure_ascii=False, sort_keys=True) + "\n")
+                seen_rows += 1
+
+        if seen_rows == 0:
+            raise ManifestError("input manifest contains no rows")
+        missing = [
+            f"{lang}/{split}" for lang in LANGUAGES for split in ("train", "dev")
+            if counts[lang][split] == 0
+        ]
+        if require_all_languages and missing:
+            raise ManifestError("missing required language/split coverage: " + ", ".join(missing))
+
+        overlap = {
+            lang: len(speaker_sets[lang]["train"] & speaker_sets[lang]["dev"])
+            for lang in LANGUAGES
+        }
+        leaking = {lang: count for lang, count in overlap.items() if count > 0}
+        if leaking:
+            details = ", ".join(f"{lang}={count}" for lang, count in leaking.items())
+            raise ManifestError("speaker leakage between TRAIN and DEV; overlap counts: " + details)
+
+        summary = {
+            "status": "passed",
+            "rows": seen_rows,
+            "languages": {
+                lang: {
+                    "train_clips": counts[lang]["train"],
+                    "dev_clips": counts[lang]["dev"],
+                    "train_speakers": len(speaker_sets[lang]["train"]),
+                    "dev_speakers": len(speaker_sets[lang]["dev"]),
+                    "train_hours": round(seconds[lang]["train"] / 3600.0, 4),
+                    "dev_hours": round(seconds[lang]["dev"] / 3600.0, 4),
+                    "train_dev_speaker_overlap": overlap[lang],
+                } for lang in LANGUAGES
+            },
+            "dataset_revisions": [
+                {"dataset_id": a, "revision": b, "license": c}
+                for a, b, c in sorted(dataset_revisions)
+            ],
+            "unique_clip_hashes": len(audio_hashes),
+            "test_split_accessed_by_this_tool": False,
+            "raw_speaker_ids_written": False,
+            "speaker_hmac_key_written": False,
+            "output_manifest_contains_transcripts_and_local_paths": True,
+            "notice": "Keep both output files on protected local storage; do not upload them or their rows to CI.",
+        }
+        summary_path.write_text(json.dumps(summary, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        return summary
+    except Exception:
+        output_path.unlink(missing_ok=True)
+        summary_path.unlink(missing_ok=True)
+        raise
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--input", type=Path, required=True, help="Local canonical source JSONL with raw speaker_id")
+    parser.add_argument("--output", type=Path, required=True, help="Protected local cleaned JSONL with speaker_hmac")
+    parser.add_argument("--summary", type=Path, required=True, help="Protected local aggregate JSON summary")
+    parser.add_argument("--key-env", default="SOVEREIGN_SPEAKER_HMAC_KEY")
+    parser.add_argument("--allow-partial-coverage", action="store_true",
+                        help="Allow a source-specific audit that does not contain every target language/split")
+    args = parser.parse_args()
+    try:
+        summary = audit_manifest(
+            args.input, args.output, args.summary,
+            key=load_hmac_key(args.key_env),
+            require_all_languages=not args.allow_partial_coverage,
+        )
+    except (OSError, ManifestError) as exc:
+        print(f"PRELIGHT FAILED: {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps(summary, indent=2, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
