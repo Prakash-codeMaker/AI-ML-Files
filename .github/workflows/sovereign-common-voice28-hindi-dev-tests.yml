@@ -1,0 +1,67 @@
+name: SOVEREIGN Common Voice 28 Hindi DEV synthetic tests
+
+on:
+  push:
+    branches:
+      - sovereign-tinyasr-challenger-2026-12-30
+    paths:
+      - "experiments/prepare_common_voice28.py"
+      - "experiments/prepare_common_voice28_hindi.py"
+      - "experiments/run_common_voice28_hindi_dev.py"
+      - "experiments/test_prepare_common_voice28.py"
+      - "experiments/test_common_voice28_hindi_dev.py"
+      - "experiments/tinyasr_unicode_diagnostics.py"
+      - ".github/workflows/sovereign-common-voice28-hindi-dev-tests.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sovereign-common-voice28-hindi-dev-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  synthetic-contract-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout research branch
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install CPU-independent unit test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "numpy>=2" "regex>=2023.0.0"
+      - name: Compile preparation, evaluator and tests
+        run: |
+          python -m py_compile \
+            experiments/prepare_common_voice28.py \
+            experiments/prepare_common_voice28_hindi.py \
+            experiments/run_common_voice28_hindi_dev.py \
+            experiments/test_prepare_common_voice28.py \
+            experiments/test_common_voice28_hindi_dev.py \
+            experiments/tinyasr_unicode_diagnostics.py
+      - name: Run synthetic speaker-split tests
+        run: |
+          cd experiments
+          python -m unittest -v test_prepare_common_voice28.py test_common_voice28_hindi_dev.py
+      - name: Confirm no Common Voice TEST or Data Collective download is part of CI
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          prep = Path("experiments/prepare_common_voice28.py").read_text()
+          wrapper = Path("experiments/prepare_common_voice28_hindi.py").read_text()
+          evaluator = Path("experiments/run_common_voice28_hindi_dev.py").read_text()
+          workflow = Path(".github/workflows/sovereign-common-voice28-hindi-dev-tests.yml").read_text()
+          assert 'read_tsv(root / "test.tsv")' not in prep
+          assert 'read_tsv(root / "test.tsv")' not in wrapper
+          assert "test_manifest_opened" in prep
+          assert "MDC_API_KEY" not in workflow
+          assert "datasets" not in workflow.lower()
+          assert "load_dataset(" not in evaluator
+          print("Synthetic-only CI: no MCD API, no corpus download, no TEST split.")
+          PY
