@@ -519,19 +519,65 @@ def stream_archive(language: str, response: BinaryIO, status: int, headers: Any,
     }
 
 
+def parse_prefix_budget_overrides(raw: str | None) -> dict[str, int] | None:
+    """Parse comma-separated language=MiB overrides without silently ignoring errors."""
+    if raw is None or not raw.strip():
+        return None
+    result: dict[str, int] = {}
+    for item in raw.split(","):
+        if "=" not in item:
+            raise SampleError("prefix budgets must use language=MiB entries")
+        language_raw, value_raw = item.split("=", 1)
+        language = language_raw.strip().lower()
+        if language not in TARGET_LANGUAGES:
+            raise SampleError(f"unsupported prefix-budget language: {language or '<empty>'}")
+        if language in result:
+            raise SampleError(f"duplicate prefix budget for {language}")
+        try:
+            value = int(value_raw.strip())
+        except ValueError as exc:
+            raise SampleError(f"prefix budget for {language} must be an integer MiB value") from exc
+        result[language] = value
+    if not result:
+        raise SampleError("prefix budget override cannot be empty")
+    return result
+
+
+def resolve_prefix_budgets(languages: list[str], prefix_mib: int, max_total_mib: int,
+                           overrides: dict[str, int] | None = None) -> tuple[dict[str, int], int]:
+    """Resolve per-language caps and enforce the aggregate compressed-byte ceiling."""
+    if not 8 <= prefix_mib <= 256:
+        raise SampleError("prefix_mib must be between 8 and 256")
+    if not 8 <= max_total_mib <= 1024:
+        raise SampleError("max_total_mib must be between 8 and 1024")
+    overrides = overrides or {}
+    unknown = set(overrides) - set(languages)
+    if unknown:
+        raise SampleError("prefix overrides include languages not selected: " + ", ".join(sorted(unknown)))
+    budgets = {language: int(overrides.get(language, prefix_mib)) for language in languages}
+    invalid = {language: value for language, value in budgets.items() if not 8 <= value <= 512}
+    if invalid:
+        raise SampleError("each language prefix must be between 8 and 512 MiB")
+    total = sum(budgets.values())
+    if total > max_total_mib:
+        raise SampleError(
+            f"per-language prefixes request {total} MiB, exceeding max_total_mib={max_total_mib}"
+        )
+    return budgets, total
+
+
 def prepare_sample(output_dir: Path, *, languages: list[str], prefix_mib: int,
                    max_total_mib: int, target_speakers: int,
                    max_recordings_per_speaker: int, max_segments_per_language: int,
-                   max_output_mib: int, key: bytes, timeout: int = 60) -> dict[str, Any]:
+                   max_output_mib: int, key: bytes, timeout: int = 60,
+                   prefix_mib_by_language: dict[str, int] | None = None) -> dict[str, Any]:
     if not languages or len(set(languages)) != len(languages):
         raise SampleError("languages must be a non-empty unique list")
     if any(language not in TARGET_LANGUAGES for language in languages):
         raise SampleError("only Assamese, Bengali, Hindi and Odia are supported")
-    if not 8 <= prefix_mib <= 256:
-        raise SampleError("prefix_mib must be between 8 and 256")
-    total_requested = prefix_mib * len(languages)
-    if not 8 <= max_total_mib <= 1024 or total_requested > max_total_mib:
-        raise SampleError("requested per-language prefixes exceed max_total_mib; raise the cap explicitly")
+    prefix_budgets, total_requested = resolve_prefix_budgets(
+        languages, prefix_mib, max_total_mib, prefix_mib_by_language
+    )
     if not 2 <= target_speakers <= 256:
         raise SampleError("target_speakers must be between 2 and 256")
     if not 1 <= max_recordings_per_speaker <= 10:
@@ -561,6 +607,7 @@ def prepare_sample(output_dir: Path, *, languages: list[str], prefix_mib: int,
         "raw_speaker_ids_or_transcripts_in_aggregate_report": False,
         "hmac_key_written": False,
         "max_compressed_bytes_requested": total_requested * 1024 * 1024,
+        "compressed_prefix_budget_mib_by_language": prefix_budgets,
         "max_clipped_audio_output_bytes": max_output_mib * 1024 * 1024,
         "languages": {},
     }
@@ -570,7 +617,7 @@ def prepare_sample(output_dir: Path, *, languages: list[str], prefix_mib: int,
         for language in languages:
             spec = ARCHIVES[language]
             check_head(language, timeout=timeout)
-            cap = prefix_mib * 1024 * 1024
+            cap = prefix_budgets[language] * 1024 * 1024
             request = urllib.request.Request(
                 BASE_URL + spec["filename"],
                 headers={"User-Agent": USER_AGENT, "Range": f"bytes=0-{cap - 1}"},
@@ -621,7 +668,10 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir", type=Path, required=True, help="New private local directory; must not already exist")
     parser.add_argument("--languages", default=",".join(TARGET_LANGUAGES), help="Comma-separated target languages")
-    parser.add_argument("--prefix-mib-per-language", type=int, default=128)
+    parser.add_argument("--prefix-mib-per-language", type=int, default=128,
+                        help="Default compressed prefix cap per language when no override is given (8–256 MiB)")
+    parser.add_argument("--prefix-mib-by-language", default=None,
+                        help="Optional overrides, e.g. assamese=64,bengali=64,hindi=64,odia=320 (8–512 MiB each)")
     parser.add_argument("--max-total-mib", type=int, default=512)
     parser.add_argument("--target-speakers-per-language", type=int, default=32)
     parser.add_argument("--max-recordings-per-speaker", type=int, default=2)
@@ -632,9 +682,11 @@ def main() -> int:
     args = parser.parse_args()
     try:
         languages = [item.strip().lower() for item in args.languages.split(",") if item.strip()]
+        prefix_overrides = parse_prefix_budget_overrides(args.prefix_mib_by_language)
         result = prepare_sample(
             args.output_dir, languages=languages,
             prefix_mib=args.prefix_mib_per_language,
+            prefix_mib_by_language=prefix_overrides,
             max_total_mib=args.max_total_mib,
             target_speakers=args.target_speakers_per_language,
             max_recordings_per_speaker=args.max_recordings_per_speaker,
