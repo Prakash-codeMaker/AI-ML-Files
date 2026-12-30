@@ -75,11 +75,12 @@ def _safe_category(value: Any) -> str:
 
 def format_v5_training_target(value: Any) -> tuple[str, str, bool]:
     """Keep the normalized source text and append v5's EOU marker exactly once."""
-    source_text = " ".join(str(value or "").replace("\r", " ").replace("\n", " ").split())
-    if not source_text:
+    source_text = str(value or "")
+    normalized_text = " ".join(source_text.replace("\r", " ").replace("\n", " ").split())
+    if not normalized_text:
         raise ValueError("normalized transcript is empty")
-    marker_added = not source_text.endswith('"')
-    target_text = source_text if not marker_added else source_text + '"'
+    marker_added = not normalized_text.endswith('"')
+    target_text = normalized_text if not marker_added else normalized_text + '"'
     return source_text, target_text, marker_added
 
 
@@ -365,8 +366,8 @@ def prepare_archive_sample(
                     relative_audio = wav_path.relative_to(staging).as_posix()
                     samples = int(round(actual_duration * SAMPLE_RATE))
 
-                    # Official TinyASR prepare_cuts.py consumes the publisher-style
-                    # audio_filepath/text/duration/lang JSONL contract.
+                    # Pinned TinyASR prepare_cuts.py resolves this relative audio path
+                    # against the input JSONL and consumes audio/text/duration rows.
                     tinyasr_row = {
                         "audio": relative_audio,
                         "text": segment.text,
