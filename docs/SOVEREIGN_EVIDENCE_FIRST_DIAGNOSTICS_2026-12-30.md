@@ -11,7 +11,7 @@ This companion tool adds:
 
 - whitespace-insensitive, normalized Unicode code-point CER alongside WER;
 - macro and micro scores, with separate per-language results for all four target languages;
-- paired speaker-cluster bootstrap intervals for adaptive-versus-static WER and CER;
+- paired speaker-cluster bootstrap intervals for adaptive-versus-static WER and CER, both macro and per language;
 - selected-candidate inference timing and the sum of all candidate inference times per clip;
 - p50/p95 and real-time-factor summaries where durations and timings are available;
 - explicit accounting for missing timing values, never imputed;
