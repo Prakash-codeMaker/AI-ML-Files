@@ -398,3 +398,7 @@ The first CI attempt passed synthetic tests but stopped at an environment mismat
 **Scientific boundary:** FLEURS is read speech. Its card says publisher TRAIN speakers differ from DEV/TEST speakers, but this converted schema does not expose usable row-level speaker IDs, so no speaker-HMAC audit or conversational-robustness claim is possible from this route. This is a bootstrap path for the first four-language TDT student and must be followed by natural-speech training/evaluation once a rights-cleared corpus becomes available.
 
 **Training boundary:** the bundle workflow only stages data, builds cuts/tokenizers and performs an upstream scratch-mode dry-run. It does not run a CUDA optimizer step. The real Micro-v0 Zapformer/TDT training still requires the pinned upstream CUDA/k2/icefall environment and an actually available no-charge GPU session. Do not start a metered Hugging Face Job or paid GPU as a fallback.
+
+### Pinned upstream license check
+
+The exact `TelegramMessenger/TinyASR` source revision used by this runbook is `0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239`. Its `LICENSE` file was fetched directly at that immutable revision and contains the Apache License 2.0 text; the current Hugging Face repo metadata also declares `apache-2.0`. Preserve the upstream license and copyright/NOTICE material if any upstream source files are redistributed. The student and export still require their own dataset/model provenance record; do not infer that every upstream checkpoint or third-party corpus has the same license solely from this source-repository file.
