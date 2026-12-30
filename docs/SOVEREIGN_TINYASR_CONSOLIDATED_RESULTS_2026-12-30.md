@@ -112,10 +112,35 @@ The sample is too small and speaker coverage too limited to establish conversati
 - The corrected 454-clip / 287-speaker run #52717296674 then completed successfully, with aggregate artifact #18227631951.
 - The 454-clip result above supersedes the 193-clip pilot as the largest completed speaker-clustered Common Voice estimate; retain the 193-clip run as historical evidence, not as the current sample-size ceiling.
 
+
+
+## Latest implementation and CPU-student follow-up — 30 Dec 2026
+
+### TinyASR × IndicContextEval extension
+
+- Stacked draft PR #21: https://github.com/Prakash-codeMaker/AI-ML-Files/pull/21
+- First CI attempt #52719898421 failed during Python compilation because the model-revision metadata contained a literal escaped line break. It did not reach dataset loading or ASR inference and produced no metrics.
+- Corrected the source in commit `934eae74fe6e653fd9cce9bcae513e1ee8f59c3d`.
+- Corrected CI run #52720766120 is in progress. The latest inspected step was building the pinned CPU transcribe.cpp runtime; the regression tests, TinyASR worker, benchmark and metrics upload had not yet completed.
+- No IndicContextEval TinyASR score is available from this extension yet.
+
+### First actual SOVEREIGN Micro CPU student checkpoint
+
+- PR #19: https://github.com/Prakash-codeMaker/AI-ML-Files/pull/19
+- Completed CPU training workflow #52715511879.
+- Aggregate metrics and checkpoint artifact #18228365818: https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52715511879/artifacts/18228365818
+- FLEURS TRAIN only: 192 gold clips; 192 separate pseudo pool clips; 159 accepted teacher-consensus pseudo labels (minimum normalized character similarity 0.88).
+- FLEURS VALIDATION only: 96 clips (24 per language). Publisher TEST was not accessed.
+- 160 optimizer updates on four CPU threads; elapsed ~1,798 seconds; loss first-10 mean 22.54, last-10 mean 4.32, minimum 4.22.
+- Actual checkpoint: 559,957 parameters; 2,250,384 bytes (2.1461 MiB); no INT4/TZF export.
+- Validation macro WER/CER: student 100.00%/100.00%; TinyASR 15.21%/5.78%; Pravega 18.15%/7.23%. The student has complete language coverage but is unusable on this DEV sample. The aggregate score alone does not establish whether the cause is blank collapse, vocabulary/decoding behavior or generalization failure.
+- A follow-up on the same isolated PR branch has been configured for 640 updates, staged LR decay and aggregate-only decoder diagnostics (blank-frame fraction, nonblank-frame count, unique nonblank labels and predicted/reference grapheme-length ratio). Workflow #52721041457 was pending/queued at the latest inspection; no follow-up result exists yet.
+- This small BiGRU/character-CTC feasibility baseline is separate from the intended CUDA-dependent Zapformer-v10/TDT Micro-v0 path. Do not represent it as the intended architecture or a deployment candidate.
+
 ## Parallel research tracks
 
 - PR #18, SOVEREIGN Micro teacher-distillation/student design: https://github.com/Prakash-codeMaker/AI-ML-Files/pull/18. CPU preflight and contract tests passed; no intended Zapformer/TDT student training is claimed.
-- PR #19, small independent CPU CTC feasibility pilot: https://github.com/Prakash-codeMaker/AI-ML-Files/pull/19. Workflow #52715511879 is currently in its real FLEURS TRAIN-only distillation and VALIDATION evaluation step; the workflow has not completed and no checkpoint/metrics artifact is available yet. It is a separate feasibility experiment, not the intended Micro architecture and not evidence of GPU student training.
+- PR #19, small independent CPU CTC feasibility pilot: https://github.com/Prakash-codeMaker/AI-ML-Files/pull/19. The first 160-update CPU run completed and produced a 2.15 MiB checkpoint, but its student scored 100% macro WER/CER on the 96-clip DEV set; a 640-update diagnostic follow-up is pending. It is a separate feasibility experiment, not the intended Micro architecture and not evidence of GPU student training.
 - PR #16 contains the wider challenger/evaluation design: https://github.com/Prakash-codeMaker/AI-ML-Files/pull/16.
 - PR #17 is the TinyASR INT4 evaluation branch: https://github.com/Prakash-codeMaker/AI-ML-Files/pull/17.
 
