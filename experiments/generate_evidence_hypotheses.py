@@ -101,8 +101,32 @@ def normalize_source_row(row: dict[str, Any], line: int) -> dict[str, Any]:
             duration = float(duration)
         except (TypeError, ValueError) as exc:
             raise GenerationError(f"line {line}: duration_seconds must be numeric") from exc
-        if not 0.05 <= duration <= 3600.0:
+        if not math.isfinite(duration) or not 0.05 <= duration <= 3600.0:
             raise GenerationError(f"line {line}: duration_seconds is outside the accepted range")
+
+    # Segment manifests may point multiple rows at one source recording. These
+    # offsets are measured in seconds against the resampled 16 kHz waveform.
+    start_value = row.get("audio_start_seconds", row.get("start_seconds"))
+    end_value = row.get("audio_end_seconds", row.get("end_seconds"))
+    if (start_value is None) != (end_value is None):
+        raise GenerationError(f"line {line}: both segment start and end seconds are required")
+    segment_start = segment_end = None
+    if start_value is not None:
+        if isinstance(start_value, bool) or isinstance(end_value, bool):
+            raise GenerationError(f"line {line}: segment offsets must be numeric")
+        try:
+            segment_start = float(start_value)
+            segment_end = float(end_value)
+        except (TypeError, ValueError) as exc:
+            raise GenerationError(f"line {line}: segment offsets must be numeric") from exc
+        if (not math.isfinite(segment_start) or not math.isfinite(segment_end)
+                or segment_start < 0.0 or segment_end <= segment_start
+                or segment_end > 3600.0):
+            raise GenerationError(f"line {line}: invalid segment time range")
+        segment_duration = segment_end - segment_start
+        if duration is not None and abs(duration - segment_duration) > max(0.2, 0.02 * segment_duration):
+            raise GenerationError(f"line {line}: duration_seconds does not match segment offsets")
+        duration = segment_duration
 
     clean = {
         "clip_id": clip_id,
@@ -116,6 +140,9 @@ def normalize_source_row(row: dict[str, Any], line: int) -> dict[str, Any]:
     }
     if duration is not None:
         clean["duration_seconds"] = duration
+    if segment_start is not None:
+        clean["audio_start_seconds"] = segment_start
+        clean["audio_end_seconds"] = segment_end
     if row.get("snr_db") is not None:
         try:
             snr = float(row["snr_db"])
@@ -132,6 +159,7 @@ def load_source_manifest(path: Path) -> list[dict[str, Any]]:
     seen = set()
     speakers = {"train": {lang: set() for lang in LANGUAGES},
                 "dev": {lang: set() for lang in LANGUAGES}}
+    recording_splits: dict[str, str] = {}
     with path.open("r", encoding="utf-8") as handle:
         for line, raw in enumerate(handle, 1):
             if not raw.strip():
@@ -148,6 +176,14 @@ def load_source_manifest(path: Path) -> list[dict[str, Any]]:
                 raise GenerationError(f"line {line}: duplicate clip_id within language")
             seen.add(key)
             speakers[clean["split"]][clean["language"]].add(clean["speaker_hmac"])
+            # Every segment from one physical source recording must stay in a
+            # single partition, even when different speakers appear in it.
+            recording_path = clean["audio_path"]
+            previous_split = recording_splits.setdefault(recording_path, clean["split"])
+            if previous_split != clean["split"]:
+                raise GenerationError(
+                    f"line {line}: source recording leakage between TRAIN and DEV"
+                )
             rows.append(clean)
 
     if not rows:
@@ -163,6 +199,56 @@ def load_source_manifest(path: Path) -> list[dict[str, Any]]:
         if speakers["train"][language] & speakers["dev"][language]:
             raise GenerationError(f"speaker leakage between TRAIN and DEV for {language}")
     return rows
+
+
+def iter_clip_audio(sources: list[dict[str, Any]], engine: Any):
+    """Yield each manifest segment, decoding one source recording at a time.
+
+    The SOVEREIGN reader returns mono float32 audio at 16 kHz. Segment offsets
+    are therefore sliced only after its deterministic resampling step. Sorting
+    by local path lets adjacent segments reuse one decoded recording without
+    keeping an entire corpus in memory.
+    """
+    cached_path = None
+    cached_audio = None
+    cached_duration = None
+    cached_metadata = None
+    sample_rate = 16000
+
+    for source in sorted(sources, key=lambda item: (item["audio_path"], item["clip_id"])):
+        audio_path = source["audio_path"]
+        if audio_path != cached_path:
+            cached_audio, cached_duration, cached_metadata = engine.read_audio(audio_path)
+            cached_path = audio_path
+            reported_rate = int(cached_metadata.get("sample_rate_hz", sample_rate))
+            if reported_rate != sample_rate:
+                raise GenerationError(
+                    f"{source['clip_id']}: inference reader must return 16 kHz audio, got {reported_rate}"
+                )
+
+        start = source.get("audio_start_seconds")
+        end = source.get("audio_end_seconds")
+        if start is None:
+            clip_audio = cached_audio
+            clip_duration = float(cached_duration)
+        else:
+            start_index = int(round(float(start) * sample_rate))
+            end_index = int(round(float(end) * sample_rate))
+            if start_index < 0 or end_index <= start_index or end_index > len(cached_audio):
+                raise GenerationError(
+                    f"{source['clip_id']}: segment offsets exceed the decoded source recording"
+                )
+            clip_audio = cached_audio[start_index:end_index]
+            clip_duration = len(clip_audio) / sample_rate
+            if clip_duration < 0.05:
+                raise GenerationError(f"{source['clip_id']}: segment is too short after sample rounding")
+
+        expected_duration = source.get("duration_seconds")
+        if expected_duration is not None and abs(float(expected_duration) - clip_duration) > max(0.2, 0.02 * clip_duration):
+            raise GenerationError(
+                f"{source['clip_id']}: manifest/audio segment duration mismatch"
+            )
+        yield source, clip_audio, clip_duration
 
 
 def resolve_revision(engine: Any, spec: dict[str, str]) -> str:
@@ -226,11 +312,7 @@ def generate_hypotheses(rows: list[dict[str, Any]], engine: Any,
         if spec["kind"] == "indicconformer":
             model, model_path = engine.load_indicconformer_int8(spec["decoder"], threads, offline)
             try:
-                for source in rows:
-                    audio, duration, _ = engine.read_audio(source["audio_path"])
-                    expected_duration = source.get("duration_seconds")
-                    if expected_duration is not None and abs(float(expected_duration) - float(duration)) > max(0.2, 0.02 * float(duration)):
-                        raise GenerationError(f"{source['clip_id']}: manifest/audio duration mismatch")
+                for source, audio, duration in iter_clip_audio(rows, engine):
                     output_item = row_map[(source["language"], source["clip_id"])]
                     existing_duration = output_item.get("duration_seconds")
                     if existing_duration is not None and abs(float(existing_duration) - float(duration)) > 0.01:
@@ -262,11 +344,7 @@ def generate_hypotheses(rows: list[dict[str, Any]], engine: Any,
                 if model is None:
                     continue
                 try:
-                    for source in language_rows:
-                        audio, duration, _ = engine.read_audio(source["audio_path"])
-                        expected_duration = source.get("duration_seconds")
-                        if expected_duration is not None and abs(float(expected_duration) - float(duration)) > max(0.2, 0.02 * float(duration)):
-                            raise GenerationError(f"{source['clip_id']}: manifest/audio duration mismatch")
+                    for source, audio, duration in iter_clip_audio(language_rows, engine):
                         output_item = row_map[(source["language"], source["clip_id"])]
                         existing_duration = output_item.get("duration_seconds")
                         if existing_duration is not None and abs(float(existing_duration) - float(duration)) > 0.01:
