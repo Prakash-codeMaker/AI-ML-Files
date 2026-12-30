@@ -781,6 +781,7 @@ def paired_recording_bootstrap(
                     percentile(condition_macro_draws[condition], 0.025),
                     percentile(condition_macro_draws[condition], 0.975),
                 ],
+                "macro_bootstrap_draws_pp": condition_macro_draws[condition],
                 "per_language": {
                     language: {
                         "improvement_pp": lang_deltas[language],
