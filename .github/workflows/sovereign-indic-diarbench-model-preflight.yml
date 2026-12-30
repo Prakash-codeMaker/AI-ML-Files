@@ -4,8 +4,11 @@ on:
   push:
     branches:
       - sovereign-frontier-research-2026-12-29
+      - sovereign-tinyasr-eval-2026-12-30
     paths:
       - "experiments/indic_diarbench_evaluator.py"
+      - "experiments/tinyasr_runtime.py"
+      - "experiments/tinyasr_runner/**"
       - "sovereign_fast/requirements-base.txt"
       - "sovereign_fast/requirements-pravega.txt"
       - "sovereign_fast/requirements-indicconformer.txt"
@@ -46,6 +49,12 @@ jobs:
         with:
           python-version: "3.11"
           cache: "pip"
+      - name: Set up stable Rust
+        uses: dtolnay/rust-toolchain@stable
+      - name: Test and build pinned TinyASR Rust worker
+        run: |
+          cargo test --manifest-path experiments/tinyasr_runner/Cargo.toml
+          cargo build --release --manifest-path experiments/tinyasr_runner/Cargo.toml
       - name: Install pinned CPU ASR model dependencies
         run: |
           python -m pip install --upgrade pip
@@ -68,8 +77,13 @@ jobs:
           if torch.version.cuda is not None:
               raise SystemExit("CUDA-enabled PyTorch wheel detected on CPU-only runner.")
           PY
-      - name: Compile frozen evaluator
-        run: python -m py_compile experiments/indic_diarbench_evaluator.py
+      - name: Compile frozen evaluator and runtime adapters
+        run: |
+          python -m py_compile experiments/indic_diarbench_evaluator.py experiments/tinyasr_runtime.py
+      - name: Run synthetic evaluator contract tests only
+        run: |
+          cd experiments
+          python -m unittest -v test_indic_diarbench_evaluator.py
       - name: Download and smoke-test pinned models using synthetic silence only
         run: |
           python experiments/indic_diarbench_evaluator.py \
