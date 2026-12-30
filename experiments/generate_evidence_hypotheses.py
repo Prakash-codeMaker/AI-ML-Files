@@ -124,7 +124,7 @@ def normalize_source_row(row: dict[str, Any], line: int) -> dict[str, Any]:
                 or segment_end > 3600.0):
             raise GenerationError(f"line {line}: invalid segment time range")
         segment_duration = segment_end - segment_start
-        if duration is not None and abs(duration - segment_duration) > max(0.2, 0.02 * segment_duration):
+        if duration is not None and abs(duration - segment_duration) > max(0.02, 0.01 * segment_duration):
             raise GenerationError(f"line {line}: duration_seconds does not match segment offsets")
         duration = segment_duration
 
@@ -244,10 +244,16 @@ def iter_clip_audio(sources: list[dict[str, Any]], engine: Any):
                 raise GenerationError(f"{source['clip_id']}: segment is too short after sample rounding")
 
         expected_duration = source.get("duration_seconds")
-        if expected_duration is not None and abs(float(expected_duration) - clip_duration) > max(0.2, 0.02 * clip_duration):
-            raise GenerationError(
-                f"{source['clip_id']}: manifest/audio segment duration mismatch"
+        if expected_duration is not None:
+            tolerance = (
+                max(0.02, 0.01 * clip_duration)
+                if start is not None
+                else max(0.2, 0.02 * clip_duration)
             )
+            if abs(float(expected_duration) - clip_duration) > tolerance:
+                raise GenerationError(
+                    f"{source['clip_id']}: manifest/audio segment duration mismatch"
+                )
         yield source, clip_audio, clip_duration
 
 
