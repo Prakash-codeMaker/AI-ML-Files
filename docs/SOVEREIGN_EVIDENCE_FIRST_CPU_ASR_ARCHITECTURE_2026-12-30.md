@@ -173,6 +173,41 @@ python experiments/evidence_first_router.py \
 Do not commit or upload the input JSONL, candidate hypotheses, reference transcripts, clip IDs or speaker HMACs. Only the policy file and aggregate-only report are candidates for review. The existing CLI prints the aggregate report only.
 
 
+## Local matched-hypothesis generation
+
+Runner: `experiments/generate_evidence_hypotheses.py`
+
+This runner connects the CPU router to the local `sovereign_fast.transcribe` API from the competitive inference branch. That package must be present in the local checkout (it is currently part of the separate competitive-programme PR #4; the evidence-router PR does not silently vendor or copy it).
+
+It supports these pinned local candidate routes:
+
+| Candidate flag | Backend | Availability |
+|---|---|---|
+| `indicconformer-rnnt` | IndicConformer 600M INT8 RNNT ONNX | Assamese, Bengali, Hindi, Odia |
+| `indicconformer-ctc` | IndicConformer 600M INT8 CTC ONNX | Assamese, Bengali, Hindi, Odia |
+| `pravega-beam` | Pravega beam + LM | Four target languages |
+| `pravega-greedy` | Pravega greedy | Four target languages |
+| `sravaani-1.5` | SraVaani 1.5 INT8 | Bengali and Hindi only |
+
+The source manifest is private JSONL with one row per clip and required fields `clip_id`, `language`, `split` (`train`/`dev`), `speaker_hmac`, `reference_gold`, `reference_source=gold`, and local `audio_path`. Optional fields are `domain`, `duration_seconds`, and `snr_db`. Audio must already have been lawfully acquired and placed on protected local storage. The tool rejects TEST/pseudo rows, missing audio, unsupported domains, speaker overlap and duration mismatch.
+
+Example, from the research checkout where `sovereign_fast` exists:
+
+```bash
+python experiments/generate_evidence_hypotheses.py \
+  --input /secure/data/indic_train_dev_gold.jsonl \
+  --output /secure/data/indic_candidate_hypotheses.jsonl \
+  --summary /secure/data/indic_candidate_summary.json \
+  --candidates indicconformer-rnnt pravega-beam indicconformer-ctc \
+  --threads 2
+```
+
+Add `--offline` to forbid model downloads and use cached pinned weights only. The runner asks for no GPU, hosted API or paid service. It loads one candidate at a time to bound memory, reuses the shared IndicConformer model across the four languages within a candidate pass, and writes an aggregate-only summary separately.
+
+**Privacy boundary:** the generated hypotheses JSONL contains the human reference, model outputs, clip IDs and speaker HMACs. Keep it local. Never commit it, upload it as a CI artifact, or attach it to this chat. Only the aggregate summary is safe to review.
+
+**Score availability:** the existing inference wrapper returns top-1 text and elapsed time, but does not currently expose model token probabilities, beam ranks or token-level margins. Therefore this runner does not fabricate confidence or beam fields. Those optional router features remain missing until a decoder interface provides real scores. A later adapter change must capture genuine decoder evidence and be tested for numerical meaning before it is used.
+
 ## Data, privacy and benchmark contract
 
 - Build TRAIN/DEV from newly approved data, preferably a speaker-grouped internal split from IndicVoices TRAIN after access, rights and schema checks.
