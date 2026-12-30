@@ -2048,7 +2048,7 @@
         "https://github.com/dkaraush/tinyasr",
         "https://github.com/dkaraush/tinyasr/commit/ded454fb883c967cbb970a866170ada4b7f85fc9"
       ],
-      "next_action": "Run speaker-aware conversational/noisy-speech validation across the languages covered by the shared packs. Do not fine-tune or distribute the model until the upstream model-weight licence discrepancy is resolved; after validation, design any fine-tuning with general-domain replay and regression tests for every language sharing each pack.",
+      "next_action": "Keep TinyASR as a non-default challenger after the 400-clip FLEURS replication. Prioritize larger multi-speaker extempore/conversational evaluation; specifically address the Odia regression. IndicVoices is gated and must not be accessed until the account holder accepts its terms. Model weights remain research-only until their upstream licence disagreement is resolved.",
       "evaluation": {
         "status": "400_clip_matched_cpu_replication_completed",
         "date": "2026-12-30",
@@ -2272,6 +2272,107 @@
             "Odia per-language lower CI bound is close to zero.",
             "Model-weight license conflict is unresolved; research-only.",
             "No TinyASR fine-tuning or optimizer updates performed."
+          ]
+        },
+        "conversational_smoke": {
+          "status": "completed_exploratory_smoke_only",
+          "run_id": 52689268436,
+          "run_url": "https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52689268436",
+          "date": "2026-12-30",
+          "dataset": "eQOURSE/multilingual-speech",
+          "dataset_revision": "68de945ebf85bf150419a895a3ee9653d9372020",
+          "dataset_license": "CC-BY-4.0",
+          "total_metadata_rows": 168,
+          "scored_segments": 41,
+          "excluded_segments": 1,
+          "valid_segments_per_language": {
+            "assamese": 9,
+            "bengali": 11,
+            "hindi": 12,
+            "odia": 9
+          },
+          "recordings_per_language": 1,
+          "speakers_per_language": 2,
+          "environments": "Clean/minimal background noise; telephony simulation",
+          "metrics": {
+            "micro_WER_percent": {
+              "pravega_beam": 64.49912126537787,
+              "tinyasr_int4": 53.77855887521968,
+              "improvement_percentage_points": 10.720562390158172
+            },
+            "micro_CER_percent": {
+              "pravega_beam": 52.25225225225225,
+              "tinyasr_int4": 39.57033957033957,
+              "improvement_percentage_points": 12.681912681912683
+            },
+            "macro_WER_by_language_percent": {
+              "pravega_beam": 63.44232877577261,
+              "tinyasr_int4": 53.14534112825457,
+              "improvement_percentage_points": 10.29698764751803
+            },
+            "macro_CER_by_language_percent": {
+              "pravega_beam": 51.98108589022126,
+              "tinyasr_int4": 39.45762177132372,
+              "improvement_percentage_points": 12.523464118897532
+            },
+            "mean_latency_seconds_per_segment": {
+              "pravega_beam": 1.4233259873902446,
+              "tinyasr_int4": 0.18790262804878088,
+              "speedup_ratio": 7.574806175785572
+            },
+            "mean_RTF": {
+              "pravega_beam": 0.23337034250076452,
+              "tinyasr_int4": 0.03225630133606642
+            }
+          },
+          "per_language": {
+            "assamese": {
+              "clips": 9,
+              "pravega_WER_percent": 41.80327868852459,
+              "tinyasr_WER_percent": 31.147540983606557,
+              "WER_gain_pp": 10.655737704918034,
+              "pravega_CER_percent": 22.57100149476831,
+              "tinyasr_CER_percent": 19.880418535127056,
+              "CER_gain_pp": 2.690582959641255
+            },
+            "bengali": {
+              "clips": 11,
+              "pravega_WER_percent": 87.39495798319328,
+              "tinyasr_WER_percent": 70.58823529411765,
+              "WER_gain_pp": 16.806722689075627,
+              "pravega_CER_percent": 83.11111111111111,
+              "tinyasr_CER_percent": 57.62962962962963,
+              "CER_gain_pp": 25.48148148148148
+            },
+            "hindi": {
+              "clips": 12,
+              "pravega_WER_percent": 76.04166666666666,
+              "tinyasr_WER_percent": 59.375,
+              "WER_gain_pp": 16.666666666666664,
+              "pravega_CER_percent": 75.22236340533672,
+              "tinyasr_CER_percent": 42.43964421855146,
+              "CER_gain_pp": 32.782719186785265
+            },
+            "odia": {
+              "clips": 9,
+              "pravega_WER_percent": 48.529411764705884,
+              "tinyasr_WER_percent": 51.470588235294116,
+              "WER_gain_pp": -2.94117647058823,
+              "pravega_CER_percent": 27.019867549668874,
+              "tinyasr_CER_percent": 37.88079470198675,
+              "CER_gain_pp": -10.860927152317878
+            }
+          },
+          "uncertainty": "No confidence intervals; one recording and two speaker IDs per language.",
+          "speaker_disjoint": false,
+          "audio_or_hypotheses_uploaded": false,
+          "limitations": [
+            "Only 41 utterances in four languages.",
+            "One recording and two speaker IDs per language; no held-out speaker generalization.",
+            "Clean or minimal-background-noise simulated telephony recordings, not real-world noisy audio.",
+            "Odia regresses in both WER and CER and must remain flagged.",
+            "Absolute WERs are high for both systems.",
+            "Exploratory smoke test, not a deployment or production acceptance test."
           ]
         }
       }
