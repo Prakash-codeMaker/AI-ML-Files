@@ -33,7 +33,7 @@ The script stores the TinyASR and Pravega hypotheses, agreement score, source ha
 
 The preferred natural/extempore/conversational corpus candidate is gated `ai4bharat/IndicVoices` (CC BY 4.0). Obtain access through the Hugging Face account, review the dataset terms, and pass an approved token only through the local `HF_TOKEN` environment variable. Never put the token in a command committed to Git, workflow YAML, logs or artifacts.
 
-The dataset card exposes audio, transcript, duration, `speaker_id`, `scenario` and `task_name`. It names its source splits `train` and `valid`. Use `train` only for gold training and TRAIN-only pseudo-labelling. Keep `valid` strictly for development; it must never enter pseudo-labelling or optimization. FLEURS keeps its own `train` / `validation` naming. Resolve and pin a full immutable Hugging Face dataset commit before creating any manifest; do not use `main` or a short abbreviated UI commit.
+The dataset card exposes audio, transcript, duration, `speaker_id`, `scenario` and `task_name`. It names its source splits `train` and `valid`. Use `train` only for gold training and TRAIN-only pseudo-labelling. Keep `valid` strictly for development; it must never enter pseudo-labelling or optimization. FLEURS keeps its own `train` / `validation` naming. Use the currently pinned IndicVoices revision `c96f9088f138cf89d419da7e8e643e1f05c00a87` for this experiment. It is the full commit behind the dataset card's current `main` README snapshot on 30 Dec 2026; re-check and update the pin deliberately before future refreshes. Do not use `main` or a short abbreviated UI commit.
 
 The current dataset-card metadata lists these row counts (counts are examples, not hours):
 
@@ -63,7 +63,7 @@ Set the account-approved Hugging Face token and a private speaker-HMAC key in th
 export HF_TOKEN="..."
 export SOVEREIGN_SPEAKER_HMAC_KEY="..."
 python experiments/audit_indicvoices_metadata.py \
-  --revision [FULL_IMMUTABLE_INDICVOICES_COMMIT] \
+  --revision c96f9088f138cf89d419da7e8e643e1f05c00a87 \
   --output /private/work/indicvoices-metadata-audit.json
 ```
 
