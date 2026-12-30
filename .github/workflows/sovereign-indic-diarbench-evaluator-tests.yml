@@ -7,6 +7,8 @@ on:
     paths:
       - "experiments/indic_diarbench_evaluator.py"
       - "experiments/test_indic_diarbench_evaluator.py"
+      - "experiments/merge_indic_diarbench_results.py"
+      - "experiments/test_merge_indic_diarbench_results.py"
       - ".github/workflows/sovereign-indic-diarbench-evaluator-tests.yml"
   workflow_dispatch:
 
@@ -40,18 +42,25 @@ jobs:
         run: |
           python -m py_compile \
             experiments/indic_diarbench_evaluator.py \
-            experiments/test_indic_diarbench_evaluator.py
+            experiments/test_indic_diarbench_evaluator.py \
+            experiments/merge_indic_diarbench_results.py \
+            experiments/test_merge_indic_diarbench_results.py
       - name: Run only synthetic fixtures
         run: |
           cd experiments
-          python -m unittest -v test_indic_diarbench_evaluator.py
+          python -m unittest -v \
+            test_indic_diarbench_evaluator.py \
+            test_merge_indic_diarbench_results.py
       - name: Assert no dataset or model network workflow steps were used
         run: |
           python - <<'PY'
           from pathlib import Path
-          source = Path("experiments/test_indic_diarbench_evaluator.py").read_text()
+          sources = [
+              Path("experiments/test_indic_diarbench_evaluator.py").read_text(),
+              Path("experiments/test_merge_indic_diarbench_results.py").read_text(),
+          ]
           forbidden = ("load_dataset(", "snapshot_download(", "huggingface.co/datasets/")
-          if any(token in source for token in forbidden):
-              raise SystemExit("Synthetic test file must never load real dataset/model assets.")
+          if any(token in source for source in sources for token in forbidden):
+              raise SystemExit("Synthetic test files must never load real dataset/model assets.")
           print("Synthetic-only tests; no publisher rows or model assets loaded.")
           PY
