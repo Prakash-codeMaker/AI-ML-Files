@@ -379,11 +379,11 @@ def prepare_archive_sample(
                         "duration_seconds": round(actual_duration, 6),
                         "scenario": segment.scenario,
                         "task_name": segment.task_name,
-                        "transcript": segment.text,
+                        "text": segment.text,
                         "cut_id": segment.cut_id,
                     }
                     with (staging / f"gold_train_{language}.jsonl").open(
-                        "a", encoding="utf-8", newline="\\n"
+                        "a", encoding="utf-8", newline="\n"
                     ) as gold_manifest:
                         gold_manifest.write(json.dumps(gold_row, ensure_ascii=False) + "\n")
 
