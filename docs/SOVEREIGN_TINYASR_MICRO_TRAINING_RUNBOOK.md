@@ -71,6 +71,24 @@ This command streams only `text`, `duration`, `speaker_id`, `scenario` and `task
 
 The tool refuses moving revisions such as `main`, requires a gated HF token and local HMAC secret, and refuses to overwrite an existing output. Keep the resulting JSON local; do not upload it to CI artifacts or the public repository.
 
+### Deterministic, speaker-balanced TRAIN sample plan
+
+Before downloading any recordings, build a small metadata-only sample plan:
+
+```bash
+python experiments/plan_indicvoices_train_sample.py \
+  --revision c96f9088f138cf89d419da7e8e643e1f05c00a87 \
+  --speakers-per-language 64 \
+  --clips-per-speaker 8 \
+  --min-duration 1.0 \
+  --max-duration 30.5 \
+  --output /private/work/indicvoices-train-sample-plan.json
+```
+
+This performs a full streaming pass over `train` for the four language configs, selecting only `text`, `duration`, `speaker_id`, `scenario` and `task_name`. It checks transcript non-emptiness but never writes transcript values. It does not select, decode, or download audio, and it never opens `valid` or publisher `test`. The default cap is at most 64 speakers × 8 clips per language (2,048 selected rows total); actual totals can be lower when rows fail the transcript, speaker or duration filters.
+
+The output contains only language/config, row indexes, durations, scenario/task labels and keyed speaker HMACs—no transcript text or raw speaker IDs. Row indexes are tied to the exact immutable dataset revision, the unshuffled streaming order, and the `datasets` library version recorded in the plan. A later audio-materialization step must verify all three before using those indexes. This file is a **selection plan only**: it is not an audio manifest, does not create 16 kHz files or Lhotse cuts, and is not ready for training. Keep it private and do not upload it as a CI artifact.
+
 ## 1A. Use TinyASR directly through SOVEREIGN's CLI
 
 The integration adds an explicit optional mode for the four target languages. It does not change the default backend or automatically route traffic to TinyASR.
