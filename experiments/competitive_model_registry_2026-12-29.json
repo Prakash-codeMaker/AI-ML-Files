@@ -2048,7 +2048,7 @@
         "https://github.com/dkaraush/tinyasr",
         "https://github.com/dkaraush/tinyasr/commit/ded454fb883c967cbb970a866170ada4b7f85fc9"
       ],
-      "next_action": "Review the in-progress expanded Common Voice speaker sample (up to 100 speakers per language, max two clips per speaker) and compare its speaker-cluster interval with the completed 30-speaker pilot. Then prioritize a properly licensed natural conversational/noisy-field corpus with speaker metadata, continue investigating Odia, and resolve the model-weight licence conflict before production adoption.",
+      "next_action": "Keep TinyASR non-default and research-only. Preserve the completed FLEURS, NortheastBench and Common Voice pilot results. The expanded Common Voice follow-up failed before inference; its code fix is committed but a rerun is unconfirmed. The next stronger conversational evaluation is the already-pinned Indic DiarBench protocol (revision 2edac741...), whose metadata, synthetic evaluator tests and CPU model-cache preflight have passed. Add TinyASR to that frozen candidate set and complete synthetic-only checks before the one-time locked test is intentionally opened. Keep model-weight licence restrictions, no fine-tuning, no distribution.",
       "evaluation": {
         "status": "400_clip_matched_cpu_replication_completed",
         "date": "2026-12-30",
@@ -2671,23 +2671,45 @@
           ]
         },
         "common_voice_19_expanded_speaker_test": {
-          "status": "in_progress",
-          "run_id": 52714301871,
-          "run_url": "https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52714301871",
-          "dataset": "fsicoli/common_voice_19_0",
-          "dataset_revision": "590c8abec6cf7c8d06e650f1438e60332a796e11",
-          "split": "test",
-          "dataset_license": "CC0-1.0",
-          "provenance": "Unofficial Hugging Face mirror of Mozilla Common Voice 19.0.",
-          "speaker_target_cap_per_language": 100,
-          "speaker_selection": "All available speakers if fewer than 100; at most two clips per speaker.",
-          "seed": 20261230,
-          "bootstrap_replicates": 2000,
-          "device": "CPU",
-          "threads": 4,
-          "baseline": "Pravega full-context beam",
-          "candidate": "TinyASR INT4 full-context second pass, beam 4",
-          "note": "Separate expanded follow-up to the completed 30-speaker pilot; do not pool the two samples. No metrics are available until this run finishes."
+          "status": "failed_before_inference_fix_committed_rerun_unconfirmed",
+          "attempt_run_id": 52714301871,
+          "attempt_run_url": "https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52714301871",
+          "error": "Unit-test import failed with NameError: SPEAKERS_PER_LANGUAGE default argument still referenced removed constant; model inference step was skipped.",
+          "fix_commit": "0e5562aa52def826558c687ff162064a23eed00d",
+          "fix": "Selection helper now has a literal default of 30 speakers; expanded runner passes the 100-speaker cap explicitly.",
+          "selected_protocol": {
+            "speaker_target_cap_per_language": 100,
+            "max_clips_per_speaker": 2,
+            "seed": 20261230
+          },
+          "note": "No expanded-sample accuracy metrics exist. The completed 30-speaker pilot remains the only Common Voice result. Do not treat the failed attempt as a benchmark."
+        },
+        "indic_diarbench_locked_release_gate": {
+          "status": "existing_metadata_and_synthetic_preflights_passed_locked_test_not_opened",
+          "dataset": "sarvamai/indic-diarbench",
+          "dataset_revision": "2edac741ebf5aa3b669dfef9a584ddb344d210e4",
+          "dataset_license": "CC-BY-4.0",
+          "target_languages": [
+            "Assamese",
+            "Bengali",
+            "Hindi",
+            "Odia"
+          ],
+          "publisher_test_rows_read": false,
+          "metadata_preflight_run_id": 52566974313,
+          "metadata_preflight_run_url": "https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52566974313",
+          "synthetic_evaluator_ci_run_id": 52575114432,
+          "synthetic_evaluator_ci_run_url": "https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52575114432",
+          "synthetic_model_preflight_run_id": 52575295100,
+          "synthetic_model_preflight_run_url": "https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52575295100",
+          "frozen_candidates": [
+            "pravega_beam",
+            "indicconformer_int8_ctc",
+            "indicconformer_int8_rnnt"
+          ],
+          "tinyasr_in_frozen_model_set": false,
+          "locked_test_manual_input": "RUN_ONCE",
+          "next_action": "Add TinyASR as an explicitly frozen candidate to the existing evaluator and test its model on synthetic silence only; preserve the existing protocol and do not open publisher TEST until the frozen model set/evaluator passes the gates and the account holder intentionally authorizes the one-time run."
         }
       }
     }
