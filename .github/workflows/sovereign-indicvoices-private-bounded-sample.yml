@@ -60,7 +60,7 @@ jobs:
           python experiments/prepare_indicvoices_train_sample.py \
             --output-dir "$PRIVATE_OUTPUT" \
             --prefix-mib-per-language 128 \
-            --prefix-mib-by-language "assamese=64,bengali=64,hindi=64,odia=320" \
+            --prefix-mib-by-language "assamese=32,bengali=32,hindi=32,odia=416" \
             --max-total-mib 512 \
             --target-speakers-per-language 64 \
             --max-recordings-per-speaker 2 \
