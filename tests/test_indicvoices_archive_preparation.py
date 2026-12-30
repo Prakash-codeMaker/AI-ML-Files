@@ -1,0 +1,152 @@
+from __future__ import annotations
+
+import json
+import os
+import sys
+import tempfile
+import unittest
+import wave
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "experiments"))
+
+from prepare_indicvoices_archive_sample import (
+    prepare_archive_sample,
+    scan_and_select,
+)
+
+
+SECRET = "0123456789abcdef0123456789abcdef"
+
+
+def write_sidecar(root: Path, language: str, split: str, stem: str, speaker: str):
+    folder = root / language / "v1" / split
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / f"{stem}.wav").write_bytes(b"placeholder-source-audio")
+    metadata = {
+        "speaker_id": speaker,
+        "scenario": "extempore",
+        "task_name": "travel",
+        "verbatim": [
+            {"start": 0.25, "end": 2.25, "text": "source transcript", "speaker_id": 0},
+            {"start": 2.5, "end": 4.5, "text": "second source", "speaker_id": 0},
+        ],
+        "normalized": [
+            {"text": "नमस्कार मित्रांनो।"},
+            {"text": "आज आपण शिकत आहोत."},
+        ],
+    }
+    (folder / f"{stem}.json").write_text(
+        json.dumps(metadata, ensure_ascii=False), encoding="utf-8"
+    )
+
+
+class IndicVoicesArchivePrepTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.base = Path(self.temp.name)
+        self.source = self.base / "archive"
+        self.source.mkdir()
+        write_sidecar(self.source, "Assamese", "train", "a1", "RAW-SPEAKER-A")
+        write_sidecar(self.source, "Assamese", "train", "a2", "RAW-SPEAKER-B")
+        write_sidecar(self.source, "Assamese", "train", "a3", "RAW-SPEAKER-C")
+        write_sidecar(self.source, "Assamese", "valid", "heldout", "RAW-HELDOUT")
+        write_sidecar(self.source, "Assamese", "test", "publisher-test", "RAW-TEST")
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def test_scans_train_only_and_caps_speakers_and_clips(self):
+        selected, stats = scan_and_select(
+            self.source,
+            language="assamese",
+            secret=SECRET,
+            speakers_per_language=2,
+            clips_per_speaker=1,
+            min_duration=1.0,
+            max_duration=30.0,
+        )
+        self.assertEqual(stats["sidecars_scanned"], 3)
+        self.assertEqual(stats["selected_speakers"], 2)
+        self.assertEqual(stats["selected_segments"], 2)
+        self.assertTrue(all(item.source_audio.parts[-2] == "train" for item in selected))
+        self.assertTrue(all("RAW-" not in item.speaker_hmac for item in selected))
+        self.assertTrue(all(item.text.startswith("नमस्कार") or item.text.startswith("आज") for item in selected))
+
+    def test_selection_is_deterministic(self):
+        kwargs = dict(
+            language="assamese", secret=SECRET,
+            speakers_per_language=2, clips_per_speaker=1,
+            min_duration=1.0, max_duration=30.0,
+        )
+        first = scan_and_select(self.source, **kwargs)
+        second = scan_and_select(self.source, **kwargs)
+        self.assertEqual(
+            [(x.cut_id, x.speaker_hmac) for x in first[0]],
+            [(x.cut_id, x.speaker_hmac) for x in second[0]],
+        )
+
+    def test_end_to_end_local_manifest_with_fake_ffmpeg(self):
+        fake_bin = self.base / "bin"
+        fake_bin.mkdir()
+        fake_ffmpeg = fake_bin / "fake-ffmpeg"
+        fake_ffmpeg.write_text(
+            "#!/usr/bin/env python3\n"
+            "import sys, wave\n"
+            "args=sys.argv[1:]\n"
+            "duration=float(args[args.index('-t')+1])\n"
+            "out=args[-1]\n"
+            "frames=int(duration*16000)\n"
+            "with wave.open(out,'wb') as w:\n"
+            " w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000)\n"
+            " w.writeframes(b'\\\\x00\\\\x00'*frames)\n",
+            encoding="utf-8",
+        )
+        fake_ffmpeg.chmod(0o755)
+        output = self.base / "private-output"
+        result = prepare_archive_sample(
+            self.source,
+            output,
+            secret=SECRET,
+            languages=["assamese"],
+            speakers_per_language=2,
+            clips_per_speaker=1,
+            min_duration=1.0,
+            max_duration=30.0,
+            ffmpeg=str(fake_ffmpeg),
+        )
+        self.assertEqual(result["status"], "archive_sample_materialized")
+        manifest = output / "train_assamese.jsonl"
+        lines = manifest.read_text(encoding="utf-8").splitlines()
+        self.assertEqual(len(lines), 2)
+        row = json.loads(lines[0])
+        self.assertEqual(set(row), {"audio", "text", "id"})
+        self.assertTrue((output / row["audio"]).is_file())
+        self.assertNotIn("RAW-SPEAKER", manifest.read_text(encoding="utf-8"))
+        self.assertNotIn("RAW-SPEAKER", (output / "summary.json").read_text(encoding="utf-8"))
+        with wave.open(str(output / row["audio"]), "rb") as audio:
+            self.assertEqual(audio.getframerate(), 16000)
+            self.assertEqual(audio.getnchannels(), 1)
+            self.assertEqual(audio.getsampwidth(), 2)
+        with self.assertRaises(FileExistsError):
+            prepare_archive_sample(
+                self.source, output, secret=SECRET, languages=["assamese"],
+                speakers_per_language=2, clips_per_speaker=1,
+                min_duration=1.0, max_duration=30.0, ffmpeg=str(fake_ffmpeg),
+            )
+
+    def test_missing_or_malformed_sidecars_fail_closed(self):
+        folder = self.source / "Hindi" / "v1" / "train"
+        folder.mkdir(parents=True)
+        (folder / "bad.json").write_text("{not-json", encoding="utf-8")
+        with self.assertRaises(ValueError):
+            scan_and_select(
+                self.source, language="hindi", secret=SECRET,
+                speakers_per_language=2, clips_per_speaker=1,
+                min_duration=1.0, max_duration=30.0,
+            )
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
