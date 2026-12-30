@@ -449,7 +449,7 @@ def _transcribe_whisper(model_pack, audio, language: str):
     return str(text), time.perf_counter() - started
 
 
-def _load_gemini():
+def _load_gemini(*, location_default='us', allowed_locations=('us', 'eu')):
     """Create an explicitly opted-in Google Cloud GenAI client; this is not an open model.
 
     For testing, a Google Cloud API key is the simplest path. For production-style
@@ -476,11 +476,12 @@ def _load_gemini():
         client_args["api_key"] = api_key
     if project:
         client_args["project"] = project
-        location = os.environ.get("GOOGLE_CLOUD_LOCATION", "us").strip().lower()
-        if location not in {"us", "eu"}:
+        location = os.environ.get("GOOGLE_CLOUD_LOCATION", location_default).strip().lower()
+        if location not in set(allowed_locations):
+            choices = ", ".join(repr(x) for x in allowed_locations)
             raise ValueError(
-                "Gemini Transcribe 1 is currently available only in Google Cloud "
-                "multi-regions 'us' and 'eu'; set GOOGLE_CLOUD_LOCATION accordingly."
+                f"Selected Gemini model is available only in Google Cloud regions {choices}; "
+                "set GOOGLE_CLOUD_LOCATION accordingly."
             )
         client_args["location"] = location
     return genai.Client(**client_args)
@@ -740,8 +741,14 @@ def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, 
                     model_pack = _load_indicconformer_int8(offline)
                 elif name == "indicconformer_120m_ctc":
                     model_pack = _load_indicconformer_120m_ctc(threads, offline)
-                else:
-                    model_pack = _load_gemini()
+                elif name == "gemini_transcribe_1":
+                    model_pack = _load_gemini(
+                        location_default="us", allowed_locations=("us", "eu"),
+                    )
+                elif name == "gemini_35_transcribe":
+                    model_pack = _load_gemini(
+                        location_default="global", allowed_locations=("global", "us", "eu"),
+                    )
                 model_load_seconds[name]["all_languages"] = time.perf_counter() - started
                 for language, items in samples.items():
                     if name == "whisper_large_v3_turbo" and language not in WHISPER_LANGUAGE_PROMPTS:
