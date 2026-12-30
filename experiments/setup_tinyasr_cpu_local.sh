@@ -11,7 +11,7 @@ REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 RUNTIME_DIR="$OUT_DIR/tinyasr-runtime"
 MODELS_DIR="$OUT_DIR/models"
 
-for tool in git rustup cargo cc curl gzip python3; do
+for tool in git rustup cargo cc curl gzip python3 ffmpeg; do
   command -v "$tool" >/dev/null 2>&1 || {
     echo "Missing required tool: $tool" >&2
     exit 2
