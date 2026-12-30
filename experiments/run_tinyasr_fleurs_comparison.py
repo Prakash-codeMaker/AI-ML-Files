@@ -46,6 +46,10 @@ TINYASR_RUNTIME_COMMIT = "c2e03f26442ab2e4b9e14c3919a85eede2f86d84"
 TINYASR_WEIGHTS_REPO = "TelegramMessenger/TinyASR"
 TINYASR_WEIGHTS_REVISION = "fd84d0d9d53869464859e521b7e783ddae89f056"
 TINYASR_API_VERSION = 10
+TINYASR_PACK_SHA256 = {
+    "gu-bn-pa-si-or-as.tzf": "5199fb8981ed019731d7baa1b078043607814b9c10ee76f0ef741a4583d9c83d",
+    "hi-mr-ur.tzf": "e3e961db0dfb0fc7508b70015280a1e7aae97d5a458840ca08b7d475e59a94ed",
+}
 
 LANGUAGE_CODES = {
     "assamese": "as",
@@ -185,6 +189,14 @@ def run_benchmark(
         raise FileExistsError(f"Output directory must be empty: {output_dir}")
 
     group_1, group_2, vad = require_pack_paths(models_dir)
+    for pack_path in (group_1, group_2):
+        expected = TINYASR_PACK_SHA256[pack_path.name]
+        actual = sha256_file(pack_path)
+        if actual != expected:
+            raise RuntimeError(
+                f"TinyASR pack checksum mismatch for {pack_path.name}: "
+                f"expected {expected}, got {actual}"
+            )
     import soundfile
 
     # This is the same deterministic reservoir and seed convention used by
