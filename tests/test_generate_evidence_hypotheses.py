@@ -11,6 +11,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "experiments"))
 
+from evidence_first_router import load_rows
+from speaker_safe_selective_escalation import build_policy, evaluate_policy
+
 from generate_evidence_hypotheses import (
     GenerationError,
     generate_hypotheses,
@@ -183,6 +186,62 @@ class EvidenceHypothesisGenerationTests(unittest.TestCase):
         rows = load_source_manifest(self.manifest)
         with self.assertRaisesRegex(GenerationError, "fewer than two supported candidates"):
             generate_hypotheses(rows, FakeEngine(), ["sravaani-1.5", "pravega-beam"])
+
+    def test_generated_hypotheses_flow_into_speaker_safe_policy_end_to_end(self):
+        source_rows = []
+        for language in ("assamese", "bengali", "hindi", "odia"):
+            for split, speaker_count in (("train", 4), ("dev", 2)):
+                for speaker_index in range(speaker_count):
+                    source_rows.append({
+                        "clip_id": f"{language}-{split}-{speaker_index}",
+                        "language": language,
+                        "split": split,
+                        "speaker_hmac": hashlib.sha256(
+                            f"{language}-{split}-{speaker_index}".encode()
+                        ).hexdigest(),
+                        "reference_gold": f"indicconformer_rnnt:{language}",
+                        "reference_source": "gold",
+                        "audio_path": str(self.audio),
+                        "duration_seconds": 1.0,
+                        "domain": "conversation",
+                        "snr_db": 20.0,
+                    })
+
+        self.write_rows(source_rows)
+        validated_source = load_source_manifest(self.manifest)
+        generated, generation_summary = generate_hypotheses(
+            validated_source,
+            FakeEngine(),
+            ["indicconformer-rnnt", "pravega-beam"],
+            threads=2,
+            offline=True,
+        )
+
+        hypotheses_path = self.root / "matched_hypotheses.jsonl"
+        with hypotheses_path.open("w", encoding="utf-8") as handle:
+            for row in generated:
+                handle.write(json.dumps(row, ensure_ascii=False) + "\\n")
+
+        # This is the exact JSONL shape written by the real generator. Verify
+        # the shared evidence manifest loader accepts it before training.
+        matched_rows = load_rows(hypotheses_path)
+        self.assertEqual(generation_summary["clips"], 24)
+        self.assertEqual(generation_summary["candidate_counts"]["indicconformer_rnnt"], 24)
+        self.assertEqual(generation_summary["candidate_counts"]["pravega_beam"], 24)
+        self.assertEqual(len(matched_rows), 24)
+
+        primary = {language: "indicconformer_rnnt" for language in
+                   ("assamese", "bengali", "hindi", "odia")}
+        specialist = {language: "pravega_beam" for language in
+                      ("assamese", "bengali", "hindi", "odia")}
+        policy = build_policy(matched_rows, primary, specialist, folds=4, seed=19)
+        report = evaluate_policy(matched_rows, policy, bootstrap_reps=200, seed=19)
+
+        self.assertEqual(policy["training_split"], "human_gold_train_only")
+        self.assertEqual(report["scope"],
+                         "speaker-disjoint DEV; policy and threshold learned from human-gold TRAIN only")
+        self.assertEqual(report["dev_clips"], 8)
+        self.assertFalse(report["privacy"]["private_content_exported"])
 
 
 if __name__ == "__main__":
