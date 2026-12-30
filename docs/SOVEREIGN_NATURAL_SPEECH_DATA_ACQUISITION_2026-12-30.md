@@ -510,3 +510,17 @@ GitHub Actions [run #52809943284](https://github.com/Prakash-codeMaker/AI-ML-Fil
 **Important limitation:** the deterministic split utility has passed synthetic tests but has not yet been run on a complete private four-language TRAIN manifest. The bounded prefix experiment also did not retain source audio or manifest rows, and it did not train a model. A representative authorised TRAIN acquisition, local split, and full manifest audit remain the gate before serious training.
 
 Detailed evidence: [SOVEREIGN IndicVoices v1 TRAIN prefix and leakage results](https://github.com/Prakash-codeMaker/AI-ML-Files/blob/sovereign-natural-speech-data-plan-2026-12-30/docs/SOVEREIGN_INDICVOICES_V1_TRAIN_PREFIX_AND_LEAKAGE_RESULTS_2026-12-30.md). Workflow: [bounded TRAIN prefix and VALID leakage check](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52809192725).
+
+
+## Private bounded v1 TRAIN sample preparation — 30 December 2026
+
+Added a local-only clip-level sample preparation tool, `experiments/prepare_indicvoices_train_sample.py`, and a runbook at `docs/SOVEREIGN_INDICVOICES_PRIVATE_BOUNDED_TRAIN_SAMPLE_PLAYBOOK_2026-12-30.md`.
+
+- Defaults to 128 MiB compressed prefix per language / 512 MiB total across Assamese, Bengali, Hindi and Odia; no full TRAIN archive is downloaded.
+- Reads only the official v1 TRAIN object prefixes, validates pinned ETag/Last-Modified/Content-Range metadata, and independently caps bytes consumed.
+- Creates a keyed HMAC-ranked speaker sample, extracts normalized gold transcript segments into PCM WAV clips, and emits a private row-level manifest plus an aggregate-only report.
+- Rejects unsafe archive members and malformed annotations, skips overlong or out-of-bounds segments without silently trimming them, hashes each emitted clip, and retains source-recording identity for the later leakage audit.
+- The existing speaker-group builder and auditor run next with the same private HMAC key. The auditor now accepts a documented source-object-manifest SHA-1 revision fingerprint scheme in addition to Git commit SHA-1.
+- Added synthetic fixture coverage for bounded reads, tar extraction/pairing, clip boundary preservation, unsafe paths and annotation alignment. CI workflow includes the new tests. `.gitignore` now blocks the private data directory and row-level manifest outputs.
+
+This is a reproducible preparation path only. It has **not** been run against real TRAIN audio in this change; its tests use synthetic WAV/tar fixtures. It does not access publisher VALID or TEST, does not start model training, and does not claim a WER/CER result. The sample remains prefix-bounded and must not be described as representative of the complete source corpus.
