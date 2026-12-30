@@ -15,6 +15,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import shutil
 import subprocess
 import wave
@@ -108,7 +109,7 @@ def load_historical_exposure_ledger(path: Path, secret: bytes) -> dict[str, Any]
     speaker_keys = ledger.get("excluded_speaker_key_hmac_sha256")
     if not isinstance(clip_hashes, list) or not isinstance(speaker_keys, list):
         raise ValueError("Historical exposure ledger is missing clip/speaker hash lists")
-    digest_re = __import__("re").compile(r"^[0-9a-f]{64}$")
+    digest_re = re.compile(r"^[0-9a-f]{64}$")
     if any(not isinstance(value, str) or not digest_re.fullmatch(value) for value in clip_hashes):
         raise ValueError("Historical ledger contains an invalid clip SHA-256")
     if any(not isinstance(value, str) or not digest_re.fullmatch(value) for value in speaker_keys):
