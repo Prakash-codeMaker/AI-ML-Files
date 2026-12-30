@@ -1191,6 +1191,25 @@ def main() -> int:
     parser.add_argument("--offline", action="store_true")
     parser.add_argument("--bootstrap-replicates", type=int, default=2000)
     args = parser.parse_args()
+    # Credential/terms gates run before FLEURS rows or audio are loaded.
+    selected = set(args.models)
+    if "sravaani_15_official" in selected:
+        if not args.allow_sravaani_15_official_download:
+            parser.error(
+                "The official SraVaani 1.5 repository is gated; pass "
+                "--allow-sravaani-15-official-download after accepting its Hugging Face conditions."
+            )
+        if not os.environ.get("HF_TOKEN"):
+            parser.error("Set HF_TOKEN for an account authorized to access the official SraVaani 1.5 checkpoint.")
+    if "saaras_v4" in selected:
+        if not args.allow_saaras_api or not os.environ.get("SARVAM_API_KEY"):
+            parser.error("Saaras V4 requires --allow-saaras-api and SARVAM_API_KEY.")
+    if {"gemini_transcribe_1", "gemini_35_transcribe"} & selected:
+        if not args.allow_gemini_api or not (
+            os.environ.get("GOOGLE_API_KEY") or os.environ.get("GEMINI_API_KEY")
+            or os.environ.get("GOOGLE_CLOUD_PROJECT")
+        ):
+            parser.error("Gemini requires --allow-gemini-api and a valid API key or Google Cloud project/ADC.")
     samples, publisher_rows_seen = load_fleurs_samples(args.sample_count_per_language, args.seed)
     result = run_benchmark(
         samples, publisher_rows_seen, args.out_dir, args.models,
