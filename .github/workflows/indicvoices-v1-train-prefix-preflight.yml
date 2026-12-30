@@ -23,7 +23,7 @@ jobs:
       - name: Check out exact source revision
         uses: actions/checkout@v4
         with:
-          ref: \${{ github.sha }}
+          ref: ${{ github.sha }}
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -41,11 +41,7 @@ jobs:
         shell: bash
         run: |
           set +e
-          python experiments/preflight_indicvoices_train_prefix.py \\
-            --prefix-mib 64 \\
-            --target-speakers 32 \\
-            --sample-wavs 8 \\
-            --report "$RUNNER_TEMP/indicvoices_v1_train_prefix_preflight.json"
+          python experiments/preflight_indicvoices_train_prefix.py --prefix-mib 64 --target-speakers 32 --sample-wavs 8 --report "$RUNNER_TEMP/indicvoices_v1_train_prefix_preflight.json"
           status=$?
           echo "Preflight exit code: $status"
           if [ "$status" -ne 0 ]; then
@@ -76,7 +72,7 @@ jobs:
         with:
           name: indicvoices-v1-train-prefix-preflight
           path: |
-            \${{ runner.temp }}/indicvoices_v1_train_prefix_preflight.json
-            \${{ runner.temp }}/INDICVOICES_TRAIN_ATTRIBUTION.txt
+            ${{ runner.temp }}/indicvoices_v1_train_prefix_preflight.json
+            ${{ runner.temp }}/INDICVOICES_TRAIN_ATTRIBUTION.txt
           if-no-files-found: warn
           retention-days: 1
