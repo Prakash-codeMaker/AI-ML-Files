@@ -33,91 +33,114 @@ jobs:
       - name: Install audio metadata decoder
         run: python -m pip install --disable-pip-version-check soundfile
 
-      - name: Run bounded official archive preflight
+      - name: Run bounded per-language official archive preflight
         id: preflight
         shell: bash
         run: |
-          set +e
-          REPORT_PATH="$RUNNER_TEMP/indicvoices_v1_valid_preflight.json"
-          OUTPUT_DIR="$RUNNER_TEMP/indicvoices-v1-valid-archives"
-          python experiments/preflight_indicvoices_raw_archives.py \
-            --download \
-            --output-dir "$OUTPUT_DIR" \
-            --sample-audio-per-archive 8 \
-            --max-total-bytes 1000000000 \
-            --report "$REPORT_PATH" \
-            > "$RUNNER_TEMP/preflight.log" 2>&1
-          status=$?
-          if [ ! -f "$REPORT_PATH" ]; then
-            STATUS_CODE="$status" REPORT_PATH="$REPORT_PATH" python - <<'PY'
-          import json, os
+          python - <<'PY'
+          import hashlib
+          import importlib.util
+          import json
+          import os
+          from pathlib import Path
+          import shutil
+
+          source_path = Path("experiments/preflight_indicvoices_raw_archives.py")
+          spec = importlib.util.spec_from_file_location("indicvoices_preflight", source_path)
+          module = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(module)
+
+          output_dir = Path(os.environ["RUNNER_TEMP"]) / "indicvoices-v1-valid-archives"
+          report_path = Path(os.environ["RUNNER_TEMP"]) / "indicvoices_v1_valid_preflight.json"
+          output_dir.mkdir(parents=True, exist_ok=True)
           report = {
               "dataset": "ai4bharat/IndicVoices",
-              "scope": "four official v1 VALID archives only; no TRAIN or TEST objects requested",
-              "status": "failed",
-              "exit_code": int(os.environ["STATUS_CODE"]),
-              "failure_stage": "archive download or inspection",
-              "raw_identifiers_or_transcript_values_emitted": False,
+              "source_route": "publisher-linked E2E Networks object store",
+              "scope": "Assamese, Bengali, Hindi, Odia v1 VALID only; no TRAIN or TEST objects requested",
+              "planned_archive_count": len(module.ARCHIVES),
+              "planned_compressed_bytes": module.TOTAL_BYTES,
+              "planned_compressed_gib": round(module.TOTAL_BYTES / 1024**3, 4),
+              "download_requested": True,
+              "languages": {},
               "test_split_accessed": False,
+              "raw_identifiers_or_transcript_values_emitted": False,
           }
-          with open(os.environ["REPORT_PATH"], "w", encoding="utf-8") as handle:
-              json.dump(report, handle, indent=2)
-              handle.write("\\n")
-          PY
-          fi
-          echo "Preflight exit code: $status"
-          if [ "$status" -ne 0 ]; then
-            python - "$RUNNER_TEMP/preflight.log" <<'PY'
-          import json, pathlib, sys, urllib.request
-          raw = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8", errors="replace")
-          try:
-              obj = json.loads(raw.strip())
-          except json.JSONDecodeError:
-              obj = {}
-          message = str(obj.get("message", "")).lower() if isinstance(obj, dict) else ""
-          error_type = str(obj.get("error_type", "unknown")) if isinstance(obj, dict) else "unknown"
-          language = next((x for x in ("assamese", "bengali", "hindi", "odia") if message.startswith(x + ":")), "unknown")
-          if any(x in message for x in ("name resolution", "getaddrinfo", "temporary failure in name", "nodename nor servname")):
-              category = "DNS resolution failure"
-          elif "timed out" in message or "timeout" in message:
-              category = "network timeout"
-          elif "403" in message or "forbidden" in message:
-              category = "source endpoint returned HTTP 403"
-          elif "404" in message or "not found" in message:
-              category = "source object not found"
-          elif any(x in message for x in ("etag", "content-length", "last-modified")):
-              category = "pinned source metadata mismatch"
-          elif any(x in message for x in ("pairing mismatch", "segment", "archive", "wav", "json")):
-              category = "archive structure or annotation validation failure"
-          else:
-              category = "unclassified preflight failure"
-          print(f"Sanitized diagnostic: category={category}; error_type={error_type}; language={language}; raw message omitted")
-          try:
-              req = urllib.request.Request(
-                  "https://iv-release.objectstore.e2enetworks.net/dmu_release/v1_Assamese_valid.tgz",
-                  method="HEAD",
-                  headers={"User-Agent": "SOVEREIGN-IndicVoices-preflight-diagnostic/1.0"},
+
+          def failure_category(message):
+              text = message.lower()
+              if any(x in text for x in ("name resolution", "getaddrinfo", "temporary failure in name", "nodename nor servname")):
+                  return "dns_resolution_failure"
+              if "timed out" in text or "timeout" in text:
+                  return "network_timeout"
+              if "403" in text or "forbidden" in text:
+                  return "source_http_403"
+              if "404" in text or "not found" in text:
+                  return "source_object_not_found"
+              if any(x in text for x in ("etag", "content-length", "last-modified")):
+                  return "pinned_source_metadata_mismatch"
+              if "pairing mismatch" in text:
+                  return "wav_json_pairing_mismatch"
+              if "verbatim and normalized segment counts differ" in text:
+                  return "annotation_segment_count_mismatch"
+              if "missing non-empty verbatim/normalized arrays" in text:
+                  return "annotation_arrays_missing"
+              if "invalid segment time range" in text or "missing/non-numeric segment timing" in text:
+                  return "annotation_timing_invalid"
+              if "sample audio decode failed" in text or "sample wav" in text:
+                  return "sample_audio_decode_or_metadata_failure"
+              if "unexpected archive member extension" in text or "path" in text or "tar member" in text:
+                  return "archive_member_safety_validation_failure"
+              if "annotation json" in text:
+                  return "annotation_json_validation_failure"
+              return "preflight_validation_error"
+
+          def write_report():
+              report["status"] = (
+                  "passed"
+                  if len(report["languages"]) == len(module.ARCHIVES)
+                  and all(x.get("status") == "passed" for x in report["languages"].values())
+                  else ("partial_failure" if any(x.get("status") == "failed" for x in report["languages"].values()) else "in_progress")
               )
-              with urllib.request.urlopen(req, timeout=15) as response:
-                  print(f"Publisher endpoint HEAD probe: reachable; HTTP {response.status}")
-          except Exception as exc:
-              msg = str(exc).lower()
-              if any(x in msg for x in ("name resolution", "getaddrinfo", "temporary failure in name", "nodename nor servname")):
-                  probe = "DNS resolution failure"
-              elif "timed out" in msg or "timeout" in msg:
-                  probe = "network timeout"
-              elif "403" in msg or "forbidden" in msg:
-                  probe = "HTTP 403"
-              elif "404" in msg or "not found" in msg:
-                  probe = "HTTP 404"
-              else:
-                  probe = "other network or endpoint error"
-              print(f"Publisher endpoint HEAD probe: {probe}; exception={type(exc).__name__}; details omitted")
+              temp_path = report_path.with_suffix(".json.tmp")
+              temp_path.write_text(json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+              temp_path.replace(report_path)
+
+          write_report()
+          for language in module.ARCHIVES:
+              entry = {"status": "in_progress"}
+              archive_path = None
+              try:
+                  entry["remote_metadata"] = module.check_remote_metadata(language)
+                  archive_path = module.download_archive(language, str(output_dir))
+                  entry["downloaded_archive_bytes"] = os.path.getsize(archive_path)
+                  entry["archive_integrity"] = module.inspect_archive(archive_path, language, sample_audio_count=8)
+                  digest = hashlib.sha256()
+                  with open(archive_path, "rb") as handle:
+                      for block in iter(lambda: handle.read(1024 * 1024), b""):
+                          digest.update(block)
+                  entry["archive_sha256"] = digest.hexdigest()
+                  entry["status"] = "passed"
+              except Exception as exc:
+                  entry["status"] = "failed"
+                  entry["error_type"] = type(exc).__name__
+                  entry["failure_category"] = failure_category(str(exc))
+              finally:
+                  report["languages"][language] = entry
+                  write_report()
+                  if archive_path and os.path.exists(archive_path):
+                      os.remove(archive_path)
+
+          shutil.rmtree(output_dir, ignore_errors=True)
+          summary = {
+              "status": report["status"],
+              "language_status": {name: item["status"] for name, item in report["languages"].items()},
+              "test_split_accessed": False,
+              "raw_identifiers_or_transcript_values_emitted": False,
+          }
+          print(json.dumps(summary, sort_keys=True))
+          if report["status"] != "passed":
+              raise SystemExit(1)
           PY
-            echo "Archive preflight failed. The JSON artifact contains a privacy-safe failure summary."
-            exit "$status"
-          fi
-          echo "Archive preflight completed. Aggregate report is ready."
 
       - name: Write dataset attribution record
         if: always()
