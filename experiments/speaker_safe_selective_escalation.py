@@ -453,6 +453,7 @@ def predict_escalation(policy: dict[str, Any], first_pass: dict[str, Any]) -> di
         "language": language,
         "primary_system": model["primary_system"],
         "specialist_system": model["specialist_system"],
+        "required_specialist_revision": model["specialist_revision"],
         "probability_specialist_has_lower_WER": probability,
         "threshold": model["threshold"],
         "escalate": escalate,
