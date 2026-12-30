@@ -132,6 +132,44 @@ These corpora complement but do not replace natural extempore/conversational spe
 - Declared CC BY 4.0, about 1,704 hours and 10,496 speakers across 22 languages; the dataset is designed for TTS and derived from an ASR dataset.
 - Decision: secondary candidate only. Before mixing into ASR training, verify transcript/audio fields, source lineage, speaker overlap and audio-hash overlap against IndicVoices. It may share lineage or material with IndicVoices; do not assume it is independent gold data.
 
+## Additional acquisition candidates discovered 30 December 2026
+
+These sources should extend the primary IndicVoices/VAANI collection, not replace the natural-speech anchor. The access conditions, actual row schema and exact revision still need a local preflight; none of these data has been downloaded by this plan.
+
+### Candidate C — Kathbath / IndicSUPERB
+
+- Dataset: `ai4bharat/Kathbath`; paper: Javed et al., *IndicSUPERB* (2022).
+- Dataset card: https://huggingface.co/datasets/ai4bharat/Kathbath
+- Project README: https://github.com/AI4Bharat/IndicSUPERB
+- Publisher paper: https://arxiv.org/abs/2208.11761
+- 1,684 hours of human-labelled speech from 1,218 contributors in 203 districts, across 12 languages.
+- It covers Bengali (115.8 h), Hindi (150.2 h), Odia (111.6 h), but not Assamese. The published repository README shows per-language train and valid Parquet configs for the 12 languages.
+- **License requires clarification before use:** the Hub card metadata is tagged CC BY 4.0, but the linked README's licensing section says the IndicSUPERB/Kathbath packaging is CC0 and explains that the underlying raw text originates from IndicCorp, which AI4Bharat does not own. Do not infer from the Hub badge alone that every underlying text/recording right is CC BY or cleared for our use. Preserve both declarations and obtain a written interpretation from the dataset owner before training or redistribution.
+- The source's speaker counts and train/valid split metadata are useful, but verify the raw speaker_id semantics, train-valid speaker intersection, duplicate audio and audio/text join before using it. Do not use the public validation data for training or pseudo-labeling.
+- Decision: **high-value Bengali/Hindi/Odia supervised supplement; legally blocked until the CC0-vs-CC-BY and source-text rights are reconciled.** It does not solve Assamese coverage.
+
+### Candidate D — Numo Indic Speech
+
+- Dataset: `psdn-ai/numo-indic-speech`; official card: https://huggingface.co/datasets/psdn-ai/numo-indic-speech
+- License declaration: CC BY 4.0; access is gated and requires the account holder to provide the requested access details and accept the conditions.
+- 353,349 recordings / 3,845.5 hours of quality-filtered, scripted, single-speaker read speech, collected by Poseidon AI.
+- Exact published inventory: Bengali 57,628 recordings / 745.1 h; Hindi 101,450 / 1,314.6 h; Tamil 61,783 / 561.6 h; Telugu 132,488 / 1,224.2 h.
+- Its single data split is not a ready-made train/dev/test separation. The card describes stable pseudonymous speaker_id, clip audio_sha256, embedded WAV, reference transcript, duration, sample rate/channel and per-record quality/synthetic-suspicion metrics. Split by whole speaker groups locally before any training or tuning. Keep the source split separate from IndicVoices/VAANI until duplicate and speaker overlap are checked.
+- The repository's total file size is approximately 1.23 TB. Use streaming/Parquet row-group filtering to select only Bengali/Hindi initially; do not download the full repository by default.
+- Decision: **high-value Bengali/Hindi read-speech supplement and controlled robustness source; not a natural conversational dataset and not a four-language solution.** Do not allow it to dominate the language/domain mix.
+
+### Updated source coverage matrix
+
+| Source | Assamese | Bengali | Hindi | Odia | Main value | Current gate |
+|---|---|---|---|---|---|---|
+| IndicVoices | Yes | Yes | Yes | Yes | Read, extempore, conversational | Gated; main priority |
+| VAANI transcription-part | Reported | Reported | Reported | Reported | Spontaneous / prompted audio | Gated; verify current config matrix |
+| Kathbath | No | Yes | Yes | Yes | Human-labelled speech, speaker metadata | Gated; reconcile licence |
+| Numo Indic Speech | No | Yes | Yes | No | Large scripted read-speech | Gated; CC BY 4.0 |
+| Common Voice 28 | Yes | Yes | Yes | Yes | Scripted read-speech | MCD access; CC0 |
+
+Counts and hours above are publisher-card/repository statements, not locally audited totals. Do not combine these source totals as though they were deduplicated hours. Cross-corpus leakage, speaker overlap, source lineage, rights and audio duplication must be checked first.
+
 ## Unified manifest contract
 
 Every retained clip/cut must carry these fields in protected local storage:
@@ -181,8 +219,8 @@ A source is not marked "ready" until all of these pass:
 
 ## Next execution sequence
 
-1. Account holder accepts access for IndicVoices and VAANI transcription-part on Hugging Face.
-2. Resolve immutable dataset commit SHAs, inspect four-language config schemas and download sizes, then fetch small metadata/audio samples first.
+1. Account holder reviews and obtains access for IndicVoices, VAANI transcription-part, Kathbath and Numo on their respective gated dataset pages. Kathbath rights must be clarified before use.
+2. Resolve immutable dataset commit SHAs, inspect exact config/split schemas and download sizes, then sample only target-language TRAIN/VALID rows first. For Numo, create a speaker-grouped internal DEV from its one data split.
 3. Run the source-specific integrity checks and speaker split audit; publish only aggregate preflight results.
 4. Combine only the verified TRAIN partitions into a balanced four-language manifest; keep VALID partitions independent.
 5. Add unlabelled VAANI audio only after duplicate, speaker and source-rights checks; pseudo-label TRAIN only.
@@ -202,3 +240,6 @@ A source is not marked "ready" until all of these pass:
 - Karya Indic Speech Dataset 2022: https://github.com/karya-inc/dataset-indicspeech-2022
 - eQOURSE multilingual speech: https://huggingface.co/datasets/eQOURSE/multilingual-speech
 - IndicVoices-R: https://huggingface.co/datasets/ai4bharat/indicvoices_r
+- Kathbath: https://huggingface.co/datasets/ai4bharat/Kathbath
+- IndicSUPERB/Kathbath license and source: https://github.com/AI4Bharat/IndicSUPERB
+- Numo Indic Speech: https://huggingface.co/datasets/psdn-ai/numo-indic-speech
