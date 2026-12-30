@@ -55,11 +55,18 @@ def make_tinyasr_row(source: dict[str, Any], *, manifest_dir: Path, expected_spl
     if not 0.2 <= duration <= 30.0:
         raise ValueError("Invalid FLEURS clip duration")
     text = ensure_eou(str(source.get("text") or ""))
+    audio_hash = str(source.get("audio_sha256") or "").lower()
+    if len(audio_hash) != 64 or any(ch not in "0123456789abcdef" for ch in audio_hash):
+        raise ValueError("Source row is missing a valid staged-audio SHA-256")
+    # FLEURS' numeric row IDs are not unique within a language split. Lhotse
+    # requires unique cut IDs; derive a deterministic pseudonymous cut ID from
+    # exact staged audio identity instead of forwarding the publisher row ID.
+    cut_id = f"{language}-{audio_hash[:32]}"
     return {
         "audio": relative_audio,
         "text": text,
         "duration": round(duration, 6),
-        "id": str(source.get("id") or ""),
+        "id": cut_id,
         "lang": language,
         "samples": int(round(duration * 16000)),
         "dataset_id": DATASET_ID,
