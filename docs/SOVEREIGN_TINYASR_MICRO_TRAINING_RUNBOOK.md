@@ -406,3 +406,23 @@ The bundle is a read-speech starter only. It does not prove conversational robus
 ### Pinned upstream license check
 
 The exact `TelegramMessenger/TinyASR` source revision used by this runbook is `0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239`. Its `LICENSE` file was fetched directly at that immutable revision and contains the Apache License 2.0 text; the current Hugging Face repo metadata also declares `apache-2.0`. Preserve the upstream license and copyright/NOTICE material if any upstream source files are redistributed. The student and export still require their own dataset/model provenance record; do not infer that every upstream checkpoint or third-party corpus has the same license solely from this source-repository file.
+
+## 1F. Free Kaggle T4 Micro-v0 scratch-training smoke (prepared, not yet executed)
+
+A T4-specific notebook is now committed at:
+
+`experiments/kaggle_free_gpu_tinyasr_micro_v0_t4_smoke.ipynb`
+
+Direct GitHub link:
+https://github.com/Prakash-codeMaker/AI-ML-Files/blob/sovereign-tinyasr-student-distill-2026-12-30/experiments/kaggle_free_gpu_tinyasr_micro_v0_t4_smoke.ipynb
+
+It has a separate precision overlay:
+`experiments/configs/sovereign_tinyasr_micro_v0_kaggle_t4_recipe.json`
+
+The overlay preserves the exact Micro-v0 Zapformer/TDT architecture and C6 recipe settings but switches from BF16 to FP16 for a T4. Its initial experiment is bounded to 100 optimizer updates, one GPU (device 0 only), max-duration 120 seconds, and 512 TRAIN / 128 DEV examples per language. The notebook checks Python 3.11/3.12, GPU name, at least 14 GiB VRAM, CUDA, k2, Numba CUDA, and the **actual pruned-TDT CUDA module import** before training. If the T4 or custom kernel is unavailable, it stops rather than silently changing the objective or falling back to CPU.
+
+The notebook re-materializes the pinned FLEURS sample from publisher TRAIN/VALIDATION using the committed exposure ledger; downloads only the pinned TinyASR source code (not teacher/model weights); builds the four Lhotse cutsets and 1,024-piece TRAIN-only tokenizers; performs a real-path scratch-mode dry-run; and then requests 100 scratch TDT optimizer updates. The output is restricted to the trained checkpoint, tokenizer files, source license files, and aggregate summary. Audio, transcript manifests, development references and hypotheses are excluded.
+
+**Validation:** CPU-only notebook/recipe contract workflow [#52819547366](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52819547366) completed successfully. It compiled every notebook code cell and passed both the notebook contract suite and T4 recipe suite. This workflow accessed no Kaggle session, GPU quota, real model weights, audio or transcripts.
+
+**Execution state:** the Kaggle notebook itself has **not been run**. The available connected Kaggle browser profile is not signed in and no free T4 session is attached. The user/account holder must be signed into Kaggle and select the free T4x2 accelerator to execute it. No paid job is an acceptable fallback. A successful 100-step run would be a training-engineering smoke only; a separate native TDT WER/CER evaluator and a stronger untouched DEV/final test are required before any quality statement.
