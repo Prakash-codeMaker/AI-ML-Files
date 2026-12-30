@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "experiments"))
 
 from prepare_indicvoices_archive_sample import (
+    format_v5_training_target,
     prepare_archive_sample,
     scan_and_select,
 )
@@ -61,6 +62,17 @@ class IndicVoicesArchivePrepTests(unittest.TestCase):
 
     def tearDown(self):
         self.temp.cleanup()
+
+    def test_v5_eou_marker_is_added_exactly_once(self):
+        source, target, added = format_v5_training_target("  নমস্কার\\nবন্ধুরা।  ")
+        self.assertEqual(source, "নমস্কার বন্ধুরা।")
+        self.assertEqual(target, source + '"')
+        self.assertTrue(added)
+        source2, target2, added2 = format_v5_training_target('নমস্কার"')
+        self.assertEqual(source2, target2)
+        self.assertFalse(added2)
+        with self.assertRaises(ValueError):
+            format_v5_training_target("  ")
 
     def test_scans_train_only_and_caps_speakers_and_clips(self):
         selected, stats = scan_and_select(
@@ -149,6 +161,9 @@ class IndicVoicesArchivePrepTests(unittest.TestCase):
         self.assertRegex(gold["dataset_revision"], r"^archive-v[1-5]$")
         self.assertEqual(gold["license"], "CC-BY-4.0")
         self.assertEqual(len(gold["audio_sha256"]), 64)
+        self.assertTrue(gold["text"].endswith('"'))
+        self.assertTrue(gold["eou_marker_added"])
+        self.assertFalse(gold["source_text"].endswith('"'))
         self.assertNotIn("speaker_id", gold)
         self.assertNotIn("RAW-SPEAKER", gold_manifest.read_text(encoding="utf-8"))
         self.assertTrue((output / gold["audio_path"]).is_file())
