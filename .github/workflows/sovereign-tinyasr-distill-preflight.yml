@@ -9,6 +9,9 @@ on:
       - "experiments/configs/sovereign_tinyasr_zapformer_micro_v0.json"
       - "experiments/pseudo_label_tinyasr.py"
       - "experiments/validate_tinyasr_student_config.py"
+      - "experiments/audit_indicvoices_metadata.py"
+      - "experiments/requirements-indicvoices-preflight.txt"
+      - "tests/test_indicvoices_metadata_audit.py"
       - "experiments/validate_tinyasr_upstream_training_snapshot.py"
       - "experiments/SOVEREIGN_TINYASR_DISTILLATION_DATA_CONTRACT.md"
       - "tests/test_tinyasr_distillation_contract.py"
@@ -49,6 +52,7 @@ jobs:
           python -m py_compile \
             experiments/pseudo_label_tinyasr.py \
             experiments/validate_tinyasr_student_config.py \
+            experiments/audit_indicvoices_metadata.py \
             sovereign_fast/tinyasr_capi.py \
             sovereign_fast/transcribe.py
 
@@ -62,6 +66,9 @@ jobs:
       - name: Run data isolation and text agreement unit tests
         run: |
           python -m unittest discover -s tests -p 'test_tinyasr_distillation_contract.py' -v
+
+      - name: Run IndicVoices metadata audit contract tests without accessing the gated dataset
+        run: python -m unittest discover -s tests -p 'test_indicvoices_metadata_audit.py' -v
 
       - name: Assert this is a CPU-only preflight, not a model training run
         run: |
