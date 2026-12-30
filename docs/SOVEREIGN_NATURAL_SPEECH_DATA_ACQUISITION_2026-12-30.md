@@ -274,3 +274,69 @@ A source is not marked "ready" until all of these pass:
 - Kathbath: https://huggingface.co/datasets/ai4bharat/Kathbath
 - IndicSUPERB/Kathbath license and source: https://github.com/AI4Bharat/IndicSUPERB
 - Numo Indic Speech: https://huggingface.co/datasets/psdn-ai/numo-indic-speech
+
+
+## External source re-check and benchmark lock policy — 30 December 2026
+
+A further source check was completed against the current Hugging Face dataset metadata, the VAANI project pages and Mozilla's Common Voice release notes. This section supersedes any assumption that a public project page or CC BY tag means its audio is immediately accessible.
+
+### VAANI: useful four-language natural-speech source, but still gated
+
+The current Hugging Face metadata for `ARTPARK-IISc/Vaani` and `ARTPARK-IISc/Vaani-transcription-part` reports a CC BY 4.0 licence tag, but both repositories are marked gated. Reading public metadata does not establish that the account has accepted the repository conditions or can read the files. No gate was bypassed and no VAANI audio or transcript rows were downloaded in this review.
+
+The transcription-part page's current published inventory is 2,122.20 hours across 86 languages. Its four target-language entries are 33.43 hours Assamese, 162.42 hours Bengali, 1,003.78 hours Hindi and 51.20 hours Odia (1,250.83 hours combined). These are publisher-reported hours, not a locally audited inventory. The extreme Hindi skew requires language-balanced sampling/caps; raw concatenation would make Hindi dominate.
+
+Keep VAANI as the highest-priority complementary natural-speech source after its access conditions are accepted. Resolve the exact immutable revision and actual language configs/splits first. Use publisher TRAIN only for training and pseudo-labelling; verify speaker identity semantics, audio/text alignment and split overlap locally. Do not pull the whole 244 GB transcription repository by default.
+
+Sources:
+- https://huggingface.co/datasets/ARTPARK-IISc/Vaani
+- https://huggingface.co/datasets/ARTPARK-IISc/Vaani-transcription-part
+- https://vaani.iisc.ac.in/
+
+### VAANI Benchmark V1.0: reserve as locked external evaluation
+
+The separate `ARTPARK-IISc/Vaani-Benchmark-V1.0` repository describes a held-out collection of 25,588 audio segments from 7,698 speakers in 50 languages, with three independent human transcriptions per segment. Its language inventory includes Assamese, Bengali, Hindi and Odia. The dataset is also gated and carries a CC BY 4.0 metadata tag.
+
+This is potentially the strongest external final-evaluation asset in the current source shortlist, but it must **not** be used for router threshold selection, fine-tuning, pseudo-labelling, prompt/decoder tuning, model selection or repeated interim score checks. After all model and routing choices are frozen, obtain access through the account holder's normal acceptance flow, resolve and record the immutable revision, verify the benchmark protocol and permitted use, then run one pre-registered evaluation. Preserve the three reference transcripts as an independent-reference evaluation where permitted; do not silently collapse them to one reference. Do not load benchmark examples into CI or a development manifest.
+
+Source: https://huggingface.co/datasets/ARTPARK-IISc/Vaani-Benchmark-V1.0
+
+### Common Voice 28: useful auxiliary read-speech track, not conversational coverage
+
+Mozilla's current release notes list Common Voice Corpus 28.0 as released on 14 December 2026, with 42,540 total hours and 28,994 validated hours across 296 languages. Current dataset access is through Mozilla Data Collective, not the old direct-download workflow. Treat it as a separate scripted/read-speech track and inspect actual target-language inventory and speaker counts before allocating it to any model mixture.
+
+Before staging Common Voice 28, apply the existing SOVEREIGN historical-exposure guard from PR #23: exclude the previously consumed 454 Common Voice 19 TEST clips and their 287 speakers from any new training, tuning, threshold selection or evaluation. Keep the Common Voice CC0 collection conditions and the prohibition on contributor re-identification in force. Do not infer that the aggregate 296-language count means each of the four target languages has enough validated hours.
+
+Sources:
+- https://common-voice.github.io/common-voice-docs/en/datasets/
+- https://github.com/common-voice/cv-dataset
+
+### eQOURSE: pipeline smoke only
+
+The current `eQOURSE/multilingual-speech` Hub view reports a single `train` split with 168 segment rows across 13 Indian languages, including the four SOVEREIGN targets, and a CC BY 4.0 metadata tag. Its visible examples include telephony/medical-helpline simulations and clean simulated conversations. The record schema includes conversation/recording IDs, speaker labels, segment timestamps and text.
+
+This is too small and scenario-specific to establish language-level WER, speaker-disjoint DEV performance, natural conversational generalisation or useful training scale. A single train split with only 168 rows is not a substitute for speaker-diverse TRAIN/DEV or a locked test set. After provenance, audio rights and annotation alignment are independently checked, it may be used only as a bounded ingestion/segmentation/format smoke test. Keep any such result labelled as a simulated-call pipeline check, not an ASR benchmark.
+
+Source: https://huggingface.co/datasets/eQOURSE/multilingual-speech
+
+### Kathbath remains blocked pending rights reconciliation
+
+The current Hub card metadata and linked IndicSUPERB README still expose a licence/provenance ambiguity: the Hub metadata is tagged CC BY 4.0, while the project README describes CC0 packaging and notes that underlying text is sourced from IndicCorp, which the publisher does not own. Kathbath also lacks Assamese. Do not promote it into the SOVEREIGN training mixture until the rights holder clarifies the underlying audio/text rights and allowed downstream use in writing.
+
+Sources:
+- https://huggingface.co/datasets/ai4bharat/Kathbath
+- https://github.com/AI4Bharat/IndicSUPERB
+
+### Current acquisition priority and decision gates
+
+| Priority | Source | Role | Decision |
+|---|---|---|---|
+| 1 | IndicVoices | Four-language gold natural-speech backbone | Access-gated; account holder accepts terms, then freeze revision and audit |
+| 2 | VAANI transcription-part | Complementary transcribed spontaneous/prompted speech | Access-gated; balance language sampling and verify splits |
+| 3 | Common Voice 28 | Auxiliary scripted read-speech | Use only as separate track after MDC access and PR #23 exposure guard |
+| 4 | eQOURSE | Ingestion/segmentation smoke test | Optional only; no quality or generalisation claims |
+| Final only | VAANI Benchmark V1.0 | External locked evaluation | Keep closed until model, decoder and router are frozen |
+| Blocked | Kathbath | Potential BN/HI/OD supervised supplement | No training until CC0/CC BY/source-text rights are clarified |
+
+The current account's successful retrieval of public repository metadata is **not** proof of gated dataset acceptance. The next real-data milestone remains an access and schema check followed by a local integrity audit. No audio, transcript values, credentials, speaker identifiers or benchmark examples were accessed or included in this source review.
+
