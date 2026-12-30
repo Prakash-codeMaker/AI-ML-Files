@@ -1,7 +1,14 @@
 from __future__ import annotations
 
+import sys
 import unittest
+from pathlib import Path
+
 import torch
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "experiments"))
+sys.path.insert(0, str(ROOT))
 
 from train_fleurs_micro_ctc_pilot import (
     MicroCTC, build_vocabulary, character_similarity,
