@@ -21,12 +21,16 @@ on:
     branches:
       - main
     paths:
+      - "experiments/build_speaker_group_holdout.py"
+      - "experiments/prepare_indicvoices_train_sample.py"
       - "experiments/audit_indic_speech_manifest.py"
       - "experiments/preflight_gated_speech_corpora.py"
       - "experiments/kaggle_indicvoices_access_preflight.ipynb"
       - "experiments/preflight_indicvoices_raw_archives.py"
       - "experiments/kaggle_indicvoices_raw_archive_preflight.ipynb"
       - "tests/test_audit_indic_speech_manifest.py"
+      - "tests/test_speaker_group_holdout_builder.py"
+      - "tests/test_prepare_indicvoices_train_sample.py"
       - "tests/test_kaggle_indicvoices_access_preflight_notebook.py"
       - "tests/test_preflight_indicvoices_raw_archives.py"
       - "tests/test_kaggle_indicvoices_raw_archive_notebook.py"
