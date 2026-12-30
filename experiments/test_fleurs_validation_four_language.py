@@ -192,6 +192,10 @@ class FleursValidationBenchmarkTests(unittest.TestCase):
         )
         self.assertFalse(result["test_accessed"])
         self.assertFalse(result["speaker_disjoint"])
+        license_review = result["open_model_license_review"]["tinyasr_int4"]
+        self.assertIn("GPL-3.0-or-later", license_review["declared"])
+        self.assertIn("Apache-2.0", license_review["declared"])
+        self.assertIn("Research-only", license_review["project_decision"])
 
     def test_reservoir_is_reproducible_and_does_not_exceed_count(self):
         rows = [
