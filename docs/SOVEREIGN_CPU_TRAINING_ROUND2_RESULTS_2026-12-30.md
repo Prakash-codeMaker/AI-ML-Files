@@ -94,7 +94,7 @@ The synthetic merge tests completed successfully in [workflow run 52814836955](h
 
 Packaging does not change the scientific interpretation: the output would be a full, SOVEREIGN fine-tuned checkpoint based on the third-party AI4Bharat IndicConformer-600M architecture and weights. It is not a from-scratch SOVEREIGN model and remains promotion-ineligible until per-language and independent natural-speech gates pass.
 
-The corresponding packaging workflow is now prepared at `.github/workflows/sovereign-600m-merge-candidate.yml`. It downloads only the adapter artifact from successful Actions run `52810877255`, re-downloads and verifies the exact 600M base checkpoint, merges the two trained components, reloads the resulting `.nemo` file to verify the adapter tensors, and uploads the full candidate plus a provenance manifest. Its push trigger is intentionally gated behind the exact commit message `RUN SOVEREIGN MERGE 600M ADAPTER`; it will not run until the source training run is confirmed successful.
+The corresponding packaging workflow is prepared at `.github/workflows/sovereign-600m-merge-candidate.yml`. It is set to package the earlier **100-update adapter from run `52677736017`**, because that run has the best current four-target macro WER point estimate (16.3227% versus 16.3577% after 500 updates). It downloads that adapter artifact, re-downloads and verifies the exact 600M base checkpoint, merges the two trained components, reloads the resulting `.nemo` file to verify adapter tensors, and uploads the full candidate plus a provenance manifest. Its push trigger is intentionally gated behind the exact commit message `RUN SOVEREIGN MERGE 600M ADAPTER`; it has not been triggered yet.
 
 ## 8. Actual 500-update result — completed
 
