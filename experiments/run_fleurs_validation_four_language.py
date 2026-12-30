@@ -476,7 +476,13 @@ def _load_gemini():
         client_args["api_key"] = api_key
     if project:
         client_args["project"] = project
-        client_args["location"] = os.environ.get("GOOGLE_CLOUD_LOCATION", "global")
+        location = os.environ.get("GOOGLE_CLOUD_LOCATION", "us").strip().lower()
+        if location not in {"us", "eu"}:
+            raise ValueError(
+                "Gemini Transcribe 1 is currently available only in Google Cloud "
+                "multi-regions 'us' and 'eu'; set GOOGLE_CLOUD_LOCATION accordingly."
+            )
+        client_args["location"] = location
     return genai.Client(**client_args)
 
 
@@ -528,7 +534,7 @@ def _transcribe_gemini(client_pack, audio, language: str, model_id: str = MODEL_
 
 
 def _transcribe_gemini_35(client_pack, audio, language: str):
-    """Run the current Gemini 3.5 Transcribe batch model with explicit language hint."""
+    """Run the previous-generation Gemini 3.5 Transcribe batch model with a language hint."""
     return _transcribe_gemini(
         client_pack, audio, language, model_id=MODEL_GEMINI_35_ID,
     )
