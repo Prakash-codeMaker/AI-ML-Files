@@ -192,7 +192,8 @@
       {
         "id": "ai4bharat/IndicVoices",
         "license": "CC-BY-4.0",
-        "role": "speaker-diverse natural speech"
+        "role": "speaker-diverse natural speech",
+        "revision": "c96f9088f138cf89d419da7e8e643e1f05c00a87"
       },
       {
         "id": "google/fleurs",
