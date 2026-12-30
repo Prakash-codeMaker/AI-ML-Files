@@ -202,7 +202,13 @@ def normalize_record(row: dict[str, Any], line_number: int, key: bytes) -> dict[
         raise ManifestError(f"line {line_number}: speaker_namespace must be non-empty when supplied")
     speaker_hmac = speaker_token(key, dataset_id, language, speaker_id, speaker_namespace)
 
+    normalized_transcript = unicodedata.normalize("NFC", transcript)
     clean = {
+        # These aliases make human-gold rows directly consumable by the
+        # downstream local hypothesis generator without hand-editing rows.
+        "clip_id": audio_sha256,
+        "reference_gold": normalized_transcript,
+        "reference_source": transcript_source,
         "dataset_id": dataset_id,
         "speaker_namespace": speaker_namespace,
         "dataset_revision": revision,
@@ -214,7 +220,7 @@ def normalize_record(row: dict[str, Any], line_number: int, key: bytes) -> dict[
         "audio_sha256": audio_sha256,
         "recording_hmac": recording_hmac,
         "duration_seconds": round(duration, 6),
-        "transcript": unicodedata.normalize("NFC", transcript),
+        "transcript": normalized_transcript,
         "transcript_source": transcript_source,
         "task_name": str(row.get("task_name", "")).strip(),
         "scenario": str(row.get("scenario", "")).strip(),
