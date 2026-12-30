@@ -35,6 +35,7 @@ class IndicSpeechManifestAuditTests(unittest.TestCase):
             "language": language,
             "split": split,
             "audio_path": f"audio/{digest_seed}.wav",
+            "recording_id": f"recording-{digest_seed}",
             "audio_sha256": hashlib.sha256(digest_seed.encode()).hexdigest(),
             "duration_seconds": 2.5,
             "transcript": "নমস্কাৰ नमस्ते",
@@ -69,6 +70,9 @@ class IndicSpeechManifestAuditTests(unittest.TestCase):
         self.assertTrue(all("speaker_id" not in row for row in rows))
         self.assertTrue(all("gender" not in row and "district" not in row for row in rows))
         self.assertTrue(all(len(row["speaker_hmac"]) == 64 for row in rows))
+        self.assertTrue(all(len(row["recording_hmac"]) == 64 for row in rows))
+        self.assertTrue(all("recording_id" not in row for row in rows))
+        self.assertEqual(result["recording_integrity"]["train_dev_recording_overlap"], 0)
         summary_text = self.summary.read_text(encoding="utf-8")
         self.assertNotIn("assamese-speaker-a", summary_text)
 
@@ -80,6 +84,89 @@ class IndicSpeechManifestAuditTests(unittest.TestCase):
             audit_manifest(self.input, self.output, self.summary, key=self.key)
         self.assertFalse(self.output.exists())
         self.assertFalse(self.summary.exists())
+
+
+    def test_same_source_recording_id_cannot_cross_train_dev_with_different_speakers_and_files(self):
+        rows = self.complete_rows()
+        rows[1]["recording_id"] = rows[0]["recording_id"]
+        self.write_rows(rows)
+        with self.assertRaisesRegex(ManifestError, "source recording leakage"):
+            audit_manifest(self.input, self.output, self.summary, key=self.key)
+        self.assertFalse(self.output.exists())
+        self.assertFalse(self.summary.exists())
+
+    def test_shared_audio_path_cannot_cross_train_dev_even_with_different_recording_ids(self):
+        rows = self.complete_rows()
+        rows[1]["recording_id"] = "different-recording-id"
+        rows[1]["audio_path"] = rows[0]["audio_path"]
+        self.write_rows(rows)
+        with self.assertRaisesRegex(ManifestError, "source audio path leakage"):
+            audit_manifest(self.input, self.output, self.summary, key=self.key)
+
+    def test_shared_recording_namespace_detects_cross_corpus_recording_leakage(self):
+        rows = self.complete_rows()
+        rows[1]["dataset_id"] = "test/second-corpus"
+        rows[0]["recording_namespace"] = "trusted-shared-recording-registry"
+        rows[1]["recording_namespace"] = "trusted-shared-recording-registry"
+        rows[1]["recording_id"] = rows[0]["recording_id"]
+        self.write_rows(rows)
+        with self.assertRaisesRegex(ManifestError, "source recording leakage"):
+            audit_manifest(self.input, self.output, self.summary, key=self.key)
+
+    def test_timed_segments_are_canonicalized_and_keep_source_recording_hmac(self):
+        rows = self.complete_rows()
+        rows[0]["start_seconds"] = 0.5
+        rows[0]["end_seconds"] = 3.0
+        self.write_rows(rows)
+        audit_manifest(self.input, self.output, self.summary, key=self.key)
+        cleaned = [json.loads(line) for line in self.output.read_text(encoding="utf-8").splitlines()]
+        self.assertEqual(cleaned[0]["audio_start_seconds"], 0.5)
+        self.assertEqual(cleaned[0]["audio_end_seconds"], 3.0)
+        self.assertEqual(cleaned[0]["duration_seconds"], 2.5)
+        self.assertNotIn("start_seconds", cleaned[0])
+        self.assertNotIn("end_seconds", cleaned[0])
+
+    def test_unpaired_segment_offsets_are_rejected(self):
+        rows = self.complete_rows()
+        rows[0]["audio_start_seconds"] = 0.5
+        self.write_rows(rows)
+        with self.assertRaisesRegex(ManifestError, "both segment start and end"):
+            audit_manifest(self.input, self.output, self.summary, key=self.key)
+
+    def test_inconsistent_segment_duration_is_rejected(self):
+        rows = self.complete_rows()
+        rows[0]["audio_start_seconds"] = 0.5
+        rows[0]["audio_end_seconds"] = 3.0
+        rows[0]["duration_seconds"] = 2.4
+        self.write_rows(rows)
+        with self.assertRaisesRegex(ManifestError, "does not match segment offsets"):
+            audit_manifest(self.input, self.output, self.summary, key=self.key)
+
+    def test_non_finite_or_invalid_segment_boundaries_are_rejected(self):
+        invalid_ranges = [
+            (float("nan"), 1.0),
+            (0.0, float("inf")),
+            (-0.1, 1.0),
+            (1.0, 1.0),
+            (0.0, 0.04),
+            (0.0, 3601.0),
+        ]
+        for start, end in invalid_ranges:
+            rows = self.complete_rows()
+            rows[0]["audio_start_seconds"] = start
+            rows[0]["audio_end_seconds"] = end
+            rows[0]["duration_seconds"] = 1.0
+            self.write_rows(rows)
+            with self.subTest(start=start, end=end):
+                with self.assertRaises(ManifestError):
+                    audit_manifest(self.input, self.output, self.summary, key=self.key)
+
+    def test_non_finite_duration_is_rejected(self):
+        rows = self.complete_rows()
+        rows[0]["duration_seconds"] = float("nan")
+        self.write_rows(rows)
+        with self.assertRaisesRegex(ManifestError, "finite"):
+            audit_manifest(self.input, self.output, self.summary, key=self.key)
 
     def test_test_split_is_rejected(self):
         rows = self.complete_rows()
