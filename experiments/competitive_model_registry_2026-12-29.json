@@ -2048,7 +2048,7 @@
         "https://github.com/dkaraush/tinyasr",
         "https://github.com/dkaraush/tinyasr/commit/ded454fb883c967cbb970a866170ada4b7f85fc9"
       ],
-      "next_action": "Await the in-progress speaker-balanced Common Voice 19 test comparison; interpret read-speech metrics separately and keep model-training overlap unknown. Continue to require natural conversational/noisy speech evidence and publisher resolution of the model-weight licence conflict before production adoption or distribution.",
+      "next_action": "Keep TinyASR as a non-default research challenger. The new speaker-balanced Common Voice 19 test shows a 6.88 pp macro WER gain (speaker-cluster bootstrap 95% CI 4.08–10.20 pp) and 4.13x lower CPU latency over 193 paired read-speech clips across 120 speakers. Language-level intervals include zero for Assamese and Hindi; the corpus is an unofficial mirror, and overlap with model training data is unknown. This is promising read-speech evidence, not a conversational/noisy-field acceptance test. Next prioritize genuinely natural extempore/conversational and noisy audio with verified rights and speaker metadata; investigate Odia; continue to hold TinyASR research-only until the model-weight licence conflict is resolved. No training/fine-tuning has been done.",
       "evaluation": {
         "status": "400_clip_matched_cpu_replication_completed",
         "date": "2026-12-30",
@@ -2377,9 +2377,9 @@
         },
         "northeastbench_assamese_test": {
           "status": "completed_external_assamese_test_mixed_wer_cer",
-          "run_id": 52690795074,
-          "run_url": "https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52690795074",
-          "artifact_url": "https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52690795074/artifacts/18216153184",
+          "run_id": 52694119916,
+          "run_url": "https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52694119916",
+          "artifact_url": "https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52694119916/artifacts/18218576295",
           "date": "2026-12-30",
           "dataset": "MWirelabs/northeastbench-speech",
           "dataset_revision": "8cd644834210fe0ee822a284e7dfe6f81ac9b0f8",
@@ -2407,14 +2407,14 @@
               "improvement_percentage_points": -0.1882966396291999
             },
             "mean_latency_seconds_per_utterance": {
-              "pravega_beam": 0.7020130499419981,
-              "tinyasr_int4": 0.17779947997099657,
-              "speedup_ratio": 3.9483414127899223
+              "pravega_beam": 1.0748606229170035,
+              "tinyasr_int4": 0.21859315759899595,
+              "speedup_ratio": 4.917174145445166
             },
             "mean_RTF": {
-              "pravega_beam": 0.1688358400358912,
-              "tinyasr_int4": 0.04243000316434807,
-              "speedup_ratio": 3.979161617827924
+              "pravega_beam": 0.2560558211783207,
+              "tinyasr_int4": 0.05207033205475357,
+              "speedup_ratio": 4.917499295166201
             }
           },
           "error_counts": {
@@ -2447,55 +2447,227 @@
             "No confidence interval calculated.",
             "This is not conversational turn-taking or noisy-field validation.",
             "Model-weight licence conflict remains unresolved; research-only."
-          ]
+          ],
+          "previous_run_id": 52690795074,
+          "previous_run_url": "https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52690795074",
+          "artifact_id": 18218576295,
+          "supersedes_original_run_id": 52690795074
         },
         "common_voice_19_speaker_test": {
-          "status": "preflight_passed_inference_in_progress",
+          "status": "completed_speaker_balanced_read_speech_test",
           "run_id": 52695525412,
           "run_url": "https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52695525412",
+          "artifact_id": 18218320937,
+          "artifact_url": "https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52695525412/artifacts/18218320937",
           "preflight_run_id": 52695175925,
           "preflight_run_url": "https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52695175925",
+          "date": "2026-12-30",
           "dataset": "fsicoli/common_voice_19_0",
           "dataset_revision": "590c8abec6cf7c8d06e650f1438e60332a796e11",
           "dataset_license": "CC0-1.0",
           "dataset_provenance": "Unofficial Hugging Face mirror of Mozilla Common Voice 19.0.",
           "split": "test",
-          "source_counts": {
-            "assamese": {
-              "clips": 552,
-              "speakers": 36,
-              "max_clips_per_speaker": 238
-            },
-            "bengali": {
-              "clips": 9343,
-              "speakers": 7351,
-              "max_clips_per_speaker": 2
-            },
-            "hindi": {
-              "clips": 3287,
-              "speakers": 329,
-              "max_clips_per_speaker": 97
-            },
-            "odia": {
-              "clips": 848,
-              "speakers": 51,
-              "max_clips_per_speaker": 503
-            }
-          },
           "selection": {
             "speakers_per_language": 30,
             "max_clips_per_speaker": 2,
-            "seed": 20261230
+            "seed": 20261230,
+            "total_speakers": 120,
+            "total_clips": 193
           },
-          "uncertainty": "Paired speaker-cluster bootstrap, 2,000 replicates, within-language.",
-          "inference": "CPU, Pravega full-context beam versus TinyASR INT4 full-context second pass beam 4.",
-          "audio_and_transcripts_uploaded": false,
-          "model_training_data_overlap": "Unknown; speaker IDs support clustering within this dataset's test split but do not establish absence from model training data.",
+          "selected_clips_per_language": {
+            "assamese": 56,
+            "bengali": 34,
+            "hindi": 55,
+            "odia": 48
+          },
+          "device": "CPU",
+          "threads": 4,
+          "baseline": "Pravega full-context beam",
+          "candidate": "TinyASR INT4 full-context second pass beam 4",
+          "metrics": {
+            "micro_WER_percent": {
+              "pravega_beam": 22.885245901639344,
+              "tinyasr_int4": 16.78688524590164,
+              "improvement_percentage_points": 6.098360655737704
+            },
+            "macro_WER_percent": {
+              "pravega_beam": 23.74336875300837,
+              "tinyasr_int4": 16.864816135017985,
+              "improvement_percentage_points": 6.878552617990383
+            },
+            "micro_CER_percent": {
+              "pravega_beam": 7.19588122605364,
+              "tinyasr_int4": 5.004789272030651,
+              "improvement_percentage_points": 2.1910919540229887
+            },
+            "macro_CER_percent": {
+              "pravega_beam": 7.2655437416193145,
+              "tinyasr_int4": 4.922432157174607,
+              "improvement_percentage_points": 2.3431115844447072
+            },
+            "mean_latency_seconds_per_clip": {
+              "pravega_beam": 0.6750288658808288,
+              "tinyasr_int4": 0.16329452013989323,
+              "speedup_ratio": 4.133812116307004
+            }
+          },
+          "paired_speaker_bootstrap": {
+            "replicates": 2000,
+            "seed": 20262221,
+            "macro_WER_improvement_95_CI_pp": [
+              4.077019815462365,
+              10.197332894306113
+            ],
+            "per_language_WER_improvement_95_CI_pp": {
+              "assamese": [
+                -2.692587907060803,
+                5.0957038866502
+              ],
+              "bengali": [
+                7.748953247108229,
+                18.497854384891802
+              ],
+              "hindi": [
+                -0.8568569034540527,
+                8.064591781153544
+              ],
+              "odia": [
+                2.494278085065801,
+                19.708959040401684
+              ]
+            },
+            "unit": "Speaker cluster, resampled within language; paired baseline/candidate clips."
+          },
+          "per_language": {
+            "assamese": {
+              "clips": 56,
+              "speakers": 30,
+              "pravega_WER_percent": 18.367346938775512,
+              "tinyasr_WER_percent": 17.233560090702948,
+              "WER_improvement_pp": 1.133786848072564,
+              "pravega_CER_percent": 5.548442168160478,
+              "tinyasr_CER_percent": 5.121638924455826,
+              "CER_improvement_pp": 0.4268032437046525
+            },
+            "bengali": {
+              "clips": 34,
+              "speakers": 30,
+              "pravega_WER_percent": 22.508038585209004,
+              "tinyasr_WER_percent": 9.32475884244373,
+              "WER_improvement_pp": 13.183279742765274,
+              "pravega_CER_percent": 5.575632421270005,
+              "tinyasr_CER_percent": 1.6520392359318534,
+              "CER_improvement_pp": 3.923593185338152
+            },
+            "hindi": {
+              "clips": 55,
+              "speakers": 30,
+              "pravega_WER_percent": 18.58407079646018,
+              "tinyasr_WER_percent": 15.044247787610619,
+              "WER_improvement_pp": 3.5398230088495595,
+              "pravega_CER_percent": 8.121827411167512,
+              "tinyasr_CER_percent": 7.614213197969543,
+              "CER_improvement_pp": 0.5076142131979688
+            },
+            "odia": {
+              "clips": 48,
+              "speakers": 30,
+              "pravega_WER_percent": 35.51401869158879,
+              "tinyasr_WER_percent": 25.856697819314643,
+              "WER_improvement_pp": 9.657320872274145,
+              "pravega_CER_percent": 9.816272965879264,
+              "tinyasr_CER_percent": 5.301837270341207,
+              "CER_improvement_pp": 4.514435695538057
+            }
+          },
+          "audio_hashes_match": true,
+          "training_data_speaker_overlap": "Unknown; this does not prove selected Common Voice speakers are unseen in either model's training data.",
+          "raw_audio_or_transcripts_uploaded": false,
+          "fine_tuning_or_optimizer_updates": false,
           "limitations": [
-            "Preflight only has passed; benchmark inference remains in progress and has no result yet.",
-            "Common Voice is prompted/read speech, not spontaneous conversation or noisy-field speech.",
-            "The Hugging Face repository is an unofficial mirror; split mapping/provenance should be reviewed before formal external claims.",
-            "Do not pool with FLEURS, eQOURSE or NortheastBench metrics."
+            "Prompted/read speech, not spontaneous conversation, turn-taking or noisy-field speech.",
+            "Unofficial Hugging Face mirror; provenance/split mapping requires review before formal external claims.",
+            "Speaker-clustered intervals describe selected public test speakers but do not establish model-training speaker disjointness.",
+            "Small fixed sample: 30 speakers/language, at most two clips/speaker, 193 clips total.",
+            "Assamese and Hindi per-language WER intervals include zero; Bengali and Odia intervals are above zero.",
+            "Do not pool with FLEURS, NortheastBench or eQOURSE."
+          ]
+        },
+        "fleurs_400_clip_rerun": {
+          "status": "completed_accuracy_reproduced_cpu_timing_varies_by_run",
+          "run_id": 52694119882,
+          "run_url": "https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52694119882",
+          "artifact_id": 18217731787,
+          "artifact_url": "https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52694119882/artifacts/18217731787",
+          "date": "2026-12-30",
+          "dataset": "google/fleurs",
+          "dataset_revision": "70bb2e84b976b7e960aa89f1c648e09c59f894dd",
+          "split": "validation",
+          "clips_per_language": 100,
+          "total_clips": 400,
+          "seed": 20261229,
+          "bootstrap_replicates": 2000,
+          "bootstrap_seed": 20262220,
+          "baseline": "pravega_beam",
+          "device": "CPU",
+          "threads": 4,
+          "tinyasr_decoder": "full-context second pass",
+          "beam": 4,
+          "metrics": {
+            "macro_WER_percent": {
+              "pravega_beam": 20.0496905725549,
+              "tinyasr_int4": 16.88000300333339,
+              "improvement_percentage_points": 3.1696875692215105
+            },
+            "micro_WER_percent": {
+              "pravega_beam": 19.84249935450555,
+              "tinyasr_int4": 16.65375677769171,
+              "improvement_percentage_points": 3.188742576813841
+            },
+            "macro_CER_percent": {
+              "pravega_beam": 6.504554985422538,
+              "tinyasr_int4": 5.60380510376816,
+              "improvement_percentage_points": 0.900749881654378
+            },
+            "micro_CER_percent": {
+              "pravega_beam": 6.471432794223217,
+              "tinyasr_int4": 5.576200329377983,
+              "improvement_percentage_points": 0.8952324648452347
+            },
+            "mean_latency_seconds_per_clip": {
+              "pravega_beam": 1.2598206652375006,
+              "tinyasr_int4": 0.34676353551999595,
+              "speedup_ratio": 3.633082882686359
+            }
+          },
+          "macro_WER_improvement_95_CI_pp": [
+            1.942306707807756,
+            4.347688025967921
+          ],
+          "per_language_WER_improvement_95_CI_pp": {
+            "assamese": [
+              2.0456339923566604,
+              6.670983734359266
+            ],
+            "bengali": [
+              0.6288777496770436,
+              4.754567053674877
+            ],
+            "hindi": [
+              0.7148910229010399,
+              6.231775221875682
+            ],
+            "odia": [
+              0.06557601716566193,
+              4.171533041247561
+            ]
+          },
+          "speaker_disjoint": false,
+          "uncertainty_unit": "Paired sentence-group bootstrap, not speaker clusters.",
+          "limitations": [
+            "FLEURS is read speech, not spontaneous or noisy-field speech.",
+            "Converted FLEURS rows do not expose reliable speaker IDs.",
+            "Latest run's latency ratio is 3.63x; earlier 400-clip run timing differs, so timings are run-specific."
           ]
         }
       }
