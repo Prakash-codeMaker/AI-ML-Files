@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "experiments"))
 
 from prepare_fleurs14_manifest import select_language_configs
-from prepare_fleurs_tinyasr_bundle import ensure_eou, make_tinyasr_row, read_jsonl
+from prepare_fleurs_tinyasr_bundle import assert_source_split_disjoint, ensure_eou, make_tinyasr_row, read_jsonl
 
 
 class FleursTinyAsrBundleTests(unittest.TestCase):
@@ -38,6 +38,14 @@ class FleursTinyAsrBundleTests(unittest.TestCase):
         self.assertEqual(ensure_eou('नमस्ते।"'), 'नमस्ते।"')
         with self.assertRaises(ValueError):
             ensure_eou("  ")
+
+    def test_source_split_overlap_uses_audio_hashes_not_row_ids(self):
+        train = [{"id": "row-1", "audio_sha256": "a" * 64, "source_audio_sha256": "b" * 64, "source_waveform_sha256": "c" * 64}]
+        dev = [{"id": "row-1", "audio_sha256": "d" * 64, "source_audio_sha256": "e" * 64, "source_waveform_sha256": "f" * 64}]
+        assert_source_split_disjoint(train, dev, "assamese")
+        dev[0]["source_waveform_sha256"] = "c" * 64
+        with self.assertRaises(ValueError):
+            assert_source_split_disjoint(train, dev, "assamese")
 
     def test_tinyasr_row_uses_relative_audio_and_preserves_split(self):
         with tempfile.TemporaryDirectory() as tmp:
