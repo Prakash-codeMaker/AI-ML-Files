@@ -64,3 +64,8 @@ Free CPU workflows can validate schema, split contracts, manifests, tokenizer/co
 - Dataset paper: https://arxiv.org/abs/2403.01926
 - Official TinyASR training guide: https://huggingface.co/TelegramMessenger/TinyASR/blob/main/train/README.md
 - Upstream code/config snapshot used for this project is separately pinned in the SOVEREIGN Micro config; verify its exact commit before training.
+
+
+## Verified upstream recipe pin
+
+The CPU-only source preflight [#52752668287](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52752668287) passed against TinyASR revision `0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239`. It verified the official C6 recipe at `train/recipes/zapformer_c6.json`, plus `train/run.py`, `train/prepare_cuts.py`, tokenizer/export scripts and the Zapformer/TDT source trees (22 Zapformer Python files; 15 TDT-related files). The preflight downloaded source files only; it fetched no model weights or dataset audio.
