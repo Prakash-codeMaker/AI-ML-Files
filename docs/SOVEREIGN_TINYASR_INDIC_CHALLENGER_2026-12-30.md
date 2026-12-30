@@ -111,6 +111,24 @@ The dataset card says the Vaani native test split is used, but the exposed test 
 
 **Next research gate:** Obtain a larger, truly speaker-diverse extempore/conversational and noisy-speech evaluation, with speaker-clustered confidence intervals where speaker metadata permits. Keep the Odia regression from the tiny eQOURSE smoke test explicitly tracked. IndicVoices remains gated; the account holder must personally accept its access conditions before it can be used. No fine-tuning or optimizer updates were performed in this external test.
 
+## Common Voice 19 speaker-aware read-speech track — preflight passed
+
+A new, separate test-only evaluation has been prepared using the public `fsicoli/common_voice_19_0` mirror of Mozilla Common Voice 19.0:
+- Pinned dataset revision: `590c8abec6cf7c8d06e650f1438e60332a796e11`; declared license `CC0-1.0`.
+- The mirror's legacy `datasets` loader has a stale feature schema and fails to cast the published TSV rows. The preflight therefore reads the exact pinned `test.tsv` files and matching test TAR archives directly; this avoids the broken loader and does not load train/dev/other splits.
+- Preflight passed on [workflow run 52695175925](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52695175925). Each metadata row matched a corresponding audio archive member.
+
+| Language | Test clips | Test speakers | Max clips by one speaker |
+|---|---:|---:|---:|
+| Assamese | 552 | 36 | 238 |
+| Bengali | 9,343 | 7,351 | 2 |
+| Hindi | 3,287 | 329 | 97 |
+| Odia | 848 | 51 | 503 |
+
+The benchmark runner uses deterministic sampling of **30 speakers per language**, at most **two clips per selected speaker**, identical audio for Pravega and TinyASR, and a 2,000-replicate paired speaker-cluster bootstrap. The workflow is [52695525412](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52695525412) and is still running; **no Common Voice accuracy result is available yet**.
+
+Important caveats: this is prompted/read speech, not natural conversation or noisy-field speech; the repository is an unofficial mirror; and overlap with either model's prior training data is unknown. Speaker-clustered intervals quantify variation across the selected Common Voice test speakers, but do not prove that the speakers are absent from the models' training data. Keep the result separate from FLEURS, eQOURSE and NortheastBench.
+
 ## Fine-tuning path if the benchmark earns it
 
 Upstream checkpoints are much larger than the compressed runtime packs. The relevant checkpoint manifest entries are:
