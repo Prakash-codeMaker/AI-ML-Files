@@ -233,14 +233,36 @@ def encode_text(text: str, vocab: dict[str, int]) -> list[int]:
     return [vocab.get(char, UNK) for char in normalized]
 
 
-def decode_greedy(frame_ids: list[int], tokens: list[str]) -> str:
+def decode_greedy_with_diagnostics(
+    frame_ids: list[int], tokens: list[str],
+) -> tuple[str, dict[str, float | int]]:
+    """CTC greedy collapse plus aggregate-safe diagnostics (never stores tokens)."""
     result, previous = [], None
-    for value in frame_ids:
-        value = int(value)
+    blank_frames = 0
+    nonblank_labels = set()
+    for raw_value in frame_ids:
+        value = int(raw_value)
+        if value == BLANK:
+            blank_frames += 1
+        else:
+            nonblank_labels.add(value)
         if value != BLANK and value != previous and 0 <= value < len(tokens):
             result.append(tokens[value])
         previous = value
-    return normalize_text("".join(result))
+    total_frames = len(frame_ids)
+    hypothesis = normalize_text("".join(result))
+    return hypothesis, {
+        "frames": total_frames,
+        "blank_frame_fraction": blank_frames / total_frames if total_frames else 1.0,
+        "nonblank_frame_count": total_frames - blank_frames,
+        "unique_nonblank_label_count": len(nonblank_labels),
+        "predicted_graphemes": len(regex.findall(r"\\X", hypothesis)),
+    }
+
+
+def decode_greedy(frame_ids: list[int], tokens: list[str]) -> str:
+    """Backward-compatible public decoder."""
+    return decode_greedy_with_diagnostics(frame_ids, tokens)[0]
 
 
 class MicroCTC(nn.Module):
@@ -313,6 +335,9 @@ def train_student(
     }
     model = MicroCTC(len(tokens))
     optimizer = torch.optim.AdamW(model.parameters(), lr=1e-3, weight_decay=1e-4)
+    scheduler = torch.optim.lr_scheduler.MultiStepLR(
+        optimizer, milestones=[240, 480], gamma=0.3
+    )
     criterion = nn.CTCLoss(blank=BLANK, zero_infinity=True)
     model.train()
     losses = []
@@ -332,6 +357,7 @@ def train_student(
         loss.backward()
         torch.nn.utils.clip_grad_norm_(model.parameters(), 5.0)
         optimizer.step()
+        scheduler.step()
         losses.append(float(loss.detach()))
 
     model.eval()
@@ -348,9 +374,18 @@ def train_student(
             lengths = torch.tensor([z["features"].shape[0] for z in batch])
             ids = model(x, lengths).argmax(-1)
             for row, sequence, length in zip(batch, ids, lengths):
+                frame_ids = sequence[:int(length)].tolist()
+                hypothesis, diagnostics = decode_greedy_with_diagnostics(frame_ids, tokens)
+                reference_length = len(regex.findall(r"\\X", normalize_text(row["reference"])))
                 predictions[row["language"]].append({
                     "reference": row["reference"],
-                    "hypothesis": decode_greedy(sequence[:int(length)].tolist(), tokens),
+                    "hypothesis": hypothesis,
+                    "blank_frame_fraction": diagnostics["blank_frame_fraction"],
+                    "nonblank_frame_count": diagnostics["nonblank_frame_count"],
+                    "unique_nonblank_label_count": diagnostics["unique_nonblank_label_count"],
+                    "predicted_to_reference_grapheme_ratio": (
+                        diagnostics["predicted_graphemes"] / max(1, reference_length)
+                    ),
                 })
     stats = {
         "updates": updates, "batch_size": batch_size,
@@ -379,6 +414,14 @@ def aggregate_predictions(rows_by_language: dict[str, list[dict[str, Any]]]) -> 
             "wer_errors": we, "wer_units": wu,
             "cer_errors": ce, "cer_units": cu,
         }
+        diagnostic_keys = (
+            "blank_frame_fraction", "nonblank_frame_count",
+            "unique_nonblank_label_count", "predicted_to_reference_grapheme_ratio",
+        )
+        for key in diagnostic_keys:
+            values = [float(row[key]) for row in rows if key in row]
+            if values:
+                per_language[lang][f"mean_{key}"] = statistics.mean(values)
         all_scores.append(per_language[lang])
     valid = [x for x in all_scores if x["WER"] is not None and x["CER_grapheme"] is not None]
     return {
