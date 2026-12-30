@@ -27,6 +27,7 @@ from run_fleurs_validation_four_language import (  # noqa: E402
     aggregate,
     audio_to_array,
     load_fleurs_samples,
+    normalize_text,
     paired_sentence_bootstrap,
     score_pair,
     source_audio_sha256,
@@ -40,6 +41,10 @@ from sovereign_fast.transcribe import (  # noqa: E402
     transcribe_one,
 )
 from sovereign_fast.tinyasr_capi import TinyASRPack  # noqa: E402
+from tinyasr_unicode_diagnostics import (  # noqa: E402
+    aggregate_unicode_profiles,
+    unicode_error_profile,
+)
 
 TINYASR_RUNTIME_COMMIT = "c2e03f26442ab2e4b9e14c3919a85eede2f86d84"
 TINYASR_WEIGHTS_REPO = "TelegramMessenger/TinyASR"
@@ -130,6 +135,13 @@ def _audio_samples(samples_by_language, soundfile):
 
 def _record(scored, model_name, item, hypothesis, latency):
     counts = score_pair(item["reference"], hypothesis)
+    # Diagnostics use the same normalized text as the shared evaluator. Only
+    # grapheme-category counts are retained; reference/hypothesis strings are
+    # never added to the result rows or uploaded.
+    profile = unicode_error_profile(
+        normalize_text(item["reference"]),
+        normalize_text(hypothesis),
+    )
     scored[model_name].append({
         **counts,
         "language": item["language"],
@@ -137,6 +149,7 @@ def _record(scored, model_name, item, hypothesis, latency):
         "audio_sha256": item["audio_sha256"],
         "latency_seconds": float(latency),
         "audio_seconds": float(item["audio_seconds"]),
+        "unicode_error_profile": profile,
     })
 
 
@@ -285,6 +298,10 @@ def run_benchmark(
                     )
 
     metrics = {name: aggregate(rows) for name, rows in scored.items()}
+    unicode_diagnostics = {
+        name: aggregate_unicode_profiles(rows)
+        for name, rows in scored.items()
+    }
     paired_vs_pravega = paired_sentence_bootstrap(
         scored, baseline="pravega_beam",
         replicates=bootstrap_replicates, seed=seed + 991,
@@ -356,6 +373,7 @@ def run_benchmark(
         },
         "model_load_seconds": model_load_seconds,
         "metrics": metrics,
+        "unicode_error_diagnostics": unicode_diagnostics,
         "paired_sentence_group_bootstrap_vs_pravega": paired_vs_pravega,
         "paired_sentence_group_bootstrap_vs_indicconformer_ctc": paired_vs_indicconformer,
         "test_accessed": False,
