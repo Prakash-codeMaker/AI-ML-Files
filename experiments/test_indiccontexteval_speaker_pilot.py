@@ -282,5 +282,98 @@ class IndicContextEvalPilotTests(unittest.TestCase):
 
 
 
+
+    def test_tinyasr_candidate_reuses_language_packs_and_keeps_artifact_private(self):
+        class FakeTorch:
+            @staticmethod
+            def set_num_threads(_value):
+                return None
+
+            @staticmethod
+            def set_num_interop_threads(_value):
+                return None
+
+        class FakeRunner:
+            def __init__(self, pack):
+                self.pack = pack
+                self.languages = []
+                self.closed = False
+
+            def transcribe(self, audio, language):
+                self.languages.append(language)
+                return {
+                    "bn": "নমস্কার",
+                    "hi": "नमस्ते",
+                    "or": "ନମସ୍କାର",
+                }[language], 0.01
+
+            def close(self):
+                self.closed = True
+
+        pack_info = {
+            "bengali": {"language_code": "bn", "pack": "bn.tzf.gz"},
+            "hindi": {"language_code": "hi", "pack": "hi-mr-ur.tzf.gz"},
+            "odia": {"language_code": "or", "pack": "gu-bn-pa-si-or-as.tzf.gz"},
+        }
+        samples = {}
+        for language, reference in (
+            ("bengali", "নমস্কার"),
+            ("hindi", "नमस्ते"),
+            ("odia", "ନମସ୍କାର"),
+        ):
+            samples[language] = [{
+                "segment_id": f"opaque-{language}",
+                "speaker_id": f"private-{language}-speaker",
+                "audio": np.zeros(1600, dtype=np.float32),
+                "audio_seconds": 0.1,
+                "audio_sha256": "a" * 64,
+                "reference_no_tags": reference,
+                "reference_no_brackets": reference,
+                "code_mixing": False,
+                "speech_style": "Extempore",
+                "domain": "fixture",
+            }]
+
+        created = {}
+        def fake_load(pack_filename, **_kwargs):
+            runner = FakeRunner(pack_filename)
+            created[pack_filename] = runner
+            return runner
+
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.dict(sys.modules, {"torch": FakeTorch}),
+            patch.object(pilot.tinyasr_runtime, "tinyasr_pack_for_language",
+                         side_effect=lambda language: pack_info[language]),
+            patch.object(pilot.tinyasr_runtime, "load_tinyasr_pack", side_effect=fake_load),
+        ):
+            result = pilot.run_benchmark(
+                samples,
+                Path(tmp) / "metrics",
+                ["tinyasr_int4"],
+                threads=2,
+                bootstrap_replicates=50,
+                seed=9,
+                offline=True,
+            )
+            lines = (Path(tmp) / "metrics" / "prediction_metrics.jsonl").read_text(
+                encoding="utf-8"
+            ).splitlines()
+
+        self.assertEqual(result["models"], ["tinyasr_int4"])
+        self.assertEqual(set(created), {v["pack"] for v in pack_info.values()})
+        self.assertTrue(all(runner.closed for runner in created.values()))
+        self.assertEqual(created["bn.tzf.gz"].languages, ["bn", "bn"])
+        self.assertEqual(created["hi-mr-ur.tzf.gz"].languages, ["hi", "hi"])
+        self.assertEqual(created["gu-bn-pa-si-or-as.tzf.gz"].languages, ["or", "or"])
+        self.assertEqual(len(lines), 3)
+        for line in lines:
+            row = json.loads(line)
+            self.assertNotIn("speaker_id", row)
+            self.assertNotIn("transcript", row)
+            self.assertNotIn("hypothesis", row)
+            self.assertNotIn("reference", row)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
