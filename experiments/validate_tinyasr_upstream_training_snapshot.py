@@ -282,6 +282,10 @@ def inspect(config_path: Path, output: Path | None = None) -> dict[str, Any]:
         if not trainer_path.is_file():
             raise FileNotFoundError("Pinned snapshot is missing train/zapformer_v10/train.py")
         trainer_text = trainer_path.read_text(encoding="utf-8")
+        v5tok_path = snapshot_dir / "train/support/v5tok.py"
+        if not v5tok_path.is_file():
+            raise FileNotFoundError("Pinned snapshot is missing train/support/v5tok.py")
+        v5tok_text = v5tok_path.read_text(encoding="utf-8")
 
         prepare_contract_terms = (
             "--input",
@@ -365,7 +369,8 @@ def inspect(config_path: Path, output: Path | None = None) -> dict[str, Any]:
                 "train/run.py": matched_context(run_text, ("zapformer_c6", "recipes/", "load_recipe", "json.load", "--init", "--partial-init", "--config", "--dry-run", "a.dry_run", "subprocess", "print(", "command ="), radius=8),
                 "train/prepare_cuts.py": matched_context(prepare_text, ("add_argument", "audio", "row['audio']", 'row["audio"]', "duration", "text", "lang", "CutSet", "Recording.from_file", "out_cuts", "out_mix"), radius=4),
                 "train/train_tokenizer.py": matched_context(tokenizer_text, ("add_argument", "--text", "SentencePieceTrainer", "model_prefix", "vocab_size", "output_dir", "size", "normalization_rule_name", "byte_fallback", "split_digits"), radius=3),
-                "train/zapformer_v10/train.py": matched_context(trainer_text, ("tokenizer", "tok_dir", "sentencepiece", "SentencePiece", "vocab_size", "lang"), radius=3),
+                "train/zapformer_v10/train.py": matched_context(trainer_text, ("tokenizer", "tok_dir", "v5_tok_dir", "bpe_model", "sentencepiece", "SentencePiece", "vocab_size", "lang", "sp.encode"), radius=4),
+                "train/support/v5tok.py": matched_context(v5tok_text, ("LANGS", "SentencePieceProcessor", "tokenizer.model", "encode(", "offset", "lang"), radius=5),
             },
             "data_pipeline_contract_observations": {
                 "prepare_cuts_has_audio_field_reference": any(term in prepare_text for term in audio_key_patterns),
@@ -380,6 +385,9 @@ def inspect(config_path: Path, output: Path | None = None) -> dict[str, Any]:
                 "tokenizer_identity_normalization": "normalization_rule_name='identity'" in tokenizer_text,
                 "tokenizer_byte_fallback_disabled": "byte_fallback=False" in tokenizer_text,
                 "tokenizer_split_digits": "split_digits=True" in tokenizer_text,
+                "trainer_uses_language_aware_encoder": "sp.encode(t, l)" in trainer_text or "sp.encode(text, lang)" in trainer_text,
+                "v5tok_exposes_language_list": "LANGS" in v5tok_text,
+                "v5tok_uses_sentencepiece": "SentencePieceProcessor" in v5tok_text,
             },
             "upstream_cli_flags": {
                 "train/run.py": cli_flags(run_text),
