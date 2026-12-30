@@ -9,7 +9,7 @@ SOVEREIGN uses TinyASR as an optional, evaluation-only, third-party ASR challeng
 - Runtime C API: version 10, `include/tinyasr.h`
 - Runtime licence at the pinned commit: Apache-2.0 (`Cargo.toml` and `LICENSE`)
 - Weights: [TelegramMessenger/TinyASR](https://huggingface.co/TelegramMessenger/TinyASR)
-- Weights snapshot: `fd84d0d9d53869464859e521b7e783ddae89f056`
+- Weights snapshot: `0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239`
 - Model card licence at the pinned snapshot: Apache-2.0
 - Model card training-data attribution: YODAS v3, CC-BY-3.0, as declared by the upstream card.
 
