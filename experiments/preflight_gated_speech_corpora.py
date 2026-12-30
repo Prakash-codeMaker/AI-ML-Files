@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Metadata-only access preflight for gated Hugging Face speech datasets.
+"""Bounded-sample access preflight for gated Hugging Face speech datasets.
 
 Uses the Hugging Face CLI's existing local login. Samples only TRAIN and
 DEV/VALID split rows, prints schema/type summaries, and never prints audio,
@@ -73,7 +73,7 @@ def inspect_repo(repo_id: str, requested_configs: list[str], limit: int) -> dict
         "configs": {},
         "test_split_accessed": False,
         "content_values_printed": False,
-        "metadata_only": True,
+        "bounded_sample_only": True,\n        "audio_decoding_performed": False,
     }
 
     missing_configs = [c for c in wanted if c not in configs]
