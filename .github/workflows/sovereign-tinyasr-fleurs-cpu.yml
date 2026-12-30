@@ -63,7 +63,12 @@ jobs:
             "onnxruntime>=1.20,<2"
 
       - name: Install Rust 1.87.0 toolchain
-        uses: dtolnay/rust-toolchain@1.87.0
+        uses: dtolnay/rust-toolchain@nightly
+
+      - name: Verify nightly Rust toolchain
+        run: |
+          rustc --version --verbose
+          cargo --version
 
       - name: Install C compiler
         run: |
