@@ -162,6 +162,7 @@ def inspect(config_path: Path, output: Path | None = None) -> dict[str, Any]:
             "recipe_entrypoint": recipe.get("recipe"),
             "recipe_structure": json_structure(recipe),
             "c6_recipe_args": recipe.get("args", {}),
+            "c6_recipe_env": recipe.get("env", {}),
             "c6_tokenizer_size": recipe.get("tokenizer_size"),
             "entrypoint_context": {
                 "train/finetune.sh": matched_context(finetune_text, ("run.py", "recipes/", "--training-root", "INIT_CKPT", "TOK_DIR", "MIX_JSON", "DEV_CUTS", "MODEL_LANGS", "GPUS"), radius=2),
