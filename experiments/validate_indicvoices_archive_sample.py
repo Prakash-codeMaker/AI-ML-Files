@@ -156,7 +156,7 @@ def validate_sample(
 
             source_text = " ".join(
                 str(gold.get("source_text") or "")
-                .replace("\\r", " ").replace("\\n", " ").split()
+                .replace("\r", " ").replace("\n", " ").split()
             )
             transcript = str(gold.get("text") or "")
             eou_marker_added = not source_text.endswith('"')
