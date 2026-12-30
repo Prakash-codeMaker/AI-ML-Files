@@ -121,8 +121,10 @@ The sample is too small and speaker coverage too limited to establish conversati
 - Stacked draft PR #21: https://github.com/Prakash-codeMaker/AI-ML-Files/pull/21
 - First CI attempt #52719898421 failed during Python compilation because the model-revision metadata contained a literal escaped line break. It did not reach dataset loading or ASR inference and produced no metrics.
 - The correction in commit `934eae74fe6e653fd9cce9bcae513e1ee8f59c3d` exposed a second escaped line break in the limitations/licensing metadata; run #52720766120 failed at compilation before dataset access.
-- Both malformed separators were fixed in commit `3d76a19e85fb184e7dcf0301033fb4963ff82eee`. The latest rerun #52721515888 is active, currently building the pinned CPU transcribe.cpp runtime; regression tests, the TinyASR worker, benchmark and metrics upload have not yet completed.
-- No IndicContextEval TinyASR score is available from this extension yet.
+- Both malformed metadata separators were fixed. Rerun #52721515888 completed successfully: the pinned CPU runtime and TinyASR worker built, regression tests and dataset-contract validation passed, and the matched speaker-grouped benchmark plus artifact upload completed.
+- Completed matched result: 228 segments / 79 speakers across Bengali, Hindi and Odia. TinyASR macro native WER 20.98% vs Pravega 18.30%; macro native CER 11.21% vs 5.47%. Paired 2,000-replicate speaker-cluster bootstrap estimated −2.68 pp macro improvement (95% CI −4.62 to −0.98), i.e. TinyASR is significantly worse in this contextual subset. TinyASR averaged 0.89 s/segment vs 3.76 s for Pravega, a run-specific CPU speed advantage.
+- The main regression is Hindi: TinyASR 25.00% WER vs Pravega 16.31%, bootstrap CI −13.79 to −4.35 pp for the improvement metric. Bengali gain is inconclusive; Odia is slightly worse with interval crossing zero. Code-mixed and Extempore slices are also materially harder for TinyASR.
+- IndicContextEval omits Assamese and is not a two-speaker turn-taking/noisy-field test. Do not generalize to four-language or field-conversation performance. Keep TinyASR non-default and research-only; exclude its Hindi pseudo-labels from student targets until independently corrected. Full result: PR #21 extension report and artifact #18230489804.
 
 ### First actual SOVEREIGN Micro CPU student checkpoint
 
