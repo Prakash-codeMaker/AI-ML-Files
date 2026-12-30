@@ -32,11 +32,11 @@ Saaras V4 declares 22 Indian languages plus English. These four are listed by th
 The matched FLEURS development screen:
 - uses the exact same pinned 120 FLEURS VALIDATION clips and references as local candidates (30 per language, same seed/audio hashes);
 - sends WAV PCM16 mono 16 kHz to the REST endpoint;
-- requests model `saaras:v4`, mode `verbatim`, explicit language code;
+- requests model `saaras:v4`, mode `transcribe`, explicit language code;
 - computes the same SOVEREIGN WER/CER normalization as local candidates;
 - records request latency and aggregate metrics.
 
-VERBATIM is selected because it preserves fillers and repetitions and is closest to a word-for-word transcript. SARVAM's `transcribe` mode may normalize spoken numbers; `codemix`, `translit` and `translate` change the transcript target and must be separate experiments, not mixed into the primary WER/CER table.
+`transcribe` is selected for the primary WER/CER comparison because it produces the canonical native-script transcript expected by a clean read-speech reference. `verbatim` preserves fillers and spells out spoken numbers, and should be measured separately as a product-behaviour track. `codemix`, `translit` and `translate` also change the transcript target and must not be mixed into the primary accuracy table.
 
 The REST endpoint accepts at most 30 seconds per clip. The runner checks every selected clip before sending the first request, then enforces the same limit in the per-clip adapter. Longer audio must use the separate Batch API protocol; don't silently split the benchmark clips.
 
