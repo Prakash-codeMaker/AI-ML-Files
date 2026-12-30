@@ -2048,9 +2048,9 @@
         "https://github.com/dkaraush/tinyasr",
         "https://github.com/dkaraush/tinyasr/commit/ded454fb883c967cbb970a866170ada4b7f85fc9"
       ],
-      "next_action": "Replicate the matched comparison at 100 FLEURS validation clips per language, then proceed to a separate conversational/noisy-speech evaluation. Only consider fine-tuning after the larger result holds and preserve general-domain replay plus regression tests for every language sharing each pack.",
+      "next_action": "Run speaker-aware conversational/noisy-speech validation across the languages covered by the shared packs. Do not fine-tune or distribute the model until the upstream model-weight licence discrepancy is resolved; after validation, design any fine-tuning with general-domain replay and regression tests for every language sharing each pack.",
       "evaluation": {
-        "status": "first_matched_cpu_pilot_completed",
+        "status": "400_clip_matched_cpu_replication_completed",
         "date": "2026-12-30",
         "dataset": "google/fleurs",
         "dataset_revision": "70bb2e84b976b7e960aa89f1c648e09c59f894dd",
@@ -2165,7 +2165,115 @@
           "Hindi CER regression.",
           "Hindi and Odia per-language WER confidence intervals include zero.",
           "No TinyASR fine-tuning or optimizer updates performed."
-        ]
+        ],
+        "replication_100_per_language": {
+          "run_id": 52685386968,
+          "run_url": "https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52685386968",
+          "date": "2026-12-30",
+          "dataset": "google/fleurs",
+          "dataset_revision": "70bb2e84b976b7e960aa89f1c648e09c59f894dd",
+          "split": "validation",
+          "clips_per_language": 100,
+          "total_matched_clips": 400,
+          "seed": 20261229,
+          "bootstrap_replicates": 2000,
+          "bootstrap_seed": 20262220,
+          "baseline": "pravega_beam",
+          "device": "CPU",
+          "threads": 4,
+          "tinyasr_decoder": "full-context second pass",
+          "beam": 4,
+          "metrics": {
+            "macro_WER_percent": {
+              "pravega_beam": 20.0496905725549,
+              "tinyasr_int4": 16.88000300333339,
+              "improvement_percentage_points": 3.1696875692215105
+            },
+            "micro_WER_percent": {
+              "pravega_beam": 19.84249935450555,
+              "tinyasr_int4": 16.65375677769171,
+              "improvement_percentage_points": 3.188742576813841
+            },
+            "macro_CER_percent": {
+              "pravega_beam": 6.504554985422538,
+              "tinyasr_int4": 5.60380510376816,
+              "improvement_percentage_points": 0.900749881654378
+            },
+            "mean_latency_seconds_per_clip": {
+              "pravega_beam": 2.3923984384600026,
+              "tinyasr_int4": 0.33785807279749863,
+              "speedup_ratio": 7.0810752534361665
+            },
+            "mean_RTF": {
+              "pravega_beam": 0.2025612180887431,
+              "tinyasr_int4": 0.028108667214515617
+            }
+          },
+          "per_language": {
+            "assamese": {
+              "pravega_WER_percent": 23.02158273381295,
+              "tinyasr_WER_percent": 18.81571665744328,
+              "WER_improvement_pp": 4.2058660763696745,
+              "pravega_CER_percent": 6.825820908385763,
+              "tinyasr_CER_percent": 5.136602602775144,
+              "CER_improvement_pp": 1.6892183056106187,
+              "WER_improvement_95_CI_pp": [
+                2.0456339923566604,
+                6.670983734359266
+              ]
+            },
+            "bengali": {
+              "pravega_WER_percent": 18.769551616266945,
+              "tinyasr_WER_percent": 16.006256517205422,
+              "WER_improvement_pp": 2.763295099061522,
+              "pravega_CER_percent": 5.750238929595412,
+              "tinyasr_CER_percent": 5.272379738770309,
+              "CER_improvement_pp": 0.47785919082510353,
+              "WER_improvement_95_CI_pp": [
+                0.6288777496770436,
+                4.754567053674877
+              ]
+            },
+            "hindi": {
+              "pravega_WER_percent": 16.644235082996857,
+              "tinyasr_WER_percent": 13.055181695827725,
+              "WER_improvement_pp": 3.589053387169133,
+              "pravega_CER_percent": 7.700573065902579,
+              "tinyasr_CER_percent": 7.145415472779369,
+              "CER_improvement_pp": 0.5551575931232094,
+              "WER_improvement_95_CI_pp": [
+                0.7148910229010399,
+                6.231775221875682
+              ]
+            },
+            "odia": {
+              "pravega_WER_percent": 21.763392857142858,
+              "tinyasr_WER_percent": 19.642857142857142,
+              "WER_improvement_pp": 2.1205357142857153,
+              "pravega_CER_percent": 5.741587037806398,
+              "tinyasr_CER_percent": 4.860822600747819,
+              "CER_improvement_pp": 0.8807644370585788,
+              "WER_improvement_95_CI_pp": [
+                0.06557601716566193,
+                4.171533041247561
+              ]
+            }
+          },
+          "macro_WER_improvement_95_CI_pp": [
+            1.942306707807756,
+            4.347688025967921
+          ],
+          "uncertainty_unit": "paired FLEURS sentence groups, not speakers",
+          "speaker_disjoint": false,
+          "publisher_test_accessed": false,
+          "limitations": [
+            "Read speech, not conversational/noisy speech.",
+            "No reliable speaker IDs in converted FLEURS rows; intervals are sentence-group based, not speaker-cluster based.",
+            "Odia per-language lower CI bound is close to zero.",
+            "Model-weight license conflict is unresolved; research-only.",
+            "No TinyASR fine-tuning or optimizer updates performed."
+          ]
+        }
       }
     }
   ],
