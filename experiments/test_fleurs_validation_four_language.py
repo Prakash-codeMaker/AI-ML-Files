@@ -931,7 +931,7 @@ class FleursValidationBenchmarkTests(unittest.TestCase):
             "api_subscription_key": "fake-sarvam-key",
         })
 
-    def test_saaras_transcription_uses_verbatim_mode_and_odia_code(self):
+    def test_saaras_transcription_uses_native_transcribe_mode_and_odia_code(self):
         calls = {}
 
         class FakeSoundFile:
@@ -956,7 +956,7 @@ class FleursValidationBenchmarkTests(unittest.TestCase):
         self.assertEqual(hypothesis, "ଓଡ଼ିଆ ପରୀକ୍ଷା")
         self.assertGreaterEqual(elapsed, 0.0)
         self.assertEqual(calls["model"], "saaras:v4")
-        self.assertEqual(calls["mode"], "verbatim")
+        self.assertEqual(calls["mode"], "transcribe")
         self.assertEqual(calls["language_code"], "od-IN")
         self.assertEqual(calls["payload"], b"fake-wav-payload")
 
