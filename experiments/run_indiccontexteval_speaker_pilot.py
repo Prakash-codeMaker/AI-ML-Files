@@ -505,7 +505,7 @@ def run_benchmark(samples_by_language: dict[str, list[dict[str, Any]]], output_d
                                 json.dumps({
                                     key: value for key, value in row.items()
                                     if not key.startswith("_")
-                                }) + "\\n"
+                                }) + "\n"
                             )
                 finally:
                     for runner in runners.values():
@@ -667,7 +667,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out-dir", type=Path, required=True)
     parser.add_argument("--models", nargs="+", default=[
-        "pravega_beam", "indicconformer_int8_ctc", "indicconformer_int8_rnnt", "sravaani15_gguf_q8"
+        "pravega_beam", "indicconformer_int8_ctc", "indicconformer_int8_rnnt", "sravaani15_gguf_q8", "tinyasr_int4"
     ])
     parser.add_argument("--max-speakers-per-language", type=int, default=30)
     parser.add_argument("--threads", type=int, default=4)
