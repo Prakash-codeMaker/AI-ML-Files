@@ -1,0 +1,72 @@
+# SOVEREIGN — TinyASR Indic challenger and adaptation plan
+
+Date: 30 December 2026 (Asia/Kolkata)
+
+## Decision
+
+Add Telegram TinyASR as a **small, offline CPU challenger**, not as a replacement for the IndicConformer 600M foundation path. Run it on identical FLEURS validation audio against SOVEREIGN's Pravega beam baseline first. Only consider adaptation if the matched metrics and latency justify it.
+
+## What the upstream sources actually establish
+
+- The current Hugging Face model metadata declares **Apache-2.0** at pinned model revision `fd84d0d9d53869464859e521b7e783ddae89f056`. The upstream Rust runtime is pinned at `c2e03f26442ab2e4b9e14c3919a85eede2f86d84`.
+- The model card describes 30–38 MiB compressed runtime packs and about 100 MiB RAM use. It lists 74 language tags while its description refers to 75 languages/script variants. There are 38 ASR packs; this is not one universal 34 MiB file for all languages.
+- SOVEREIGN FLEURS14 has a 12-language overlap: Assamese, Bengali, Gujarati, Hindi, Kannada, Malayalam, Marathi, Odia, Punjabi, Tamil, Telugu and Urdu. Sanskrit and Sindhi do not have TinyASR packs in this inventory.
+- The model-card FLEURS numbers for the four initial SOVEREIGN comparison languages are publisher-reported WER/CER: Assamese 19.5/5.4, Bengali 14.4/4.6, Hindi 10.4/3.9 and Odia 19.7/4.7. The displayed comparison columns are ML Kit, Apple Speech and Apple Dictation; they do **not** establish the tweet's Whisper Large v3 claim. SOVEREIGN must reproduce its own same-audio comparison before drawing conclusions.
+- The upstream fine-tuning guide supports original float32 and dequantized float32 initialization, exact tokenizer reuse, checkpoint averaging, quantization-aware training (QAT) and runtime export. Fine-tuning is documented for Linux with NVIDIA CUDA, matching PyTorch/torchaudio/k2 and upstream icefall. It recommends inspecting a `--dry-run` before training and using general-domain replay when adapting to a narrow domain.
+
+## Four-language CPU benchmark integration
+
+Branch: `sovereign-tinyasr-eval-2026-12-30`
+
+The integration adds:
+- `experiments/tinyasr_runtime.py`: immutable model/library revisions, language-to-pack routing, download cache, decompression and SHA-256 verification against the upstream manifest.
+- `experiments/tinyasr_runner/`: a small Rust worker which loads each pack once, then handles multiple utterances and language codes over a local binary pipe.
+- `experiments/run_fleurs_validation_four_language.py`: optional `tinyasr_int4` backend in the existing matched benchmark.
+- `experiments/test_tinyasr_runtime.py` and added integration tests for language mapping, pack reuse, checksum verification and paired scoring.
+- `.github/workflows/sovereign-tinyasr-fleurs-cpu.yml`: GitHub-hosted CPU workflow; no GPU or hosted inference API is requested.
+
+For the four current benchmark languages, the worker loads three runtime packs:
+| FLEURS language | TinyASR language code | Pack |
+|---|---|---|
+| Assamese | `as` | `gu-bn-pa-si-or-as.tzf.gz` |
+| Bengali | `bn` | `bn.tzf.gz` |
+| Hindi | `hi` | `hi-mr-ur.tzf.gz` |
+| Odia | `or` | `gu-bn-pa-si-or-as.tzf.gz` |
+
+The benchmark runs TinyASR's full-context second pass at beam width 4, with CPU threads set explicitly. It scores the **same selected audio hashes and references** as Pravega beam, and reports per-language WER/CER, RTF/latency and paired sentence-group bootstrap intervals. It uses the FLEURS `validation` split only. FLEURS rows in this converted dataset do not supply reliable speaker IDs, so its uncertainty unit is the sentence group and the run is **not described as speaker-disjoint**. It never loads publisher TEST.
+
+## Fine-tuning path if the benchmark earns it
+
+Upstream checkpoints are much larger than the compressed runtime packs. The relevant checkpoint manifest entries are:
+
+| Pack | Architecture / origin | Float checkpoint | Checkpoint SHA-256 |
+|---|---|---|---|
+| `bn.tzf.gz` | Zapformer, original | `checkpoints/float32/bn/model.safetensors` | `0bc3b27c2f12d1b26f531ca44088178f670cf1c9633b68bd3c06b2628a11d454` |
+| `gu-bn-pa-si-or-as.tzf.gz` | Zapformer, original | `checkpoints/float32/gu-bn-pa-si-or-as/model.safetensors` | `0e2d6a68ca6d34952ba386274ded85308a6514c9a0b5f9b2a12678d54898fbc6` |
+| `hi-mr-ur.tzf.gz` | Zipformer, dequantized | `checkpoints/float32/hi-mr-ur/model.dequantized.safetensors` | `2f3c4b5885386a377d421587c90b092e04ffafe73b671742b04de5ee9bc6c2ef` |
+
+Recommended sequence:
+
+1. Start with the four-language CPU result. Do not fine-tune merely because the package is small.
+2. Before modifying shared packs, build a complete regression set for every language in that pack. The Assamese/Odia pack also contains Gujarati, Bengali, Punjabi and Sinhala. The Hindi pack also contains Marathi and Urdu. A Hindi-only or Assamese/Odia-only update could silently damage the other languages.
+3. Prepare mono 16 kHz audio and JSONL rows with `audio`, `text`, and `id`. Preserve the checkpoint's exact tokenizer, token IDs and language ordering. Keep publisher DEV out of training and checkpoint selection.
+4. Use the upstream recipes and the pack's own original/dequantized checkpoint. Dequantized initialization requires `--partial-init`; inspect the missing/loaded tensor report. Run `train/finetune.sh --dry-run` first.
+5. Add general-domain replay to avoid overfitting to a narrow domain. Start with the guide's conservative `--max-duration 600`, then adjust only after a successful step.
+6. Average the last 3–5 cooldown checkpoints, run the prescribed QAT path, and export a new runtime pack. Keep the original pack untouched.
+7. Evaluate the updated pack against the same DEV clips and the full shared-pack regression set. Promote only after reproducible improvements and broader speaker-safe conversational evaluation.
+
+## Current training and compute status
+
+- The separate SOVEREIGN CPU experiments have already shown that 500 CTC-head updates on the 600M model changed greedy WER only from 25.8647% to 25.8172% on their sample. That was a very small gain, not a deployment-quality result.
+- Whisper-Tiny's expanded CPU pilot showed a clear training signal (four-language macro WER 122.38% to 91.20%), but absolute error remained too high.
+- The TinyASR integration is an **inference/evaluation preparation**. No TinyASR fine-tuning run has been started and no TinyASR optimizer update is claimed.
+- The new workflow uses GitHub-hosted CPU only. It does not invoke Lightning, Hugging Face Jobs, Gemini, or any paid service.
+
+## Primary sources
+
+- [TinyASR model card and benchmark table](https://huggingface.co/TelegramMessenger/TinyASR)
+- [TinyASR fine-tuning guide](https://huggingface.co/TelegramMessenger/TinyASR/blob/main/train/README.md)
+- [TinyASR float32 checkpoint manifest and runtime hashes](https://huggingface.co/TelegramMessenger/TinyASR/blob/main/checkpoints/manifest.json)
+- [Pinned Apache-2.0 model metadata revision](https://huggingface.co/TelegramMessenger/TinyASR/commit/fd84d0d9d53869464859e521b7e783ddae89f056)
+- [TinyASR Rust runtime source](https://github.com/dkaraush/tinyasr)
+- [Runtime licence change commit](https://github.com/dkaraush/tinyasr/commit/ded454fb883c967cbb970a866170ada4b7f85fc9)
