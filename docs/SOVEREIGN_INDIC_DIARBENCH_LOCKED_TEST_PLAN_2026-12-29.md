@@ -155,3 +155,14 @@ The evaluator is designed for two distinct ASR-only tracks:
 - Dataset card and schema: https://huggingface.co/datasets/sarvamai/indic-diarbench
 - Pinned revision: https://huggingface.co/datasets/sarvamai/indic-diarbench/tree/2edac741ebf5aa3b669dfef9a584ddb344d210e4
 - Paper: https://arxiv.org/abs/2607.23808
+
+
+## 11. TinyASR frozen-candidate addendum (30 December 2026)
+
+TinyASR INT4 has been added as a fourth, evaluation-only ASR candidate. Its model snapshot is pinned to `TelegramMessenger/TinyASR@0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239`; its native C API runtime is pinned to `dkaraush/tinyasr@c2e03f26442ab2e4b9e14c3919a85eede2f86d84`, API v10. The Assamese/Bengali/Odia Zapformer pack and Hindi Zipformer pack remain separate.
+
+Before any publisher TEST row is read, the workflow compiles the pinned runtime, downloads the exact two packs and Silero VAD, verifies asset SHA-256/byte manifests, and smoke-tests every target language using synthetic silence only. The preflight manifest also fingerprints the native library, Python binding, C bridge, asset manifest and evaluator script. The locked evaluator requires an exact match before it opens the test split.
+
+TinyASR runs with explicit language selection, full-context file mode and beam 4 on the same turn crops as Pravega and IndicConformer. It is scored independently on Track A and Track B. The output remains aggregate-only; no audio, transcript, hypothesis, speaker ID, sample ID or recording ID is exported. The test does not measure TinyASR streaming or automatic language identification, and it does not measure diarization, cpWER, WDER or DER.
+
+The TinyASR synthetic-only evaluator regression passed in [run 52687718102](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52687718102). The one-time locked run is enabled only by a push commit whose exact message is `RUN SOVEREIGN TINYASR INDIC DIARBENCH LOCKED EVALUATION`, or by the manual `RUN_ONCE` control. At this stage the locked test has **not** been opened. Once run, its output is final release-gate evidence only: do not use it for training, pseudo-labelling, tuning, language routing or choosing a candidate for another run. The dataset is public, so this remains SOVEREIGN-held-out rather than globally secret evaluation evidence.
