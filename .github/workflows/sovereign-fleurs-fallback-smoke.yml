@@ -1,0 +1,74 @@
+name: SOVEREIGN FLEURS four-language real-data smoke
+
+on:
+  push:
+    branches:
+      - sovereign-tinyasr-student-distill-2026-12-30
+    paths:
+      - "experiments/ci_smoke_fleurs_public.py"
+      - ".github/workflows/sovereign-fleurs-fallback-smoke.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sovereign-fleurs-fallback-smoke-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  real-data-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      HF_HUB_DISABLE_PROGRESS_BARS: "1"
+      TOKENIZERS_PARALLELISM: "false"
+    steps:
+      - name: Checkout isolated research branch
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+      - name: Install bounded public FLEURS dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "numpy>=1.24,<3" "datasets>=3.3,<4" "soundfile>=0.12"
+      - name: Compile smoke test
+        run: python -m py_compile experiments/ci_smoke_fleurs_public.py
+      - name: Stream and decode capped real FLEURS TRAIN/VALIDATION rows
+        run: |
+          python experiments/ci_smoke_fleurs_public.py \
+            --max-train-rows 2 \
+            --max-validation-rows 1 \
+            --summary-json "$RUNNER_TEMP/fleurs-fallback-smoke-summary.json"
+      - name: Verify aggregate-only report and split isolation
+        run: |
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          p = Path(os.environ["RUNNER_TEMP"]) / "fleurs-fallback-smoke-summary.json"
+          d = json.loads(p.read_text())
+          assert d["status"] == "passed"
+          assert d["revision"] == "70bb2e84b976b7e960aa89f1c648e09c59f894dd"
+          assert d["loaded_splits"] == ["train", "validation"]
+          assert d["test_split_requested"] is False
+          assert d["training_started"] is False
+          assert d["audio_or_transcripts_uploaded"] is False
+          assert d["total_rows_decoded"] == 12
+          assert set(d["languages"]) == {"assamese", "bengali", "hindi", "odia"}
+          for lang, splits in d["languages"].items():
+              assert splits["train"]["rows_decoded"] == 2, lang
+              assert splits["validation"]["rows_decoded"] == 1, lang
+          print("Verified 8 TRAIN + 4 VALIDATION rows; publisher TEST not requested; no training.")
+          PY
+      - name: Upload aggregate summary only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sovereign-fleurs-fallback-smoke-summary
+          path: ${{ runner.temp }}/fleurs-fallback-smoke-summary.json
+          if-no-files-found: ignore
+          retention-days: 14
