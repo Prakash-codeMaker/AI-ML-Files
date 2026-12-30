@@ -177,14 +177,33 @@ def _audio_16k(audio: dict) -> np.ndarray:
     return np.clip(samples, -1.0, 1.0)
 
 
+def select_language_configs(languages: tuple[str, ...] | None = None) -> dict[str, str]:
+    """Return an allowlisted config subset by language code; default keeps all 14."""
+    if languages is None:
+        return dict(FLEURS14_CONFIGS)
+    requested = tuple(str(item).strip().lower() for item in languages if str(item).strip())
+    if not requested or len(set(requested)) != len(requested):
+        raise ValueError("languages must be a non-empty unique subset of the FLEURS14 codes")
+    allowed_codes = set(FLEURS14_CONFIGS.values())
+    unknown = sorted(set(requested) - allowed_codes)
+    if unknown:
+        raise ValueError(f"Unsupported FLEURS language codes: {unknown}")
+    selected = {config: code for config, code in FLEURS14_CONFIGS.items() if code in set(requested)}
+    if set(selected.values()) != set(requested):
+        raise ValueError("Could not resolve every requested FLEURS language")
+    return selected
+
+
 def materialize(
     *,
     split: str,
     max_examples_per_language: int,
     output_root: Path,
     exclusion_ledger_path: Path,
+    languages: tuple[str, ...] | None = None,
 ) -> dict:
     split = validate_split(split)
+    selected_configs = select_language_configs(languages)
     if isinstance(max_examples_per_language, bool) or not 1 <= max_examples_per_language <= 10000:
         raise ValueError("max_examples_per_language must be in [1, 10000]")
     try:
@@ -226,7 +245,7 @@ def materialize(
         "languages": {},
     }
 
-    for config_name, lang in FLEURS14_CONFIGS.items():
+    for config_name, lang in selected_configs.items():
         dataset = load_dataset(
             DATASET_ID,
             config_name,
@@ -345,6 +364,7 @@ def main() -> None:
     parser.add_argument("--output-root", type=Path, required=True)
     parser.add_argument("--summary-json", type=Path, required=True)
     parser.add_argument("--exclusion-ledger", type=Path, required=True)
+    parser.add_argument("--languages", default=None, help="Comma-separated FLEURS language codes; defaults to all 14.")
     args = parser.parse_args()
 
     report = materialize(
@@ -352,6 +372,7 @@ def main() -> None:
         max_examples_per_language=args.max_examples_per_language,
         output_root=args.output_root,
         exclusion_ledger_path=args.exclusion_ledger,
+        languages=tuple(x.strip() for x in args.languages.split(",")) if args.languages else None,
     )
     args.summary_json.parent.mkdir(parents=True, exist_ok=True)
     args.summary_json.write_text(
