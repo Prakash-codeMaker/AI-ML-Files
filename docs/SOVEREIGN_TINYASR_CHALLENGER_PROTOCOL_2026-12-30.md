@@ -78,3 +78,10 @@ The DiarBench synthetic-only regression passed in [run 52687718102](https://gith
 ## Decision gate
 
 TinyASR remains an optional challenger until the run succeeds and its results are inspected. Even if its FLEURS score is better, it must also pass a separate natural conversational, code-switch and speaker-disjoint evaluation before any default routing change. No protected SOVEREIGN checkpoint is changed by this experiment.
+
+
+## Locked-test execution outcome
+
+On 30 December 2026, the TinyASR natural-speech one-time workflow [52688505338](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52688505338) successfully built the pinned native runtime and verified all local model assets. Synthetic-only preflight passed for all four languages. Once the locked evaluator opened the publisher TEST stream, annotation validation rejected a segment time interval. The failure occurred before audio decoding or ASR inference; no WER/CER metrics exist. The only artifact is the synthetic preflight manifest [18215410731](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52688505338/artifacts/18215410731).
+
+The split is now considered consumed for this candidate. No retry, tuning, training or routing decisions will be based on it. This is an evaluator/data-contract failure, not a negative ASR result. Further iterative diagnosis belongs on a separate development corpus with its own split.
