@@ -113,7 +113,7 @@ def normalize_record(row: dict[str, Any], line_number: int, key: bytes) -> dict[
     if not dataset_id or not license_id or not license_source.startswith(("https://", "http://")):
         raise ManifestError(f"line {line_number}: dataset_id, license and license_source must be valid")
     if not REVISION_RE.fullmatch(revision):
-        raise ManifestError(f"line {line_number}: dataset_revision must be a full 40-character SHA-1 fingerprint")
+        raise ManifestError(f"line {line_number}: dataset_revision must be a full 40-character commit SHA or source-object SHA-1 fingerprint")
 
     language_raw = str(row["language"]).strip().lower()
     language = LANGUAGE_ALIASES.get(language_raw)
@@ -215,6 +215,7 @@ def normalize_record(row: dict[str, Any], line_number: int, key: bytes) -> dict[
         "dataset_id": dataset_id,
         "speaker_namespace": speaker_namespace,
         "dataset_revision": revision,
+        "dataset_revision_scheme": revision_scheme,
         "license": license_id,
         "license_source": license_source,
         "language": language,
@@ -276,6 +277,7 @@ def audit_manifest(input_path: Path, output_path: Path, summary_path: Path,
                 if not isinstance(row, dict):
                     raise ManifestError(f"line {line_number}: each JSONL row must be an object")
                 clean = normalize_record(row, line_number, key)
+                revision_scheme = clean.pop("dataset_revision_scheme")
                 lang, split = clean["language"], clean["split"]
                 digest = clean["audio_sha256"]
                 prior = audio_hashes.get(digest)
