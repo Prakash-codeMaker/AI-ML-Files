@@ -6,6 +6,8 @@ import argparse
 import hashlib
 import json
 import re
+import shlex
+import subprocess
 import tempfile
 from pathlib import Path
 from typing import Any
@@ -154,6 +156,83 @@ def validate_micro_recipe_overlay(
     }
 
 
+
+def run_upstream_scratch_dry_run(
+    run_script: Path,
+    config_path: Path,
+    *,
+    work_root: Path,
+) -> dict[str, Any]:
+    """Exercise upstream run.py command construction for a scratch launch, no GPU."""
+    work_root.mkdir(parents=True, exist_ok=True)
+    exp_dir = work_root / "exp-empty"
+    tok_dir = work_root / "tokenizer-placeholder"
+    mix_json = work_root / "mix-placeholder.json"
+    dev_cuts = work_root / "dev-placeholder.jsonl.gz"
+    training_root = work_root / "training-root"
+    icefall_root = work_root / "icefall-root"
+    for path in (exp_dir, tok_dir, training_root, icefall_root):
+        path.mkdir(parents=True, exist_ok=True)
+    mix_json.write_text("{}\\n", encoding="utf-8")
+    dev_cuts.write_text("", encoding="utf-8")
+
+    argv = [
+        sys.executable, str(run_script),
+        "--training-root", str(training_root),
+        "--icefall-root", str(icefall_root),
+        "--config", str(config_path),
+        "--exp-dir", str(exp_dir),
+        "--tok-dir", str(tok_dir),
+        "--mix", str(mix_json),
+        "--dev", str(dev_cuts),
+        "--langs", "as,bn,hi,or",
+        "--gpus", "0",
+        "--start-step", "0",
+        "--end-step", "8",
+        "--cooldown", "2",
+        "--dry-run",
+    ]
+    completed = subprocess.run(
+        argv,
+        cwd=run_script.parent,
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=30,
+    )
+    command_text = completed.stdout.strip().splitlines()[-1]
+    command = shlex.split(command_text)
+    required_pairs = (
+        ("--start-batch", "0"),
+        ("--v5-max-steps", "8"),
+        ("--v5-steps-per-epoch", "8"),
+        ("--v5-tok-dir", str(tok_dir.resolve())),
+        ("--v5-mix", str(mix_json.resolve())),
+        ("--v5-valid", str(dev_cuts.resolve())),
+    )
+    for flag, value in required_pairs:
+        try:
+            index = command.index(flag)
+        except ValueError as exc:
+            raise ValueError(f"upstream dry-run command omitted {flag}") from exc
+        if index + 1 >= len(command) or command[index + 1] != value:
+            raise ValueError(f"upstream dry-run {flag} expected {value!r}")
+    if "--v5-init" in command or "--init" in command:
+        raise ValueError("scratch dry-run unexpectedly requested an initialization checkpoint")
+    if "--max-duration" not in command:
+        raise ValueError("upstream dry-run command omitted max-duration")
+    return {
+        "status": "upstream_run_py_scratch_dry_run_passed",
+        "training_entrypoint": str(run_script.relative_to(run_script.parents[1])),
+        "start_step": 0,
+        "end_step": 8,
+        "cooldown": 2,
+        "init_checkpoint_used": False,
+        "gpu_training_performed": False,
+        "dry_run_command": command_text,
+    }
+
+
 def inspect(config_path: Path, output: Path | None = None) -> dict[str, Any]:
     config = json.loads(config_path.read_text(encoding="utf-8"))
     upstream = config["upstream"]
@@ -188,6 +267,11 @@ def inspect(config_path: Path, output: Path | None = None) -> dict[str, Any]:
         overlay_rel = str(config["upstream"]["training_recipe_overlay"])
         overlay_path = ROOT / overlay_rel
         overlay_summary = validate_micro_recipe_overlay(config, recipe, overlay_path)
+        dry_run_summary = run_upstream_scratch_dry_run(
+            snapshot_dir / "train/run.py",
+            overlay_path,
+            work_root=Path(tmp) / "micro-v0-dry-run",
+        )
         run_text = (snapshot_dir / "train/run.py").read_text(encoding="utf-8")
         prepare_text = (snapshot_dir / "train/prepare_cuts.py").read_text(encoding="utf-8")
         tokenizer_text = (snapshot_dir / "train/train_tokenizer.py").read_text(encoding="utf-8")
@@ -226,6 +310,7 @@ def inspect(config_path: Path, output: Path | None = None) -> dict[str, Any]:
             "recipe_top_level_keys": sorted(recipe.keys()),
             "recipe_entrypoint": recipe.get("recipe"),
             "micro_recipe_overlay_validation": overlay_summary,
+            "upstream_scratch_dry_run": dry_run_summary,
             "recipe_structure": json_structure(recipe),
             "c6_recipe_args": recipe.get("args", {}),
             "c6_recipe_env": recipe.get("env", {}),
