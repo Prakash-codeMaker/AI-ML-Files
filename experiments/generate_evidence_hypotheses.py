@@ -231,7 +231,11 @@ def generate_hypotheses(rows: list[dict[str, Any]], engine: Any,
                     expected_duration = source.get("duration_seconds")
                     if expected_duration is not None and abs(float(expected_duration) - float(duration)) > max(0.2, 0.02 * float(duration)):
                         raise GenerationError(f"{source['clip_id']}: manifest/audio duration mismatch")
-                    row_map[(source["language"], source["clip_id"])]["duration_seconds"] = float(duration)
+                    output_item = row_map[(source["language"], source["clip_id"])]
+                    existing_duration = output_item.get("duration_seconds")
+                    if existing_duration is not None and abs(float(existing_duration) - float(duration)) > 0.01:
+                        raise GenerationError(f"{source['clip_id']}: candidate preprocessing duration drift")
+                    output_item["duration_seconds"] = float(duration)
                     route = {
                         "backend": "indicconformer_int8",
                         "decoder": spec["decoder"],
