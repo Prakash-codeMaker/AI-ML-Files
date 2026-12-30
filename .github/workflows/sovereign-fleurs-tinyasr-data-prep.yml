@@ -13,17 +13,6 @@ on:
       - "experiments/fleurs14_exclusion_ledger_2026-12-29.json"
       - "experiments/configs/sovereign_tinyasr_micro_v0_recipe.json"
   workflow_dispatch:
-    inputs:
-      train_per_language:
-        description: "Gold TRAIN clips per language"
-        required: true
-        default: "512"
-        type: string
-      dev_per_language:
-        description: "DEV clips per language"
-        required: true
-        default: "128"
-        type: string
 
 permissions:
   contents: read
@@ -43,9 +32,9 @@ jobs:
       HF_HUB_DISABLE_TELEMETRY: "1"
       HF_HUB_DISABLE_PROGRESS_BARS: "1"
       TOKENIZERS_PARALLELISM: "false"
-      ROOT: ${{ runner.temp }}/sovereign-fleurs-tinyasr
-      TRAIN_PER_LANGUAGE: ${{ inputs.train_per_language || '512' }}
-      DEV_PER_LANGUAGE: ${{ inputs.dev_per_language || '128' }}
+      ROOT: /tmp/sovereign-fleurs-tinyasr
+      TRAIN_PER_LANGUAGE: "512"
+      DEV_PER_LANGUAGE: "128"
     steps:
       - name: Checkout isolated Micro research branch
         uses: actions/checkout@v4
