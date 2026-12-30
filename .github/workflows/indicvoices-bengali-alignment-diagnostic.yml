@@ -1,0 +1,200 @@
+name: SOVEREIGN IndicVoices Bengali v1 VALID alignment diagnostic
+
+on:
+  push:
+    branches:
+      - sovereign-natural-speech-data-plan-2026-12-30
+    paths:
+      - ".github/workflows/indicvoices-bengali-alignment-diagnostic.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  diagnose:
+    name: Diagnose Bengali annotation-to-audio timing only
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out the exact pushed revision
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install audio decoder
+        run: python -m pip install --disable-pip-version-check soundfile
+
+      - name: Download and diagnose only Bengali v1 VALID
+        shell: bash
+        run: |
+          python - <<'PY'
+          import hashlib
+          import importlib.util
+          import json
+          import os
+          from pathlib import Path
+          import shutil
+          import tarfile
+          import tempfile
+
+          source_path = Path("experiments/preflight_indicvoices_raw_archives.py")
+          spec = importlib.util.spec_from_file_location("indicvoices_preflight", source_path)
+          module = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(module)
+          language = "bengali"
+          output_dir = Path(os.environ["RUNNER_TEMP"]) / "indicvoices-bengali-diagnostic"
+          output_dir.mkdir(parents=True, exist_ok=True)
+          report_path = Path(os.environ["RUNNER_TEMP"]) / "indicvoices_bengali_alignment_diagnostic.json"
+          report = {
+              "dataset": "ai4bharat/IndicVoices",
+              "language": language,
+              "scope": "publisher v1 VALID archive only",
+              "test_split_accessed": False,
+              "raw_identifiers_or_transcript_values_emitted": False,
+          }
+
+          def safe_category(message):
+              text = message.lower()
+              if "segment exceeds paired recording duration" in text:
+                  return "annotation_segment_end_exceeds_audio_duration"
+              if "pairing mismatch" in text:
+                  return "wav_json_pairing_mismatch"
+              if "timed out" in text or "timeout" in text:
+                  return "network_timeout"
+              if any(x in text for x in ("name resolution", "getaddrinfo", "temporary failure in name")):
+                  return "dns_resolution_failure"
+              if any(x in text for x in ("etag", "content-length", "last-modified")):
+                  return "pinned_source_metadata_mismatch"
+              return "other_preflight_validation_error"
+
+          try:
+              report["remote_metadata"] = module.check_remote_metadata(language)
+              archive_path = module.download_archive(language, str(output_dir))
+              report["downloaded_archive_bytes"] = os.path.getsize(archive_path)
+              digest = hashlib.sha256()
+              with open(archive_path, "rb") as handle:
+                  for block in iter(lambda: handle.read(1024 * 1024), b""):
+                      digest.update(block)
+              report["archive_sha256"] = digest.hexdigest()
+
+              import soundfile as sf
+              json_records = {}
+              wav_names = set()
+              sample_files = []
+              member_count = 0
+              member_bytes = 0
+              with tempfile.TemporaryDirectory(prefix="indicvoices-bn-samples-") as sample_dir:
+                  with tarfile.open(archive_path, mode="r|gz") as archive:
+                      for member in archive:
+                          safe_name = module._safe_member_name(member.name)
+                          if member.isdir():
+                              continue
+                          if not member.isfile():
+                              raise module.PreflightError("non-regular tar member rejected")
+                          member_count += 1
+                          member_bytes += max(0, member.size)
+                          if member_bytes > 100 * 1024**3:
+                              raise module.PreflightError("uncompressed archive exceeds safety cap")
+                          suffix = Path(safe_name).suffix.lower()
+                          if suffix == ".json":
+                              if member.size > module.MAX_ANNOTATION_BYTES:
+                                  raise module.PreflightError("oversized annotation JSON rejected")
+                              stream = archive.extractfile(member)
+                              if stream is None:
+                                  raise module.PreflightError("annotation member could not be read")
+                              raw = stream.read(module.MAX_ANNOTATION_BYTES + 1)
+                              annotation = json.loads(raw.decode("utf-8"))
+                              stem = safe_name[:-5]
+                              if stem in json_records:
+                                  raise module.PreflightError("duplicate annotation member")
+                              json_records[stem] = module._segment_stats(annotation, language, safe_name)
+                          elif suffix == ".wav":
+                              stem = safe_name[:-4]
+                              if stem in wav_names:
+                                  raise module.PreflightError("duplicate WAV member")
+                              wav_names.add(stem)
+                              if len(sample_files) < 8:
+                                  if member.size > module.MAX_SAMPLE_WAV_BYTES:
+                                      raise module.PreflightError("sample WAV exceeds safety cap")
+                                  stream = archive.extractfile(member)
+                                  if stream is None:
+                                      raise module.PreflightError("sample WAV member could not be read")
+                                  sample_path = Path(sample_dir) / (hashlib.sha256(stem.encode()).hexdigest() + ".wav")
+                                  with open(sample_path, "wb") as target:
+                                      shutil.copyfileobj(stream, target, length=1024 * 1024)
+                                  sample_files.append((stem, str(sample_path)))
+                          else:
+                              raise module.PreflightError("unexpected archive member extension")
+
+                  missing_wav = set(json_records) - wav_names
+                  missing_json = wav_names - set(json_records)
+                  if missing_wav or missing_json:
+                      raise module.PreflightError(
+                          f"WAV/JSON pairing mismatch: json_without_wav={len(missing_wav)}, wav_without_json={len(missing_json)}"
+                      )
+
+                  sample_results = []
+                  for sample_index, (stem, sample_path) in enumerate(sample_files, start=1):
+                      audio = module._inspect_wave(sample_path, sf)
+                      max_end = json_records[stem]["max_segment_end_seconds"]
+                      duration = audio["duration_seconds"]
+                      tolerance = max(0.05, 0.01 * duration)
+                      overrun = max_end - duration
+                      sample_results.append({
+                          "sample_index": sample_index,
+                          "sample_rate_hz": audio["sample_rate"],
+                          "channels": audio["channels"],
+                          "audio_duration_seconds": round(duration, 6),
+                          "last_annotation_end_seconds": round(max_end, 6),
+                          "annotation_overrun_seconds": round(max(0.0, overrun), 6),
+                          "allowed_tolerance_seconds": round(tolerance, 6),
+                          "within_tolerance": overrun <= tolerance,
+                      })
+
+              overrun_samples = [x for x in sample_results if not x["within_tolerance"]]
+              report["archive_integrity"] = {
+                  "archive_member_count": member_count,
+                  "wav_count": len(wav_names),
+                  "json_count": len(json_records),
+                  "paired_recording_count": len(wav_names & set(json_records)),
+                  "segment_count": sum(x["segment_count"] for x in json_records.values()),
+                  "recordings_with_speaker_field": sum(bool(x["speaker_id_present"]) for x in json_records.values()),
+                  "uncompressed_member_bytes": member_bytes,
+                  "sample_audio_count_decoded": len(sample_results),
+                  "sample_audio_decode_ok_count": sum(1 for x in sample_results),
+                  "sample_alignment_results": sample_results,
+                  "sample_alignment_overrun_count": len(overrun_samples),
+                  "sample_alignment_check_scope": "first eight WAV members in publisher archive order",
+              }
+              report["status"] = "alignment_warning" if overrun_samples else "passed"
+          except Exception as exc:
+              report["status"] = "failed"
+              report["error_type"] = type(exc).__name__
+              report["failure_category"] = safe_category(str(exc))
+
+          report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+          print(json.dumps({
+              "status": report["status"],
+              "language": language,
+              "sample_alignment_overrun_count": report.get("archive_integrity", {}).get("sample_alignment_overrun_count"),
+              "test_split_accessed": False,
+              "raw_identifiers_or_transcript_values_emitted": False,
+          }, sort_keys=True))
+          shutil.rmtree(output_dir, ignore_errors=True)
+          if report["status"] == "failed":
+              raise SystemExit(1)
+          PY
+
+      - name: Upload privacy-safe alignment diagnostic
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: indicvoices-bengali-alignment-diagnostic
+          path: ${{ runner.temp }}/indicvoices_bengali_alignment_diagnostic.json
+          if-no-files-found: warn
+          retention-days: 1
