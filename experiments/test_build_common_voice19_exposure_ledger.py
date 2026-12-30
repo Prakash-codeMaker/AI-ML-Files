@@ -82,7 +82,8 @@ class ExposureLedgerTests(unittest.TestCase):
         self.assertEqual(document["selected_unique_audio_hash_count"], 30)
         self.assertEqual(len(document["excluded_speaker_key_hmac_sha256"]), 30)
         validated = load_historical_exposure_ledger(output, SECRET)
-        self.assertEqual(validated["selected_clip_count"], 30)
+        self.assertEqual(validated["selected_clip_row_count"], 30)
+        self.assertEqual(validated["selected_unique_audio_hash_count"], 30)
         self.assertEqual(validated["excluded_speaker_count"], 30)
 
     def test_ledger_rejects_wrong_hmac_key(self):
