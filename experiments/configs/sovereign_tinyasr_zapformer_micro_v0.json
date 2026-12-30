@@ -202,8 +202,10 @@
       }
     ],
     "allowed_training_split": "train",
-    "development_split": "dev",
+    "development_split": "dataset_specific",
     "forbidden_training_splits": [
+      "dev",
+      "valid",
       "validation",
       "test",
       "eval"
@@ -211,7 +213,18 @@
     "speaker_hmac_required": true,
     "audio_sha256_required": true,
     "immutable_dataset_revision_required": true,
-    "transcripts_must_not_be_uploaded_as_ci_artifacts": true
+    "transcripts_must_not_be_uploaded_as_ci_artifacts": true,
+    "dataset_splits": {
+      "ai4bharat/IndicVoices": {
+        "training": "train",
+        "development": "valid"
+      },
+      "google/fleurs": {
+        "training": "train",
+        "development": "validation"
+      }
+    },
+    "speaker_isolation_policy": "HMAC speaker_id and audit train/development overlap before claiming speaker-disjoint evaluation"
   },
   "optimization": {
     "phase_1": "sequence_level_distillation",
