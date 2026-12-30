@@ -29,6 +29,22 @@ python experiments/pseudo_label_tinyasr.py \
 
 The script stores the TinyASR and Pravega hypotheses, agreement score, source hashes, license metadata, dataset revision and speaker HMAC locally. Do not upload its JSONL output or any transcript file to GitHub Actions artifacts.
 
+## 1A. Use TinyASR directly through SOVEREIGN's CLI
+
+The integration adds an explicit optional mode for the four target languages. It does not change the default backend or automatically route traffic to TinyASR.
+
+```bash
+python -m sovereign_fast.transcribe ./recording.wav \
+  --language hindi \
+  --mode tinyasr-int4 \
+  --tinyasr-library /path/to/libsovereign_tinyasr.so \
+  --tinyasr-models-dir /path/to/uncompressed-tinyasr-models \
+  --threads 4 \
+  --json
+```
+
+Use `assamese`, `bengali`, `hindi` or `odia` as the language. The models directory must contain both upstream pack files and `silero_vad.onnx`; the route selects the correct pack for the requested language. Model load and inference latency are reported separately.
+
 ## 2. Gold plus pseudo-label mixture
 
 Keep human-transcribed gold data as a separate source of truth. For controlled runs, compare sampling weights:
