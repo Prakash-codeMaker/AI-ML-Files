@@ -308,6 +308,7 @@ def inspect(config_path: Path, output: Path | None = None) -> dict[str, Any]:
         if not any(term in prepare_text for term in audio_key_patterns):
             raise ValueError("Pinned prepare_cuts.py does not read the documented audio field")
 
+        quote = chr(34)
         v5tok_contract_terms = (
             'os.environ.get("V5_LANGS"',
             'os.environ.get("V5_TOK_SIZE"',
@@ -315,8 +316,8 @@ def inspect(config_path: Path, output: Path | None = None) -> dict[str, Any]:
             "SHARED + k * SIZE + i",
             "TOKLANGS.index(BASE(lang))",
             "EOU, QOPEN, QCLOSE = 12, 13, 14",
-            "SPECIAL.index('\\\"')",
-            "endswith('\\\"')",
+            f"SPECIAL.index('{quote}')",
+            f"endswith('{quote}')",
         )
         missing_v5tok_terms = [
             term for term in v5tok_contract_terms if term not in v5tok_text
@@ -336,7 +337,7 @@ def inspect(config_path: Path, output: Path | None = None) -> dict[str, Any]:
             "byte_fallback=False",
             "split_digits=True",
             "user_defined_symbols=",
-            "'\\\"'",
+            f"'{quote}'",
         )
         missing_tokenizer_terms = [
             term for term in tokenizer_contract_terms if term not in tokenizer_text
