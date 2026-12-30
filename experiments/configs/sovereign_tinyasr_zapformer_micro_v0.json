@@ -8,7 +8,16 @@
     "runtime_repository": "dkaraush/tinyasr",
     "runtime_commit": "c2e03f26442ab2e4b9e14c3919a85eede2f86d84",
     "architecture_recipe": "Zapformer-v10-C6",
-    "source_reference": "train/recipes/zapformer_c6.json"
+    "source_reference": "train/recipes/zapformer_c6.json",
+    "training_recipe_overlay": "experiments/configs/sovereign_tinyasr_micro_v0_recipe.json",
+    "training_entrypoint": {
+      "path": "train/run.py",
+      "recipe_entrypoint": "zapformer_v10",
+      "training_from_scratch": true,
+      "init_checkpoint_required": false,
+      "start_step": 0,
+      "requires_cuda": true
+    }
   },
   "student": {
     "name": "SOVEREIGN-Micro-Indic-v0",
@@ -117,6 +126,17 @@
       "size_is_hard_gate": false,
       "target_cpu_rtf_p90": 1,
       "measure_actual_file_size_and_peak_rss": true
+    },
+    "upstream_cli_mapping": {
+      "num-encoder-layers": "encoder_stages.blocks",
+      "encoder-dim": "encoder_stages.encoder_dims",
+      "encoder-unmasked-dim": "encoder_stages.unmasked_dims",
+      "feedforward-dim": "encoder_stages.feedforward_dims",
+      "num-heads": "encoder_stages.attention_heads",
+      "downsampling-factor": "encoder_stages.downsampling_factors",
+      "tdt-durations": "tdt.durations",
+      "chunk-size": "tdt.chunk_sizes",
+      "left-context-frames": "tdt.left_contexts"
     }
   },
   "distillation": {
