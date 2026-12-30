@@ -151,7 +151,7 @@ The script scans only TRAIN sidecars, filters invalid/empty segments and publish
 It emits two paired private manifests:
 
 - `train_<language>.jsonl`: the exact pinned TinyASR `prepare_cuts.py` JSONL shape (`audio`, `text`, optional `id`/`duration`) plus `lang`, `samples`, pseudonymous `speaker_id`, `scenario` and `task_name`. `speaker_id` contains only the HMAC, never the source ID.
-- `gold_train_<language>.jsonl`: the SOVEREIGN gold-data contract (`audio_path`, `audio_sha256`, `language`, `speaker_hmac`, `split=train`, `dataset_id`, `dataset_revision=archive-vN`, license/provenance, duration, task/scenario and `text`). This is the gold transcript source for independent training and future speaker-aware audits.
+- `gold_train_<language>.jsonl`: the SOVEREIGN gold-data contract (`audio_path`, `audio_sha256`, `language`, `speaker_hmac`, `split=train`, `dataset_id`, `dataset_revision=archive-vN`, license/provenance, duration, task/scenario, training `text`, original `source_text`, `eou_marker_added` and `cut_id`). The training `text` ends with the upstream v5 EOU quote token; `source_text` preserves the publisher-normalized text. This is the gold transcript source for independent training and future speaker-aware audits.
 
 Validate both paired manifests and all selected audio before conversion:
 
@@ -161,7 +161,7 @@ python experiments/validate_indicvoices_archive_sample.py \
   --require-all-archive-versions
 ```
 
-The validator confirms row-for-row transcript/audio identity, split=TRAIN, archive release version, source license, SHA-256, speaker HMAC, path containment, mono 16 kHz PCM16 format and sample/duration consistency. It prints aggregate counts only; it never prints transcript text, audio paths or speaker HMACs. The output is refused inside the Git repository, inside the source archive tree, or over an existing directory. No raw speaker IDs, demographics, or source archive paths are written.
+The validator confirms row-for-row transcript/audio identity, split=TRAIN, archive release version, source license, SHA-256, speaker HMAC, exact-once EOU formatting, path containment, mono 16 kHz PCM16 format and sample/duration consistency. It prints aggregate counts only; it never prints transcript text, audio paths or speaker HMACs. The output is refused inside the Git repository, inside the source archive tree, or over an existing directory. No raw speaker IDs, demographics, or source archive paths are written.
 Install the exact pinned TinyASR training-source snapshot and its data-prep requirements locally (do not use `main`):
 
 ```bash
@@ -193,7 +193,7 @@ PY
 
 ### Build the four gold TRAIN SentencePiece inputs
 
-The pinned upstream `train/train_tokenizer.py` expects a UTF-8 text file with one TRAIN transcript per line. It trains SentencePiece BPE at `--size 1024`, writes `tokenizer.model` under `--output-dir`, uses identity normalization, no byte fallback, and split digits. Build the private per-language text files and train each tokenizer into its language subdirectory:
+The pinned upstream `train/train_tokenizer.py` expects a UTF-8 text file with one TRAIN transcript per line. It trains SentencePiece BPE at `--size 1024`, writes `tokenizer.model` under `--output-dir`, uses identity normalization, no byte fallback, and split digits. The terminal `"` EOU marker is one of its user-defined symbols; keep it in the tokenizer text. Build the private per-language text files and train each tokenizer into its language subdirectory:
 
 ```bash
 DATA=/private/work/sovereign-indicvoices-sample
@@ -208,6 +208,12 @@ python "$TINYASR/train/train_tokenizer.py" --text "$TEXT/odia.txt"     --output-
 ```
 
 The tokenizer helper validates the private paired sample first and writes only `gold_train` transcript lines; it never includes pseudo labels or development/test text. Keep both the text files and tokenizer model files private. The exact tokenizer output layout is `TOK_DIR/LANGUAGE`, as described in the pinned upstream script.
+
+### Multilingual v5 token-ID contract
+
+The pinned `train/run.py` sets `V5_LANGS` directly from `--langs`, `V5_TOK_SIZE` from `tokenizer_size`, and `V5_TOK_DIR` from `--tok-dir`. The v5 tokenizer wrapper then loads `TOK_DIR/LANGUAGE/tokenizer.model` for each language and maps each language's 1,024 local SentencePiece IDs into a disjoint global ID block after the shared special-token block. **The language order is part of the checkpoint contract.** Keep `as,bn,hi,or` identical in the config, tokenizer creation, Lhotse `--lang` values and trainer `--langs`; never reorder a trained tokenizer set.
+
+The upstream v5 tokenizer reserves shared token ID 12 for end-of-utterance. It recognizes a trailing double quote as that marker. The archive and pseudo-label builders append this marker exactly once; teacher agreement is measured before adding it. The gold manifest retains `source_text` and records `eou_marker_added` so the transformation is auditable.
 
 ### Optional Assamese/Bengali/Odia pseudo-label pass
 
