@@ -95,6 +95,38 @@ class IndicSpeechManifestAuditTests(unittest.TestCase):
         with self.assertRaisesRegex(ManifestError, "duplicate clip audio hash"):
             audit_manifest(self.input, self.output, self.summary, key=self.key)
 
+    def test_shared_speaker_namespace_detects_cross_corpus_train_dev_leakage(self):
+        rows = self.complete_rows()
+        rows[1]["dataset_id"] = "test/second-corpus"
+        rows[0]["speaker_namespace"] = "trusted-shared-speaker-registry"
+        rows[1]["speaker_namespace"] = "trusted-shared-speaker-registry"
+        rows[1]["speaker_id"] = rows[0]["speaker_id"]
+        self.write_rows(rows)
+        with self.assertRaisesRegex(ManifestError, "speaker leakage"):
+            audit_manifest(self.input, self.output, self.summary, key=self.key)
+        self.assertFalse(self.output.exists())
+        self.assertFalse(self.summary.exists())
+
+    def test_same_speaker_token_in_different_corpora_is_not_assumed_without_shared_namespace(self):
+        rows = self.complete_rows()
+        rows[1]["dataset_id"] = "test/second-corpus"
+        rows[1]["speaker_id"] = rows[0]["speaker_id"]
+        self.write_rows(rows)
+        result = audit_manifest(self.input, self.output, self.summary, key=self.key)
+        self.assertEqual(result["status"], "passed")
+
+    def test_input_output_path_collision_is_rejected_without_deleting_source(self):
+        self.write_rows(self.complete_rows())
+        original = self.input.read_text(encoding="utf-8")
+        with self.assertRaisesRegex(ManifestError, "three distinct files"):
+            audit_manifest(self.input, self.input, self.summary, key=self.key)
+        self.assertEqual(self.input.read_text(encoding="utf-8"), original)
+
+    def test_output_summary_path_collision_is_rejected(self):
+        self.write_rows(self.complete_rows())
+        with self.assertRaisesRegex(ManifestError, "three distinct files"):
+            audit_manifest(self.input, self.output, self.output, key=self.key)
+
     def test_revision_must_be_immutable_full_sha(self):
         rows = self.complete_rows()
         rows[0]["dataset_revision"] = "main"
