@@ -45,6 +45,21 @@ class CommonVoiceSpeakerTest(unittest.TestCase):
         self.assertEqual(len(counts), 30)
         self.assertLessEqual(max(counts.values()), 2)
 
+    def test_expanded_sample_can_use_all_available_low_resource_speakers(self):
+        rows = []
+        for speaker_index in range(37):
+            for clip_index in range(2):
+                rows.append({
+                    "client_id": f"speaker-{speaker_index}",
+                    "path": f"cv_{speaker_index}_{clip_index}.mp3",
+                    "sentence": "A common voice reference",
+                })
+        selected = select_balanced_rows(
+            rows, "assamese", speaker_count=37, clips_per_speaker=2, seed=20261231,
+        )
+        self.assertEqual(len({x["_speaker_id"] for x in selected}), 37)
+        self.assertEqual(len(selected), 74)
+
     def test_score_pair_is_nonnegative(self):
         result = score_pair("নমস্কাৰ", "নমস্কাৰ")
         self.assertEqual(result["wer_errors"], 0)
