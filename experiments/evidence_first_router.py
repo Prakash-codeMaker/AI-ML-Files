@@ -478,7 +478,7 @@ def predict_system(policy: dict[str, Any], candidate_row: dict[str, Any]) -> str
 
 
 def _wer_for_selector(rows: list[dict[str, Any]], selector) -> dict[str, Any]:
-    totals = defaultdict(lambda: [0, 0, 0, 0.0])
+    totals = defaultdict(lambda: [0, 0, 0, 0.0, 0])
     for row in rows:
         system_id = selector(row)
         errors, words = wer_parts(row["reference_gold"], row["hypotheses"][system_id]["text"])
@@ -489,6 +489,7 @@ def _wer_for_selector(rows: list[dict[str, Any]], selector) -> dict[str, Any]:
         latency = row["hypotheses"][system_id]["latency_ms"]
         if latency is not None:
             item[3] += latency
+            item[4] += 1
     return {
         language: {
             "wer": totals[language][0] / max(totals[language][1], 1),
@@ -496,9 +497,10 @@ def _wer_for_selector(rows: list[dict[str, Any]], selector) -> dict[str, Any]:
             "reference_words": totals[language][1],
             "clips": totals[language][2],
             "mean_selected_latency_ms": (
-                totals[language][3] / totals[language][2]
-                if totals[language][2] else None
+                totals[language][3] / totals[language][4]
+                if totals[language][4] else None
             ),
+            "selected_latency_observations": totals[language][4],
         }
         for language in sorted(totals)
     }
