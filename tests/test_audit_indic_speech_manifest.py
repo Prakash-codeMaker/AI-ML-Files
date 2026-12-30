@@ -127,6 +127,29 @@ class IndicSpeechManifestAuditTests(unittest.TestCase):
         with self.assertRaisesRegex(ManifestError, "three distinct files"):
             audit_manifest(self.input, self.output, self.output, key=self.key)
 
+    def test_duplicate_audio_is_rejected_across_different_corpora(self):
+        rows = self.complete_rows()
+        rows[1]["dataset_id"] = "test/second-corpus"
+        rows[1]["audio_sha256"] = rows[0]["audio_sha256"]
+        self.write_rows(rows)
+        with self.assertRaisesRegex(ManifestError, "duplicate clip audio hash"):
+            audit_manifest(self.input, self.output, self.summary, key=self.key)
+
+    def test_failed_reaudit_preserves_previously_accepted_outputs(self):
+        self.write_rows(self.complete_rows())
+        audit_manifest(self.input, self.output, self.summary, key=self.key)
+        accepted_manifest = self.output.read_text(encoding="utf-8")
+        accepted_summary = self.summary.read_text(encoding="utf-8")
+
+        rows = self.complete_rows()
+        rows[1]["speaker_id"] = rows[0]["speaker_id"]
+        self.write_rows(rows)
+        with self.assertRaisesRegex(ManifestError, "speaker leakage"):
+            audit_manifest(self.input, self.output, self.summary, key=self.key)
+
+        self.assertEqual(self.output.read_text(encoding="utf-8"), accepted_manifest)
+        self.assertEqual(self.summary.read_text(encoding="utf-8"), accepted_summary)
+
     def test_revision_must_be_immutable_full_sha(self):
         rows = self.complete_rows()
         rows[0]["dataset_revision"] = "main"
