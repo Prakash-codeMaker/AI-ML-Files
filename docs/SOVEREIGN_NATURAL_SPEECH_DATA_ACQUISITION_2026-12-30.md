@@ -295,7 +295,7 @@ Sources:
 
 ### VAANI Benchmark V1.0: reserve as locked external evaluation
 
-The separate `ARTPARK-IISc/Vaani-Benchmark-V1.0` repository describes a held-out collection of 25,588 audio segments from 7,698 speakers in 50 languages, with three independent human transcriptions per segment. Its language inventory includes Assamese, Bengali, Hindi and Odia. The dataset is also gated and carries a CC BY 4.0 metadata tag.
+The separate `ARTPARK-IISc/Vaani-Benchmark-V1.0` repository is a distinct held-out `test` collection, gated behind account-holder acceptance, with a CC BY 4.0 metadata tag. Its page-level description reports 25,588 audio segments from 7,698 speakers, while the detailed README summary reports 28,047 segments, 7,737 speakers and about 45.5 hours. The same README confirms three independent human transcriptions per segment and includes Assamese, Bengali, Hindi and Odia. **The segment/speaker counts conflict within the live dataset card**; do not hard-code either count into an experiment or report. After authorised access, freeze the exact repository revision, inspect the four language configs and compute the actual `test` row counts from that revision before a one-time locked evaluation.
 
 This is potentially the strongest external final-evaluation asset in the current source shortlist, but it must **not** be used for router threshold selection, fine-tuning, pseudo-labelling, prompt/decoder tuning, model selection or repeated interim score checks. After all model and routing choices are frozen, obtain access through the account holder's normal acceptance flow, resolve and record the immutable revision, verify the benchmark protocol and permitted use, then run one pre-registered evaluation. Preserve the three reference transcripts as an independent-reference evaluation where permitted; do not silently collapse them to one reference. Do not load benchmark examples into CI or a development manifest.
 
@@ -310,6 +310,14 @@ Before staging Common Voice 28, apply the existing SOVEREIGN historical-exposure
 Sources:
 - https://common-voice.github.io/common-voice-docs/en/datasets/
 - https://github.com/common-voice/cv-dataset
+
+### Common Voice Spontaneous Speech v6.0: investigate as a naturalistic supplement
+
+Mozilla Data Collective's 15 December 2026 release announcement lists Spontaneous Speech v6.0 as 89 languages with 91,469 free-form response clips and 304 hours transcribed and validated. This is a more relevant domain candidate for conversational ASR than Scripted Speech v28, but the release announcement does not provide enough evidence to establish the Assamese, Bengali, Hindi and Odia inventories, their validated hours, speaker counts, split structure or licence/access conditions individually.
+
+Before use, inspect the current Mozilla Data Collective release inventory and conditions for each target language. Proceed only where gold transcripts, audio, speaker/group identifiers and usable split semantics are present. Create speaker-grouped TRAIN/DEV partitions from approved training material if the source does not provide a valid speaker-independent split. Keep it separate from Scripted Speech and the Vaani/IndicVoices source buckets until audio-hash overlap, contributor/speaker semantics, transcript quality and licensing are audited. Do not count the 304 validated hours as target-language hours; it is an overall publisher figure.
+
+Source: https://community.mozilladatacollective.com/common-voice-v28/
 
 ### eQOURSE: pipeline smoke only
 
@@ -340,3 +348,10 @@ Sources:
 
 The current account's successful retrieval of public repository metadata is **not** proof of gated dataset acceptance. The next real-data milestone remains an access and schema check followed by a local integrity audit. No audio, transcript values, credentials, speaker identifiers or benchmark examples were accessed or included in this source review.
 
+
+
+### Benchmark-card discrepancy and Common Voice Spontaneous v6 clarification — 30 December 2026
+
+A live re-check found that the Vaani Benchmark V1.0 Hub page gives two different totals within its own current card: the top-level benchmark description says 25,588 segments / 7,698 speakers, while the detailed README summary says 28,047 segments / 7,737 speakers / approximately 45.5 hours. The README confirms three independent human references per segment and a publisher `test` split. This conflict is now explicitly recorded above. Treat the row count as unresolved until the exact gated revision and actual four-language config counts have been read from the authorised dataset; never infer or silently pick one total.
+
+The Common Voice Spontaneous Speech v6.0 release is also now included as a candidate to investigate separately from scripted v28. Mozilla's release announcement reports 91,469 free-form clips across 89 languages, of which 304 hours are transcribed and validated. Target-language hours and speaker/split structure remain unverified; it is not yet approved as a SOVEREIGN source.
