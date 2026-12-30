@@ -86,6 +86,19 @@ Mean latency was **0.338 s/clip** for TinyASR and **2.392 s/clip** for Pravega b
 
 **Next research gate:** Run a separate speaker-aware, conversational/noisy-speech evaluation before training. In parallel, resolve the upstream model-weight licence disagreement before distributing model weights or using them in a closed-source product. Do not treat the larger FLEURS result as permission to bundle the model.
 
+## Independent external Assamese test — workflow in progress
+
+A second public evaluation track has been added using **MWirelabs/NortheastBench-Speech**, an 8-language, CC BY 4.0 test suite introduced in the 2026 EMNLP NE-MultiSpeech paper:
+- Dataset revision: `8cd644834210fe0ee822a284e7dfe6f81ac9b0f8`.
+- Target config/split: `Assamese/test`, exactly 1,000 utterances.
+- The dataset is evaluation-only; no training or fine-tuning is performed.
+- Its README says the Assamese test config uses Vaani's native test split. Test metadata exposes gender/state/district but no speaker ID; therefore speaker-disjoint evaluation is **not independently verifiable** for this Assamese config.
+- The script verifies identical audio/reference ordering with a dataset fingerprint, scores Pravega beam and TinyASR full-context beam 4 on the same audio, and uploads aggregate metrics only.
+
+Latest corrected workflow: [52690795074](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52690795074). It has passed the Rust build and all 10 contract tests and is currently executing the 1,000-utterance inference pass. No NE benchmark score is available yet. Earlier attempts stopped before inference due, respectively, to a Python import-path issue and the Hugging Face Audio decoder's `torchcodec` requirement; both were corrected (repository root added to `sys.path`, `Audio(decode=False)` plus SoundFile decoding).
+
+This evaluation is **Assamese-only**, from an external Vaani-source test set. Do not pool it with FLEURS results or describe it as conversational/noisy or speaker-disjoint. It is an independent domain/recording-source check, not a replacement for the four-language FLEURS benchmark.
+
 ## Fine-tuning path if the benchmark earns it
 
 Upstream checkpoints are much larger than the compressed runtime packs. The relevant checkpoint manifest entries are:
