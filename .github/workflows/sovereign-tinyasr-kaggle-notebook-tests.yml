@@ -1,4 +1,5 @@
 name: SOVEREIGN Micro-v0 Kaggle T4 notebook contract tests
+# Re-run after fixing test assertions and checking the pruned TDT import.
 
 on:
   push:
