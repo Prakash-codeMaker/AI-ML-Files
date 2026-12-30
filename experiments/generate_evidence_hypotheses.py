@@ -76,6 +76,12 @@ def normalize_source_row(row: dict[str, Any], line: int) -> dict[str, Any]:
     if not SPEAKER_RE.fullmatch(speaker_hmac):
         raise GenerationError(f"line {line}: speaker_hmac must be a 64-character HMAC-SHA256")
 
+    recording_hmac = row.get("recording_hmac")
+    if recording_hmac is not None:
+        recording_hmac = str(recording_hmac).strip().lower()
+        if not SPEAKER_RE.fullmatch(recording_hmac):
+            raise GenerationError(f"line {line}: recording_hmac must be a 64-character HMAC-SHA256")
+
     reference = row["reference_gold"]
     if not isinstance(reference, str) or not reference.strip():
         raise GenerationError(f"line {line}: reference_gold must be non-empty human text")
@@ -138,6 +144,8 @@ def normalize_source_row(row: dict[str, Any], line: int) -> dict[str, Any]:
         "audio_path": str(audio_path.resolve()),
         "domain": domain,
     }
+    if recording_hmac is not None:
+        clean["recording_hmac"] = recording_hmac
     if duration is not None:
         clean["duration_seconds"] = duration
     if segment_start is not None:
@@ -160,6 +168,7 @@ def load_source_manifest(path: Path) -> list[dict[str, Any]]:
     speakers = {"train": {lang: set() for lang in LANGUAGES},
                 "dev": {lang: set() for lang in LANGUAGES}}
     recording_splits: dict[str, str] = {}
+    recording_hmac_splits: dict[str, str] = {}
     with path.open("r", encoding="utf-8") as handle:
         for line, raw in enumerate(handle, 1):
             if not raw.strip():
@@ -184,6 +193,15 @@ def load_source_manifest(path: Path) -> list[dict[str, Any]]:
                 raise GenerationError(
                     f"line {line}: source recording leakage between TRAIN and DEV"
                 )
+            recording_hmac = clean.get("recording_hmac")
+            if recording_hmac is not None:
+                hmac_previous_split = recording_hmac_splits.setdefault(
+                    recording_hmac, clean["split"]
+                )
+                if hmac_previous_split != clean["split"]:
+                    raise GenerationError(
+                        f"line {line}: source recording HMAC leakage between TRAIN and DEV"
+                    )
             rows.append(clean)
 
     if not rows:
