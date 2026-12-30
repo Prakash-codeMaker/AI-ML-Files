@@ -430,3 +430,26 @@ These are current public metadata counts, not a successful read of gated rows or
 6. Only after the smoke test passes should a separate storage/compute plan be made for any TRAIN acquisition. The roughly 690 GiB compressed four-language TRAIN inventory is not a practical default download for Kaggle.
 
 No archive object, audio waveform, transcript row, speaker identifier, or gated parquet row was downloaded or inspected during this metadata-only check. The SOVEREIGN synthetic CI results remain synthetic-only; no WER, model-quality, data-quality or training-readiness result is claimed.
+
+
+## Bounded raw-archive execution tool — 30 December 2026
+
+Added a standalone CPU-only runner at `experiments/preflight_indicvoices_raw_archives.py` and a Kaggle notebook at `experiments/kaggle_indicvoices_raw_archive_preflight.ipynb`. This is the direct publisher-storage alternative to the gated Hub-row notebook and does not require an HF token.
+
+The runner has a fixed allow-list of only:
+- `v1_Assamese_valid.tgz`
+- `v1_Bengali_valid.tgz`
+- `v1_Hindi_valid.tgz`
+- `v1_Odia_valid.tgz`
+
+The four pinned objects total **928,416,880 bytes (0.865 GiB compressed)**. Before downloading, the runner checks each object's HTTP status, byte length, ETag and Last-Modified against the values recorded from the publisher's object listing. It stops if any metadata changes. The 1,000,000,000-byte cap in the Kaggle notebook prevents an accidental expansion of the allow-list.
+
+Archive processing is streaming and does not extract the corpus wholesale. It rejects absolute/parent-traversal paths, symlinks/hardlinks and unexpected member types/extensions; reads recording JSON annotations locally; requires exact WAV/JSON stem pairing; validates non-empty `verbatim` / `normalized` arrays and finite ordered segment boundaries; and checks a bounded sample of up to eight paired audio recordings per language by decoding one second of waveform frames. For each decoded sample it checks that the annotation's maximum segment end does not exceed the source recording duration. It reports sample rates and channels, aggregate recording/segment/speaker counts, and archive SHA-256 hashes. It does not print raw speaker IDs, transcript text, recording names, or audio values. The retained archives and report remain in the private Kaggle working directory.
+
+The notebook installs only the small `soundfile` reader, asks for no GPU, and does not access any publisher TEST object or any TRAIN object. It writes `indicvoices_v1_valid_preflight.json` for transfer back into the local SOVEREIGN audit workflow.
+
+### Validation boundary
+
+Added synthetic archive fixtures covering successful WAV/JSON pairing, bounded WAV decoding, speaker/identifier redaction, missing/extra pairs, invalid time ranges, audio-duration overrun, unsafe tar paths and unexpected file types. Notebook JSON/Python compilation is also checked in CI. These tests do not download source archives and are not real-data results.
+
+The current ChatGPT execution container could not resolve external DNS, so the four v1 VALID objects were **not** downloaded or decoded in this environment. The remote Kaggle notebook is ready, but its live execution and the real-data aggregate report remain pending a Kaggle CPU session with Internet enabled. No WER, dataset-quality or speaker-disjointness claim is made from the synthetic tests.
