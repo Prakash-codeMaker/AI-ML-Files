@@ -48,6 +48,9 @@ PACK_GROUPS = {
     "gu-bn-pa-si-or-as.tzf": ("assamese", "bengali", "odia"),
     "hi-mr-ur.tzf": ("hindi",),
 }
+# IndicContextEval showed a material Hindi regression for TinyASR contextual speech.
+# Keep Hindi gold-only in the first natural-speech corpus by default.
+DEFAULT_PSEUDO_LANGUAGES = ("assamese", "bengali", "odia")
 REQUIRED_FIELDS = (
     "audio_path",
     "audio_sha256",
@@ -234,6 +237,27 @@ def _load_audio(path: str):
     return audio, duration, metadata
 
 
+def select_pseudo_label_rows(
+    rows: list[dict[str, Any]],
+    languages: tuple[str, ...] = DEFAULT_PSEUDO_LANGUAGES,
+) -> dict[str, list[dict[str, Any]]]:
+    """Select only approved pseudo-label languages; excluded gold rows stay untouched."""
+    if not languages or len(set(languages)) != len(languages):
+        raise DataContractError("pseudo-label languages must be non-empty and unique")
+    unsupported = sorted(set(languages) - set(LANGUAGE_CODES))
+    if unsupported:
+        raise DataContractError(f"unsupported pseudo-label languages: {unsupported}")
+    selected: dict[str, list[dict[str, Any]]] = {language: [] for language in languages}
+    for row in rows:
+        language = str(row.get("language") or "").strip().lower()
+        if language in selected:
+            selected[language].append(row)
+    missing = sorted(language for language, items in selected.items() if not items)
+    if missing:
+        raise DataContractError(f"pseudo-label TRAIN manifest has no rows for requested languages: {missing}")
+    return selected
+
+
 def generate_pseudo_labels(
     *,
     rows: list[dict[str, Any]],
@@ -243,6 +267,7 @@ def generate_pseudo_labels(
     threads: int,
     min_agreement: float,
     limit_per_language: int | None = None,
+    pseudo_languages: tuple[str, ...] = DEFAULT_PSEUDO_LANGUAGES,
 ) -> dict[str, Any]:
     if not 0.0 <= min_agreement <= 1.0:
         raise ValueError("min_agreement must be between 0 and 1")
@@ -253,12 +278,7 @@ def generate_pseudo_labels(
     if output_path.exists():
         raise FileExistsError(f"Output path already exists; refusing to overwrite: {output_path}")
 
-    selected_by_language: dict[str, list[dict[str, Any]]] = defaultdict(list)
-    for row in rows:
-        selected_by_language[row["language"]].append(row)
-    if set(selected_by_language) != set(LANGUAGE_CODES):
-        missing = sorted(set(LANGUAGE_CODES) - set(selected_by_language))
-        raise DataContractError(f"TRAIN manifest is missing target languages: {missing}")
+    selected_by_language = select_pseudo_label_rows(rows, pseudo_languages)
 
     if limit_per_language is not None:
         selected_by_language = {
@@ -285,14 +305,15 @@ def generate_pseudo_labels(
 
     try:
         with temp_path.open("x", encoding="utf-8") as out:
-            for pack_name, languages in PACK_GROUPS.items():
+            for pack_name, pack_languages in PACK_GROUPS.items():
+                active_languages = [language for language in pack_languages if language in selected_by_language]
+                if not active_languages:
+                    continue
                 pack_path = models_dir / pack_name
                 vad_path = models_dir / "silero_vad.onnx"
                 with TinyASRPack(library_path, pack_path, vad_path, threads=threads) as tinyasr:
                     available = {code.lower() for code in tinyasr.languages}
-                    for language in languages:
-                        if language not in selected_by_language:
-                            continue
+                    for language in active_languages:
                         code = LANGUAGE_CODES[language]
                         if code.lower() not in available:
                             raise RuntimeError(
@@ -385,6 +406,8 @@ def generate_pseudo_labels(
     return {
         "status": "completed",
         "protocol": "TRAIN-only TinyASR/Pravega consensus pseudo-labelling",
+        "pseudo_label_languages": sorted(selected_by_language),
+        "gold_only_languages_excluded": sorted(set(LANGUAGE_CODES) - set(selected_by_language)),
         "languages": counts,
         "totals": {
             "input_rows": total_input,
@@ -428,6 +451,11 @@ def main() -> int:
     parser.add_argument("--threads", type=int, default=4)
     parser.add_argument("--min-agreement", type=float, default=0.88)
     parser.add_argument("--limit-per-language", type=int)
+    parser.add_argument(
+        "--languages",
+        default=",".join(DEFAULT_PSEUDO_LANGUAGES),
+        help="Comma-separated languages eligible for pseudo labels; Hindi is gold-only by default.",
+    )
     args = parser.parse_args()
 
     try:
@@ -440,6 +468,9 @@ def main() -> int:
             threads=args.threads,
             min_agreement=args.min_agreement,
             limit_per_language=args.limit_per_language,
+            pseudo_languages=tuple(
+                item.strip().lower() for item in args.languages.split(",") if item.strip()
+            ),
         )
         args.summary.parent.mkdir(parents=True, exist_ok=True)
         args.summary.write_text(
