@@ -49,6 +49,24 @@ DATASET_ATTRIBUTION = (
 )
 SAMPLE_RATE = 16_000
 TARGET_LANGUAGES = ("assamese", "bengali", "hindi", "odia")
+
+
+def normalize_selected_languages(languages: Any = None) -> tuple[str, ...]:
+    """Validate a non-empty, duplicate-free subset in canonical language order."""
+    if languages is None:
+        return TARGET_LANGUAGES
+    supplied = tuple(str(language).strip().casefold() for language in languages)
+    if not supplied:
+        raise ValueError("at least one target language must be selected")
+    if len(set(supplied)) != len(supplied):
+        raise ValueError("selected languages must not contain duplicates")
+    unknown = sorted(set(supplied) - set(TARGET_LANGUAGES))
+    if unknown:
+        raise ValueError("unsupported target language(s): " + ", ".join(unknown))
+    selected = set(supplied)
+    return tuple(language for language in TARGET_LANGUAGES if language in selected)
+
+
 LANGUAGE_CONFIGS = {
     "assamese": "Assamese",
     "bengali": "Bengali",
@@ -335,8 +353,11 @@ def decode_audio_payload(audio: Mapping[str, Any]):
     return mono, int(sample_rate)
 
 
-def iter_locked_samples(spool_dir: Path):
-    """Open TEST once; write temporary turn audio to disk and retain descriptors in RAM."""
+def iter_locked_samples(
+    spool_dir: Path,
+    languages: tuple[str, ...] = TARGET_LANGUAGES,
+):
+    """Open only the selected TEST language configs; spool temporary turn audio."""
     try:
         from datasets import Audio, load_dataset
     except ImportError as exc:
@@ -344,15 +365,16 @@ def iter_locked_samples(spool_dir: Path):
 
     import numpy as np
 
+    selected_languages = normalize_selected_languages(languages)
     spool_dir = Path(spool_dir)
     spool_dir.mkdir(parents=True, exist_ok=True)
     samples_by_track = {
-        track: {language: [] for language in TARGET_LANGUAGES}
+        track: {language: [] for language in selected_languages}
         for track in TRACK_NAMES
     }
     spool_handles: dict[str, Any] = {}
     diagnostics: dict[str, Any] = {}
-    for language in TARGET_LANGUAGES:
+    for language in selected_languages:
         config = LANGUAGE_CONFIGS[language]
         stream = load_dataset(
             DATASET_ID,
@@ -537,7 +559,10 @@ def percentile(values: list[float], quantile: float) -> float | None:
     return ordered[lower] * (upper - position) + ordered[upper] * (position - lower)
 
 
-def aggregate_model(rows: list[dict[str, Any]]) -> dict[str, Any]:
+def aggregate_model(
+    rows: list[dict[str, Any]],
+    required_languages: tuple[str, ...] = TARGET_LANGUAGES,
+) -> dict[str, Any]:
     per_language = {}
     per_language_condition = {}
     languages_present = sorted({row["language"] for row in rows})
@@ -564,7 +589,7 @@ def aggregate_model(rows: list[dict[str, Any]]) -> dict[str, Any]:
         statistics.mean(language_cer) if language_cer else None
     )
     total["coverage_languages"] = languages_present
-    total["coverage_complete"] = set(languages_present) == set(TARGET_LANGUAGES)
+    total["coverage_complete"] = set(languages_present) == set(required_languages)
     per_condition = {}
     for condition in CONDITIONS:
         selected = [row for row in rows if row["condition"] == condition]
@@ -652,7 +677,6 @@ def paired_recording_bootstrap(
         for language in baseline_groups:
             if set(baseline_groups[language]) != set(candidate_groups[language]):
                 raise ValueError(f"{candidate} recording clusters differ for {language}")
-        rng = random.Random(seed)
         macro_draws = []
         language_draws = {language: [] for language in baseline_groups}
         condition_draws: dict[str, dict[str, list[float]]] = {
@@ -665,6 +689,11 @@ def paired_recording_bootstrap(
             lang_deltas = []
             condition_lang_deltas: dict[str, list[float]] = defaultdict(list)
             for language in sorted(baseline_groups):
+                # Independent, stable per-language random streams make sharded
+                # evaluation merge to the same four-language bootstrap.
+                rng = random.Random(
+                    seed + (TARGET_LANGUAGES.index(language) + 1) * 1_000_003
+                )
                 group_ids = sorted(baseline_groups[language])
                 if len(group_ids) < 2:
                     raise ValueError(
@@ -778,6 +807,7 @@ def paired_recording_bootstrap(
             ],
             "per_language": point_by_language,
             "by_condition": by_condition,
+            "macro_bootstrap_draws_pp": macro_draws,
             "method": (
                 "paired non-parametric bootstrap; resample complete recording_id clusters "
                 "with replacement within language; all acoustic-condition turns from a "
@@ -928,7 +958,13 @@ def verify_model_preflight(path: Path, source_commit: str) -> dict[str, Any]:
     )
 
 
-def _score_all_models(samples_by_track, *, threads: int, offline: bool):
+def _score_all_models(
+    samples_by_track,
+    *,
+    threads: int,
+    offline: bool,
+    languages: tuple[str, ...] = TARGET_LANGUAGES,
+):
     import torch
     from experiments.run_fleurs_validation_four_language import (
         _load_indicconformer_int8,
@@ -945,7 +981,8 @@ def _score_all_models(samples_by_track, *, threads: int, offline: bool):
         name: {} for name in MODEL_SET
     }
 
-    for language in TARGET_LANGUAGES:
+    selected_languages = normalize_selected_languages(languages)
+    for language in selected_languages:
         started = time.perf_counter()
         pravega, _ = load_pravega(language, "beam", threads, offline=offline)
         model_load_seconds["pravega_beam"][language] = time.perf_counter() - started
@@ -979,7 +1016,7 @@ def _score_all_models(samples_by_track, *, threads: int, offline: bool):
     model_load_seconds["indicconformer_int8_ctc"]["all_languages"] = indic_load_seconds
     model_load_seconds["indicconformer_int8_rnnt"]["all_languages"] = indic_load_seconds
     try:
-        for language in TARGET_LANGUAGES:
+        for language in selected_languages:
             for track in TRACK_NAMES:
                 for item in samples_by_track[track][language]:
                     for model_name, decoding in (
@@ -1033,7 +1070,9 @@ def run_locked_evaluation(
     source_commit: str,
     threads: int = 4,
     bootstrap_replicates: int = BOOTSTRAP_REPLICATES,
+    languages: tuple[str, ...] = TARGET_LANGUAGES,
 ) -> dict[str, Any]:
+    selected_languages = normalize_selected_languages(languages)
     if not source_commit:
         raise ValueError("source commit SHA is required")
     if not 1 <= threads <= 16:
@@ -1051,9 +1090,14 @@ def run_locked_evaluation(
     try:
         # Test data is opened only after model pins, the segment/crop policy and
         # evaluator source hash are frozen and the synthetic model preflight passed.
-        samples_by_track, dataset_diagnostics = iter_locked_samples(spool_dir)
+        samples_by_track, dataset_diagnostics = iter_locked_samples(
+            spool_dir, selected_languages,
+        )
         scored_by_track, model_load_seconds, matched_by_track = _score_all_models(
-            samples_by_track, threads=threads, offline=True,
+            samples_by_track,
+            threads=threads,
+            offline=True,
+            languages=selected_languages,
         )
     
         metrics: dict[str, Any] = {}
@@ -1075,7 +1119,9 @@ def run_locked_evaluation(
             metrics[track] = {
                 "status": "completed",
                 "models": {
-                    name: aggregate_model(model_rows)
+                    name: aggregate_model(
+                        model_rows, required_languages=selected_languages,
+                    )
                     for name, model_rows in scored_by_track[track].items()
                 },
             }
@@ -1100,10 +1146,10 @@ def run_locked_evaluation(
     
         total_test_clips = sum(item["test_clips_read"] for item in dataset_diagnostics.values())
         total_track_a_turns = sum(
-            len(samples_by_track[TRACK_A][language]) for language in TARGET_LANGUAGES
+            len(samples_by_track[TRACK_A][language]) for language in selected_languages
         )
         total_track_b_turns = sum(
-            len(samples_by_track[TRACK_B][language]) for language in TARGET_LANGUAGES
+            len(samples_by_track[TRACK_B][language]) for language in selected_languages
         )
         summary = {
             "status": "completed",
@@ -1116,8 +1162,10 @@ def run_locked_evaluation(
                 "license": DATASET_LICENSE,
                 "attribution": DATASET_ATTRIBUTION,
                 "test_clips_read": total_test_clips,
-                "test_clips_expected_from_footer": sum(EXPECTED_TEST_ROWS.values()),
-                "languages": list(TARGET_LANGUAGES),
+                "test_clips_expected_from_footer": sum(
+                    EXPECTED_TEST_ROWS[language] for language in selected_languages
+                ),
+                "languages": list(selected_languages),
                 "source_audio_exported": False,
                 "transcripts_exported": False,
                 "hypotheses_exported": False,
@@ -1204,6 +1252,13 @@ def main() -> None:
     parser.add_argument("--source-commit", default=os.environ.get("GITHUB_SHA", ""))
     parser.add_argument("--threads", type=int, default=4)
     parser.add_argument("--bootstrap-replicates", type=int, default=BOOTSTRAP_REPLICATES)
+    parser.add_argument(
+        "--languages",
+        nargs="+",
+        choices=TARGET_LANGUAGES,
+        default=list(TARGET_LANGUAGES),
+        help="Target language subset; the locked workflow runs one independent shard per language.",
+    )
     args = parser.parse_args()
 
     if args.model_preflight_only:
@@ -1223,6 +1278,7 @@ def main() -> None:
             source_commit=args.source_commit,
             threads=args.threads,
             bootstrap_replicates=args.bootstrap_replicates,
+            languages=tuple(args.languages),
         )
     # Console output contains only sanitized aggregate status and counts.
     if args.model_preflight_only:
