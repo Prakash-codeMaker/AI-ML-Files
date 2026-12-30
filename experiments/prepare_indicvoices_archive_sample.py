@@ -363,13 +363,12 @@ def prepare_archive_sample(
                         ffmpeg_path, segment, wav_path
                     )
                     relative_audio = wav_path.relative_to(staging).as_posix()
-                    final_audio_path = str((output_dir.resolve() / relative_audio).resolve())
                     samples = int(round(actual_duration * SAMPLE_RATE))
 
                     # Official TinyASR prepare_cuts.py consumes the publisher-style
                     # audio_filepath/text/duration/lang JSONL contract.
                     tinyasr_row = {
-                        "audio": final_audio_path,
+                        "audio": relative_audio,
                         "text": segment.text,
                         "duration": round(actual_duration, 6),
                         "lang": LANG_CODES[language],
