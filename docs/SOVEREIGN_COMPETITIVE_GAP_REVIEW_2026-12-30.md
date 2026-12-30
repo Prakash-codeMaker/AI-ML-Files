@@ -33,15 +33,34 @@ The paired speaker-cluster WER improvement was +4.41 pp (95% CI +2.64 to +6.38 p
 
 A 1,000-utterance Assamese independent evaluation found TinyASR WER 23.03% vs Pravega 23.99%, but CER 7.45% vs 7.26%. Speaker disjointness was not verified. This is a modest WER signal with a CER trade-off, not proof of general field robustness. That test is consumed.
 
-### Speaker-grouped contextual speech evidence
+### Completed speaker-grouped contextual speech comparison
 
-Existing IndicContextEval evaluation (Bengali, Hindi, Odia; small selected subset) reported:
-- Pravega beam macro WER 18.30%.
-- IndicConformer CTC 17.78%; its paired interval crossed zero.
-- IndicConformer RNNT 17.22%; paired speaker-cluster interval supported an aggregate improvement, but Odia regressed.
-- Community SraVaani Q8 GGUF 24.13%.
+The completed matched IndicContextEval CPU pilot [run 52721515888](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52721515888), with privacy-preserving artifact [18230489804](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52721515888/artifacts/18230489804), compared 5 systems on 228 segments from 79 speakers: Bengali 89/30 speakers, Hindi 81/30, Odia 58/19. The sample includes Read and Extempore speech and native/code-mixed slices. It is evaluation-only and does not include Assamese.
 
-A new matched comparison adding TinyASR is running in [run 52721515888](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52721515888). The build, runtime, unit tests and dataset selection checks have passed; matched CPU inference is in progress. It covers Bengali, Hindi and Odia, not Assamese. Its output must be inspected before any claim.
+| System | Macro native WER | Macro native CER | Mean latency |
+|---|---:|---:|---:|
+| Pravega beam + LM | 18.30% | 5.47% | 3.76 sec |
+| IndicConformer INT8 CTC | 17.78% | **5.02%** | 2.02 sec |
+| IndicConformer INT8 RNNT | **17.06%** | 5.11% | 2.23 sec |
+| SraVaani community GGUF Q8 | 24.02% | 17.06% | 2.50 sec |
+| Telegram TinyASR INT4 | 20.98% | 11.21% | **0.89 sec** |
+
+Paired speaker-cluster bootstrap (2,000 replicates), improvement positive when better than Pravega:
+- IndicConformer RNNT: +1.26 pp; 95% CI +0.42 to +2.08 pp. Supported aggregate WER improvement.
+- IndicConformer CTC: +0.50 pp; 95% CI −0.39 to +1.37 pp. Interval includes zero.
+- TinyASR INT4: −2.68 pp; 95% CI −4.62 to −0.98 pp. Significantly worse aggregate WER despite being ~4.2× faster than Pravega.
+- SraVaani Q8 GGUF: −5.73 pp; 95% CI −7.44 to −4.00 pp. This is a community quantized conversion, not the official model.
+
+Language diagnosis:
+- RNNT beats Pravega on Bengali (15.19% vs 17.54%) and Hindi (14.34% vs 16.31%), but is slightly worse on Odia (21.65% vs 21.04%); Odia's interval crosses zero.
+- TinyASR is slightly better on Bengali (15.68% vs 17.54%), but Hindi is a major regression (25.00% vs 16.31%) and Odia is also worse (22.26% vs 21.04%).
+- TinyASR code-mixed subset native WER is 24.33% vs 15.52% native-only; RNNT is 18.30% vs 13.11%, so code-mixing remains a common gap.
+
+**Decision:** use IndicConformer RNNT as the strongest tested accuracy starting point for the contextual Bengali/Hindi/Odia track; retain CTC as a latency/CER ablation; treat TinyASR as a speed/compression reference only, not the accuracy teacher for Hindi or the flagship. Prioritise verified Odia extempore/code-mixed gold and tokenizer/decoder diagnostics. Do not promote any system from this small selected subset: it has no Assamese, is not a full conversational turn-taking benchmark, and must be confirmed on a fresh speaker-disjoint DEV set.
+
+### Latest completed four-language FLEURS baseline replication
+
+The corrected CPU run [52726797181](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52726797181) completed successfully with 30 clips/language, 120 total, on pinned FLEURS VALIDATION. Pravega macro WER/CER was 20.75%/6.81%. The community SraVaani INT8 conversion scored Bengali 23.83% and Hindi 16.88% (only these two languages are supported by that conversion in this runner); its paired shared-language WER difference vs Pravega was −1.64 pp with sentence-group 95% CI −3.99 to +0.64 pp. Omnilingual CTC 300M macro WER was 43.08%; Whisper Large-v3 Turbo scored 81.89% micro WER on its three covered languages in this particular pinned setup. FLEURS has no stable speaker IDs, so all uncertainty intervals are sentence-group rather than speaker-cluster. This is a controlled read-speech development replication, not evidence on natural conversation, and it does not score TinyASR or official SraVaani 1.5 in that run.
 
 ### The owned-student experiment failed
 
@@ -126,14 +145,14 @@ All four primary sources remain subject to immutable revision and license verifi
 1. **Data volume and coverage:** small FLEURS14 read-speech TRAIN/DEV smoke data is staged, but there is no verified, locally staged, speaker-grouped natural-speech gold manifest across all four target languages yet. The largest natural-speech sources are gated.
 2. **Training quality:** the one real from-scratch toy student failed; only a partial fine-tune has shown a small non-promotable gain.
 3. **Compute:** the 600M fine-tuning notebook and safeguards are ready, but the Kaggle API credential preflight reported missing credentials and no free GPU session is connected. GitHub CPU runners cannot perform full TDT/Zapformer or 600M GPU fine-tuning. No paid GPU budget has been authorized.
-4. **External parity:** official SraVaani, Indic-Transcribe, Saaras V4 and current Gemini Transcribe 1 still lack SOVEREIGN same-audio measurements. The official SraVaani CPU path is ready but the gated download is not yet confirmed; hosted Saaras/Gemini remain manual opt-in.
+4. **External parity:** official SraVaani 1.5, Indic-Transcribe, Saaras V4 and current Gemini Transcribe 1 still lack SOVEREIGN same-audio measurements. The official SraVaani CPU path is ready but the gated download is not yet confirmed; hosted Saaras/Gemini remain manual opt-in. The community SraVaani GGUF/INT8 conversions are not substitutes for the official checkpoint.
 5. **Benchmark breadth:** four languages first; the 22-language North Star is still a later, larger release gate.
 
 Gated datasets, hosted APIs and GPU compute are distinct dependencies: a model gate is an account-holder permission; external API inference sends audio off-device and may bill; GPU fine-tuning requires a compute allocation. Do not silently accept terms, upload private audio or spend money.
 
 ## 6. Execution order — no more architecture churn
 
-1. Finish the currently running matched speaker-grouped IndicContextEval × TinyASR evaluation and the current FLEURS CPU replication. Inspect artifacts and logs before changing model choices.
+1. Use the completed IndicContextEval × TinyASR and FLEURS artifacts to reset model priorities: RNNT is the best tested contextual accuracy path; TinyASR is the compact speed reference with a Hindi failure. Reproduce both results on a fresh speaker-disjoint natural-speech DEV set.
 2. Keep PR #20's local speaker-HMAC/data auditor and expand it to every source. Resolve IndicVoices/VAANI/Kathbath/Numo exact gated status and immutable revisions; do not assume OAuth identity means gate approval.
 3. Acquire only the four target-language portions needed first. Validate audio/text decoding, task mix, speaker overlap and cross-corpus duplicates before merging manifests.
 4. Run official SraVaani 1.5 on the fixed matched four-language screen after gate acceptance and secure HF_TOKEN availability; reproduce official IndicConformer-600M separately. Add Indic-Transcribe Core only after terms review; run Saaras V4/Gemini Transcribe 1 only after hosted audio transfer and billing are explicitly approved.
