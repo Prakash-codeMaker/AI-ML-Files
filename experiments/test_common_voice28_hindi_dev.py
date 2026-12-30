@@ -90,7 +90,7 @@ class CommonVoiceHindiDevTests(unittest.TestCase):
         self.write_rows([row])
         with self.assertRaisesRegex(ValueError, "Hindi only"):
             read_speaker_disjoint_manifest(
-                self.manifest, self.root, minimum_dev_speakers=1
+                self.manifest, self.root, minimum_dev_speakers=2
             )
 
     def test_grapheme_cer_counts_a_conjunct_as_one_unit(self):
@@ -128,13 +128,13 @@ class CommonVoiceHindiDevTests(unittest.TestCase):
     def test_ffmpeg_decoder_returns_float32_and_rejects_empty_audio(self, mocked_run):
         class Response:
             returncode = 0
-            stdout = np.array([0.1, -0.2, 0.3, 0.4], dtype="<f4").tobytes()
+            stdout = np.zeros(1600, dtype="<f4").tobytes()
             stderr = b""
         mocked_run.return_value = Response()
         audio = decode_mp3_ffmpeg(self.root / "not-needed.mp3")
         self.assertEqual(audio.dtype, np.float32)
-        self.assertEqual(audio.shape, (4,))
-        Response.stdout = b""
+        self.assertEqual(audio.shape, (1600,))
+        Response.stdout = np.zeros(1000, dtype="<f4").tobytes()
         with self.assertRaisesRegex(ValueError, "too short"):
             decode_mp3_ffmpeg(self.root / "not-needed.mp3")
 
