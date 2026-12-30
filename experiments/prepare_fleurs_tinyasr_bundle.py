@@ -69,6 +69,18 @@ def make_tinyasr_row(source: dict[str, Any], *, manifest_dir: Path, expected_spl
     }
 
 
+def assert_source_split_disjoint(train_rows: list[dict[str, Any]], dev_rows: list[dict[str, Any]], language: str) -> None:
+    """Fail if exact source bytes, canonical waveforms, or staged WAVs cross TRAIN/DEV."""
+    for field in ("audio_sha256", "source_audio_sha256", "source_waveform_sha256"):
+        train_hashes = {str(row.get(field) or "") for row in train_rows}
+        dev_hashes = {str(row.get(field) or "") for row in dev_rows}
+        train_hashes.discard("")
+        dev_hashes.discard("")
+        overlap = train_hashes & dev_hashes
+        if overlap:
+            raise ValueError(f"{language}: TRAIN/DEV overlap detected in {field}")
+
+
 def read_jsonl(path: Path) -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
     with path.open(encoding="utf-8") as handle:
@@ -140,10 +152,7 @@ def prepare_bundle(
                 # Use human-gold TRAIN only. DEV is deliberately excluded.
                 handle.write(row["text"] + "\n")
 
-        train_hashes = {x["id"] for x in train_targets}
-        dev_hashes = {x["id"] for x in dev_targets}
-        if train_hashes & dev_hashes:
-            raise ValueError(f"{language}: TRAIN and DEV sample IDs overlap")
+        assert_source_split_disjoint(train_rows, dev_rows, language)
         if len(train_targets) != train_per_language or len(dev_targets) != dev_per_language:
             raise ValueError(f"{language}: materialized sample count did not meet the request")
         language_summary[language] = {
