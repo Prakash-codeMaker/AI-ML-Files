@@ -87,3 +87,21 @@ This is a confirmed CTC blank-collapse failure. Extending the same training reci
 ### Gold TRAIN versus VALIDATION audit
 
 A separate diagnostic workflow (#52749320766) loads this exact checkpoint and re-evaluates only the same 48 gold TRAIN clips and 24 VALIDATION clips per language. The audit will compare split-level WER/CER, blank frame rate, nonblank activity, posterior blank probability, frame entropy and top-1 token distribution. It uploads aggregate-only results. Publisher TEST is never loaded. This audit is intended to determine whether the CTC setup cannot fit even the training subset or whether a train/development generalization gap is the primary failure.
+
+### Completed gold TRAIN versus VALIDATION audit — 30 December 2026
+
+Workflow: https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52749320766  
+Aggregate-only artifact: https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52749320766/artifacts/18241025867
+
+The exact 640-update checkpoint was evaluated on the same deterministic FLEURS samples used in the original experiment:
+
+| Split | Clips | Macro WER | Macro grapheme CER | Mean blank posterior | Mean frame entropy |
+|---|---:|---:|---:|---:|---:|
+| Gold TRAIN | 192 (48/language) | 100.00% | 100.00% | 0.9079 | 0.657 nats |
+| VALIDATION | 96 (24/language) | 100.00% | 100.00% | 0.9093 | 0.654 nats |
+
+On gold TRAIN, all 235,960 evaluated frames had blank as top-1; on VALIDATION, all 112,350 frames did too. Every language on both splits had 100% blank top-1 frames, zero nonblank frames and zero predicted graphemes.
+
+This is not a validation-only generalization gap. The CTC student does not fit even this small gold TRAIN subset and has converged to a blank-dominated solution. A further long run with only a larger update count is not justified. The classifier's scalar blank bias is not unusually high; a bias-only adjustment is unsupported.
+
+The next controlled check is a gold-only tiny-set overfit sanity test (four TRAIN clips per language). Its purpose is to determine whether this CTC implementation can learn any nonblank alignment when given repeated exposure to a very small fixed set. If that fails, stop this from-scratch CTC line and focus effort on a pretrained acoustic encoder or the intended upstream Zapformer-v10/TDT training stack.
