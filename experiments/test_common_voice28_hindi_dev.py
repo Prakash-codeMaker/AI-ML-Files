@@ -84,6 +84,15 @@ class CommonVoiceHindiDevTests(unittest.TestCase):
                 self.manifest, self.root, minimum_dev_speakers=2
             )
 
+    def test_rejects_raw_contributor_identifier_fields(self):
+        row = make_record(self.root, "dev", "dev-speaker", 1)
+        row["client_id"] = "must-never-be-exported"
+        self.write_rows([row])
+        with self.assertRaisesRegex(ValueError, "raw contributor"):
+            read_speaker_disjoint_manifest(
+                self.manifest, self.root, minimum_dev_speakers=2
+            )
+
     def test_rejects_non_hindi_or_unpinned_license(self):
         row = make_record(self.root, "dev", "speaker-a", 1)
         row["language"] = "Tamil"
