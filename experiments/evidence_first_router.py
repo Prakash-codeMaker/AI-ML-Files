@@ -199,6 +199,9 @@ def normalize_row(row: dict[str, Any], line: int) -> dict[str, Any]:
     snr = row.get("snr_db")
     snr = None if snr is None else _finite_number(snr, "snr_db", line, -20.0, 80.0)
     domain = str(row.get("domain", "unknown")).strip().lower() or "unknown"
+    allowed_domains = {"read", "extempore", "conversation", "code_mixed", "telephony", "noisy", "broadcast_news", "unknown"}
+    if domain not in allowed_domains:
+        raise RouterError(f"line {line}: unsupported domain; use the controlled domain vocabulary")
     return {
         "clip_id": clip_id,
         "language": language,
@@ -238,11 +241,18 @@ def load_rows(path: Path) -> list[dict[str, Any]]:
         raise RouterError("both TRAIN and speaker-disjoint DEV rows are required")
 
     overlaps = defaultdict(set)
+    train_speakers = defaultdict(set)
+    dev_speakers = defaultdict(set)
     for row in train:
         overlaps[row["language"]].add(row["speaker_hmac"])
+        train_speakers[row["language"]].add(row["speaker_hmac"])
     for row in dev:
+        dev_speakers[row["language"]].add(row["speaker_hmac"])
         if row["speaker_hmac"] in overlaps[row["language"]]:
             raise RouterError("speaker leakage between TRAIN and DEV")
+    for language in LANGUAGES:
+        if len(train_speakers[language]) < 2:
+            raise RouterError(f"{language}: TRAIN requires at least two independent speakers")
     for language in LANGUAGES:
         if len({r["speaker_hmac"] for r in dev if r["language"] == language}) < 2:
             raise RouterError(f"{language}: DEV requires at least two independent speakers")
@@ -289,18 +299,23 @@ def _confidence_stats(train_rows: list[dict[str, Any]]) -> dict[str, Any]:
     return result
 
 
-def _train_reliability(train_rows: list[dict[str, Any]]) -> dict[str, Any]:
-    counts = defaultdict(lambda: [0, 0])
+def _train_reliability_counts(train_rows: list[dict[str, Any]]) -> tuple[dict[str, list[int]], dict[str, list[int]]]:
+    totals = defaultdict(lambda: [0, 0])
+    by_speaker = defaultdict(lambda: [0, 0])
     for row in train_rows:
         for system_id, hyp in row["hypotheses"].items():
             errors, words = wer_parts(row["reference_gold"], hyp["text"])
-            pair = counts[(row["language"], system_id)]
-            pair[0] += errors
-            pair[1] += words
-    return {
-        f"{language}|{system_id}": errors / max(words, 1)
-        for (language, system_id), (errors, words) in counts.items()
-    }
+            key = f"{row['language']}|{system_id}"
+            totals[key][0] += errors
+            totals[key][1] += words
+            by_speaker[f"{row['language']}|{row['speaker_hmac']}|{system_id}"][0] += errors
+            by_speaker[f"{row['language']}|{row['speaker_hmac']}|{system_id}"][1] += words
+    return dict(totals), dict(by_speaker)
+
+
+def _train_reliability(train_rows: list[dict[str, Any]]) -> dict[str, Any]:
+    totals, _ = _train_reliability_counts(train_rows)
+    return {key: errors / max(words, 1) for key, (errors, words) in totals.items()}
 
 
 def _raw_features(row: dict[str, Any], system_id: str, stats: dict[str, Any],
@@ -544,16 +559,32 @@ def train_and_evaluate(rows: list[dict[str, Any]], bootstrap_reps: int = 2000,
     }
     all_systems = sorted({system for candidates in systems_by_language.values() for system in candidates})
     domains = sorted({row["domain"] for row in train_rows})
+    reliability_totals, reliability_by_speaker = _train_reliability_counts(train_rows)
     feature_stats = {
         "confidence": _confidence_stats(train_rows),
-        "reliability": _train_reliability(train_rows),
+        "reliability": {
+            key: errors / max(words, 1)
+            for key, (errors, words) in reliability_totals.items()
+        },
     }
 
     raw_groups = []
     targets = []
     for row in train_rows:
         systems = systems_by_language[row["language"]]
-        vectors = [_raw_features(row, system, feature_stats, systems_by_language, all_systems, domains) for system in systems]
+        # Leave the current speaker out of the reliability prior. This avoids
+        # self-influence from that speaker's own gold labels during router fitting.
+        row_reliability = {}
+        for system in systems:
+            key = f"{row['language']}|{system}"
+            speaker_key = f"{row['language']}|{row['speaker_hmac']}|{system}"
+            total_errors, total_words = reliability_totals[key]
+            speaker_errors, speaker_words = reliability_by_speaker.get(speaker_key, [0, 0])
+            row_reliability[key] = (
+                (total_errors - speaker_errors) / max(total_words - speaker_words, 1)
+            )
+        row_stats = {"confidence": feature_stats["confidence"], "reliability": row_reliability}
+        vectors = [_raw_features(row, system, row_stats, systems_by_language, all_systems, domains) for system in systems]
         errors = [wer_parts(row["reference_gold"], row["hypotheses"][system]["text"])[0]
                   for system in systems]
         best = min(errors)
