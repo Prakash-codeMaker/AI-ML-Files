@@ -62,6 +62,18 @@ Hindi WER improves, but its CER is effectively flat and slightly worse by 0.05 p
 
 This expands speaker coverage substantially over the earlier 193-clip pilot, but it remains prompted/read speech from an unofficial mirror. Potential overlap with model training data is unknown, so this is not verified training-speaker-disjoint evaluation and does not substitute for natural turn-taking or noisy-field validation. Keep this result separate from FLEURS, NortheastBench and eQOURSE; do not pool dataset scores.
 
+
+
+## New speaker-aware extempore/code-mixing follow-up — TinyASR × IndicContextEval
+
+- Stacked draft PR: https://github.com/Prakash-codeMaker/AI-ML-Files/pull/21
+- Workflow run: https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52719898421
+- The extension adds TinyASR INT4 to the existing IndicContextEval matched speaker-grouped CPU comparison across Bengali, Hindi and Odia.
+- The pinned public CC BY 4.0 data includes Read and Extempore strata, with code-mixing labels; every model receives the same selected utterances, and speaker-cluster bootstrap remains the uncertainty unit.
+- At the latest check, the workflow was active during CPU PyTorch installation. Model build, contract tests, inference and metrics upload had not yet completed. **No TinyASR IndicContextEval score exists yet.**
+- This benchmark is evaluation-only; no rows are used for training, pseudo-labelling, calibration or tuning. It remains separate from the natural two-speaker eQOURSE smoke test and the locked Indic DiarBench release test.
+- TinyASR remains research-only because the weight-license declarations still conflict.
+
 ### NortheastBench Assamese — independent external test
 
 - Completed workflow: https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52694119916
@@ -103,7 +115,7 @@ The sample is too small and speaker coverage too limited to establish conversati
 ## Parallel research tracks
 
 - PR #18, SOVEREIGN Micro teacher-distillation/student design: https://github.com/Prakash-codeMaker/AI-ML-Files/pull/18. CPU preflight and contract tests passed; no intended Zapformer/TDT student training is claimed.
-- PR #19, small independent CPU CTC feasibility pilot: https://github.com/Prakash-codeMaker/AI-ML-Files/pull/19. It is a separate feasibility experiment, not the intended Micro architecture and not evidence of GPU student training.
+- PR #19, small independent CPU CTC feasibility pilot: https://github.com/Prakash-codeMaker/AI-ML-Files/pull/19. Workflow #52715511879 is currently in its real FLEURS TRAIN-only distillation and VALIDATION evaluation step; the workflow has not completed and no checkpoint/metrics artifact is available yet. It is a separate feasibility experiment, not the intended Micro architecture and not evidence of GPU student training.
 - PR #16 contains the wider challenger/evaluation design: https://github.com/Prakash-codeMaker/AI-ML-Files/pull/16.
 - PR #17 is the TinyASR INT4 evaluation branch: https://github.com/Prakash-codeMaker/AI-ML-Files/pull/17.
 
