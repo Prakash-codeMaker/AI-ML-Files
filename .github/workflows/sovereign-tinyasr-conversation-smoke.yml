@@ -58,7 +58,8 @@ jobs:
             "huggingface_hub>=2.4,<3" \
             "safetensors>=0.4,<1" \
             "sentencepiece>=0.2" \
-            "lhotse>=1.30,<2"
+            "lhotse>=1.30,<2" \
+            "urllib3>=2,<3"
 
       - name: Test and build pinned TinyASR Rust worker
         run: |
