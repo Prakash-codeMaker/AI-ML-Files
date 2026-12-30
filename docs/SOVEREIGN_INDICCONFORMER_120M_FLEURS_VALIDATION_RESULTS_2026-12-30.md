@@ -23,7 +23,7 @@ The macro-WER absolute reduction is approximately 11.2% relative to Pravega's WE
 
 ## Position against previously measured read-speech systems
 
-This is a clear improvement over Pravega, but it is not yet the best FLEURS result in the project. The earlier matched 120-clip FLEURS comparison recorded TinyASR INT4 at **17.53% macro WER** and IndicConformer 600M third-party INT8 CTC at **19.47%**. IndicConformer-120M at 18.44% is therefore 0.91 pp better than the earlier 600M INT8 CTC result, but 0.83 pp behind TinyASR. Those figures are from a prior matched run rather than this direct invocation; use them as cross-run context, not a newly recomputed joint confidence interval. TinyASR remains research-only until its conflicting license metadata is resolved.
+This is a clear improvement over Pravega, but it is not yet the best FLEURS result in the project. The earlier matched 120-clip FLEURS comparison recorded TinyASR INT4 at **17.53% macro WER** and IndicConformer 600M third-party INT8 CTC at **19.47%**. IndicConformer-120M at 18.44% is therefore 1.03 pp better than the earlier 600M INT8 CTC result, but 0.91 pp behind TinyASR. Those figures are from a prior matched run rather than this direct invocation; use them as cross-run context, not a newly recomputed joint confidence interval. TinyASR remains research-only until its conflicting license metadata is resolved.
 
 The strongest speaker-grouped contextual comparison remains a separate IndicContextEval task (Bengali/Hindi/Odia only), where IndicConformer RNNT recorded 17.06% macro native WER and a positive speaker-cluster interval against Pravega. Do not compare that number directly with FLEURS: the speech conditions and evaluation units differ.
 
