@@ -4,7 +4,7 @@ Scope: research-only evidence associated with PR #17 and the isolated TinyASR ch
 
 ## Executive decision
 
-TinyASR INT4 is a strong **research challenger** for Assamese, Bengali, Hindi and Odia on CPU. The best speaker-aware read-speech evidence is the 193-clip Common Voice pilot: macro WER improves from 23.74% (Pravega beam) to 16.86% (TinyASR), with a speaker-cluster bootstrap 95% CI of 4.08–10.20 percentage points in TinyASR's favour. However, the evidence does not yet establish natural conversation, noisy-field, streaming, or broad speaker-disjoint generalization. TinyASR must remain non-default and research-only.
+TinyASR INT4 is a strong **research challenger** for Assamese, Bengali, Hindi and Odia on CPU. The strongest speaker-aware read-speech evidence is now the expanded 454-clip Common Voice 19 sample across 287 speakers: macro WER improves by 4.41 percentage points, with a recording-independent-by-speaker cluster bootstrap 95% CI of 2.64–6.38 points. The evidence still does not establish natural conversation, noisy-field, streaming, or training-speaker-disjoint generalization. TinyASR must remain non-default and research-only.
 
 No TinyASR fine-tuning, optimizer updates, student checkpoint, or production promotion is claimed in this snapshot.
 
@@ -22,7 +22,7 @@ No TinyASR fine-tuning, optimizer updates, student checkpoint, or production pro
 
 FLEURS is read speech. Its sentence-group interval is not a speaker-cluster interval.
 
-### Common Voice 19 — speaker-balanced read-speech pilot
+### Common Voice 19 — initial 193-clip speaker-balanced read-speech pilot
 
 - Preflight: https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52695175925
 - Completed inference: https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52695525412
@@ -35,6 +35,32 @@ FLEURS is read speech. Its sentence-group interval is not a speaker-cluster inte
 - Per-language WER point estimates improved, but Assamese and Hindi intervals include zero; Bengali and Odia intervals are positive.
 
 This is prompted/read speech, not spontaneous conversation. The source is an unofficial mirror and possible overlap with model-training data is unknown.
+
+
+
+### Common Voice 19 — expanded speaker-balanced read-speech sample (454 clips)
+
+- Successful workflow: https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52717296674
+- Aggregate-only artifact: https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52717296674/artifacts/18227631951
+- Pinned unofficial mirror: `fsicoli/common_voice_19_0`, revision `590c8abec6cf7c8d06e650f1438e60332a796e11`, declared license CC0-1.0.
+- 454 paired clips across 287 speaker clusters: Assamese 68/36 speakers, Bengali 123/100, Hindi 182/100, Odia 81/51. Maximum two clips per selected speaker.
+- CPU, four threads; TinyASR packs and runtime pinned to immutable revisions. Same paired audio was scored by Pravega full-context beam and TinyASR INT4 full-context second pass, beam 4.
+- Macro WER: Pravega 25.25%; TinyASR 20.84% (4.41 pp better).
+- Macro CER: Pravega 14.90%; TinyASR 13.64% (1.27 pp better).
+- Micro WER: Pravega 22.05%; TinyASR 17.62% (4.43 pp better).
+- Micro CER: Pravega 13.20%; TinyASR 11.96% (1.24 pp better).
+- Mean latency: Pravega 0.800 s/clip; TinyASR 0.087 s/clip (~9.17x faster in this run).
+- Paired speaker-cluster bootstrap: 2,000 replicates; macro WER gain 95% CI **2.64–6.38 pp**.
+
+Per-language paired WER improvements (Pravega minus TinyASR) and 95% speaker-cluster intervals:
+- Assamese: +1.50 pp, CI −2.15 to +5.14 (includes zero).
+- Bengali: +7.39 pp, CI +5.06 to +9.81.
+- Hindi: +2.90 pp, CI +0.69 to +5.18.
+- Odia: +5.85 pp, CI +1.32 to +11.53.
+
+Hindi WER improves, but its CER is effectively flat and slightly worse by 0.05 pp (7.16% to 7.21%). Assamese remains statistically inconclusive in this sample. The very high absolute Odia WER for both systems (46.32% Pravega; 40.47% TinyASR) remains a major quality gap despite the relative improvement.
+
+This expands speaker coverage substantially over the earlier 193-clip pilot, but it remains prompted/read speech from an unofficial mirror. Potential overlap with model training data is unknown, so this is not verified training-speaker-disjoint evaluation and does not substitute for natural turn-taking or noisy-field validation. Keep this result separate from FLEURS, NortheastBench and eQOURSE; do not pool dataset scores.
 
 ### NortheastBench Assamese — independent external test
 
@@ -68,11 +94,11 @@ The sample is too small and speaker coverage too limited to establish conversati
 - Manifest artifact: https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52716413586/artifacts/18226697037
 - **No DiarBench real-speech accuracy result exists.** The locked one-time TEST workflow has not been started. Do not start it as a routine rerun or use its TEST split for training, tuning, routing, or candidate selection.
 
-### Expanded Common Voice speaker sample
+### Expanded Common Voice speaker sample — completed after the earlier failed attempt
 
-- Attempt #52714301871 failed before inference because a unit-test default still referenced a removed constant. The correction is recorded in commit `0e5562aa52def826558c687ff162064a23eed00d`.
-- A successful post-fix rerun is not yet verified in the evidence available for this snapshot.
-- Therefore, the 193-clip / 120-speaker result above remains the only completed Common Voice result. Do not report the planned up-to-100-speaker expansion as complete.
+- The earlier attempt #52714301871 failed before inference because a unit-test default referenced a removed constant; the correction was made in commit `0e5562aa52def826558c687ff162064a23eed00d`.
+- The corrected 454-clip / 287-speaker run #52717296674 then completed successfully, with aggregate artifact #18227631951.
+- The 454-clip result above supersedes the 193-clip pilot as the largest completed speaker-clustered Common Voice estimate; retain the 193-clip run as historical evidence, not as the current sample-size ceiling.
 
 ## Parallel research tracks
 
@@ -87,7 +113,7 @@ The sample is too small and speaker coverage too limited to establish conversati
 2. Keep TinyASR optional, non-default and research-only until the model-weight licensing discrepancy is resolved.
 3. Do not train on publisher TEST, external test-only sets, or locked DiarBench TEST.
 4. Prioritize a genuinely natural, speaker-labelled, noisy/conversational evaluation; investigate the Odia regression.
-5. Verify the expanded Common Voice rerun before adding any larger-sample score.
+5. Advance natural conversational/noisy-speech testing using the frozen protocol; do not convert read-speech gains into conversation claims.
 6. Keep accuracy metrics dataset-specific and timing run-specific. Do not pool incompatible datasets or overstate external validity.
 
 ## Licensing boundary
