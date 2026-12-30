@@ -148,6 +148,8 @@ def inspect(config_path: Path, output: Path | None = None) -> dict[str, Any]:
             "recipe_path": expected_source,
             "recipe_top_level_keys": sorted(recipe.keys()),
             "recipe_structure": json_structure(recipe),
+            "c6_recipe_args": recipe.get("args", {}),
+            "c6_tokenizer_size": recipe.get("tokenizer_size"),
             "upstream_cli_flags": {
                 "train/run.py": cli_flags(run_text),
                 "train/prepare_cuts.py": cli_flags(prepare_text),
