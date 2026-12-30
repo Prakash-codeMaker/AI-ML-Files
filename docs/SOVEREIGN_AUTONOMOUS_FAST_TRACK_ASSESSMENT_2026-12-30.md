@@ -142,3 +142,30 @@ No single percentage is assigned: the project has several non-substitutable gate
 - Mozilla Common Voice 28 Odia: https://mozilladatacollective.com/datasets/cmxnvg4oh00a707o0x782atby
 - OpenSLR SLR103 and its linked license: https://www.openslr.org/103/
 - SOVEREIGN's prepared free GPU handoff: `docs/SOVEREIGN_600M_FREE_GPU_LAUNCH_2026-12-30.md`
+
+## Latest execution update — 30 December 2026
+
+### 600M adaptation: 100 vs 500 optimizer updates
+
+A free GitHub-hosted CPU run completed 500 optimizer updates on the pinned AI4Bharat IndicConformer-600M base: [run #52810877255](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52810877255), aggregate artifact [#18267501649](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52810877255/artifacts/18267501649).
+
+On the four priority languages, macro WER moved 16.87% → 16.36% (−0.51 pp) and macro CER 5.92% → 5.85% (−0.07 pp). Assamese regressed (WER 18.88% → 19.36%); Bengali, Hindi and Odia improved on this small DEV screen. The 14-language micro WER/CER both worsened slightly. The earlier 100-update adapter had a slightly better four-language macro point estimate (16.32% WER / 5.80% CER) than the 500-update run (16.36% / 5.85%). Neither is promotion-eligible; the additional 400 steps did not improve the best aggregate target-language point estimate.
+
+A guarded packaging workflow is now queued to merge the earlier 100-step adapter into a full NeMo checkpoint after verifying the exact base and reloading the result: [run #52816592841](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52816592841). This is still an experimental fine-tune of a third-party 600M base, not a SOVEREIGN architecture trained from scratch.
+
+### First four-language Micro-v0 data bundle prepared
+
+The public, pinned FLEURS-only starter bundle has now completed and its aggregate artifact is retained: [run #52814524430](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52814524430), [artifact #18266487956](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52814524430/artifacts/18266487956).
+
+It contains 2,048 publisher-TRAIN clips and 512 publisher-VALIDATION clips (512/128 per language), totaling approximately 6.97 TRAIN hours and 1.68 DEV hours. The workflow built four Lhotse TRAIN/DEV cutset pairs, four 1,024-piece SentencePiece tokenizers from TRAIN text only, and validated the upstream scratch-mode command using the real paths with `--dry-run`. The pinned TinyASR source and FLEURS revisions are recorded in the artifact. Publisher TEST was not accessed, and no audio or transcripts were uploaded. **No TDT optimizer step was run.**
+
+This is a read-speech bootstrap only. It does not solve the natural-speech training/evaluation gap or prove recognition quality. The Micro-v0 Zapformer/TDT training still needs a compatible CUDA/k2/icefall environment and a genuinely available no-charge GPU session. The current execution has no signed-in Kaggle browser profile and no free GPU session attached; do not substitute a paid Hugging Face Job or paid GPU.
+
+### Updated priority
+
+1. Finish and inspect the 100-step full-checkpoint packaging run; keep its promotion flag false.
+2. Use the prepared FLEURS bundle for the first controlled Micro-v0 TDT CUDA smoke once a legitimate free GPU session is available.
+3. Expand training to rights-cleared natural speech only after the IndicVoices access gate is accepted or another unambiguously licensed source is available.
+4. Establish fresh, recording/speaker-disjoint DEV and final evaluation sets. The FLEURS bundle alone cannot support a conversational model claim.
+
+The detailed 500-step analysis is in `docs/SOVEREIGN_CPU_TRAINING_ROUND2_RESULTS_2026-12-30.md`; the Micro-v0 data bundle and limitations are in `docs/SOVEREIGN_TINYASR_MICRO_TRAINING_RUNBOOK.md`.
