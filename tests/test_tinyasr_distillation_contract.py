@@ -1,0 +1,107 @@
+from __future__ import annotations
+
+import hashlib
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "experiments"))
+
+from pseudo_label_tinyasr import (  # noqa: E402
+    DataContractError,
+    character_edit_similarity,
+    validate_manifest_row,
+)
+from validate_tinyasr_student_config import validate  # noqa: E402
+
+
+class TinyASRDistillationContractTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name)
+        self.audio_root = self.root / "audio"
+        self.audio_root.mkdir()
+        self.audio_file = self.audio_root / "clip.wav"
+        self.audio_file.write_bytes(b"unit-test-audio-bytes")
+        self.audio_sha = hashlib.sha256(self.audio_file.read_bytes()).hexdigest()
+        self.base_row = {
+            "audio_path": "clip.wav",
+            "audio_sha256": self.audio_sha,
+            "language": "hindi",
+            "speaker_hmac": "a" * 64,
+            "split": "train",
+            "dataset_id": "unit-test/corpus",
+            "dataset_revision": "0123456789abcdef",
+            "license": "CC-BY-4.0",
+            "license_source": "https://example.invalid/license",
+        }
+
+    def tearDown(self) -> None:
+        self.temp.cleanup()
+
+    def validate(self, row: dict) -> dict:
+        return validate_manifest_row(
+            row,
+            audio_root=self.audio_root,
+            seen_audio_hashes=set(),
+            row_number=1,
+        )
+
+    def test_train_row_is_accepted_and_path_is_resolved(self) -> None:
+        result = self.validate(dict(self.base_row))
+        self.assertEqual(result["split"], "train")
+        self.assertEqual(Path(result["audio_path"]), self.audio_file.resolve())
+
+    def test_dev_row_is_rejected(self) -> None:
+        row = dict(self.base_row, split="dev")
+        with self.assertRaises(DataContractError):
+            self.validate(row)
+
+    def test_publisher_test_row_is_rejected(self) -> None:
+        row = dict(self.base_row, split="test")
+        with self.assertRaises(DataContractError):
+            self.validate(row)
+
+    def test_moving_dataset_revision_is_rejected(self) -> None:
+        row = dict(self.base_row, dataset_revision="main")
+        with self.assertRaises(DataContractError):
+            self.validate(row)
+
+    def test_audio_hash_mismatch_is_rejected(self) -> None:
+        row = dict(self.base_row, audio_sha256="b" * 64)
+        with self.assertRaises(DataContractError):
+            self.validate(row)
+
+    def test_path_traversal_is_rejected(self) -> None:
+        row = dict(self.base_row, audio_path="../outside.wav")
+        outside = self.root / "outside.wav"
+        outside.write_bytes(b"unit-test-audio-bytes")
+        row["audio_sha256"] = hashlib.sha256(outside.read_bytes()).hexdigest()
+        with self.assertRaises(DataContractError):
+            self.validate(row)
+
+    def test_speaker_hmac_is_required(self) -> None:
+        row = dict(self.base_row, speaker_hmac="speaker-1")
+        with self.assertRaises(DataContractError):
+            self.validate(row)
+
+    def test_character_agreement_normalizes_punctuation_and_case(self) -> None:
+        score = character_edit_similarity("नमस्ते, दुनिया!", "नमस्ते दुनिया")
+        self.assertGreaterEqual(score, 0.95)
+
+    def test_empty_teacher_text_never_agrees(self) -> None:
+        self.assertEqual(character_edit_similarity("", "hello"), 0.0)
+
+    def test_student_config_is_valid(self) -> None:
+        config_path = ROOT / "experiments/configs/sovereign_tinyasr_zapformer_micro_v0.json"
+        result = validate(config_path)
+        self.assertEqual(result["status"], "valid_research_config")
+        self.assertEqual(result["languages"], ["as", "bn", "hi", "or"])
+        self.assertIsNone(result["parameter_count"])
+
+
+if __name__ == "__main__":
+    unittest.main()
