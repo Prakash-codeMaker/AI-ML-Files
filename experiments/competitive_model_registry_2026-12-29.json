@@ -2048,7 +2048,7 @@
         "https://github.com/dkaraush/tinyasr",
         "https://github.com/dkaraush/tinyasr/commit/ded454fb883c967cbb970a866170ada4b7f85fc9"
       ],
-      "next_action": "Keep TinyASR as a non-default research challenger. Preserve completed FLEURS, NortheastBench and Common Voice pilot results, and record that the expanded Common Voice follow-up failed before inference. TinyASR is now a fourth candidate in the existing locked Indic DiarBench protocol, but the fresh synthetic-only model-cache preflight and evaluator tests must pass before the one-time publisher TEST gate. Keep model weights research-only due the unresolved licence conflict; do not fine-tune, distribute or change default routing.",
+      "next_action": "Four-model DiarBench synthetic preflight has passed. The evaluator is ready for the locked run, but publisher TEST remains unopened. Obtain explicit one-time authorization before dispatching RUN_ONCE. Do not modify frozen model pins/evaluator code before that run; any changes require a fresh synthetic preflight. Keep TinyASR research-only pending the model-weight licence clarification; no fine-tuning, distribution or default-route changes.",
       "evaluation": {
         "status": "400_clip_matched_cpu_replication_completed",
         "date": "2026-12-30",
@@ -2685,7 +2685,7 @@
           "note": "No expanded-sample accuracy metrics exist. The completed 30-speaker pilot remains the only Common Voice result. Do not treat the failed attempt as a benchmark."
         },
         "indic_diarbench_locked_release_gate": {
-          "status": "tinyasr_added_to_frozen_candidate_set_fresh_synthetic_model_preflight_pending",
+          "status": "four_model_synthetic_model_preflight_passed_locked_test_not_started",
           "dataset": "sarvamai/indic-diarbench",
           "dataset_revision": "2edac741ebf5aa3b669dfef9a584ddb344d210e4",
           "dataset_license": "CC-BY-4.0",
@@ -2723,10 +2723,67 @@
             }
           },
           "synthetic_preflight_workflow": "RUN SOVEREIGN DIARBENCH MODEL CACHE PREFLIGHT",
-          "synthetic_preflight_status": "pending",
+          "synthetic_preflight_status": "passed",
           "locked_test_manual_input": "RUN_ONCE",
           "locked_test_started": false,
-          "next_action": "Run the updated synthetic-only four-model CPU model preflight, Rust worker tests and evaluator contract tests. The previous three-model manifest is stale. Only after the exact source commit passes all frozen checks may the account holder intentionally authorize the one-time RUN_ONCE publisher TEST evaluation. Do not use the test rows for tuning or default routing."
+          "next_action": "The four-model candidate matrix is now synthetic-preflight-ready. The one-time publisher TEST evaluation is the remaining gate, requiring explicit account-holder authorization via the existing RUN_ONCE input. Before that run, do not modify the frozen evaluator/model pins; any code change requires fresh synthetic preflight.",
+          "fresh_model_preflight": {
+            "run_id": 52716413586,
+            "run_url": "https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52716413586",
+            "artifact_id": 18226697037,
+            "artifact_url": "https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52716413586/artifacts/18226697037",
+            "source_commit": "ce968741c24606f5573d6a7dd7acd4b59b0ba4f2",
+            "status": "passed",
+            "model_set": [
+              "pravega_beam",
+              "indicconformer_int8_ctc",
+              "indicconformer_int8_rnnt",
+              "tinyasr_int4"
+            ],
+            "cargo_tests_and_release_build": "passed",
+            "synthetic_evaluator_tests": 21,
+            "synthetic_inference_all_four_languages": "passed",
+            "torch_version": "2.6.0+cpu",
+            "torch_threads": 4,
+            "torch_cuda_built": false,
+            "torch_cuda_available": false,
+            "onnx_session_providers": {
+              "count": 27,
+              "all": "CPUExecutionProvider"
+            },
+            "peak_rss_mb": 2854.83203125,
+            "indicconformer_load_seconds": 7.573655623000008,
+            "tinyasr_load_seconds_by_pack": {
+              "bn.tzf.gz": 1.4135525370000153,
+              "gu-bn-pa-si-or-as.tzf.gz": 2.1055069559999993,
+              "hi-mr-ur.tzf.gz": 1.4281545190000031
+            },
+            "tinyasr_runtime_assets": {
+              "bn.tzf.gz": {
+                "model_archive_sha256": "acf676cdf33b97072f83224a5af7af105f1a4d86d7e448b6a4afc5d387cba791",
+                "model_runtime_sha256": "4ffebaba81f6b29ea4a17e36c7027469b582ef53bd813c640176db3418bb8d04",
+                "silero_vad_archive_sha256": "4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13",
+                "silero_vad_runtime_sha256": "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31"
+              },
+              "gu-bn-pa-si-or-as.tzf.gz": {
+                "model_archive_sha256": "5199fb8981ed019731d7baa1b078043607814b9c10ee76f0ef741a4583d9c83d",
+                "model_runtime_sha256": "51e11a0bd0b8f4d5ca1f5fd30211fb9f5f06e9de6a19a7a14af079e7c96bbab1",
+                "silero_vad_archive_sha256": "4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13",
+                "silero_vad_runtime_sha256": "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31"
+              },
+              "hi-mr-ur.tzf.gz": {
+                "model_archive_sha256": "e3e961db0dfb0fc7508b70015280a1e7aae97d5a458840ca08b7d475e59a94ed",
+                "model_runtime_sha256": "8b936c34c4aa1857425c016e5e304db87419129d3509835fd539ade5ddd4a133",
+                "silero_vad_archive_sha256": "4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13",
+                "silero_vad_runtime_sha256": "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31"
+              }
+            },
+            "torch_cpu_only": true,
+            "dataset_split_rows_read": 0,
+            "dataset_audio_downloaded": false,
+            "dataset_transcripts_read": false,
+            "note": "Synthetic silence cache smoke only. No ASR test-set accuracy or real speech latency is measured. Manifest is tied to source commit ce968741... and must not be reused after evaluator changes."
+          }
         }
       }
     }
