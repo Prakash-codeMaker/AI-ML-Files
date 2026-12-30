@@ -1,0 +1,48 @@
+from __future__ import annotations
+
+import unittest
+import torch
+
+from train_fleurs_micro_ctc_pilot import (
+    MicroCTC, build_vocabulary, character_similarity,
+    decode_greedy, normalize_text, score_text,
+)
+
+
+class MicroCTCPilotTests(unittest.TestCase):
+    def test_unicode_normalization_preserves_indic_marks_and_spaces(self):
+        self.assertEqual(normalize_text(" नमस्ते, दुनिया! "), "नमस्ते दुनिया")
+
+    def test_teacher_consensus_similarity_is_normalized(self):
+        self.assertGreaterEqual(
+            character_similarity("नमस्ते, दुनिया!", "नमस्ते दुनिया"), 0.95
+        )
+        self.assertEqual(character_similarity("", "नमस्ते"), 0.0)
+
+    def test_vocabulary_has_blank_unknown_and_space(self):
+        tokens, vocab = build_vocabulary(["नमस्ते दुनिया", "অসমীয়া"])
+        self.assertEqual(tokens[0], "<blank>")
+        self.assertEqual(tokens[1], "<unk>")
+        self.assertEqual(tokens[2], " ")
+        self.assertEqual(vocab[" "], 2)
+
+    def test_ctc_greedy_decoder_collapses_repeats_and_blanks(self):
+        tokens = ["<blank>", "<unk>", " ", "न", "म"]
+        self.assertEqual(decode_greedy([3, 3, 0, 4, 4, 0, 2, 3], tokens), "नम न")
+
+    def test_micro_ctc_forward_preserves_valid_time_dimension(self):
+        model = MicroCTC(vocabulary_size=32, hidden=32)
+        features = torch.randn(3, 41, 80)
+        lengths = torch.tensor([41, 35, 28])
+        logits = model(features, lengths)
+        self.assertEqual(tuple(logits.shape), (3, 41, 32))
+        self.assertGreater(sum(p.numel() for p in model.parameters()), 0)
+
+    def test_grapheme_cer_scoring_uses_unicode_clusters(self):
+        result = score_text("क्ष", "क")
+        self.assertEqual(result["cer_units"], 1)
+        self.assertEqual(result["cer_errors"], 1)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
