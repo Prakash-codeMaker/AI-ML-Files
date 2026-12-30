@@ -2048,7 +2048,125 @@
         "https://github.com/dkaraush/tinyasr",
         "https://github.com/dkaraush/tinyasr/commit/ded454fb883c967cbb970a866170ada4b7f85fc9"
       ],
-      "next_action": "Run TinyASR INT4 pack inference on the same four-language FLEURS validation clips as Pravega beam. If it wins on matched quality and latency, fine-tune the corresponding original or dequantized float32 pack checkpoint with its exact tokenizer, preserve language ordering, add general-domain replay, then re-run QAT and the same DEV evaluation. Do not promote from publisher claims alone."
+      "next_action": "Replicate the matched comparison at 100 FLEURS validation clips per language, then proceed to a separate conversational/noisy-speech evaluation. Only consider fine-tuning after the larger result holds and preserve general-domain replay plus regression tests for every language sharing each pack.",
+      "evaluation": {
+        "status": "first_matched_cpu_pilot_completed",
+        "date": "2026-12-30",
+        "dataset": "google/fleurs",
+        "dataset_revision": "70bb2e84b976b7e960aa89f1c648e09c59f894dd",
+        "split": "validation",
+        "clips_per_language": 30,
+        "total_matched_clips": 120,
+        "baseline": "pravega_beam",
+        "device": "CPU",
+        "threads": 4,
+        "tinyasr_decoder": "full-context second pass",
+        "beam": 4,
+        "metrics": {
+          "macro_WER_percent": {
+            "pravega_beam": 20.7532,
+            "tinyasr_int4": 17.1415,
+            "improvement_percentage_points": 3.6117
+          },
+          "micro_WER_percent": {
+            "pravega_beam": 20.5932,
+            "tinyasr_int4": 16.9915,
+            "improvement_percentage_points": 3.6027
+          },
+          "macro_CER_percent": {
+            "pravega_beam": 6.8076,
+            "tinyasr_int4": 5.8034,
+            "improvement_percentage_points": 1.0042
+          },
+          "mean_latency_seconds_per_clip": {
+            "pravega_beam": 2.4604,
+            "tinyasr_int4": 0.3402,
+            "speedup_ratio": 7.231
+          },
+          "mean_RTF": {
+            "pravega_beam": 0.20703,
+            "tinyasr_int4": 0.02813
+          }
+        },
+        "per_language": {
+          "assamese": {
+            "pravega_WER_percent": 21.7949,
+            "tinyasr_WER_percent": 16.8498,
+            "WER_improvement_pp": 4.9451,
+            "pravega_CER_percent": 7.6226,
+            "tinyasr_CER_percent": 4.1371,
+            "mean_latency_seconds": {
+              "pravega_beam": 2.485,
+              "tinyasr_int4": 0.3697
+            },
+            "WER_improvement_95_CI_pp": [
+              0.3262,
+              9.6364
+            ]
+          },
+          "bengali": {
+            "pravega_WER_percent": 21.4953,
+            "tinyasr_WER_percent": 16.0436,
+            "WER_improvement_pp": 5.4517,
+            "pravega_CER_percent": 5.3822,
+            "tinyasr_CER_percent": 3.9533,
+            "mean_latency_seconds": {
+              "pravega_beam": 2.8509,
+              "tinyasr_int4": 0.4391
+            },
+            "WER_improvement_95_CI_pp": [
+              3.3022,
+              7.5968
+            ]
+          },
+          "hindi": {
+            "pravega_WER_percent": 15.9306,
+            "tinyasr_WER_percent": 14.6688,
+            "WER_improvement_pp": 1.2618,
+            "pravega_CER_percent": 7.4003,
+            "tinyasr_CER_percent": 9.9203,
+            "mean_latency_seconds": {
+              "pravega_beam": 2.2129,
+              "tinyasr_int4": 0.214
+            },
+            "WER_improvement_95_CI_pp": [
+              -5.2323,
+              5.964
+            ],
+            "note": "WER point estimate improves, but CER worsens."
+          },
+          "odia": {
+            "pravega_WER_percent": 23.7918,
+            "tinyasr_WER_percent": 21.0037,
+            "WER_improvement_pp": 2.7881,
+            "pravega_CER_percent": 6.8252,
+            "tinyasr_CER_percent": 5.2028,
+            "mean_latency_seconds": {
+              "pravega_beam": 2.2928,
+              "tinyasr_int4": 0.3381
+            },
+            "WER_improvement_95_CI_pp": [
+              -1.1303,
+              6.5455
+            ]
+          }
+        },
+        "aggregate_macro_WER_improvement_95_CI_pp": [
+          1.2863,
+          5.5318
+        ],
+        "uncertainty_unit": "paired FLEURS sentence groups, not speakers",
+        "speaker_disjoint": false,
+        "publisher_test_accessed": false,
+        "limitations": [
+          "Small 30-clip-per-language development sample.",
+          "Read speech, not conversational/noisy speech.",
+          "No reliable speaker IDs in converted FLEURS rows.",
+          "Hindi CER regression.",
+          "Hindi and Odia per-language WER confidence intervals include zero.",
+          "No TinyASR fine-tuning or optimizer updates performed."
+        ]
+      }
     }
   ],
   "required_protocol": [
