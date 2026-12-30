@@ -534,7 +534,7 @@ def _load_saaras():
 
 
 def _transcribe_saaras(client, audio, language: str):
-    """Run VERBATIM Saaras v4 on one <=30-second FLEURS clip."""
+    """Run native-script Saaras v4 transcription on one <=30-second FLEURS clip."""
     if language not in SAARAS_LANGUAGE_CODES:
         raise ValueError(f"Saaras v4 does not list support for {language}")
     audio_array = np.ascontiguousarray(np.asarray(audio, dtype=np.float32))
@@ -1074,7 +1074,7 @@ def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, 
                 "may_incur_charges": True,
                 "requires_api_key": True,
                 "open_weights": False,
-                "mode": "verbatim",
+                "mode": "transcribe",
                 "audio_sent_to_sarvam": "only when explicitly selected and --allow-saaras-api is passed",
                 "price_reference": "https://docs.sarvam.ai/api/getting-started/pricing",
             } if "saaras_v4" in models else None,
@@ -1100,7 +1100,7 @@ def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, 
             "saaras_v4": {
                 "supported_languages": sorted(SAARAS_LANGUAGE_CODES),
                 "language_codes": SAARAS_LANGUAGE_CODES,
-                "mode": "verbatim",
+                "mode": "transcribe",
                 "rest_clip_limit_seconds": 30,
             } if "saaras_v4" in models else None,
             "gemini_35_transcribe": {
