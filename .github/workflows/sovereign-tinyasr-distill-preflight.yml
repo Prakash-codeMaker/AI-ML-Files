@@ -12,6 +12,7 @@ on:
       - "experiments/SOVEREIGN_TINYASR_DISTILLATION_DATA_CONTRACT.md"
       - "tests/test_tinyasr_distillation_contract.py"
       - "sovereign_fast/tinyasr_capi.py"
+      - "sovereign_fast/transcribe.py"
 
 permissions:
   contents: read
@@ -47,7 +48,8 @@ jobs:
           python -m py_compile \
             experiments/pseudo_label_tinyasr.py \
             experiments/validate_tinyasr_student_config.py \
-            sovereign_fast/tinyasr_capi.py
+            sovereign_fast/tinyasr_capi.py \
+            sovereign_fast/transcribe.py
 
       - name: Validate the compact student architecture contract
         run: |
