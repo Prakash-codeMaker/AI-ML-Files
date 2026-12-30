@@ -1178,7 +1178,7 @@ def main() -> int:
         help="Explicitly authorizes external Google GenAI requests for public FLEURS clips; may incur charges and requires GOOGLE_API_KEY or GOOGLE_CLOUD_PROJECT plus ADC.",
     )
     parser.add_argument(
-        "--allow-sravaani-15-official-download", action="store_true",
+        "--allow-sravaani-15-official-download", dest="allow_sravaani15_official_download", action="store_true",
         help="Explicitly authorize downloading the gated official MIT SraVaani 1.5 checkpoint; requires HF_TOKEN and access approval on Hugging Face.",
     )
     parser.add_argument(
@@ -1194,7 +1194,7 @@ def main() -> int:
     # Credential/terms gates run before FLEURS rows or audio are loaded.
     selected = set(args.models)
     if "sravaani_15_official" in selected:
-        if not args.allow_sravaani_15_official_download:
+        if not args.allow_sravaani15_official_download:
             parser.error(
                 "The official SraVaani 1.5 repository is gated; pass "
                 "--allow-sravaani-15-official-download after accepting its Hugging Face conditions."
