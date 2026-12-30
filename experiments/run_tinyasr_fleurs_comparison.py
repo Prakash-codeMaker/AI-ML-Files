@@ -45,10 +45,6 @@ TINYASR_RUNTIME_COMMIT = "c2e03f26442ab2e4b9e14c3919a85eede2f86d84"
 TINYASR_WEIGHTS_REPO = "TelegramMessenger/TinyASR"
 TINYASR_WEIGHTS_REVISION = "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239"
 TINYASR_API_VERSION = 10
-TINYASR_PACK_DISTRIBUTION_SHA256 = {
-    "gu-bn-pa-si-or-as.tzf": "5199fb8981ed019731d7baa1b078043607814b9c10ee76f0ef741a4583d9c83d",
-    "hi-mr-ur.tzf": "e3e961db0dfb0fc7508b70015280a1e7aae97d5a458840ca08b7d475e59a94ed",
-}
 
 LANGUAGE_CODES = {
     "assamese": "as",
@@ -75,6 +71,30 @@ def require_pack_paths(models_dir: Path) -> tuple[Path, Path, Path]:
     if missing:
         raise FileNotFoundError(f"Missing uncompressed TinyASR model assets: {missing}")
     return paths
+
+
+def load_asset_checksum_manifest(models_dir: Path, paths: tuple[Path, Path, Path]) -> dict:
+    manifest_path = models_dir / "asset_checksums.json"
+    if not manifest_path.is_file():
+        raise FileNotFoundError(
+            f"Missing checksum manifest created by the pinned download step: {manifest_path}"
+        )
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if manifest.get("repository") != TINYASR_WEIGHTS_REPO:
+        raise ValueError("TinyASR asset checksum manifest has an unexpected repository")
+    if manifest.get("revision") != TINYASR_WEIGHTS_REVISION:
+        raise ValueError("TinyASR asset checksum manifest has an unexpected model revision")
+    entries = manifest.get("assets")
+    if not isinstance(entries, dict):
+        raise ValueError("TinyASR asset checksum manifest lacks an assets object")
+    for path in paths:
+        record = entries.get(path.name)
+        if not isinstance(record, dict):
+            raise ValueError(f"TinyASR checksum manifest is missing {path.name}")
+        actual = sha256_file(path)
+        if record.get("sha256") != actual or record.get("bytes") != path.stat().st_size:
+            raise ValueError(f"TinyASR asset changed after checksum capture: {path.name}")
+    return manifest
 
 
 def _audio_samples(samples_by_language, soundfile):
@@ -122,6 +142,7 @@ def _record(scored, model_name, item, hypothesis, latency):
 
 def run_smoke(library_path: Path, models_dir: Path, threads: int) -> dict:
     group_1, group_2, vad = require_pack_paths(models_dir)
+    asset_manifest = load_asset_checksum_manifest(models_dir, (group_1, group_2, vad))
     results = {}
     for pack_name, pack_path, requested in (
         ("indic-1", group_1, ("as", "bn", "or")),
@@ -181,6 +202,7 @@ def run_benchmark(
         raise FileExistsError(f"Output directory must be empty: {output_dir}")
 
     group_1, group_2, vad = require_pack_paths(models_dir)
+    asset_manifest = load_asset_checksum_manifest(models_dir, (group_1, group_2, vad))
     import soundfile
 
     # This is the same deterministic reservoir and seed convention used by
@@ -320,12 +342,12 @@ def run_benchmark(
             "language_codes": LANGUAGE_CODES,
             "pack_files": [group_1.name, group_2.name],
             "silero_vad_file": vad.name,
+            "asset_checksum_manifest": asset_manifest,
             "pack_sha256_uncompressed": {
                 group_1.name: sha256_file(group_1),
                 group_2.name: sha256_file(group_2),
                 vad.name: sha256_file(vad),
             },
-            "pack_sha256_distribution": TINYASR_PACK_DISTRIBUTION_SHA256,
             "pack_bytes": {
                 group_1.name: group_1.stat().st_size,
                 group_2.name: group_2.stat().st_size,
