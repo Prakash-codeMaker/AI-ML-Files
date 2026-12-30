@@ -109,6 +109,35 @@ The previous bounded-prefix comparison found speaker identities shared between s
 - Keep publisher TEST closed. This workflow does not access it.
 - Do not mix publisher VALID or TEST rows into this TRAIN-derived manifest.
 
+## Advanced per-language allocation and DEV readiness assessment
+
+For a deliberate language-weighted experiment, the sampler accepts a per-language budget map. For example, the current Odia-focused workflow uses:
+
+```bash
+python experiments/prepare_indicvoices_train_sample.py \
+  --output-dir ./private-data/indicvoices-odia-focused \
+  --prefix-mib-by-language "assamese=32,bengali=32,hindi=32,odia=416" \
+  --max-total-mib 512 \
+  --target-speakers-per-language 64
+```
+
+Each language cap is bounded to 8–512 MiB, and the sum must not exceed `--max-total-mib`. This changes only the bounded prefix allocation; it does not establish representativeness.
+
+After creating the speaker holdout and running the integrity auditor, assess inventory readiness separately:
+
+```bash
+python experiments/assess_asr_dev_readiness.py \
+  --audit-summary ./private-data/indicvoices-odia-focused/audit_summary.json \
+  --output ./private-data/indicvoices-odia-focused/readiness_report.json
+```
+
+The current project policy has two tiers per language:
+
+- **Pilot inventory:** at least 3 DEV speakers, 25 DEV clips and 0.05 DEV hours.
+- **Model-promotion inventory:** at least 10 DEV speakers, 100 DEV clips and 0.5 DEV hours.
+
+The report can therefore say that the integrity audit passed while the DEV inventory is still blocked. These are explicit project thresholds, not statistical guarantees, not proof of dialect/domain representativeness, and not a model WER/CER result.
+
 ## Stop conditions and next gate
 
 Stop if pinned metadata changes, HTTP range validation fails, an archive member is unsafe or malformed, the output budget is exhausted before there are usable clips, a language has fewer than two usable speakers, or either split/audit step fails. Do not work around a stop by increasing limits without reviewing the source and the intended data scope first.
