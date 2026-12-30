@@ -36,7 +36,12 @@ class CompetitiveModelRegistryTests(unittest.TestCase):
 
     def test_tinyasr_is_registered_as_a_matched_indic_challenger(self):
         row = next(x for x in self.registry["candidates"] if x["id"] == "telegram-tinyasr-int4")
-        self.assertEqual(row["license"]["declared"], "Apache-2.0")
+        self.assertIn("GPL-3.0-or-later", row["license"]["declared"])
+        self.assertIn("Apache-2.0", row["license"]["declared"])
+        self.assertEqual(
+            row["license"]["project_decision"],
+            "research_only_until_publisher_resolves_model_card_vs_hub_metadata_conflict",
+        )
         self.assertEqual(row["coverage"]["languages"], 12)
         self.assertIn("not one universal", row["coverage"]["detail"])
         self.assertEqual(
