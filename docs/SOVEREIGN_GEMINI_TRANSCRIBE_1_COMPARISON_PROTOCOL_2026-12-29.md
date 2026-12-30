@@ -1,74 +1,84 @@
-# SOVEREIGN — Gemini Transcribe 1 secondary matched-comparison protocol
+# SOVEREIGN — Gemini Transcribe 1 current-generation matched comparison
 
-**Date:** 29 December 2026  
-**Status:** Secondary previous-generation comparator; adapter retained and unit-tested; external API execution not yet run.  
-**Branch:** `sovereign-frontier-research-2026-12-29`
+**Updated:** 30 December 2026  
+**Status:** Primary Google hosted-ASR comparator; adapter implemented and synthetic-tested; real API inference has not run.  
+**Runner:** `experiments/run_fleurs_validation_four_language.py`  
+**Model key:** `gemini_transcribe_1`  
+**Model ID:** `gemini-transcribe-1`
 
-## 1. Role in the current benchmark
+## 1. Current competitive role
 
-Gemini 3.5 Transcribe is now the primary Google comparator. See `docs/SOVEREIGN_GEMINI_35_TRANSCRIBE_COMPARISON_PROTOCOL_2026-12-29.md`. Gemini Transcribe 1 is retained as a previous-generation secondary baseline only. Do not present it as Google's latest transcription model.
+Google announced Gemini Transcribe 1 and Gemini Transcribe Live 1 on 10 December 2026. Google now positions these as its latest speech-to-text models for prerecorded/long-form and real-time streaming workflows, respectively. The older Gemini 3.5 Transcribe endpoint remains available as a separate, previous-generation comparator.
 
-## 2. Gemini Transcribe 1 capability snapshot
+For the first matched benchmark, use the **batch** `gemini-transcribe-1` model. Keep `gemini-transcribe-live-1` for a later streaming benchmark; do not compare live partial latency with offline batch RTF.
 
-Google's current dedicated batch ASR API is `gemini-transcribe-1`. Google's documentation describes prerecorded synchronous transcription through `GenerateContent`, automatic language detection and code-switching, optional timestamps and diarization, and files up to eight hours for ordinary transcription. This is an external hosted service, not downloadable open weights.
-
-Official model documentation:
-- https://docs.cloud.google.com/gemini/platform/models/gemini/transcribe-1?hl=en
-- https://deepmind.google/models/model-cards/gemini-transcribe-1/
+Official references:
+- https://docs.cloud.google.com/gemini/platform/models/gemini/transcribe-1
 - https://blog.google/innovation-and-ai/models-and-research/gemini-models/gemini-transcribe-1/
+- https://cloud.google.com/model-garden/pricing
 
-Google's currently published language table lists the four SOVEREIGN pilot languages:
-| SOVEREIGN language | API language code | Published readiness |
+## 2. Support for SOVEREIGN's four target languages
+
+Google's current language table explicitly lists all four languages:
+
+| Language | BCP-47 hint | Google readiness |
 |---|---|---|
 | Assamese | `as-IN` | Experimental |
 | Bengali (India) | `bn-IN` | Experimental |
 | Hindi | `hi-IN` | Supported |
-| Odia (listed by Google as Oriya) | `or-IN` | Experimental |
+| Odia (Google labels it Oriya) | `or-IN` | Experimental |
 
-Language support is not a quality guarantee. Keep readiness labels with every result. Do not infer quality on the experimental languages from the general claim of 93-language coverage.
+All four are eligible for a matched comparison, but experimental readiness must be preserved in the result and must not be described as quality parity with supported languages. Language availability alone does not guarantee an accurate transcript.
 
-## 3. Fair comparison settings
+The API documentation currently lists automatic language detection/code-switching for 85+ languages, word-level timestamps, optional diarization (up to eight speakers; 3+ speaker attribution is experimental), up to 1,000 custom vocabulary terms, and prerecorded audio up to eight hours. Diarization is limited to recordings up to 15 minutes.
 
-The runner retains the opt-in model identifier `gemini_transcribe_1` as a previous-generation secondary comparator:
-`experiments/run_fleurs_validation_four_language.py`
+## 3. Correct endpoint and region
 
-The synchronous comparison uses the GenerateContent API with model `gemini-transcribe-1`, `VERBATIM` mode and one explicit BCP-47 language hint per clip. It uses the same deterministic FLEURS selection and SOVEREIGN scorer as Pravega. It does not use custom vocabulary, source text, diarization or timestamps.
+- Batch model: `gemini-transcribe-1`, through `GenerateContent` or the Interactions API.
+- Streaming model: `gemini-transcribe-live-1`, through the Gemini Live API.
+- Current Google Cloud multi-regions: `us` and `eu`. **The current Transcribe 1 API does not support the `global` multi-region.**
+- The benchmark defaults `GOOGLE_CLOUD_LOCATION` to `us` for this model and rejects unsupported locations before constructing the client.
+- The previous-generation `gemini-3.5-transcribe` model has a separate `global` endpoint default. The runner builds a client per selected model generation so the two aliases do not silently share an incompatible location.
 
-VERBATIM is required for the first WER/CER comparison because SMART mode can remove fillers, repair disfluencies, normalize formatting and restructure speech. Those are useful product behaviours but are not directly comparable to a literal transcript reference. A separate SMART/formatting evaluation may be added later.
-
-The API endpoint is provider-managed and does not expose an immutable downloadable checkpoint revision. The summary therefore records the API model alias, mode and request settings rather than pretending the model weights are pinned.
-
-## 4. Cost, credentials and data-transfer gates
-
-This is an external hosted API comparator; requests may incur charges depending on the account tier and billing configuration. The adapter:
-- is excluded from the default local benchmark model list;
-- requires an explicit `--allow-gemini-api` command-line flag (the API may incur charges);
-- requires `GOOGLE_CLOUD_PROJECT` and Google Cloud Application Default Credentials;
-- uses `google-genai>=3.8.0,<4` and the documented synchronous GenerateContent API;
-- passes each selected FLEURS WAV clip inline as bytes with `VERBATIM` mode and an explicit BCP-47 language code;
-- sends selected FLEURS audio clips to Google's API only when explicitly selected;
-- does not make any request during ordinary CPU-only CI;
-- does not use Gemini outputs for training or pseudo-labelling.
-
-The inline audio is sent to Google's service as part of the GenerateContent request. Review the current API privacy and data-handling terms before running.
-
-Install the optional SDK separately:
-
+For ADC:
 ```bash
-pip install -r experiments/requirements-gemini-api.txt
+export GOOGLE_CLOUD_PROJECT="YOUR_GOOGLE_CLOUD_PROJECT"
+export GOOGLE_CLOUD_LOCATION="us"  # or eu
+gcloud auth application-default login
 ```
 
-Set the API key through the local environment (do not commit it):
+For key-based testing, set `GOOGLE_API_KEY` (or `GEMINI_API_KEY`) in the local environment. A project-bound key and the correct Google Cloud API/service access may be required. Never put credentials in Git, CI artifacts, logs or chat.
 
-```bash
-export GOOGLE_CLOUD_PROJECT="YOUR_GOOGLE_CLOUD_PROJECT"\ngcloud auth application-default login
-```
+## 4. Fair comparison settings
 
-Run the paired comparison:
+The runner:
+- uses the same deterministic FLEURS validation clips, audio hashes and references as the local candidates;
+- sends each mono 16 kHz WAV clip inline as bytes in a `GenerateContent` request (not through the Files API);
+- supplies exactly one BCP-47 language hint for the known FLEURS language;
+- uses `VERBATIM` mode;
+- applies the same SOVEREIGN WER/CER normalization and scoring as local models;
+- records provider model alias, API settings, language readiness, latency and per-language metrics;
+- keeps the Google result separate from open-weight/deployability eligibility.
 
+VERBATIM is required for the primary WER/CER comparison. Google documents that SMART mode can remove fillers, resolve spoken self-corrections, restructure formatting and normalize content. That is a useful product behavior but it changes the target text and is not a fair raw recognition comparison. A separate SMART/product-quality track can be created later.
+
+The API alias is provider-managed and does not expose downloadable model weights or an immutable checkpoint SHA. Every result is therefore a dated API snapshot. Record the date, SDK version, endpoint, region, model alias, mode, language hint and request parameters. Repeat the same matched audio later if Google changes the hosted alias.
+
+## 5. Price and controlled pilot size
+
+Google's current pricing page lists estimated blended transcription pricing of about **US$0.0032 per audio minute** for Gemini Transcribe 1, based on its stated audio-token and output-token assumptions. The previously selected 120-clip FLEURS pilot contains 1,435.5 seconds (23.925 minutes). Its estimated transcription charge is therefore about **US$0.077**, before tax, currency conversion, billing discounts or actual output-token variation. This is an estimate, not a provider invoice or guarantee.
+
+The benchmark runner requires:
+- an explicitly selected `gemini_transcribe_1` model key;
+- the explicit `--allow-gemini-api` flag;
+- a valid API key or project + ADC.
+
+No automated workflow should invoke this endpoint without the explicit run input and secret preflight. Do not launch a larger corpus comparison until the 120-clip result is inspected.
+
+Example:
 ```bash
 python experiments/run_fleurs_validation_four_language.py \
-  --out-dir /tmp/sovereign-gemini-fleurs \
+  --out-dir /tmp/sovereign-gemini-transcribe-1-fleurs \
   --models pravega_beam gemini_transcribe_1 \
   --sample-count-per-language 30 \
   --seed 20261229 \
@@ -77,54 +87,22 @@ python experiments/run_fleurs_validation_four_language.py \
   --allow-gemini-api
 ```
 
-On PowerShell, set `$env:GOOGLE_CLOUD_PROJECT="YOUR_GOOGLE_CLOUD_PROJECT"` after configuring Application Default Credentials.
+## 6. Previous run status
 
-The 120-call pilot sends the selected public FLEURS audio to Google and may incur API charges depending on the account tier. Each clip is uploaded through the Files API and the adapter attempts immediate deletion after transcription; review the provider's current retention policy before running. Review Google's current API terms, data handling and billing before running. SOVEREIGN does not accept terms, create a billing account, or use credentials on the account holder's behalf.
+The earlier one-time credential-preflight attempt, GitHub Actions run [52518138479](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52518138479), stopped because Google credentials were unavailable. It stopped before FLEURS audio was loaded; no audio was sent and no API charge was incurred. It produced no quality result.
 
-## 5. Reporting requirements
+A subsequent real benchmark must be run as a new dated experiment against the current alias. The prior preflight is not a comparison and no statement that SOVEREIGN beats Gemini is currently supported.
 
-Gemini Transcribe 1 supports synchronous GenerateContent for short recorded clips and the Interactions API for long-form/asynchronous processing. SOVEREIGN uses the synchronous path for this short FLEURS comparison. See Google's current model documentation: https://docs.cloud.google.com/gemini/platform/models/gemini/transcribe-1
+## 7. Role in SOVEREIGN's product goal
 
-Every run must preserve:
-- exact FLEURS revision, validation split, clip count, deterministic seed and audio SHA-256;
-- model alias and all request settings;
-- language readiness (supported vs experimental);
-- per-language WER/CER, macro and micro metrics;
-- paired sentence-group bootstrap interval against Pravega;
-- per-clip latency and RTF, clearly labelled as end-to-end API timing rather than local CPU inference;
-- external API disclosure and timestamp of the run.
-
-FLEURS rows in this adapter do not provide reliable speaker IDs. Confidence intervals are sentence-group clustered, not speaker-clustered. FLEURS is read speech, not spontaneous conversational speech. A 30-clips-per-language run is a development screen, not final evidence.
-
-Because Google's hosted model can change behind a provider-managed model alias, a result is a dated snapshot. Repeat the same matched audio and protocol on later dates before making longitudinal claims.
-
-## 6. Relationship to the open SOVEREIGN objective
-
-Gemini Transcribe 1 is a quality reference, not a deployable SOVEREIGN component:
+Gemini Transcribe 1 is a **hosted quality/latency reference**, not an SOVEREIGN deployable component:
 - it has no downloadable open model weights;
 - it cannot be packaged as an offline CPU runtime;
-- it is not a legally cleared teacher for SOVEREIGN training by default;
-- API outputs must not be used for training, distillation or redistribution unless applicable terms and output rights are separately reviewed.
+- using its output as training/distillation material requires separate review of Google terms, output rights and data handling;
+- its price, region and availability must be disclosed for any product comparison.
 
-The open-model objective remains independent: train and release SOVEREIGN-owned model weights and a reproducible pipeline under clearly compatible data and model licenses, with a genuinely offline CPU path.
+SOVEREIGN's open objective remains independent model weights, a lawful auditable training corpus, a reproducible recipe, and an offline/streaming CPU deployment profile. The purpose of the Gemini comparison is to measure the quality gap on matched audio, not to change that ownership requirement.
 
-## 7. Whisper Turbo diagnostic status
+## 8. Related model
 
-A completed four-language FLEURS run (GitHub Actions run 52482683380) found:
-| Language | Pravega beam+LM WER | Whisper large-v3-turbo WER |
-|---|---:|---:|
-| Assamese | 21.79% | 126.74% |
-| Bengali | 21.50% | 90.50% |
-| Hindi | 15.93% | 34.54% |
-| Odia | 23.79% | Not supported by the tested tokenizer path |
-
-Whisper was evaluated on the same 30 Assamese, 30 Bengali and 30 Hindi clips. The covered-language macro WER was 83.93%; the paired sentence-group bootstrap for `Pravega minus Whisper` was -64.19 percentage points (95% interval -76.99 to -54.48 pp). Negative values mean lower error for Pravega under this comparison's sign convention.
-
-This unexpectedly poor result is a diagnostic finding, not a general conclusion about Whisper. The completed artifact did not retain reference/hypothesis text, so it does not yet establish whether the failure arose from prompt/tokenizer behaviour, decoding, output script or language normalization. The runner now records reference and hypothesis text alongside metrics (without audio) so the next opt-in benchmark can expose the failure mode. Do not promote this Whisper run as a teacher until the diagnostics are reviewed.
-
-## 8. Current decision
-
-1. Run the new Gemini comparison only after the account holder explicitly enables the paid API request and supplies a key.
-2. Inspect Whisper's per-clip text on a repeat run before changing prompts or rejecting the model family.
-3. Continue using the Pravega result as the current measured baseline on this small FLEURS sample.
-4. Keep all API comparisons separate from open-model eligibility and CPU deployment claims.
+The previous-generation `gemini-3.5-transcribe` endpoint remains available in the runner under the separate key `gemini_35_transcribe`. Its official docs describe a different regional/length profile and it must be reported as a separate model, never combined with Transcribe 1.
