@@ -121,11 +121,32 @@ class IndicVoicesArchivePrepTests(unittest.TestCase):
         lines = manifest.read_text(encoding="utf-8").splitlines()
         self.assertEqual(len(lines), 2)
         row = json.loads(lines[0])
-        self.assertEqual(set(row), {"audio", "text", "id"})
-        self.assertTrue((output / row["audio"]).is_file())
+        self.assertEqual(
+            set(row),
+            {"audio_filepath", "text", "duration", "lang", "samples",
+             "speaker_id", "scenario", "task_name", "id"},
+        )
+        audio_path = Path(row["audio_filepath"])
+        self.assertTrue(audio_path.is_absolute())
+        self.assertTrue(audio_path.is_file())
+        self.assertEqual(row["lang"], "as")
+        self.assertGreater(row["samples"], 0)
+        self.assertEqual(len(row["speaker_id"]), 64)
         self.assertNotIn("RAW-SPEAKER", manifest.read_text(encoding="utf-8"))
         self.assertNotIn("RAW-SPEAKER", (output / "summary.json").read_text(encoding="utf-8"))
-        with wave.open(str(output / row["audio"]), "rb") as audio:
+        gold_manifest = output / "gold_train_assamese.jsonl"
+        gold_rows = [json.loads(line) for line in gold_manifest.read_text(encoding="utf-8").splitlines()]
+        self.assertEqual(len(gold_rows), 2)
+        gold = gold_rows[0]
+        self.assertEqual(gold["split"], "train")
+        self.assertEqual(gold["dataset_id"], "ai4bharat/IndicVoices")
+        self.assertRegex(gold["dataset_revision"], r"^archive-v[1-5]$")
+        self.assertEqual(gold["license"], "CC-BY-4.0")
+        self.assertEqual(len(gold["audio_sha256"]), 64)
+        self.assertNotIn("speaker_id", gold)
+        self.assertNotIn("RAW-SPEAKER", gold_manifest.read_text(encoding="utf-8"))
+        self.assertTrue((output / gold["audio_path"]).is_file())
+        with wave.open(str(audio_path), "rb") as audio:
             self.assertEqual(audio.getframerate(), 16000)
             self.assertEqual(audio.getnchannels(), 1)
             self.assertEqual(audio.getsampwidth(), 2)
