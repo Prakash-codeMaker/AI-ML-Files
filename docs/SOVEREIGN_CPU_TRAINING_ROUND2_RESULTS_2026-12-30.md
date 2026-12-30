@@ -95,3 +95,34 @@ The synthetic merge tests completed successfully in [workflow run 52814836955](h
 Packaging does not change the scientific interpretation: the output would be a full, SOVEREIGN fine-tuned checkpoint based on the third-party AI4Bharat IndicConformer-600M architecture and weights. It is not a from-scratch SOVEREIGN model and remains promotion-ineligible until per-language and independent natural-speech gates pass.
 
 The corresponding packaging workflow is now prepared at `.github/workflows/sovereign-600m-merge-candidate.yml`. It downloads only the adapter artifact from successful Actions run `52810877255`, re-downloads and verifies the exact 600M base checkpoint, merges the two trained components, reloads the resulting `.nemo` file to verify the adapter tensors, and uploads the full candidate plus a provenance manifest. Its push trigger is intentionally gated behind the exact commit message `RUN SOVEREIGN MERGE 600M ADAPTER`; it will not run until the source training run is confirmed successful.
+
+## 8. Actual 500-update result — completed
+
+Workflow: [GitHub Actions run 52810877255](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52810877255)  
+Artifact: `sovereign-600m-last-block-cpu-pilot`, ID `18267501649` (adapter, numerical summary and split-count summaries only).
+
+The run completed **500/500 optimizer updates** on free GitHub-hosted CPU in 770.2 seconds. It used the pinned 600M checkpoint, 896 TRAIN / 448 DEV examples across the 14 supported FLEURS configurations, 31, - actually 31? The exact trainable parameter count is **30,981,633** (CTC head plus final encoder block); 597,400,726 parameters remained frozen. It did not access publisher TEST.
+
+### Four SOVEREIGN priority languages
+
+The four-language macro below is the unweighted mean over Assamese, Bengali, Hindi and Odia only.
+
+| Language | Base WER | 500-step WER | Change | Base CER | 500-step CER |
+|---|---:|---:|---:|---:|---:|
+| Assamese | 18.88% | 19.36% | +0.48 pp | 6.25% | 6.37% |
+| Bengali | 15.81% | 14.39% | −1.42 pp | 5.19% | 5.14% |
+| Hindi | 10.84% | 10.23% | −0.61 pp | 4.79% | 4.60% |
+| Odia | 21.95% | 21.45% | −0.50 pp | 7.46% | 7.30% |
+| **Four-language macro** | **16.87%** | **16.36%** | **−0.51 pp** | **5.92%** | **5.85%** |
+
+This is a small development-sample signal, with only 32 DEV clips/language and no paired uncertainty interval computed. Assamese regressed, so the aggregate change is not an all-language win.
+
+### Cross-language guardrail
+
+Across all 14 benchmark languages (448 DEV examples), micro WER moved **25.8647% → 25.9242%** and micro CER **14.2172% → 14.2877%**—both slightly worse. CTC loss improved from 2.0999 to 1.9750, but the lower loss did not translate into a global recognition-quality gain.
+
+### More updates did not improve the best macro point estimate
+
+The earlier 100-update run [#52677736017](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52677736017) used the same pinned base, split sample and seed. Its four-language priority macro was 16.3227% WER / 5.8029% CER, compared with 16.3577% / 5.8542% after 500 updates. The 500-step model is therefore not the preferred candidate by these point estimates; the longer run improved Bengali more but gave back some Odia improvement.
+
+**Decision:** keep both adapters as research artifacts, package the 100-step adapter as the best measured four-language point-estimate candidate, and do not promote either model. The 500-step run is a useful negative control against simply increasing the update budget. Both remain adapters on the third-party 600M base, not independently trained SOVEREIGN architectures. Independent speaker-disjoint natural-speech confirmation is still missing.
