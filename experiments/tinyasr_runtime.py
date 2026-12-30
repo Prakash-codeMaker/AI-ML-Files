@@ -24,7 +24,7 @@ TINYASR_MODEL_LICENSE_STATUS = (
     "conflicting upstream declarations: the pinned model README declares GPL-3.0-or-later, "
     "while current Hugging Face Hub metadata declares Apache-2.0; publisher clarification required"
 )
-TINYASR_LICENSE_REVISION = TINYASR_REVISION
+TINYASR_MODEL_CARD_LICENSE_REVISION = TINYASR_REVISION
 TINYASR_RUNNER_READY = (1 << 64) - 1
 
 # Hugging Face's file page and the manifest's runtime_sha256 field report
@@ -133,7 +133,7 @@ def _download_uncompressed(
     expected_archive_sha256: str | None,
     offline: bool,
     cache_dir: Path,
-) -> tuple[Path, str]:
+) -> tuple[Path, dict[str, str]]:
     try:
         from huggingface_hub import hf_hub_download
     except ImportError as exc:
