@@ -151,6 +151,9 @@ def _speaker_bootstrap(
 
     rng = random.Random(seed)
     deltas: list[float] = []
+    per_language_deltas: dict[str, list[float]] = {
+        language: [] for language in LANGUAGES
+    }
     for _ in range(reps):
         static_rates: list[float] = []
         adaptive_rates: list[float] = []
@@ -169,8 +172,13 @@ def _speaker_bootstrap(
                     static_denominator += sd
                     adaptive_errors += ae
                     adaptive_denominator += ad
-            static_rates.append(static_errors / max(static_denominator, 1))
-            adaptive_rates.append(adaptive_errors / max(adaptive_denominator, 1))
+            static_rate = static_errors / max(static_denominator, 1)
+            adaptive_rate = adaptive_errors / max(adaptive_denominator, 1)
+            static_rates.append(static_rate)
+            adaptive_rates.append(adaptive_rate)
+            per_language_deltas[language].append(
+                (static_rate - adaptive_rate) * 100.0
+            )
         deltas.append(
             (statistics.fmean(static_rates) - statistics.fmean(adaptive_rates)) * 100.0
         )
@@ -178,9 +186,19 @@ def _speaker_bootstrap(
     deltas.sort()
     low_index = int(0.025 * (len(deltas) - 1))
     high_index = int(0.975 * (len(deltas) - 1))
+    per_language = {}
+    for language, values in per_language_deltas.items():
+        ordered = sorted(values)
+        per_language[language] = {
+            "adaptive_improvement_over_static_pp": statistics.fmean(ordered),
+            "speaker_cluster_bootstrap_95ci_pp": [
+                ordered[low_index], ordered[high_index]
+            ],
+        }
     return {
         "adaptive_improvement_over_static_pp": statistics.fmean(deltas),
         "speaker_cluster_bootstrap_95ci_pp": [deltas[low_index], deltas[high_index]],
+        "per_language": per_language,
         "bootstrap_replicates": reps,
         "seed": seed,
         "positive_means_adaptive_has_lower_error": True,
