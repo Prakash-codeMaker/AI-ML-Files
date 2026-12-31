@@ -2,7 +2,7 @@
 
 ## Decision
 
-**No fine-tuned checkpoint from the CPU experiments on this date is promoted.** The already packaged TinyASR INT4 CPU runtime remains the production-like baseline. The scratch Micro-v0 runs are engineering diagnostics only; the pretrained-weight warm-starts below are more promising technically, but current DEV comparisons show regression.
+**No fine-tuned checkpoint from the CPU experiments on this date is promoted.** The already packaged TinyASR INT4 CPU runtime remains the production-like baseline. A checkpoint-initialization defect was found in the pretrained-weight warm-start path: its moving-average weights were seeded from random initialization. The old averaged-checkpoint comparisons are not valid for model selection until rerun with the corrected seed. The independently exported live weights still regressed modestly versus the pretrained native INT4 baseline on the same 90-clip DEV sample.
 
 The point of these experiments is to validate a low-cost path for later adaptation. A successful optimizer run is not an ASR-quality result.
 
@@ -26,6 +26,43 @@ The first native greedy comparison was invalid because the diagnostic called low
 
 The corrected decoder uses independent token and duration argmax, forbids zero-duration blank, and advances after five consecutive zero-duration token outputs. FLEURS end-of-utterance markers are normalized consistently for evaluation.
 
+## Critical warm-start EMA initialization defect — 31 Dec 2026
+
+The native export investigation identified why the prior averaged checkpoints collapsed:
+
+1. The pinned `train/run.py` launcher converts the pretrained `.safetensors` file into `checkpoint-{start_step}.pt` through `train/checkpoint.py`.
+2. Before the correction, that seed checkpoint contained `model` but no `model_avg`.
+3. The pinned Zapformer trainer deep-copies its newly randomized model into `model_avg` before loading the seed checkpoint. The pinned Icefall loader restores `model_avg` only when that key exists in the checkpoint.
+4. Consequently, the pretrained weights were loaded into the trainable model while the EMA remained initialized from random weights. Its subsequent average updates retained a large random-weight component.
+
+The exact pinned source was inspected: TinyASR revision `0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239` and Icefall commit `b7d623af542d6100cbe0e982bf69ca36dbc5fe83`.
+
+### Native 90-clip live-versus-average diagnostic
+
+Workflow: [52973967002](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52973967002)  
+Aggregate report and candidate export artifact: [18334547074](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52973967002/artifacts/18334547074)
+
+All packs used the same 90 FLEURS validation clips (30 each Assamese, Bengali, Odia), native TinyASR C API, beam 4, two CPU threads. Publisher TEST was not accessed.
+
+| Pack | Macro WER | Macro CER | Mean latency/clip |
+|---|---:|---:|---:|
+| Official upstream INT4 | 18.83% | 4.64% | 0.602 s |
+| Exported pretrained INT4 | 18.83% | 4.64% | 0.600 s |
+| Fine-tuned live INT8 | 21.77% | 5.64% | 0.684 s |
+| Fine-tuned live mixed INT4 | 23.67% | 6.43% | 0.652 s |
+| Fine-tuned EMA INT8 (invalid seed) | 348.05% | 155.42% | 0.749 s |
+| Fine-tuned EMA mixed INT4 (invalid seed) | 349.18% | 155.68% | 0.665 s |
+
+The pretrained positive control reproduced the official pack exactly. The fine-tuned live weights are a modest regression against this native baseline; the averaged weights are catastrophically corrupted. The relative L2 distance between the live and EMA state dictionaries was 0.97376 across 574 tensors, consistent with the EMA retaining a different initialization rather than being a short moving average of the pretrained model.
+
+### Correction and rerun
+
+The seed converter in `.github/workflows/sovereign-tinyasr-indic-cautious-adapt.yml` now writes both `model` and an exact tensor-by-tensor clone in `model_avg`. Before training, a synthetic checkpoint round-trip asserts identical keys and tensor values and preserves the requested batch index. The existing cautious schedule is retained: 64 CPU FP32 TDT updates, start batch 1000, LR scale 0.03, max-duration 30 seconds, and 32-update cooldown.
+
+Corrected rerun: [workflow 52975643991](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52975643991). It passed dependency installation, source fetch, EMA seed verification, data preparation, cuts, strict checkpoint/tokenizer preflight, and pretrained baseline decoding; the 64-update training step is now active.
+
+All prior warm-start results that selected `model_avg` from the old seed path must be treated as invalid for checkpoint selection. They do not establish that the pretrained Zapformer architecture itself is unsuitable. The corrected run still requires native export and same-clip evaluation before it can be considered, and no production promotion or route change is authorized by these diagnostics.
+
 ## Measured pretrained warm-starts
 
 ### 32 optimizer updates, target-only sample
@@ -38,7 +75,7 @@ Workflow: [52949692987](https://github.com/Prakash-codeMaker/AI-ML-Files/actions
 - Checkpoint SHA-256: `640aa2d187855082351280fbe7b5221ab66317d97cb9662bc706d1a064d60bfd`.
 - Corrected same-24-clip DEV comparison: base macro WER/CER `37.56% / 20.47%`; fine-tuned `100.60% / 75.77%`.
 - Per-language fine-tuned WER/CER: Assamese `96.11% / 79.20%`, Bengali `100.00% / 72.80%`, Odia `105.70% / 75.30%`.
-- Result: catastrophic regression; reject this checkpoint.
+- Historical result: not valid for model selection after the EMA initialization defect was identified; rerun from corrected warm-start seed before drawing a model-quality conclusion.
 
 The independent paired 6-clip corrected-reference evaluation yielded base `29.13% WER / 10.82% CER` versus the same 32-update checkpoint `103.68% / 78.52%`. This supports rejection, but 6 clips is not a promotion benchmark.
 
@@ -53,7 +90,7 @@ Workflow: [52951192677](https://github.com/Prakash-codeMaker/AI-ML-Files/actions
 - Same six-clip base macro WER/CER: `29.13% / 10.82%`.
 - Fine-tuned macro WER/CER: `31.96% / 11.22%`.
 - Per-language fine-tuned WER: Assamese `23.53%`, Bengali `42.86%`, Odia `29.51%`.
-- Result: small regression on a very small sample; do not promote.
+- Historical result: its EMA was seeded through the same affected path; not valid for checkpoint selection.
 
 ## Next controlled experiment: low-rate multi-language replay
 
