@@ -563,3 +563,10 @@ A subsequent eight-update scratch Micro-v0 TDT run completed on the free GitHub 
 **Interpretation:** this is a small training-engineering smoke only. It is not a converged ASR model, balanced four-language result, native decoding result, WER/CER qualification, CUDA/T4 validation, throughput result or promotion claim. The CPU fallback is diagnostic and does not replace the pinned upstream CUDA TDT kernel.
 
 A native greedy TDT inference smoke has since been added to the workflow. It uses the pinned stateless decoder, token joiner, duration head and language-specific vocabulary mask; the planned first pass is two DEV clips per language with aggregate-only WER/CER output. Its result must be read separately from this training result.
+
+An independent CPU rerun also completed eight TDT updates and retained a second checkpoint:
+
+- Workflow: [#52942006421](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52942006421) — training/checkpoint steps succeeded.
+- Checkpoint artifact: [artifact #18320646948](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52942006421/artifacts/18320646948), 459,400,825-byte ZIP; expires 30 January 2027.
+- Checkpoint file: `epoch-1.pt`, 459,400,691 bytes; SHA-256 `976bfd3a2b8d8e1716e0d0698c3d80d7abc85df6b6ff3c82f103b68090a48100`.
+- The integrated decoder step in this rerun did not produce metrics: its script had the three head-dimension conversions but still omitted the trainer's CLI defaults, so model construction stopped at missing `decoder_dim`. The standalone decoder setup has since been changed to merge the pinned trainer's parser defaults before applying the recipe; that corrected path is being validated separately.
