@@ -25,6 +25,17 @@ Official references:
 - Fine-tuning helper repository: https://github.com/ARTPARK-Speech-Models/SraVaani
 - Model paper listed by the model card: https://arxiv.org/abs/2608.08235
 
+The current Project Vaani page's scheduled-language table reports these per-language values (WER %, lower is better):
+
+| Language | FLEURS WER | Average across the listed evaluation sets |
+|---|---:|---:|
+| Hindi | 10.9 | 12.4 |
+| Assamese | 18.8 | 19.4 |
+| Bengali | 15.2 | 19.8 |
+| Odia | 20.3 | 25.7 |
+
+These are SraVaani's published model-card results, not matched SOVEREIGN measurements. The particularly higher Odia average is a signal to preserve per-language gates and not rely on the aggregate. The page says a dash means a language is absent from that benchmark; it lists FLEURS and the other sets separately.
+
 **Access is a real blocker, not a code issue.** The Hugging Face model repository requires the user to accept its access conditions while signed in. The Vaani audio dataset, Vaani transcription subset and Vaani-Benchmark dataset are also gated on Hugging Face; their dataset metadata declares CC-BY-4.0. The fine-tuning helper README additionally points to a roughly 1.7 GB NeMo checkpoint on Google Drive and a separate access-request form. Current connector inspection confirms the account is authenticated but the checkpoint repository remains gated. Do not scrape the gate, borrow credentials, or substitute an unverified mirror.
 
 The model card offers an ONNX export link, but it points to a Google Drive asset; the released model is not shown as an openly downloadable ONNX artifact in the gated HF repo. Treat that export as access-controlled until its files and licence are actually obtained.
@@ -101,13 +112,16 @@ The output has `train/shard_0000.tar`, `train/shard_0000.json`, `validation/shar
 |---|---|---|
 | SraVaani 1.0 | 430M FastConformer, hybrid TDT–CTC, project reports FLEURS WER: as 18.8, bn 15.2, hi 10.9, or 20.3 | All four |
 | Sarvam Saaras v4 | Current official API model ID `saaras:v4`; five output modes, 22 Indian languages + English, auto language identification, 8 kHz telephony support, REST/batch/realtime | All four |
-| Gnani Prisma v3.0 | Official launch reports 16.9% macro WER on Vistaar across nine Indian languages; telephony/code-mix focus; 8 kHz input | Hindi and Bengali overlap; not Assamese or Odia |
+| Gnani Prisma v3.0 | Official launch reports 16.9% macro WER on Vistaar across nine Indian languages; current API docs enumerate the ten total speech languages (nine Indian + English); telephony/code-mix focus; 8 kHz input | Hindi and Bengali overlap; not Assamese or Odia |
 | TinyASR INT4 | Current validated native CPU package; small on-device model family | All four via separate packs/routes |
 | IndicConformer/Pravega | Existing in-repo CPU baselines | Use only where exact pack, language coverage and same audio are confirmed |
 
 The Sarvam and Gnani figures are provider-reported on their own benchmarks, not independent matched results. Gnani's published target-language list does not include Assamese or Odia; do not present a four-language Gnani score. Use a two-language direct comparison for Hindi/Bengali, and Sarvam/SraVaani/TinyASR for all four.
 
 Official provider references:
+- [SraVaani model specification, benchmark table and gated-access notice](https://vaani.iisc.ac.in/models/sravaani)
+- [Sarvam Saaras v4 model/API and 23-language coverage](https://docs.sarvam.ai/api/api-guides-tutorials/models/saaras)
+- [Gnani Prisma v3.0 API language list](https://docs.gnani.ai/resources/indian-languages)
 - Saaras v4 API documentation: https://docs.sarvam.ai/api/api-guides-tutorials/models/saaras
 - Prisma v3.0 launch and Vistaar result: https://www.gnani.ai/press-releases/gnani-ai-launches-prisma-v3-0-speech-to-text-model
 - Prisma v3.0 API product page: https://www.gnani.ai/resources/prisma-v3
