@@ -133,3 +133,31 @@ The first attempt using the expanded 6,144 MiB configuration, [run #52903374965]
 Fixed in commit `26a447b8036d2d3be98766c27ab3cfbacc70cd3d` by defining and enforcing `MAX_SEGMENTS_PER_LANGUAGE = 10_000`. Added a regression test in commit `ac7314792ee95b4ef15cab6725be4546bd5a937b` which proves 10,000 passes the cap validation and 10,001 is rejected. Full manifest/sampler CI [#52904509523](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52904509523) passed, including the bounded sample-preparer fixture suite.
 
 The corrected bounded data run [#52904509517](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52904509517), pinned to the code/test commit above and using the configured 6,144 MiB budget, is pending at the time of this report update. No result or new data inventory is claimed until its aggregate report is produced and checked.
+
+
+## Latest focused 6 GiB TRAIN sample — 31 December 2026
+
+The corrected focused run [#52904809161](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52904809161) completed successfully on the tested sampler cap commit `a635f32788c85ff8c74f6f576a167768929cbb02`. It consumed the configured 6,144 MiB compressed prefix budget (384 MiB Assamese, 384 MiB Bengali, 256 MiB Hindi, 5,120 MiB Odia), selected 446 speakers, and emitted **9,982 unique gold clip rows**.
+
+Aggregate split:
+
+- **TRAIN:** 8,047 clips / **11.8564 hours** / 357 speakers / 1,048 source recordings.
+- **Internal DEV:** 1,935 clips / **2.9499 hours** / 89 speakers / 265 source recordings.
+- Extracted clip audio: **2,213,922,820 bytes** (~2.06 GiB).
+- All emitted transcripts are human-gold; pseudo rows: zero.
+
+| Language | TRAIN clips | TRAIN hours | DEV speakers | DEV clips | DEV hours | Pilot | Promotion inventory |
+|---|---:|---:|---:|---:|---:|---|---|
+| Assamese | 1,030 | 1.5288 | 11 | 297 | 0.3378 | Pass | Blocked: DEV hours |
+| Bengali | 1,671 | 2.2570 | 18 | 341 | 0.4584 | Pass | Blocked: DEV hours |
+| Hindi | 3,793 | 4.6496 | 30 | 934 | 1.3196 | Pass | **Pass** |
+| Odia | 1,553 | 3.4210 | 30 | 363 | 0.8341 | Pass | **Pass** |
+
+All languages exceed the project speaker and clip minima for promotion inventory. The only remaining numerical inventory gaps are **0.1622 DEV hours (~9.7 minutes) Assamese** and **0.0416 hours (~2.5 minutes) Bengali**. Hindi and Odia pass the 0.5-hour minimum. These thresholds are project inventory gates, not statistical guarantees or evidence of ASR accuracy.
+
+Integrity audit: status **passed**; zero TRAIN/DEV speaker overlap in every language; zero recording overlap; zero source-audio-path overlap; 9,982 unique clip SHA-256 hashes; zero pseudo-labelled DEV rows. Publisher VALID and TEST were not requested or accessed. The workflow uploaded aggregate-only JSON/attribution; raw audio, transcript text, row manifests, source identifiers and HMAC key remained private and were removed at runner exit.
+
+The parser counted 391 individual alignment-overrun annotations and one invalid-timing annotation as skipped; it did not automatically trim or rewrite them. The 4 GiB audio ceiling was not reached (actual output about 2.06 GiB). The run is data preparation/integrity evidence only: `training_started=false`; no WER/CER or model improvement is claimed.
+
+- [Aggregate artifact #18304189357](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52904809161/artifacts/18304189357)
+- [Manifest/readiness CI #52904809117](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52904809117) — passed.
