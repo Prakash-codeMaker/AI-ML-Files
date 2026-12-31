@@ -89,6 +89,9 @@ jobs:
               local_dir=os.path.join(os.environ["RUNNER_TEMP"],"TinyASR"),
           )
           PY
+          git clone https://github.com/k2-fsa/icefall.git "$RUNNER_TEMP/icefall"
+          git -C "$RUNNER_TEMP/icefall" checkout b7d623af542d6100cbe0e982bf69ca36dbc5fe83
+          python -m pip install --no-deps -e "$RUNNER_TEMP/icefall"
           MODEL="$RUNNER_TEMP/TinyASR/checkpoints/float32/gu-bn-pa-si-or-as"
           python experiments/preflight_tinyasr_indic_zapformer_warmstart.py \
             --tinyasr-root "$RUNNER_TEMP/TinyASR" \
