@@ -96,6 +96,21 @@ At beam 4 the candidate is fractionally worse; at beam 1 it is better. This deco
 
 Artifacts: [replay aggregate diagnostics, artifact 18345248963](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52998382475/artifacts/18345248963) and [verified 32-update checkpoint, artifact 18345064269](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52998382475/artifacts/18345064269).
 
+## Cautious 64-update adaptation — native INT8/INT4
+
+The separate cautious-adaptation checkpoint from [training workflow #52998346739](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52998346739) was exported and evaluated on the same 90 FLEURS validation clips with the native CPU C API. The native comparisons are [beam 1, workflow #53001143199](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53001143199) and [beam 4, workflow #53002638792](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53002638792).
+
+| Decoder / pack | Macro WER | Macro CER | Δ WER vs upstream INT4 | Δ CER vs upstream INT4 | Relative latency |
+|---|---:|---:|---:|---:|---:|
+| Beam 1 — upstream INT4 | 20.190% | 5.362% | — | — | 1.000× |
+| Beam 1 — adapted INT8 | 19.978% | 5.190% | -0.211 pp | -0.172 pp | 1.123× |
+| Beam 1 — adapted INT4 | 20.246% | 5.415% | +0.056 pp | +0.053 pp | 0.992× |
+| Beam 4 — upstream INT4 | 18.826% | 4.640% | — | — | 1.000× |
+| Beam 4 — adapted INT8 | 19.218% | 4.746% | +0.393 pp | +0.106 pp | 0.970× |
+| Beam 4 — adapted INT4 | 19.055% | 4.675% | +0.229 pp | +0.035 pp | 0.918× |
+
+The small beam-1 improvement is specific to the adapted INT8 export and disappears at beam 4; the adapted INT4 export is slightly worse at both settings. The INT8 pack is about 12.3% slower at beam 1, while beam-4 latency is modestly lower for both adapted exports. Per-language results also show trade-offs rather than a uniform win. These results are decoder- and quantization-dependent and do not qualify the checkpoint for promotion.
+
 ## Decision
 
 - Keep the current pretrained INT4 runtime as the only validated release baseline.
