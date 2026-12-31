@@ -13,7 +13,10 @@ import argparse
 import json
 from pathlib import Path
 
-from experiments.benchmark_indic_competitors import (
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from benchmark_indic_competitors import (
     LANGUAGES,
     load_samples,
     run_hima,
