@@ -75,9 +75,9 @@ Candidate `micro-v0` changes the C6 architecture while keeping the same broad mo
 | Setting | Upstream C6 | Micro-v0 proposal |
 |---|---:|---:|
 | Encoder blocks | 3, 4, 12, 4 | 2, 3, 8, 3 |
-| Encoder dimensions | 256, 384, 512, 384 | 192, 256, 320, 256 |
-| Unmasked dimensions | 256, 384, 512, 384 | 192, 256, 320, 256 |
-| Feed-forward dimensions | 1024, 1536, 1536, 1536 | 768, 1024, 1280, 1024 |
+| Encoder dimensions | 256, 384, 512, 384 | 192, 256, 384, 256 |
+| Unmasked dimensions | 256, 384, 512, 384 | 192, 256, 384, 256 |
+| Feed-forward dimensions | 1024, 1536, 1536, 1536 | 768, 1024, 1536, 1024 |
 | Attention heads | 4, 4, 4, 4 | 4, 4, 4, 4 |
 | Downsampling | 1, 2, 4, 2 | 1, 2, 4, 2 |
 | Tokenizer | 1024 per language | 1024 per language |
