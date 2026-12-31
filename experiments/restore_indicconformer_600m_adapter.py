@@ -13,7 +13,7 @@ from pathlib import Path
 
 import torch
 
-from experiments.train_indicconformer_600m_last_block_cpu import (
+from train_indicconformer_600m_last_block_cpu import (
     EXPECTED_CHECKPOINT_SHA256,
     evaluate,
     make_inputs,
