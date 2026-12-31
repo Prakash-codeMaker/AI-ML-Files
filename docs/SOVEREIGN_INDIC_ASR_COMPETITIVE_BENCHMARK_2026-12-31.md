@@ -244,3 +244,29 @@ Official sources:
 - Gemini Transcribe 1 capabilities and language readiness: https://docs.cloud.google.com/gemini/platform/models/gemini/transcribe-1
 - Indic-Transcribe technical overview: https://ai4bharat.iitm.ac.in/static-blogs/bodhan-asr/bodhan-asr.html
 - Sarvam Saaras v4 model/API capabilities: https://docs.sarvam.ai/api/api-guides-tutorials/models/saaras
+
+
+## Independent open-model comparator added — Hima-ASR (1 Jan 2027)
+
+To avoid waiting for Vaani Studio registration or any vendor API credential, an additional publicly downloadable model has been added to the same 90-clip benchmark:
+
+- Model: `Prahaladha/hima-asr-ONNX`, public ONNX package.
+- Runtime: CPU-only q4 encoder + int8 decoder, two threads.
+- Languages: Assamese, Bengali, Odia are all supported.
+- Inputs: exact same 90 FLEURS validation audio files, same reference texts, normalization, macro/micro WER/CER and paired clip-stratified bootstrap against SOVEREIGN.
+- No prompt, keyterms or transcript correction; explicit language code; native-script output.
+- Only aggregate metrics and audio hashes are saved.
+
+The public model card reports its own overall WER as 17.0% Assamese, 12.3% Bengali and 12.5% Odia across its broader evaluation datasets. These are author-reported mixed-set figures, not the exact SOVEREIGN 90-clip manifest, and are not a direct comparison. The card also reports q4 CPU latency of 31× real time on an M4 Pro; that hardware-specific vendor measurement is not comparable to our GitHub runner until measured there.
+
+**License caution:** the model's own components and Qwen3 audio encoder are Apache 2.0, but its text decoder derives from Gemma 3 270M and is subject to the Gemma Terms of Use. This candidate is being evaluated as a research comparator only; do not assume it is a clean Apache-only commercial dependency.
+
+Implementation:
+- Benchmark runner: `experiments/benchmark_indic_competitors.py`, provider ID `hima_asr_onnx_q4`.
+- Workflow: `.github/workflows/sovereign-indic-competitive-benchmark.yml`, `run_hima` enabled by default on branch pushes and manual workflow dispatch.
+- Script commit: `19e4bf8f8cf356aecec69ec76c166d31a6ef8c1e`.
+- Workflow commit: `cf90a6f1c3bdacf61755e04845b7b3650c756db4`.
+- First run from script commit: [#53031010360](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53031010360) (started before workflow-file update; it is not the Hima-enabled run).
+- Hima-enabled workflow update run: [#53031042361](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53031042361) (queued behind the first run at time this record was written).
+
+No Vaani login, API key, paid API request or paid compute was needed for this additional comparator. No model superiority claim is made until the workflow produces a completed 90/90 result and paired CI.
