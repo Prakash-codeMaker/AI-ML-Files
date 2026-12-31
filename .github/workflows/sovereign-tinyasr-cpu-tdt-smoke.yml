@@ -1,4 +1,4 @@
-name: SOVEREIGN Micro-v0 CPU TDT diagnostic with pure-PyTorch fallback
+name: SOVEREIGN Micro-v0 CPU TDT 128-update diagnostic with pure-PyTorch fallback
 
 on:
   push:
@@ -158,10 +158,10 @@ jobs:
           print({"train_cutsets": len(mix), "dev_manifest": str(root / "dev_all.jsonl.gz")})
           PY
 
-      - name: Build the eight-update TDT recipe for CPU fallback execution
+      - name: Build the 128-update TDT recipe for CPU fallback execution
         run: |
           python - "$RUNNER_TEMP/TinyASR" "$RUNNER_TEMP/cpu-tdt-recipe.json" <<'PY'
-          import json, pathlib, sys
+          import json, os, pathlib, sys
           root = pathlib.Path(sys.argv[1])
           destination = pathlib.Path(sys.argv[2])
           base = json.loads((root / "train/recipes/zapformer_c6.json").read_text())
@@ -173,8 +173,15 @@ jobs:
               "args": dict(base["args"]),
           }
           recipe["args"].update(micro["args"])
+          target_steps = int(micro.get("cpu_diagnostic_updates", 128))
+          cooldown_steps = int(micro.get("cpu_diagnostic_cooldown", 16))
+          if target_steps != 128 or not 0 < cooldown_steps <= target_steps:
+              raise SystemExit(f"Unexpected CPU diagnostic schedule: {target_steps=} {cooldown_steps=}")
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env_file:
+              env_file.write(f"SOVEREIGN_CPU_TDT_STEPS={target_steps}\\n")
+              env_file.write(f"SOVEREIGN_CPU_TDT_COOLDOWN={cooldown_steps}\\n")
           recipe["args"].update({
-              "average-period": 1,
+              "average-period": 16,
               "use-transducer": 1,
               "use-ctc": 0,
               "use-attention-decoder": 0,
@@ -197,12 +204,13 @@ jobs:
               "tokenizer_size": 128,
               "precision": "FP32",
               "cpu_optimizer_updates": 0,
-              "target_optimizer_updates": 8,
-              "cuda_t4_optimizer_updates_target": 8,
+              "target_optimizer_updates": target_steps,
+              "cooldown_optimizer_updates": cooldown_steps,
+              "cuda_t4_optimizer_updates_target": 0,
           })
           PY
 
-      - name: Execute eight real CPU TDT optimizer updates using the PyTorch fallback
+      - name: Execute 128 real CPU TDT optimizer updates using the PyTorch fallback
         timeout-minutes: 70
         run: |
           set -euo pipefail
@@ -219,20 +227,21 @@ jobs:
             --langs as,bn,hi,or \
             --gpus 0 \
             --start-step 0 \
-            --end-step 8 \
-            --cooldown 1 \
+            --end-step "$SOVEREIGN_CPU_TDT_STEPS" \
+            --cooldown "$SOVEREIGN_CPU_TDT_COOLDOWN" \
             --lr-scale 0.01 \
             --max-duration 6 \
-            --save-every 8
+            --save-every "$SOVEREIGN_CPU_TDT_STEPS"
 
-      - name: Verify eight-step CPU TDT checkpoint and write aggregate summary
+      - name: Verify 128-step CPU TDT checkpoint and write aggregate summary
         if: always()
         run: |
           python - "$RUNNER_TEMP/sovereign-micro-cpu-tdt-smoke" "$RUNNER_TEMP/fleurs-tinyasr-bundle/bundle_summary.json" "$RUNNER_TEMP/sovereign-micro-cpu-tdt-summary.json" <<'PY'
-          import hashlib, json, pathlib, sys, torch
+          import hashlib, json, os, pathlib, sys, torch
           exp_dir = pathlib.Path(sys.argv[1])
           bundle_path = pathlib.Path(sys.argv[2])
           output = pathlib.Path(sys.argv[3])
+          expected_steps = int(os.environ.get("SOVEREIGN_CPU_TDT_STEPS", "128"))
           bundle = json.loads(bundle_path.read_text()) if bundle_path.exists() else {}
           checkpoints = sorted(
               [*exp_dir.glob("checkpoint-*.pt"), *exp_dir.glob("epoch-*.pt")],
@@ -253,17 +262,18 @@ jobs:
               "train_examples": bundle.get("train_examples"),
               "dev_examples": bundle.get("dev_examples"),
               "publisher_test_split_accessed": bundle.get("publisher_test_split_accessed", False),
+              "target_optimizer_updates": expected_steps,
               "optimizer_updates_completed": 0,
               "checkpoint_uploaded": False,
               "promotion_eligible": False,
-              "interpretation": "An eight-update CPU TDT engineering smoke only; no recognition-quality, convergence, scale or deployment claim.",
+              "interpretation": "A bounded CPU TDT engineering smoke only; no recognition-quality, convergence, scale or deployment claim.",
           }
           if checkpoints:
               checkpoint = checkpoints[-1]
               state = torch.load(checkpoint, map_location="cpu", weights_only=False)
               steps = int(state.get("batch_idx_train", -1))
               summary.update({
-                  "status": "completed" if steps == 8 else "checkpoint_step_mismatch",
+                  "status": "completed" if steps == expected_steps else "checkpoint_step_mismatch",
                   "optimizer_updates_completed": steps,
                   "checkpoint_file": checkpoint.name,
                   "checkpoint_bytes": checkpoint.stat().st_size,
@@ -272,7 +282,7 @@ jobs:
           output.write_text(json.dumps(summary, indent=2, sort_keys=True) + "\n")
           print(json.dumps(summary, indent=2))
           if summary["status"] != "completed":
-              raise SystemExit(f"Expected 8 CPU TDT optimizer updates, checkpoint records {steps}.")
+              raise SystemExit(f"Expected {expected_steps} CPU TDT optimizer updates, checkpoint records {steps}.")
           PY
 
       - name: Upload verified CPU TDT checkpoint
@@ -280,7 +290,7 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: sovereign-micro-v0-cpu-tdt-checkpoint-8steps
+          name: sovereign-micro-v0-cpu-tdt-checkpoint-128steps
           path: ${{ runner.temp }}/sovereign-micro-cpu-tdt-smoke/epoch-1.pt
           if-no-files-found: error
           compression-level: 0
@@ -294,7 +304,7 @@ jobs:
           path = pathlib.Path(sys.argv[1])
           summary = json.loads(path.read_text())
           summary["checkpoint_uploaded"] = True
-          summary["checkpoint_artifact_name"] = "sovereign-micro-v0-cpu-tdt-checkpoint-8steps"
+          summary["checkpoint_artifact_name"] = "sovereign-micro-v0-cpu-tdt-checkpoint-128steps"
           summary["checkpoint_artifact_retention_days"] = 30
           path.write_text(json.dumps(summary, indent=2, sort_keys=True) + "\n")
           PY
@@ -318,15 +328,15 @@ jobs:
             --recipe "$RUNNER_TEMP/cpu-tdt-recipe.json" \
             --checkpoint "$RUNNER_TEMP/sovereign-micro-cpu-tdt-smoke/epoch-1.pt" \
             --dev-dir "$RUNNER_TEMP/fleurs-tinyasr-bundle" \
-            --output "$RUNNER_TEMP/sovereign-micro-cpu-tdt-decode-summary.json" \
+            --output "$RUNNER_TEMP/sovereign-micro-cpu-tdt-decode-summary-128steps.json" \
             --max-per-language 2
 
       - name: Upload aggregate native TDT decode smoke summary
         if: steps.decode_smoke.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
-          name: sovereign-micro-v0-cpu-tdt-decode-smoke-8clips
-          path: ${{ runner.temp }}/sovereign-micro-cpu-tdt-decode-summary.json
+          name: sovereign-micro-v0-cpu-tdt-decode-smoke-128steps-8clips
+          path: ${{ runner.temp }}/sovereign-micro-cpu-tdt-decode-summary-128steps.json
           if-no-files-found: error
           retention-days: 30
 
