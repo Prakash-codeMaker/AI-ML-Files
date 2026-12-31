@@ -5,9 +5,7 @@ on:
     branches:
       - sovereign-tinyasr-student-distill-2026-12-30
     paths:
-      - ".github/workflows/sovereign-tinyasr-cpu-tdt-smoke.yml"
       - "experiments/patch_tinyasr_pruned_tdt_cpu.py"
-      - "experiments/tinyasr_tdt_greedy_decode_smoke.py"
       - "experiments/configs/sovereign_tinyasr_micro_v0_recipe.json"
       - "experiments/prepare_fleurs_tinyasr_bundle.py"
   workflow_dispatch:
