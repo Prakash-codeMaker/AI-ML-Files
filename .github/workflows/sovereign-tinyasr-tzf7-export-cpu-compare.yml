@@ -100,6 +100,35 @@ jobs:
             --tokenizer-dir "$MODEL/tokenizer" \
             --output "$RUNNER_TEMP/preflight.json"
 
+      - name: Bridge the pinned exporter's training-checkpoint loader
+        run: |
+          set -euo pipefail
+          cat >> "$RUNNER_TEMP/TinyASR/train/model_io.py" <<'PY'
+
+          def load_model_state(path):
+              """Load training-format state dict for the pinned TZF7 exporter."""
+              from pathlib import Path
+              p = Path(path)
+              if p.suffix == ".safetensors":
+                  from safetensors.torch import load_file
+                  return load_file(str(p), device="cpu")
+              import torch
+              checkpoint = torch.load(p, map_location="cpu", weights_only=True)
+              if isinstance(checkpoint, dict) and isinstance(checkpoint.get("model"), dict):
+                  return checkpoint["model"]
+              if not isinstance(checkpoint, dict):
+                  raise TypeError(f"Expected a tensor state dict in {p}")
+              return checkpoint
+          PY
+          python - "$RUNNER_TEMP/TinyASR/train" <<'PY'
+          import importlib, pathlib, sys, torch
+          root=pathlib.Path(sys.argv[1])
+          sys.path.insert(0,str(root))
+          import model_io
+          assert callable(model_io.load_model_state)
+          print({"status":"passed","loader":"safetensors and torch tensor-state-dict bridge","source_file":str(root/"model_io.py")})
+          PY
+
       - name: Export same pretrained weights as native INT8 and mixed INT4 TZF7
         run: |
           set -euo pipefail
