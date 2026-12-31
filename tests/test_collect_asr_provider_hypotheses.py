@@ -52,7 +52,7 @@ class ProviderCollectorTests(unittest.TestCase):
         row["split"] = "test"
         with tempfile.TemporaryDirectory() as directory:
             manifest = Path(directory) / "input.jsonl"
-            manifest.write_text(json.dumps(row, ensure_ascii=False) + "\\n", encoding="utf-8")
+            manifest.write_text(json.dumps(row, ensure_ascii=False) + "\n", encoding="utf-8")
             with self.assertRaisesRegex(ContractError, "only split='dev'"):
                 load_jsonl(manifest)
 
@@ -64,7 +64,7 @@ class ProviderCollectorTests(unittest.TestCase):
             row = manifest_row(audio)
             row["language"] = "as"
             manifest = root / "input.jsonl"
-            manifest.write_text(json.dumps(row, ensure_ascii=False) + "\\n", encoding="utf-8")
+            manifest.write_text(json.dumps(row, ensure_ascii=False) + "\n", encoding="utf-8")
             with self.assertRaisesRegex(ContractError, "Hindi/Bengali"):
                 collect(
                     provider="gnani", system_name="GNANI_PRISMA_V3",
@@ -90,7 +90,7 @@ class ProviderCollectorTests(unittest.TestCase):
         self.assertIn(b"prisma-v3.0", body)
         self.assertIn(b'name="audio_file"', body)
         self.assertIn(b"WAVDATA", body)
-        self.assertTrue(body.endswith(f"--{boundary}--\\r\\n".encode()))
+        self.assertTrue(body.endswith(f"--{boundary}--\r\n".encode()))
 
     def test_sarvam_adapter_uses_current_endpoint_and_auto_language(self):
         class Response:
@@ -134,7 +134,7 @@ class ProviderCollectorTests(unittest.TestCase):
             root = Path(directory)
             (root / "dev-001.wav").write_bytes(audio)
             manifest = root / "input.jsonl"
-            manifest.write_text(json.dumps(manifest_row(audio), ensure_ascii=False) + "\\n", encoding="utf-8")
+            manifest.write_text(json.dumps(manifest_row(audio), ensure_ascii=False) + "\n", encoding="utf-8")
             output = root / "output.jsonl"
             with patch("collect_asr_provider_hypotheses.transcribe",
                        return_value={"text": "नमस्ते", "latency_seconds": 0.1}) as send:
