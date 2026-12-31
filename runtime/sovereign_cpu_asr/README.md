@@ -1,6 +1,6 @@
 # SOVEREIGN CPU ASR — offline four-language runtime
 
-Prebuilt CPU bundles are built for Linux x86_64 and Windows x64. It recognises Assamese (as), Bengali (bn), Hindi (hi) and Odia (or) on-device. No CUDA, GPU, API key, login or network access is needed after the bundle has been downloaded and extracted.
+The validated prebuilt CPU bundle is Linux x86_64. A Windows x64 build is being tested separately and is not yet a release. It recognises Assamese (as), Bengali (bn), Hindi (hi) and Odia (or) on-device. No CUDA, GPU, API key, login or network access is needed after the bundle has been downloaded and extracted.
 
 ## Quick start
 
@@ -35,4 +35,4 @@ The SOVEREIGN Micro-v0 scratch TDT student is a separate research track. Its cur
 
 ## Platform scope
 
-The Linux archive contains an ELF shared library for Linux x86_64; the Windows archive contains a native DLL for Windows x64. Do not mix the two archives. macOS and ARM binaries are not included in these builds.
+The current archive contains an ELF shared library for Linux x86_64. Do not try to load this library on Windows. A Windows DLL will be listed separately only after its native build and load test pass. macOS and ARM binaries are not included.
