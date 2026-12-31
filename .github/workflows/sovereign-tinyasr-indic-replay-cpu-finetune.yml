@@ -177,7 +177,12 @@ jobs:
           mix={p:1.0 for p in mixes}
           (root/"mix.json").write_text(json.dumps(mix,sort_keys=True,indent=2)+"\n")
           assert len(mix)==5
-          print({"equal_weight_train_cutsets":len(mix),"mix":str(root/"mix.json")})
+          with gzip.open(root/"dev_all.jsonl.gz","wt",encoding="utf-8") as out:
+            for language in ("assamese","bengali","gujarati","odia","punjabi"):
+              with gzip.open(root/f"dev_{language}.jsonl.gz","rt",encoding="utf-8") as inp:
+                for line in inp:
+                  if line.strip(): out.write(line)
+          print({"equal_weight_train_cutsets":len(mix),"dev_manifest":str(root/"dev_all.jsonl.gz")})
           PY
 
       - name: Strict pretrained checkpoint and tokenizer preflight
