@@ -120,6 +120,12 @@ Paired bootstrap resamples DEV speaker clusters and uses the same draws across m
 - IndicVoices remains the intended future natural-speech data candidate, but its gate/terms require separate account-holder review. No gated source is accessed by this protocol.
 
 
+
+
+## Historical Common Voice 19 TEST exposure exclusion — mandatory gate
+
+The previous SOVEREIGN Common Voice 19 comparison used 454 publisher-TEST clips from 287 speakers. Those exact clips and matching opaque contributor tokens are consumed and must never enter a later TRAIN/DEV split. Before staging Common Voice 28, run the local-only exclusion-ledger builder documented in the companion SOVEREIGN_COMMON_VOICE19_EXPOSURE_GUARD_2026-12-30.md. The ledger contains only source-audio SHA-256 values and speaker HMACs; keep it private and use the same private HMAC key for ledger generation and staging. The stager now refuses to run without this ledger and excludes known speaker tokens plus exact audio-byte matches before deterministic sampling. It does not access any Common Voice 28 publisher DEV/TEST/VALIDATED/OTHER rows. Cross-release speaker-token matching is only as reliable as token stability; this is not proof of person-level deduplication.
+
 ## Supplementary fast validation track — FLEURS
 
 A separate CPU runner, `experiments/run_fleurs_validation_four_language.py`, samples 30 FLEURS **validation** clips per language (Assamese, Bengali, Hindi, Odia) using deterministic reservoir sampling at dataset revision `70bb2e84b976b7e960aa89f1c648e09c59f894dd`. It compares Pravega beam+LM, SraVaani INT8 on Bengali/Hindi only, OmniASR CTC-300M v2 on all four languages, and Whisper large-v3-turbo on Assamese/Bengali/Hindi only. The OpenAI Whisper tokenizer has no Odia/Oriya language token, so it is explicitly marked partial coverage and never scored for Odia. All supported systems receive the exact same audio hashes within each language.

@@ -15,6 +15,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import shutil
 import subprocess
 import wave
@@ -74,6 +75,76 @@ def opaque_speaker_key(client_id: str, secret: bytes) -> str:
     if not token:
         raise ValueError("Missing opaque client_id; cannot guarantee speaker-group split")
     return hmac_hex(secret, "cv28-client-group", token)
+
+
+
+
+def load_historical_exposure_ledger(path: Path, secret: bytes) -> dict[str, Any]:
+    """Load the private Common Voice 19 TEST exclusion ledger; fail closed."""
+    if path is None:
+        raise ValueError("A historical Common Voice 19 TEST exposure ledger is required")
+    path = Path(path).expanduser().resolve(strict=True)
+    raw = path.read_bytes()
+    ledger = json.loads(raw.decode("utf-8"))
+    expected_source = {
+        "dataset_id": "fsicoli/common_voice_19_0",
+        "revision": "590c8abec6cf7c8d06e650f1438e60332a796e11",
+        "split": "test",
+    }
+    for field, expected in expected_source.items():
+        if ledger.get(field) != expected:
+            raise ValueError(f"Historical exposure ledger has unexpected {field}")
+    if ledger.get("schema_version") != "1.0":
+        raise ValueError("Unsupported historical exposure ledger schema")
+    if ledger.get("ledger_type") != "sovereign_historical_exposure_exclusion":
+        raise ValueError("File is not a SOVEREIGN historical exposure exclusion ledger")
+    expected_check = hmac_hex(secret, "ledger-key-check", "sovereign-cv19-exposure-v1")
+    supplied_check = str(ledger.get("hmac_key_check") or "")
+    if not hmac.compare_digest(expected_check, supplied_check):
+        raise ValueError(
+            "Historical exposure ledger was built with a different speaker HMAC key; "
+            "use the same private SOVEREIGN_SPEAKER_HMAC_KEY"
+        )
+    selection = ledger.get("selection")
+    if not isinstance(selection, dict) or (
+        selection.get("seed") != 20261230
+        or selection.get("speaker_target_cap_per_language") != 100
+        or selection.get("max_clips_per_speaker") != 2
+    ):
+        raise ValueError("Historical exposure ledger does not match the original CV19 sample selection")
+    if ledger.get("hmac_namespace") != "cv28-client-group":
+        raise ValueError("Historical exposure ledger uses an unexpected speaker HMAC namespace")
+    clip_hashes = ledger.get("selected_clip_sha256")
+    speaker_keys = ledger.get("excluded_speaker_key_hmac_sha256")
+    if not isinstance(clip_hashes, list) or not isinstance(speaker_keys, list):
+        raise ValueError("Historical exposure ledger is missing clip/speaker hash lists")
+    digest_re = re.compile(r"^[0-9a-f]{64}$")
+    if any(not isinstance(value, str) or not digest_re.fullmatch(value) for value in clip_hashes):
+        raise ValueError("Historical ledger contains an invalid clip SHA-256")
+    if any(not isinstance(value, str) or not digest_re.fullmatch(value) for value in speaker_keys):
+        raise ValueError("Historical ledger contains an invalid speaker HMAC")
+    if len(set(clip_hashes)) != len(clip_hashes) or len(set(speaker_keys)) != len(speaker_keys):
+        raise ValueError("Historical ledger contains duplicate hashes")
+    if not clip_hashes or not speaker_keys:
+        raise ValueError("Historical exposure ledger is empty")
+    row_count = ledger.get("selected_clip_row_count")
+    unique_hash_count = ledger.get("selected_unique_audio_hash_count")
+    speaker_count = ledger.get("excluded_speaker_count")
+    if not isinstance(row_count, int) or row_count <= 0:
+        raise ValueError("Historical ledger has an invalid selected clip row count")
+    if unique_hash_count != len(clip_hashes) or row_count < unique_hash_count:
+        raise ValueError("Historical ledger audio hash counts do not match its hash list")
+    if speaker_count != len(speaker_keys):
+        raise ValueError("Historical ledger speaker count does not match its HMAC list")
+    return {
+        "clip_hashes": set(clip_hashes),
+        "speaker_keys": set(speaker_keys),
+        "sha256": hashlib.sha256(raw).hexdigest(),
+        "source": expected_source,
+        "selected_clip_row_count": row_count,
+        "selected_unique_audio_hash_count": unique_hash_count,
+        "excluded_speaker_count": speaker_count,
+    }
 
 
 def split_from_speaker_key(speaker_key: str, secret: bytes) -> str:
@@ -211,6 +282,7 @@ def stage(
     max_clips_per_language: int = 0,
     max_clips_per_speaker: int = 0,
     terms_reviewed: bool = False,
+    historical_exposure_ledger: Path | None = None,
     overwrite: bool = False,
 ) -> dict[str, Any]:
     if not terms_reviewed:
@@ -220,6 +292,7 @@ def stage(
         )
     if len(secret) < 32:
         raise ValueError("HMAC secret must contain at least 32 bytes")
+    ledger = load_historical_exposure_ledger(historical_exposure_ledger, secret)
     if not language_roots:
         raise ValueError("Provide at least one --language-root")
     locales = [locale for locale, _ in language_roots]
@@ -235,6 +308,9 @@ def stage(
     report_by_language: dict[str, Any] = {}
     global_audio_hashes: set[str] = set()
     global_speaker_split: dict[str, str] = {}
+    excluded_speaker_keys: set[str] = set()
+    excluded_speaker_rows: Counter[str] = Counter()
+    excluded_clip_hash_rows: Counter[str] = Counter()
 
     for locale, release_root in language_roots:
         if locale not in RELEASES:
@@ -245,8 +321,28 @@ def stage(
         if not clips_dir.is_dir():
             raise FileNotFoundError(f"Missing clips directory for locale {locale}: {clips_dir}")
         source_rows = read_publisher_train_rows(metadata)
+
+        # Audit every eligible publisher-TRAIN audio file before sampling. This
+        # catches exact audio reuse even when an opaque contributor token differs.
+        # Known CV19 TEST contributor tokens are excluded across all locales first.
+        eligible_rows: list[dict[str, str]] = []
+        for row in source_rows:
+            speaker_key = opaque_speaker_key(row["client_id"], secret)
+            if speaker_key in ledger["speaker_keys"]:
+                excluded_speaker_keys.add(speaker_key)
+                excluded_speaker_rows[locale] += 1
+                continue
+            source_audio = safe_clip_path(clips_dir, row["path"])
+            source_hash = sha256_file(source_audio)
+            if source_hash in ledger["clip_hashes"]:
+                excluded_clip_hash_rows[locale] += 1
+                continue
+            eligible = dict(row)
+            eligible["_source_audio_sha256"] = source_hash
+            eligible_rows.append(eligible)
+
         selected_rows = select_rows(
-            source_rows, locale=locale, secret=secret,
+            eligible_rows, locale=locale, secret=secret,
             max_clips=max_clips_per_language,
             max_clips_per_speaker=max_clips_per_speaker,
         )
@@ -266,7 +362,9 @@ def stage(
                 raise RuntimeError("An opaque client grouping key was assigned to multiple splits")
 
             source_audio = safe_clip_path(clips_dir, row["path"])
-            source_hash = sha256_file(source_audio)
+            source_hash = row["_source_audio_sha256"]
+            if source_hash in ledger["clip_hashes"] or speaker_key in ledger["speaker_keys"]:
+                raise RuntimeError("Historical CV19 TEST exposure escaped the pre-sampling filter")
             record_id = hmac_hex(
                 secret, "cv28-record",
                 locale + "\0" + DATASET_VERSION + "\0" + row["path"],
@@ -300,6 +398,7 @@ def stage(
                 "audio": wav_path.relative_to(output_root).as_posix(),
                 "audio_sha256": audio_hash,
                 "source_audio_sha256": source_hash,
+                "historical_exposure_ledger_sha256": ledger["sha256"],
                 "text": row["sentence"],
                 "speaker_key_hmac_sha256": speaker_key,
                 "split": split,
@@ -328,6 +427,9 @@ def stage(
             "dataset_release_id": language_info["dataset_id"],
             "publisher_metadata_sha256": metadata_hash,
             "publisher_train_rows_in_source_tsv": len(source_rows),
+            "rows_excluded_by_historical_speaker": excluded_speaker_rows[locale],
+            "rows_excluded_by_historical_audio_hash": excluded_clip_hash_rows[locale],
+            "rows_after_historical_exclusion": len(eligible_rows),
             "rows_selected": len(selected_rows),
             "rows_staged": len(language_records),
             "rows_by_split": {s: split_counts[s] for s in SPLITS},
@@ -364,6 +466,14 @@ def stage(
         "dataset_version": DATASET_VERSION,
         "licenses": [LICENSE],
         "operator_confirmed_current_mcd_terms_and_restrictions": True,
+        "historical_exposure_ledger_sha256": ledger["sha256"],
+        "historical_exposure_source": ledger["source"],
+        "historical_cv19_selected_clip_rows": ledger["selected_clip_row_count"],
+        "historical_cv19_unique_audio_hashes": ledger["selected_unique_audio_hash_count"],
+        "historical_cv19_speakers_excluded_by_hmac": ledger["excluded_speaker_count"],
+        "cv19_speaker_tokens_matched_in_cv28": len(excluded_speaker_keys),
+        "cv19_speaker_rows_excluded_from_cv28": dict(excluded_speaker_rows),
+        "cv19_audio_hash_rows_excluded_from_cv28": dict(excluded_clip_hash_rows),
         "output_root": str(output_root),
         "rows_by_split": {s: len(records_by_split[s]) for s in SPLITS},
         "speakers_by_split": {s: len(all_speakers[s]) for s in SPLITS},
@@ -399,6 +509,8 @@ def main() -> int:
     parser.add_argument("--max-clips-per-speaker", type=int, default=0,
                         help="0 means no cap; useful for balanced smoke tests")
     parser.add_argument("--speaker-hmac-env", default="SOVEREIGN_SPEAKER_HMAC_KEY")
+    parser.add_argument("--historical-exposure-ledger", type=Path, required=True,
+                        help="Private CV19 TEST exposure ledger generated locally; never commit it")
     parser.add_argument("--confirm-mcd-terms-reviewed", action="store_true",
                         help="You personally reviewed/accepted the exact release terms and restrictions")
     parser.add_argument("--overwrite", action="store_true")
@@ -415,6 +527,7 @@ def main() -> int:
             max_clips_per_language=args.max_clips_per_language,
             max_clips_per_speaker=args.max_clips_per_speaker,
             terms_reviewed=args.confirm_mcd_terms_reviewed,
+            historical_exposure_ledger=args.historical_exposure_ledger,
             overwrite=args.overwrite,
         )
     except (OSError, ValueError, RuntimeError) as exc:
