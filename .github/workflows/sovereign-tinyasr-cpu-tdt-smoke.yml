@@ -99,6 +99,13 @@ jobs:
           test -s "$RUNNER_TEMP/TinyASR/train/support/tdt/tdt_loss.py"
           test -s "$RUNNER_TEMP/TinyASR/train/support/tdt/nemo_tdt/utils/cpu_utils/cpu_rnnt.py"
 
+      - name: Patch the pinned pruned TDT loss with a tested CPU diagnostic path
+        run: |
+          set -euo pipefail
+          python experiments/patch_tinyasr_pruned_tdt_cpu.py --self-test
+          python experiments/patch_tinyasr_pruned_tdt_cpu.py \
+            --source "$RUNNER_TEMP/TinyASR/train/support/tdt/pruned_tdt.py"
+
       - name: Prepare isolated public FLEURS TRAIN and DEV sample
         run: |
           python experiments/prepare_fleurs_tinyasr_bundle.py \
@@ -227,7 +234,9 @@ jobs:
               "cuda_required_for_tdt_optimizer": True,
               "next_execution_target": "free Kaggle NVIDIA T4",
               "promotion_eligible": False,
-              "interpretation": "CPU source/data/recipe preflight only. No optimizer update was attempted because this upstream TDT path requires the Numba CUDA kernel.",
+              "cpu_tdt_fallback": True,
+              "cpu_tdt_fallback_self_test": "explicit_forward_path_enumeration_and_finite_gradients",
+              "interpretation": "CPU diagnostic uses a pure-PyTorch implementation of the pinned pruned TDT state transitions; it makes no model-quality or deployment claim.",
           }
           output.write_text(json.dumps(summary, indent=2, sort_keys=True) + "\n")
           print(json.dumps(summary, indent=2))
