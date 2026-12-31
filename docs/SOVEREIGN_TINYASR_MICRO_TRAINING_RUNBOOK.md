@@ -570,3 +570,26 @@ An independent CPU rerun also completed eight TDT updates and retained a second 
 - Checkpoint artifact: [artifact #18320646948](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52942006421/artifacts/18320646948), 459,400,825-byte ZIP; expires 30 January 2027.
 - Checkpoint file: `epoch-1.pt`, 459,400,691 bytes; SHA-256 `976bfd3a2b8d8e1716e0d0698c3d80d7abc85df6b6ff3c82f103b68090a48100`.
 - The integrated decoder step in this rerun did not produce metrics: its script had the three head-dimension conversions but still omitted the trainer's CLI defaults, so model construction stopped at missing `decoder_dim`. The standalone decoder setup has since been changed to merge the pinned trainer's parser defaults before applying the recipe; that corrected path is being validated separately.
+
+
+## 1L. Native greedy TDT decode smoke completed — 31 Dec 2026
+
+The standalone decoder now loads the retained eight-update TDT checkpoint, reconstructs the pinned Zapformer-v10 model with the trainer's parser defaults, executes native greedy TDT token-duration decoding, and writes an aggregate-only report:
+
+- Workflow: [#52942878594](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52942878594) — completed successfully.
+- Aggregate artifact: [`sovereign-micro-v0-native-tdt-decode-smoke-8clips`](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52942878594/artifacts/18321226136), artifact ID 18321226136; 974-byte ZIP; retention through 30 January 2027.
+- Checkpoint SHA-256: `581e9936afd22b6bd10ab9e9e4ba8f87adec14c4a6ee5fad19998c244cd532b0` (the original retained eight-update checkpoint from run #52925301099).
+- Sample: 8 FLEURS DEV clips, exactly 2 per language (Assamese, Bengali, Hindi, Odia); publisher TEST was not accessed. No per-utterance hypotheses or raw audio were included in the artifact.
+- Blank outputs: 0 / 8. The decoder emitted a non-empty sequence for every sample.
+- Macro WER: 3.321685 (332.17%); macro CER: 2.973959 (297.40%). Micro WER: 3.774510 (377.45%); micro CER: 2.853383 (285.34%). These are error ratios from the evaluator, shown here both as ratios and percentages.
+- Per-language sample and errors: Assamese 2 clips, 51 word errors / 51 reference words (WER 100.00%), 947 character errors / 279 reference characters (CER 339.43%); Bengali 2 clips, 35 / 35 words (WER 100.00%), 855 / 197 characters (CER 434.01%); Hindi 2 clips, 64 / 57 words (WER 112.28%), 451 / 225 characters (CER 200.44%); Odia 2 clips, 620 / 61 words (WER 1,016.39%), 783 / 363 characters (CER 215.70%).
+- Normalization: Unicode NFC; whitespace collapsed for WER; CER counts Unicode code points excluding whitespace; punctuation preserved.
+
+**Interpretation:** the inference path is now executable and does not collapse to blank output on this eight-clip smoke. Recognition quality is very poor, particularly the Odia WER, and the sample is too small to characterize general model quality. This is not a usable four-language recognizer, does not pass quality or promotion gates, and must not be represented as outperforming any baseline. The large Odia word-error count indicates a strong output/reference length or token-sequence mismatch on these two clips; the next diagnostic should measure aggregate hypothesis lengths and inspect decoder behavior without exporting utterance-level hypotheses.
+
+### Next engineering priorities
+
+1. Add aggregate-only hypothesis token/word/character counts and output-to-reference length ratios per language to distinguish runaway emission from tokenization/script mismatch.
+2. Inspect the greedy TDT action trace and v5 vocabulary mask under controlled synthetic inputs; keep all per-utterance predictions private and out of artifacts.
+3. Increase actual TDT training only after the model/decoder/data path is instrumented. Eight scratch updates are a serialization and execution smoke, not sufficient optimization.
+4. Run a substantially larger, speaker-disjoint DEV evaluation only after the model produces reasonable outputs; compare to matched baselines and retain all existing promotion gates.
