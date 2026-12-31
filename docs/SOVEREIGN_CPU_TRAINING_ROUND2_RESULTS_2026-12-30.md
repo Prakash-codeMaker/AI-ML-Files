@@ -93,7 +93,7 @@ Per-language WER (base → 500 updates): Assamese 18.88 → 19.36% (regression);
 
 **Decision:** the 500-step run did not beat the earlier 100-step adapter on the four-language target macro. Both adapters lower target macro WER compared with the frozen base, but both raise the 14-language micro WER, and both regress on Assamese. The 500-step CTC loss reduction does not translate into a broad micro-WER gain. Keep the 500-step adapter as a reproducible experimental artifact; do not promote it or keep increasing steps as the primary strategy.
 
-The new independent strict adapter restore/replay validation is being run separately against this saved artifact. A successful restore test will prove packaging/reproducibility only; it cannot turn this development DEV result into independent test evidence.
+The independent strict adapter restore/replay validation passed against this saved artifact (workflow #52899783293; see section 7). It proves packaging/reproducibility only and does not turn this development DEV result into independent test evidence.
 
 ## 7. Full-checkpoint packaging and independent restore replay
 
@@ -111,8 +111,17 @@ Artifact: `sovereign-indicconformer-600m-merged-500step-research-candidate` (art
 - The packaged file is an experimental full-checkpoint form of a third-party-base fine-tune. It is not an independently trained architecture and `promotion_eligible=false` remains enforced.
 - No publisher TEST data was accessed.
 
-### Independent restore/replay — rerun after import-path fix
+### Independent restore/replay — passed
 
-The first replay attempt (run #52819319925) stopped before any model evaluation because the standalone script imported `experiments.*` while being executed by file path. This was an import-path defect, not a model or metric failure. The import was corrected in commit `33cb3cc82541efe6dae8e4d74d780fed8595d24b`, and a fresh replay is now running: https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52899783293.
+Workflow: https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52899783293  
+Aggregate-only artifact: `sovereign-600m-adapter-restore-validation` (artifact ID `18302579297`).
 
-The replay reloads the adapter from the uploaded artifact, restores the exact base, reconstructs the same bounded TRAIN/DEV manifests using the exclusion ledger, and requires per-language DEV WER/CER and aggregate DEV WER/CER to match the training summary within 0.05 percentage points. Publisher TEST remains inaccessible. A passing replay will validate reproducibility of the saved package only, not generalization beyond the selected DEV set.
+- The first replay attempt (#52819319925) stopped before model evaluation because of a standalone import-path defect. The import was fixed and the new workflow completed successfully.
+- The workflow downloaded the saved 500-update adapter artifact, verified the adapter checksum and pinned base checkpoint checksum, regenerated the same bounded TRAIN/DEV manifests under the exclusion ledger, restored the base and adapter, and scored all 448 DEV examples.
+- Restored-versus-training-summary micro WER: **25.9241649828% vs 25.9241649828%** (absolute difference 0.0 p.p.).
+- Restored-versus-training-summary micro CER: **14.2877295940% vs 14.2877295940%** (absolute difference 0.0 p.p.).
+- All 14 per-language WER and CER pairs reproduced exactly to the stored precision; mismatch list was empty.
+- The replay confirmed the same 500 updates, base SHA-256 `5d33cd4c21b5ec60c51e292b9d8af065b67ad1e80135266a0546ec5c60148426`, adapter SHA-256 `7750926dd23cde05d51ca69ebbe6548ebdf5e92382117fc070c74456daa2fbf4`, 896 TRAIN / 448 DEV rows, historical exclusion of 775 validation and 200 publisher TEST exposures, and no publisher TEST access.
+- Audio/transcripts were not logged or exported. The replay artifact contains aggregate metrics and provenance only.
+
+**Interpretation:** The saved adapter is reproducibly loadable and produces the exact same DEV metrics after export, restore and replay. This validates artifact integrity and deterministic replay; it does not add a new test set, independent speakers, natural conversational speech, or generalization evidence. `promotion_eligible=false` remains enforced.
