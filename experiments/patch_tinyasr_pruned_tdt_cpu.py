@@ -140,7 +140,13 @@ def self_test() -> dict:
     # Three valid paths: zero-duration token then final blank; positive-duration
     # token then final blank; blank, zero-duration token, then final blank.
     final_blank = blk[0, 1, 1] + dlp[0, 1, 1, 1]
-    path_zero_token = tok[0, 0, 0] + dlp[0, 0, 0, 0] + final_blank
+    path_zero_token = (
+        tok[0, 0, 0]
+        + dlp[0, 0, 0, 0]
+        + blk[0, 0, 1]
+        + dlp[0, 0, 1, 1]
+        + final_blank
+    )
     path_positive_token = tok[0, 0, 0] + dlp[0, 0, 0, 1] + final_blank
     path_blank_then_token = (
         blk[0, 0, 0]
