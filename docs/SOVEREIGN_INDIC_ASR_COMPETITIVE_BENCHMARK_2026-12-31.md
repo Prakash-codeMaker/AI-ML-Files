@@ -57,10 +57,14 @@ The [December 2026 Project Vaani SraVaani 1.5 evaluation](https://vaani.iisc.ac.
 
 This is a useful published, common-test-set reference for SraVaani vs Saaras vs **Gemini 3.5 Transcribe**. It is not our 90-clip FLEURS manifest, and Gemini 3.5 Transcribe must not be conflated with the newer **Gemini Transcribe 1** API target in this workflow. The three-row means above are simple averages of the published per-language rows, not a separately published aggregate or a statistical test.
 
+ARTPARK also hosts a [running SraVaani multilingual demo Space](https://huggingface.co/spaces/ARTPARK-IISc/SraVaani-Multilingual-ASR). Its [AI-agent instructions](https://huggingface.co/spaces/ARTPARK-IISc/SraVaani-Multilingual-ASR/agents.md) require an `HF_TOKEN` in an `X-HF-Authorization: Bearer ...` header on every request, including the first. So the demo is a possible hosted route but it is not anonymous; this run did not call it. The current workflow instead loads the gated model weights locally.
+
 Sarvam documents `saaras:v4` as its current STT model, supports Assamese/Bengali/Odia, and limits the synchronous REST endpoint to 30 seconds per file. Its public pay-as-you-go rate is ₹0.49/minute before GST; batch supports longer audio. Google documents `gemini-transcribe-1` synchronous transcription and lists Assamese, Bengali (India) and Oriya as Experimental readiness. The benchmark therefore uses a known-language hint and VERBATIM output for Gemini and a language-hinted `transcribe` mode for Saaras.
 
 Official source links:
 - [SraVaani 1.5 model card and FLEURS table](https://huggingface.co/ARTPARK-IISc/SraVaani-1.5)
+- [Project Vaani SraVaani 1.5 common-test-set comparison](https://vaani.iisc.ac.in/models/sravaani-1.5)
+- [ARTPARK SraVaani hosted demo and agent access instructions](https://huggingface.co/spaces/ARTPARK-IISc/SraVaani-Multilingual-ASR)
 - [Sarvam Saaras model docs](https://docs.sarvam.ai/api/api-guides-tutorials/models/saaras)
 - [Sarvam speech-to-text REST API and limits](https://docs.sarvam.ai/api/api-guides-tutorials/speech-to-text/rest-api)
 - [Sarvam pricing](https://www.sarvam.ai/api-pricing)
