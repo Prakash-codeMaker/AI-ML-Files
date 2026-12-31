@@ -42,6 +42,7 @@ def main() -> None:
         cfg["lang_size"] = 0
         cfg["first_block_all"] = 1
 '''
+    patch = patch.replace("{MARKER}", MARKER)
     source = source.replace(ANCHOR, patch, 1)
     path.write_text(source, encoding="utf-8")
     print({"status": "patched", "path": str(path), "layout": "shared-all", "marker": MARKER})
