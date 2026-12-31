@@ -62,6 +62,17 @@ class TestASRComparison(unittest.TestCase):
             0.0,
         )
         self.assertEqual(result["overall"]["systems"]["SOVEREIGN"]["latency_samples"], 6)
+        language_intervals = result["paired_confidence_intervals"]["by_language"]
+        self.assertEqual(set(language_intervals), {"as", "bn"})
+        for language in ("as", "bn"):
+            self.assertLess(
+                language_intervals[language]["TINYASR"]["wer"]["ci95_upper"],
+                0.0,
+            )
+            self.assertLess(
+                language_intervals[language]["TINYASR"]["cer"]["ci95_upper"],
+                0.0,
+            )
 
     def test_aggregate_contains_no_transcript_values(self):
         with tempfile.TemporaryDirectory() as directory:
