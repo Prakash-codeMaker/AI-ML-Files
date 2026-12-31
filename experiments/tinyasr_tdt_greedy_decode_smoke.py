@@ -229,8 +229,9 @@ def _one_cut_batch(cut, max_duration=40):
 def _metrics(rows):
     by_language = {}
     total_word_errors = total_words = total_char_errors = total_chars = 0
+    total_hypothesis_words = total_hypothesis_chars = total_emitted_tokens = 0
     blank_outputs = 0
-    for language, reference, hypothesis in rows:
+    for language, reference, hypothesis, emitted_tokens in rows:
         ref = _normalize(reference)
         hyp = _normalize(hypothesis)
         ref_words, hyp_words = ref.split(), hyp.split()
@@ -242,22 +243,37 @@ def _metrics(rows):
             blank_outputs += 1
         cell = by_language.setdefault(language, {
             "examples": 0, "word_errors": 0, "reference_words": 0,
-            "char_errors": 0, "reference_characters": 0, "blank_outputs": 0,
+            "hypothesis_words": 0, "hypothesis_to_reference_word_ratio": 0.0,
+            "char_errors": 0, "reference_characters": 0,
+            "hypothesis_characters": 0, "hypothesis_to_reference_character_ratio": 0.0,
+            "emitted_tokens": 0, "blank_outputs": 0,
         })
         cell["examples"] += 1
         cell["word_errors"] += word_errors
         cell["reference_words"] += len(ref_words)
+        cell["hypothesis_words"] += len(hyp_words)
         cell["char_errors"] += char_errors
         cell["reference_characters"] += len(ref_chars)
+        cell["hypothesis_characters"] += len(hyp_chars)
+        cell["emitted_tokens"] += int(emitted_tokens)
         cell["blank_outputs"] += int(not hyp)
         total_word_errors += word_errors
         total_words += len(ref_words)
+        total_hypothesis_words += len(hyp_words)
         total_char_errors += char_errors
         total_chars += len(ref_chars)
+        total_hypothesis_chars += len(hyp_chars)
+        total_emitted_tokens += int(emitted_tokens)
 
     for cell in by_language.values():
         cell["wer"] = cell["word_errors"] / max(1, cell["reference_words"])
         cell["cer"] = cell["char_errors"] / max(1, cell["reference_characters"])
+        cell["hypothesis_to_reference_word_ratio"] = (
+            cell["hypothesis_words"] / max(1, cell["reference_words"])
+        )
+        cell["hypothesis_to_reference_character_ratio"] = (
+            cell["hypothesis_characters"] / max(1, cell["reference_characters"])
+        )
     macro_wer = sum(v["wer"] for v in by_language.values()) / max(1, len(by_language))
     macro_cer = sum(v["cer"] for v in by_language.values()) / max(1, len(by_language))
     return {
@@ -267,6 +283,13 @@ def _metrics(rows):
         "macro_cer": macro_cer,
         "micro_wer": total_word_errors / max(1, total_words),
         "micro_cer": total_char_errors / max(1, total_chars),
+        "reference_words": total_words,
+        "hypothesis_words": total_hypothesis_words,
+        "hypothesis_to_reference_word_ratio": total_hypothesis_words / max(1, total_words),
+        "reference_characters": total_chars,
+        "hypothesis_characters": total_hypothesis_chars,
+        "hypothesis_to_reference_character_ratio": total_hypothesis_chars / max(1, total_chars),
+        "emitted_tokens": total_emitted_tokens,
         "blank_outputs": blank_outputs,
         "normalization": "Unicode NFC; whitespace collapsed for WER; CER uses Unicode code points excluding whitespace; punctuation preserved.",
     }
@@ -306,7 +329,7 @@ def run(args):
             )
             hypothesis = tokenizer.decode(token_ids)
             reference = batch["supervisions"]["text"][0]
-            rows.append((language, reference, hypothesis))
+            rows.append((language, reference, hypothesis, len(token_ids)))
 
     summary = {
         "status": "completed",
