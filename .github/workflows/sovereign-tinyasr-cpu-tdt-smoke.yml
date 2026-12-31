@@ -160,6 +160,7 @@ jobs:
           }
           recipe["args"].update(micro["args"])
           recipe["args"].update({
+              "average-period": 1,
               "use-transducer": 1,
               "use-ctc": 0,
               "use-attention-decoder": 0,
