@@ -165,7 +165,7 @@ def _normalize_recipe_param_types(params):
     return params
 
 
-def _build_model(tinyasr_root: Path, tokenizer_dir: Path, recipe_path: Path, checkpoint_path: Path):
+def _build_model(tinyasr_root: Path, tokenizer_dir: Path, recipe_path: Path, checkpoint_path: Path, model_languages: str, tokenizer_size: int, tokenizer_alias: str, own_pieces: str):
     train_root = tinyasr_root / "train"
     recipe_root = train_root / "zapformer_v10"
     support_root = train_root / "support"
@@ -174,10 +174,12 @@ def _build_model(tinyasr_root: Path, tokenizer_dir: Path, recipe_path: Path, che
         sys.path.insert(0, str(path))
 
     os.environ["TRAINING_ROOT"] = str(support_root)
-    os.environ["V5_LANGS"] = "as,bn,hi,or"
+    os.environ["V5_LANGS"] = model_languages
     os.environ["V5_TOK_DIR"] = str(tokenizer_dir)
-    os.environ["V5_TOK_SIZE"] = "128"
-    os.environ["V5_OWN_PIECES"] = "as,bn,hi,or"
+    os.environ["V5_TOK_SIZE"] = str(tokenizer_size)
+    os.environ["V5_OWN_PIECES"] = own_pieces
+    if tokenizer_alias:
+        os.environ["V5_TOK_ALIAS"] = tokenizer_alias
     os.environ.setdefault("V5_MIXED_SPLIT", "1")
 
     import train as train_module
@@ -304,12 +306,17 @@ def run(args):
     output_path = Path(args.output).resolve()
 
     model, tokenizer, languages, _params = _build_model(
-        tinyasr_root, tokenizer_dir, recipe_path, checkpoint_path
+        tinyasr_root, tokenizer_dir, recipe_path, checkpoint_path,
+        args.model_languages, args.tokenizer_size, args.tokenizer_alias, args.own_pieces
     )
     rows = []
-    for language in ("as", "bn", "hi", "or"):
+    eval_languages = tuple(x.strip() for x in args.eval_languages.split(",") if x.strip())
+    if not eval_languages or any(language not in languages for language in eval_languages):
+        raise RuntimeError(f"Evaluation languages must be a non-empty subset of {languages}: {eval_languages}")
+    language_names = {"as": "assamese", "bn": "bengali", "hi": "hindi", "or": "odia", "gu": "gujarati", "pa": "punjabi", "si": "sinhala"}
+    for language in eval_languages:
         language_index = languages.index(language)
-        manifest = dev_dir / "cuts" / f"dev_{ {'as':'assamese','bn':'bengali','hi':'hindi','or':'odia'}[language] }.jsonl.gz"
+        manifest = dev_dir / "cuts" / f"dev_{language_names[language]}.jsonl.gz"
         from lhotse import CutSet
         cuts = list(CutSet.from_file(manifest))
         if len(cuts) < args.max_per_language:
@@ -336,7 +343,8 @@ def run(args):
         "experiment": "SOVEREIGN Micro-v0 native greedy TDT decode smoke",
         "checkpoint_sha256": __import__("hashlib").sha256(checkpoint_path.read_bytes()).hexdigest(),
         "training_checkpoint": checkpoint_path.name,
-        "languages": ["as", "bn", "hi", "or"],
+        "model_languages_in_exact_order": list(languages),
+        "evaluation_languages": list(eval_languages),
         "dev_examples_per_language": args.max_per_language,
         "publisher_test_split_accessed": False,
         "metrics": _metrics(rows),
@@ -378,6 +386,11 @@ def main():
     parser.add_argument("--dev-dir")
     parser.add_argument("--output", default="tdt-decode-summary.json")
     parser.add_argument("--max-per-language", type=int, default=2)
+    parser.add_argument("--model-languages", default="as,bn,hi,or")
+    parser.add_argument("--tokenizer-size", type=int, default=128)
+    parser.add_argument("--tokenizer-alias", default="")
+    parser.add_argument("--own-pieces", default="as,bn,hi,or")
+    parser.add_argument("--eval-languages", default="as,bn,hi,or")
     args = parser.parse_args()
 
     if args.self_test:
