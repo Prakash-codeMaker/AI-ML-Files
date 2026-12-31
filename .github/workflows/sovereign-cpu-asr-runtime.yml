@@ -108,7 +108,8 @@ jobs:
           cp runtime/sovereign_cpu_asr/requirements.txt "$OUT/"
           cp runtime/sovereign_cpu_asr/README.md "$OUT/"
           cp runtime/sovereign_cpu_asr/THIRD_PARTY_NOTICES.md "$OUT/"
-          mkdir -p "$OUT/sovereign_fast"
+          mkdir -p "$OUT/licenses" "$OUT/sovereign_fast"
+          cp runtime/sovereign_cpu_asr/licenses/TINYASR_RUNTIME_LICENSE.txt "$OUT/licenses/"
           cp sovereign_fast/tinyasr_capi.py "$OUT/sovereign_fast/"
           python -m py_compile "$OUT/run_sov_cpu_asr.py" "$OUT/sovereign_fast/tinyasr_capi.py"
           python "$OUT/run_sov_cpu_asr.py" --help
@@ -148,6 +149,7 @@ jobs:
           set -euo pipefail
           OUT="$GITHUB_WORKSPACE/dist/sovereign-cpu-asr"
           rm -f "$OUT/models/"*.tzf "$OUT/models/"*.onnx
+          find "$OUT" -type d -name __pycache__ -prune -exec rm -rf {} +
           cd "$GITHUB_WORKSPACE/dist"
           zip -9 -r sovereign-cpu-asr-linux-x86_64.zip sovereign-cpu-asr
           sha256sum sovereign-cpu-asr-linux-x86_64.zip
