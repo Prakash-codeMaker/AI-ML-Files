@@ -111,6 +111,34 @@ The separate cautious-adaptation checkpoint from [training workflow #52998346739
 
 The small beam-1 improvement is specific to the adapted INT8 export and disappears at beam 4; the adapted INT4 export is slightly worse at both settings. The INT8 pack is about 12.3% slower at beam 1, while beam-4 latency is modestly lower for both adapted exports. Per-language results also show trade-offs rather than a uniform win. These results are decoder- and quantization-dependent and do not qualify the checkpoint for promotion.
 
+## Replay-balanced adaptation — strengthened 64-update follow-up
+
+The strengthened five-language replay experiment completed successfully in [workflow #53011029804](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53011029804), using 64 CPU TDT updates from the pretrained checkpoint. The training mixture was equal-weight Assamese, Bengali, Gujarati, Odia and Punjabi; Assamese/Bengali/Odia were adaptation targets, while Gujarati and Punjabi were replay languages. The workflow seeded `model_avg` from the pretrained weights, passed strict checkpoint/tokenizer preflight, and kept publisher TEST audio out of evaluation.
+
+The checkpoint did move, but EMA smoothing retained only a small fraction of the live update:
+- Live vs pretrained relative L2: `0.005536` (0.5536%).
+- EMA vs pretrained relative L2: `0.000206` (0.0206%).
+- Live vs EMA relative L2: `0.005336` (0.5336%).
+
+The same 40-clip Python DEV smoke (8 clips per language across Assamese, Bengali, Odia, Gujarati and Punjabi) moved from 37.137% to 37.260% macro WER (+0.122 pp), while macro CER moved from 21.945% to 21.718% (-0.227 pp). Assamese WER regressed slightly; Gujarati WER regressed; Bengali WER was unchanged; Odia and Punjabi WER improved. This is a small read-speech diagnostic, not a powered quality test.
+
+### Native CPU result — same 90 clips, beam 1 and beam 4
+
+| Decoder / pack | Macro WER | Macro CER | Δ WER vs upstream INT4 | Δ CER vs upstream INT4 | Mean latency |
+|---|---:|---:|---:|---:|---:|
+| Beam 4 — upstream INT4 | 18.826% | 4.640% | — | — | 0.6361 s |
+| Beam 4 — adapted INT8 | 19.214% | 4.730% | +0.388 pp | +0.090 pp | 0.6899 s |
+| Beam 4 — adapted INT4 | 18.815% | 4.426% | -0.011 pp | -0.215 pp | 0.6346 s |
+| Beam 1 — upstream INT4 | 20.190% | 5.362% | — | — | 0.5708 s |
+| Beam 1 — adapted INT8 | 20.102% | 5.367% | -0.088 pp | +0.005 pp | 0.6452 s |
+| Beam 1 — adapted INT4 | 19.958% | 5.388% | -0.231 pp | +0.027 pp | 0.5677 s |
+
+The adapted INT4 export therefore has slightly lower macro WER at both beam settings, but the beam-4 WER difference is only 0.011 pp. It improves CER at beam 4 and slightly worsens CER at beam 1. Language-level movement is mixed: beam-4 INT4 improves Bengali but regresses Assamese and Odia; beam-1 INT4 improves Assamese and Odia WER, leaves Bengali WER unchanged, and slightly worsens CER for Bengali/Odia. Mean latency is effectively unchanged versus the baseline INT4 pack (about 0.2–0.6% lower in these runs). The adapted INT8 export is slower and is worse on both beam-4 accuracy metrics.
+
+**Decision: not promotion-eligible.** The positive macro-WER movement is small, the CER and per-language results are not uniformly better, and the short Python DEV smoke does not show an overall WER gain. Keep upstream pretrained INT4 as the only release baseline. Treat the adapted INT4 result as a research signal worth retesting on a larger, speaker-disjoint natural-speech set, not as a model replacement. The workflow itself records `promotion_eligible=false`.
+
+Artifacts: [aggregate diagnostics, artifact 18352415243](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53011029804/artifacts/18352415243) and [64-update checkpoint, artifact 18351112476](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53011029804/artifacts/18351112476).
+
 ## Decision
 
 - Keep the current pretrained INT4 runtime as the only validated release baseline.
