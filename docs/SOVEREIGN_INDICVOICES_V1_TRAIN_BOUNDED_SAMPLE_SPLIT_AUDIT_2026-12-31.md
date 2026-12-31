@@ -161,3 +161,18 @@ The parser counted 391 individual alignment-overrun annotations and one invalid-
 
 - [Aggregate artifact #18304189357](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52904809161/artifacts/18304189357)
 - [Manifest/readiness CI #52904809117](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52904809117) — passed.
+
+
+## Audited IndicVoices → TinyASR/Lhotse training-bundle handoff — 31 December 2026
+
+Added `experiments/prepare_indicvoices_tinyasr_bundle.py` to close the gap between the private v1 prefix sample and the pinned TinyASR trainer's data contract. The adapter consumes only the already audited manifest and passing integrity summary. It rejects TEST/pseudo rows, verifies clip SHA-256 and unique IDs, re-checks HMAC speaker disjointness and recording/path audit status, enforces safe relative paths, and verifies the four-language TRAIN/DEV row counts against the audit summary.
+
+For every accepted row it writes the pinned TinyASR `{audio,text,duration,lang,samples,id}` manifest contract, with only the pseudonymous speaker HMAC in the optional speaker field. It creates separate per-language TRAIN and DEV JSONL files and TRAIN-only tokenizer text. The TinyASR v5 end-of-utterance quote is appended exactly once after NFC and whitespace normalization. Source clips already mono 16-kHz PCM16 are used unchanged; otherwise FFmpeg converts to mono 16-kHz PCM16 and the output duration is rechecked. All generated manifests, converted clips and tokenizers remain local/private; the aggregate summary contains no transcript values, audio paths or speaker identifiers. The adapter does not access publisher VALID/TEST and does not train a model.
+
+Synthetic adapter suite and all existing natural-speech manifest/split/readiness suites passed in [CI run #52908363720](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52908363720), including:
+- Four-language TRAIN/DEV TinyASR bundle generation and TRAIN-only tokenizer text.
+- 8-kHz source normalization through the FFmpeg boundary.
+- Rejection of publisher TEST rows, actual HMAC speaker overlap and bad source-audio hashes.
+- Python compilation of the adapter and all previous sampler/audit tests.
+
+This is a synthetic contract result only; it does not convert the previously sampled real IndicVoices clips inside GitHub CI. The new Kaggle notebook performs this adapter handoff in its private working directory from a newly sampled real TRAIN prefix before Lhotse conversion and TDT training. Latest data sample #52904809161 remains the verified 9,982-clip evidence set. A new bounded workflow run #52908363768 was triggered by the PR head update and remains pending; no new sample result is claimed until its aggregate artifact is checked.
