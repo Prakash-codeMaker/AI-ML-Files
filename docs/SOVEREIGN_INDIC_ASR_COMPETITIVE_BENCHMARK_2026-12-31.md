@@ -139,51 +139,61 @@ The adapted INT4 export therefore has slightly lower macro WER at both beam sett
 
 Artifacts: [aggregate diagnostics, artifact 18352415243](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53011029804/artifacts/18352415243) and [64-update checkpoint, artifact 18351112476](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53011029804/artifacts/18351112476).
 
-## Same-checkpoint live-versus-EMA diagnostic — 1 Jan 2027
+## Same-checkpoint live-versus-global-model_avg diagnostic — 1 Jan 2027
 
-[Workflow #53026752637](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53026752637) extracted the live and `model_avg` states from the exact same 64-update checkpoint (step 1064; SHA-256 `829fd756ccfd1437083ae910b957a44955e6c85bc945df2070d81b043c731ef2)). Both states were exported to INT8 and mixed INT4, then evaluated in the native Linux CPU C API on the same 90 FLEURS validation clips (30 each Assamese, Bengali, Odia) at beam 1 and beam 4. Publisher TEST was not accessed.
+[Workflow #53026752637](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53026752637) extracted the live and `model_avg` states from the exact same 64-update checkpoint (step 1064; SHA-256 `829fd756ccfd1437083ae910b957a44955e6c85bc945df2070d81b043c731ef2`). Both states were exported to INT8 and mixed INT4, then evaluated in the native Linux CPU C API on the same 90 FLEURS validation clips (30 each Assamese, Bengali, Odia) at beam 1 and beam 4. Publisher TEST was not accessed.
 
 The native evaluation step completed. The workflow's final summary step failed before writing its combined summary because of a malformed per-language dictionary expression (`SyntaxError: ':' expected after dictionary key`). The four per-beam reports and checkpoint-state diagnostics were uploaded and inspected directly; the measured native results below come from those artifacts, not from the failed summary step. The workflow summary expression has since been corrected, and this expensive comparison is now manual-dispatch only to avoid an automatic repeat.
+
+### Important averaging-semantics correction
+
+The candidate previously called “EMA” is the trainer's Icefall `model_avg`, but it is **not an exponential moving average or a fine-tune-only average**. The pinned TinyASR Zapformer trainer imports Icefall's `update_averaged_model`; the pinned Icefall helper updates it using:
+
+```python
+weight_cur = average_period / batch_idx_train
+weight_avg = 1 - weight_cur
+model_avg = model_avg * weight_avg + model_cur * weight_cur
+```
+
+This is a cumulative average whose denominator is the absolute training step. In this run, `average-period=8`, the warm-start checkpoint was created at step 1000 with `model_avg` seeded as an exact copy of the pretrained model, and training ended at step 1064. Therefore, at step 1064, the cumulative average assigns approximately **1000/1064 = 93.985%** of its weight to the pretrained seed and only **64/1064 = 6.015%** to the fine-tuning trajectory. The measured closeness of `model_avg` to the pretrained weights is thus expected from the averaging arithmetic; it must not be interpreted as proof that fine-tune-only EMA rescued the candidate.
+
+The pinned source references are the [TinyASR Zapformer trainer](https://huggingface.co/TelegramMessenger/TinyASR/blob/0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239/train/zapformer_v10/train.py), [Icefall checkpoint averaging helper](https://github.com/k2-fsa/icefall/blob/b7d623af542d6100cbe0e982bf69ca36dbc5fe83/icefall/checkpoint.py), and the [TinyASR checkpoint-averaging instructions](https://huggingface.co/TelegramMessenger/TinyASR/blob/0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239/train/README.md). TinyASR documents a separate fine-tuning approach: uniformly average the last 3–5 checkpoints from the learning-rate cooldown tail (a “model soup”).
 
 ### Checkpoint movement
 
 | State | Relative L2 distance from pretrained |
 |---|---:|
 | Live weights | 0.005536 (0.5536%) |
-| EMA / `model_avg` | 0.000206 (0.0206%) |
-| Live vs EMA | 0.005336 (0.5336%) |
-
-The EMA state remains very close to the pretrained model, while the live state moved substantially farther. This is consistent with the native quality gap below.
+| Global `model_avg` | 0.000206 (0.0206%) |
+| Live vs global `model_avg` | 0.005336 (0.5336%) |
 
 ### Native CPU comparison
 
-All values are macro means. Deltas are percentage points (pp) versus the upstream INT4 baseline at the same beam.
+All values are macro means. Deltas are percentage points (pp) versus the upstream INT4 baseline at the same beam. “Global model_avg” refers to the cumulative warm-start average described above, not a fine-tune-only average.
 
 | Decoder | Candidate | WER | CER | Δ WER | Δ CER |
 |---|---|---:|---:|---:|---:|
 | Beam 4 | Upstream INT4 | 18.826% | 4.640% | — | — |
 | Beam 4 | Live INT8 | 22.206% | 6.050% | +3.380 | +1.409 |
-| Beam 4 | EMA INT8 | 19.214% | 4.730% | +0.388 | +0.090 |
+| Beam 4 | Global model_avg INT8 | 19.214% | 4.730% | +0.388 | +0.090 |
 | Beam 4 | Live INT4 | 23.609% | 6.903% | +4.783 | +2.263 |
-| Beam 4 | EMA INT4 | 18.815% | 4.426% | -0.011 | -0.215 |
+| Beam 4 | Global model_avg INT4 | 18.815% | 4.426% | -0.011 | -0.215 |
 | Beam 1 | Upstream INT4 | 20.190% | 5.362% | — | — |
 | Beam 1 | Live INT8 | 23.734% | 6.554% | +3.545 | +1.193 |
-| Beam 1 | EMA INT8 | 20.102% | 5.367% | -0.088 | +0.005 |
+| Beam 1 | Global model_avg INT8 | 20.102% | 5.367% | -0.088 | +0.005 |
 | Beam 1 | Live INT4 | 24.910% | 6.926% | +4.720 | +1.564 |
-| Beam 1 | EMA INT4 | 19.958% | 5.388% | -0.231 | +0.027 |
+| Beam 1 | Global model_avg INT4 | 19.958% | 5.388% | -0.231 | +0.027 |
 
-The direct live-minus-EMA gap is large at every setting: live INT8 is worse by **2.992 pp WER / 1.319 pp CER** at beam 4 and **3.632 / 1.188 pp** at beam 1; live INT4 is worse by **4.795 / 2.477 pp** at beam 4 and **4.952 / 1.537 pp** at beam 1. The degradation appears across all three languages, not just in the macro average.
+The live checkpoint is worse than the global `model_avg` at every tested setting, and its absolute WER/CER is worse than the upstream INT4 baseline. However, the global `model_avg` is dominated by the pretrained seed (about 94%); its near-baseline score is not evidence that a fine-tune-only average would perform similarly. The same 90-clip result does show that the raw live endpoint from this short run is not usable as an inference candidate.
 
-The EMA scores reproduce the earlier 64-update report to rounding precision. The live weights, by contrast, are substantially worse. This makes it unsafe to export or serve the live checkpoint: the averaged `model_avg` state is essential for this candidate. It does **not** establish that EMA is generally superior for every TinyASR training recipe; it is a result for this exact short run.
+### Decision and next controlled test
 
-### Decision
+- Keep the upstream pretrained INT4 pack as the only release baseline. No checkpoint is promoted.
+- Do not describe this result as evidence that EMA is generally superior or that fine-tuning succeeded.
+- The previous artifact uploaded only `epoch-1.pt`; it did not retain the periodic `checkpoint-1032.pt`, `checkpoint-1048.pt`, and `checkpoint-1064.pt` files. A cooldown-tail model soup cannot be reconstructed from the uploaded final checkpoint alone.
+- The next matched experiment should preserve the same start/end steps and evaluation manifest, retain the three cooldown snapshots, and use the pinned TinyASR `train/checkpoint.py` to uniformly average their live `model` states. Compare upstream INT4, raw live step 1064, global `model_avg`, and the three-checkpoint cooldown soup under the same native beam-1/beam-4 protocol. This requires a new training run; it has not been started.
 
-- Never use the live weights from this checkpoint as an inference candidate.
-- Keep the EMA INT4 export as research-only: its beam-4 WER/CER is fractionally better than baseline, while beam-1 WER is modestly better but CER is fractionally worse. Those small changes on 90 read-speech clips are not sufficient for promotion.
-- Keep the upstream pretrained INT4 pack as the only release baseline. No runtime routing or protected model was changed.
-- For the next training attempt, preserve `model_avg` from initialization and export/evaluate only EMA checkpoints for promotion consideration. Increase the evidence base with speaker-disjoint natural speech before making any release claim.
-
-Artifacts: [same-checkpoint live-versus-EMA reports and diagnostics, artifact 18356476369](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53026752637/artifacts/18356476369).
+Artifacts: [same-checkpoint live-versus-global-average reports and diagnostics, artifact 18356476369](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53026752637). The artifact's filenames still use the legacy `ema-*` label; the values are the global `model_avg` state.
 
 ## Decision
 
