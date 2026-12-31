@@ -468,3 +468,36 @@ The free Kaggle T4 notebook was separately pinned to the corrected SOVEREIGN sou
 ### Next actual training gate
 
 Run `experiments/kaggle_free_gpu_tinyasr_micro_v0_t4_smoke.ipynb` in a user-owned free Kaggle T4 session. It retains the intended FP16 TDT objective, scratch initialization, a 100-update cap and no publisher TEST access. If the free T4 is unavailable or the GPU memory gate fails, stop; do not silently fall back to CTC or use paid compute. After a TDT checkpoint exists, build and validate the native TDT decoder/evaluator against the untouched DEV references before making any quality claim.
+
+
+## 1H. Natural-speech IndicVoices → Micro-v0 T4 TDT smoke — 31 Dec 2026
+
+A separate Kaggle notebook is now available for the first bounded natural-speech TDT training attempt:
+
+`experiments/kaggle_indicvoices_micro_v0_t4_tdt_smoke.ipynb`
+
+Notebook URL:
+https://github.com/Prakash-codeMaker/AI-ML-Files/blob/sovereign-tinyasr-student-distill-2026-12-30/experiments/kaggle_indicvoices_micro_v0_t4_tdt_smoke.ipynb
+
+### What this route does
+
+1. Checks for a Kaggle T4 GPU, at least 14 GiB device memory and at least 8 GiB free working disk. It restricts CUDA to GPU 0, uses FP16, and stops if the free T4 or actual pruned-TDT CUDA kernel is unavailable. No paid fallback is permitted.
+2. Clones the Micro-v0 code at the corrected-encoder revision `b2b3f159cbfa0bd3751c06137455e6dab95a0caf`, the natural-speech adapter from PR20 at `84a6a9f9ccc80f7c52a4cda216d6a4d3c5485593`, TinyASR source at `0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239`, and icefall at `e22bc78f9827ce4059cd4598c19ad08415802c0a`.
+3. Uses an ephemeral HMAC key to create a fresh 20% whole-speaker DEV holdout from bounded official IndicVoices v1 TRAIN prefixes (maximum 6,144 MiB compressed; 384/384/256/5,120 MiB for Assamese/Bengali/Hindi/Odia). It audits clip hashes, speaker/recording/path separation and DEV readiness before building the TinyASR bundle.
+4. Runs the PR20 `prepare_indicvoices_tinyasr_bundle.py` adapter to verify audited source rows, normalize selected audio to mono 16-kHz PCM16 when necessary, create language-specific TRAIN/DEV manifests and TRAIN-only tokenizer text, and add the pinned v5 EOU marker exactly once.
+5. Builds four Lhotse TRAIN cutsets, four DEV cutsets, the combined training mix and four 1,024-piece tokenizers. It validates audio format, cutset presence, tokenizer sizes and the fixed language order `as,bn,hi,or`.
+6. Runs the pinned upstream scratch launcher in dry-run mode, verifies the FP16 configuration and actual pruned-TDT CUDA import, then attempts exactly 100 real TDT optimizer updates from random initialization.
+
+### Privacy and result boundary
+
+All raw speech, transcript rows, local manifests, HMAC values and training logs stay in Kaggle's private working directory. The output tarball contains only the checkpoint, tokenizers, recipe, required license/attribution files and aggregate training summary. Publisher VALID and TEST are not loaded. The notebook does not use TinyASR weights as an initialization checkpoint.
+
+A completed 100-update smoke would prove only that the intended TDT training stack can execute on this bounded natural-speech bundle. It is not an ASR-quality or promotion result. A native TDT decoder and a speaker-clustered, untouched DEV evaluation with per-language WER/CER are still required. Do not export/promote INT4 until the float student clears the quality gates.
+
+### Static validation and execution state
+
+The PR18 Kaggle notebook contract workflow [#52909098963](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52909098963) passed all suites: the existing FLEURS T4 notebook tests, nine IndicVoices TDT notebook checks (JSON/code-cell compilation, bounded-data and HMAC/privacy contract, pinned sources, Lhotse/tokenizer handoff, scratch FP16/TDT flags and output-package exclusion checks), and T4 recipe tests. This run used static/synthetic checks only; it did not open Kaggle, access a GPU quota, download speech audio/model weights, or perform training.
+
+The PR20 adapter's synthetic CI [#52908363720](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52908363720) also passed its five adapter-specific tests with the existing natural-speech tests. The verified real bounded sample remains run [#52904809161](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52904809161), with 9,982 unique gold clips, 11.8564 TRAIN hours and 2.9499 whole-speaker DEV hours.
+
+**Execution state:** the new IndicVoices TDT notebook has not been run in Kaggle. The account holder must open it while signed in, select the free Kaggle T4 ×2 accelerator, enable Internet and execute all cells. No paid GPU or background run is launched by this workflow.
