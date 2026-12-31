@@ -176,3 +176,30 @@ Synthetic adapter suite and all existing natural-speech manifest/split/readiness
 - Python compilation of the adapter and all previous sampler/audit tests.
 
 This is a synthetic contract result only; it does not convert the previously sampled real IndicVoices clips inside GitHub CI. The new Kaggle notebook performs this adapter handoff in its private working directory from a newly sampled real TRAIN prefix before Lhotse conversion and TDT training. Latest data sample #52904809161 remains the verified 9,982-clip evidence set. A new bounded workflow run #52908363768 was triggered by the PR head update and remains pending; no new sample result is claimed until its aggregate artifact is checked.
+
+
+## Repeat bounded sample with fresh ephemeral HMAC key — 31 December 2026
+
+The PR-head repeat [run #52908363768](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52908363768) completed successfully using the same 6,144 MiB official v1 TRAIN byte-prefix budget and sampling limits as #52904809161, but a new ephemeral HMAC key and therefore a fresh whole-speaker DEV assignment. The total source inventory remained identical at **9,982 unique gold clips / 446 selected speakers**; only the speaker-level TRAIN/DEV allocation changed.
+
+- **TRAIN:** 7,806 clips / **11.3889 hours** / 357 speakers / 1,048 source recordings.
+- **Internal DEV:** 2,176 clips / **3.4174 hours** / 89 speakers / 265 source recordings.
+- Extracted clip-audio output: **2,213,922,820 bytes** (~2.06 GiB).
+- Unique clip hashes: **9,982**; integrity audit: **passed**.
+
+| Language | TRAIN clips | TRAIN hours | DEV speakers | DEV clips | DEV hours | Pilot | Promotion inventory |
+|---|---:|---:|---:|---:|---:|---|---|
+| Assamese | 1,070 | 1.4944 | 11 | 257 | 0.3722 | Pass | Blocked: DEV hours |
+| Bengali | 1,524 | 2.0749 | 18 | 488 | 0.6404 | Pass | **Pass** |
+| Hindi | 3,778 | 4.7273 | 30 | 949 | 1.2420 | Pass | **Pass** |
+| Odia | 1,434 | 3.0923 | 30 | 482 | 1.1628 | Pass | **Pass** |
+
+All languages pass the pilot gate. Bengali, Hindi and Odia pass the project promotion-inventory minimums. Assamese is the sole remaining duration gap: **0.1278 hours, about 7.7 minutes**, with the required 11 DEV speakers and 257 DEV clips already present. This is a corpus-inventory gate only; it is not ASR accuracy evidence or a statistical guarantee.
+
+The integrity audit again found zero TRAIN/DEV speaker overlap in every language, zero source-recording overlap, zero source-audio-path overlap, zero duplicate clip hashes and zero pseudo-labelled rows. Publisher VALID and TEST were not requested or accessed. Only aggregate-only JSON/attribution was uploaded; private source audio, transcripts, row-level manifests, identifiers and HMAC key were deleted at runner exit. The parser skipped 391 individual alignment-overrun annotations and one invalid-timing annotation without trimming or rewriting their boundaries. `training_started=false`; no WER/CER or model improvement is claimed.
+
+- [Aggregate artifact #18307091610](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52908363768/artifacts/18307091610)
+- [Run #52908363768](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52908363768) — succeeded.
+- [Adapter + manifest CI #52908363720](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52908363720) — succeeded.
+
+This fresh-key result supersedes the previous split statistics for the same 9,982 source clip inventory. Re-running the bounded sampler uses a new ephemeral key, so the exact DEV membership may change; never merge or combine split assignments from different runs.
