@@ -246,15 +246,15 @@ jobs:
           path = Path(sys.argv[1])
           source = path.read_text(encoding="utf-8")
           pattern = re.compile(
-              r"(?m)^(?P<indent>[ \\t]*)torch\\.save\\(dict\\(model=state, batch_idx_train=args\\.step, cur_epoch=1,\\r?\\n"
-              r"(?P=indent)[ \\t]+best_train_epoch=1, best_valid_epoch=1,\\r?\\n"
-              r"(?P=indent)[ \\t]+best_train_loss=float\\('inf'\\), best_valid_loss=float\\('inf'\\)\\), args\\.output\\)$"
+              r"(?m)^(?P<indent>[ \t]*)torch\.save\(dict\(model=state, batch_idx_train=args\.step, cur_epoch=1,\r?\n"
+              r"(?P=indent)[ \t]+best_train_epoch=1, best_valid_epoch=1,\r?\n"
+              r"(?P=indent)[ \t]+best_train_loss=float\('inf'\), best_valid_loss=float\('inf'\)\), args\.output\)$"
           )
           match = pattern.search(source)
           if match is None or len(pattern.findall(source)) != 1:
               raise SystemExit("Pinned checkpoint serializer changed; refusing an unverified patch")
           indent = match.group("indent")
-          patched = "\\n".join([
+          patched = "\n".join([
               "{indent}torch.save(dict(model=state,".format(indent=indent),
               "{indent}    model_avg={{k: v.clone() for k, v in state.items()}},".format(indent=indent),
               "{indent}    batch_idx_train=args.step, cur_epoch=1,".format(indent=indent),
@@ -266,7 +266,7 @@ jobs:
           print({"status": "patched", "seed_model_avg": "clone_of_pretrained_model"})
           PY
           python - "$RUNNER_TEMP/TinyASR/train/checkpoint.py" "$RUNNER_TEMP/ema-seed-test" <<'PY'
-          import pathlib, subprocess, sys
+          import pathlib, subprocess, sys, tempfile
           import torch
           from safetensors.torch import save_file
           script = pathlib.Path(sys.argv[1])
@@ -419,8 +419,8 @@ jobs:
           import pathlib,sys
           path=pathlib.Path(sys.argv[1])
           source=path.read_text(encoding="utf-8")
-          anchor = '        "first_block_all": 0,\\n    }\\n\\n    for s in range(ns):\\n'
-          replacement = '        "first_block_all": 0,\\n    }\\n\\n    # All model languages share one tokenizer block.\\n    alias_map = dict(x.split(":") for x in tok_alias.split(",") if x)\\n    if len({alias_map.get(lang, lang) for lang in langs}) == 1:\\n        cfg["shared"] = len(pieces)\\n        cfg["lang_size"] = 0\\n        cfg["first_block_all"] = 1\\n\\n    for s in range(ns):\\n'
+          anchor = '        "first_block_all": 0,\n    }\n\n    for s in range(ns):\n'
+          replacement = '        "first_block_all": 0,\n    }\n\n    # All model languages share one tokenizer block.\n    alias_map = dict(x.split(":") for x in tok_alias.split(",") if x)\n    if len({alias_map.get(lang, lang) for lang in langs}) == 1:\n        cfg["shared"] = len(pieces)\n        cfg["lang_size"] = 0\n        cfg["first_block_all"] = 1\n\n    for s in range(ns):\n'
           if anchor not in source:
               raise SystemExit("Pinned exporter header anchor changed; refusing a blind patch")
           source=source.replace(anchor,replacement,1)
@@ -489,9 +489,9 @@ jobs:
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/native-bundle"
           unzip -oq "$RUNNER_TEMP/native-artifact/sovereign-cpu-asr-linux-x86_64.zip" -d "$RUNNER_TEMP/native-bundle"
-          test -s "$RUNNER_TEMP/native-bundle/sovereign_cpu_asr/lib/libsovereign_tinyasr.so"
-          test -s "$RUNNER_TEMP/native-bundle/sovereign_cpu_asr/models/gu-bn-pa-si-or-as.tzf.gz"
-          test -s "$RUNNER_TEMP/native-bundle/sovereign_cpu_asr/models/silero_vad.onnx.gz"
+          test -s "$RUNNER_TEMP/native-bundle/sovereign-cpu-asr/lib/libsovereign_tinyasr.so"
+          test -s "$RUNNER_TEMP/native-bundle/sovereign-cpu-asr/models/gu-bn-pa-si-or-as.tzf.gz"
+          test -s "$RUNNER_TEMP/native-bundle/sovereign-cpu-asr/models/silero_vad.onnx.gz"
 
       - name: Materialize 90 FLEURS DEV clips for native evaluation
         run: |
@@ -512,7 +512,7 @@ jobs:
       - name: Compare native CPU WER/CER and latency at beam 4 and beam 1
         run: |
           set -euo pipefail
-          ARGS=(--native-root "$RUNNER_TEMP/native-bundle/sovereign_cpu_asr" --validation-dir "$RUNNER_TEMP/replay-native-eval" --int8-model "$RUNNER_TEMP/replay-tzf7-export/pretrained-int8.tzf" --int4-model "$RUNNER_TEMP/replay-tzf7-export/pretrained-int4.tzf" --adapted-int8-model "$RUNNER_TEMP/replay-tzf7-export/replay-ema-int8.tzf" --adapted-int4-model "$RUNNER_TEMP/replay-tzf7-export/replay-ema-int4.tzf" --clips-per-language 30 --threads 2)
+          ARGS=(--native-root "$RUNNER_TEMP/native-bundle/sovereign-cpu-asr" --validation-dir "$RUNNER_TEMP/replay-native-eval" --int8-model "$RUNNER_TEMP/replay-tzf7-export/pretrained-int8.tzf" --int4-model "$RUNNER_TEMP/replay-tzf7-export/pretrained-int4.tzf" --adapted-int8-model "$RUNNER_TEMP/replay-tzf7-export/replay-ema-int8.tzf" --adapted-int4-model "$RUNNER_TEMP/replay-tzf7-export/replay-ema-int4.tzf" --clips-per-language 30 --threads 2)
           python experiments/benchmark_tinyasr_tzf_export_capi.py "${ARGS[@]}" --beam 4 --output "$RUNNER_TEMP/replay-native-beam4.json"
           python experiments/benchmark_tinyasr_tzf_export_capi.py "${ARGS[@]}" --beam 1 --output "$RUNNER_TEMP/replay-native-beam1.json"
 
