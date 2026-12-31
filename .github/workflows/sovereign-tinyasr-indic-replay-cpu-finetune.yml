@@ -371,7 +371,7 @@ jobs:
           if bad:
               raise RuntimeError(f"Non-finite cooldown-soup tensors: {bad[:5]}")
           report={"status":"passed","method":"uniform mean of model states from last three saved cooldown checkpoints","cooldown_start_step":start_step,"final_step":end_step,"selected":[{"step":step,"file":path.name} for step,path in selected],"tensor_count":len(model),"output_bytes":output.stat().st_size}
-          selection_path.write_text(json.dumps(report,indent=2)+"\\n",encoding="utf-8")
+          selection_path.write_text(json.dumps(report,indent=2)+"\n",encoding="utf-8")
           print(json.dumps(report,indent=2))
           PY
 
