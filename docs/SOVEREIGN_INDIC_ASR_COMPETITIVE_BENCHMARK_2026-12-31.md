@@ -145,3 +145,56 @@ Artifacts: [aggregate diagnostics, artifact 18352415243](https://github.com/Prak
 - Do not claim superiority over Saaras, SraVaani or Gemini until their hypotheses are obtained on the exact same audio manifest and paired confidence intervals are calculated.
 - The next external-model run is blocked only on gated/API credentials and paid-provider opt-in; the local benchmark harness, native runtime build and FLEURS materialization are verified.
 - A larger, speaker-disjoint, spontaneous and code-switched evaluation is still required for release qualification.
+
+
+## Competitive reality check — 1 Jan 2027
+
+This section distinguishes measured SOVEREIGN performance from external published evidence. It is a strategy and evidence update, not a new head-to-head measurement.
+
+### How close is SOVEREIGN?
+
+Using the published Project Vaani per-language table above, the simple unweighted means across Assamese, Bengali and Odia are 16.84% for SraVaani 1.5, 17.96% for Saaras v4 and 22.24% for Gemini 3.5 Transcribe. SOVEREIGN's measured 18.83% macro WER on its own 90-clip FLEURS validation manifest is directionally:
+- 1.99 percentage points higher than the three-row SraVaani mean.
+- 0.87 percentage points higher than the three-row Saaras mean.
+- 3.42 percentage points lower than the three-row Gemini 3.5 Transcribe mean.
+
+**These differences are not an apples-to-apples ranking or confidence interval.** Project Vaani averaged multiple shared datasets per language; SOVEREIGN ran a specific 90-clip FLEURS validation slice. This suggests SOVEREIGN is within a small directional WER band of Saaras/SraVaani on this narrow language subset, but only the common-manifest run can determine whether it is actually ahead or behind. The Gemini result is Gemini 3.5 Transcribe, not Gemini Transcribe 1.
+
+SOVEREIGN's local runtime is a genuine differentiator worth preserving: 0.4854 seconds mean inference latency per clip and 0.0399 RTF on the two-thread GitHub runner (about 25.1× real-time). This excludes network latency because inference is local. Do not extrapolate this to mobile hardware until it is measured there.
+
+### Competitor capability and scale gap
+
+| System | Current public positioning | Consequence for SOVEREIGN |
+|---|---|---|
+| SOVEREIGN current release | Upstream TinyASR INT4, local CPU; measured on three languages in this run | Strong footprint/offline baseline; accuracy and coverage need more evidence |
+| SraVaani 1.5 | 67 languages/dialects; ~39,000 h transcribed speech; mixed-language transcription; 458M parameters | Need code-switch, broader language coverage and far more diverse speech |
+| Sarvam Saaras v4 | 23 languages, five output modes, keyterm prompting, REST/batch/streaming interfaces | Need domain vocabulary, streaming and robust production interfaces |
+| Gemini Transcribe 1 | 85+ languages; audio-file, long-form and live transcription; Assamese, Bengali (India) and Oriya listed as Experimental | Current documented target; language-specific accuracy remains unverified publicly |
+| Indic-Transcribe Core/Flex | 27 languages, 1.2B parameters, code-mixing and automatic language identification; trained with 1.3M hours of audio | A more recent India-focused architecture/data-scale reference, not yet run on our FLEURS manifest |
+
+Indic-Transcribe is an especially important new reference: the Bodhan AI × AI4Bharat technical overview describes its 1.2B-parameter Core/Flex family, coverage of 27 languages, code-mixed audio and automatic language ID, and 1.3 million hours of training audio. Those are model-author claims and do not replace independent evaluation. The available OIWER results are on a separate Voice of India benchmark with multi-reference scoring and must not be mixed numerically with this WER report.
+
+### New no-payment SraVaani route
+
+Project Vaani now advertises Vaani Studio API access for SraVaani 1.5 as free until **31 January 2027**, with no payment needed. The public instructions say to create an account, create an API key (shown once), and send WAV files up to 25 MB and 10 minutes; this route automatically detects language. This avoids relying on direct access to the gated Hugging Face checkpoint and is the fastest no-payment path for obtaining a SraVaani result.
+
+The public service health endpoint currently reports the SraVaani 1.5 model loaded and ready and advertises `POST /v1/transcribe`; unauthenticated `GET /v1/models` returns HTTP 401. The detailed Vaani Studio quickstart is behind sign-in, so do not guess the key header, multipart fields or response schema. No audio was submitted and no account/API key was created in this investigation.
+
+### What must change to win
+
+1. **Evidence first:** run SraVaani 1.5 on the exact 90-clip manifest through the free Vaani Studio API, then add Saaras v4 and Gemini Transcribe 1 only when credentials and explicit paid-call authorization are present. Preserve the existing manifest hash and paired bootstrap.
+2. **Stop relying on tiny update counts for a large quality jump:** the 32- and 64-update experiments did not produce a consistent beam-4 WER improvement. The larger competitors explicitly report tens of thousands to over a million hours of diverse/weakly-supervised speech. The next quality plan should be data-centric: speaker-disjoint Assamese/Bengali/Odia speech, natural/noisy and code-switched audio, careful transcript normalization, language-balanced sampling, and teacher-student distillation only where teacher checkpoint/API terms permit it.
+3. **Add domain adaptation, not just a broad leaderboard chase:** the current evidence shows a potentially viable small offline CPU niche. Build a separate finance/customer-support evaluation with names, numbers, amounts, tickers, addresses, and code-switching; measure entity accuracy and downstream task success in addition to WER/CER.
+4. **Close feature gaps:** add explicit evaluation for automatic language identification, chunked/streaming latency, vocabulary/keyterm biasing, word timestamps, and speaker attribution. Keep these separate from the current single-speaker read-speech WER score.
+5. **Keep promotion gated:** no adapted checkpoint should replace upstream INT4 until quality improves on a larger speaker-disjoint set without language regressions and latency/footprint are measured on target edge devices.
+
+### Current decision
+
+SOVEREIGN is **near the published Saaras/SraVaani WER band only as a directional three-language signal**, and its measured local CPU speed is promising. It is **not yet demonstrated to outperform either on a controlled shared audio set**, and it is not yet a feature-equivalent speech platform. There is no reliable published same-language WER yet for Gemini Transcribe 1 to set a numeric gap. The fastest next milestone is the free SraVaani API head-to-head before its 31 January 2027 offer expires; the Vaani account/API key remains an external authentication prerequisite.
+
+Official sources:
+- Project Vaani SraVaani 1.5 comparison and free Vaani Studio trial: https://vaani.iisc.ac.in/models/sravaani-1.5
+- Live Vaani Studio health endpoint: https://api.platforms.vaani-artpark.in/health
+- Gemini Transcribe 1 capabilities and language readiness: https://docs.cloud.google.com/gemini/platform/models/gemini/transcribe-1
+- Indic-Transcribe technical overview: https://ai4bharat.iitm.ac.in/static-blogs/bodhan-asr/bodhan-asr.html
+- Sarvam Saaras v4 model/API capabilities: https://docs.sarvam.ai/api/api-guides-tutorials/models/saaras
