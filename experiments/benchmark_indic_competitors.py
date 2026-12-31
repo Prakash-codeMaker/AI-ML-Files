@@ -351,6 +351,7 @@ def run_hima(samples: dict) -> tuple[list[dict], dict]:
     model_repo = "Prahaladha/hima-asr-ONNX"
     local = snapshot_download(
         model_repo,
+        revision="18fa854f8ecaf2f48fe7416035643f86da3834d8",
         allow_patterns=[
             "*.py", "*.npy", "*.json", "decide/*",
             "onnx/encoder_model_q4.onnx*",
@@ -383,6 +384,7 @@ def run_hima(samples: dict) -> tuple[list[dict], dict]:
     del model
     return rows, {
         "model_id": model_repo,
+        "model_revision": "18fa854f8ecaf2f48fe7416035643f86da3834d8",
         "precision": "q4 encoder + int8 decoder (publisher ONNX export)",
         "decode": "greedy; explicit language code; native script; no prompt/keyterms",
         "device": "ONNX Runtime CPU, two threads",
