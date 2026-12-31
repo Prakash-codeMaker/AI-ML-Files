@@ -49,7 +49,7 @@ MAX_ANNOTATION_BYTES = 8 * 1024 * 1024
 MAX_SOURCE_WAV_BYTES = 256 * 1024 * 1024
 MAX_PENDING_MEMBERS = 256
 MAX_TAR_MEMBERS = 200_000
-MAX_UNCOMPRESSED_BYTES_PER_LANGUAGE = 4 * 1024**3
+MAX_UNCOMPRESSED_BYTES_PER_LANGUAGE = 8 * 1024**3
 MAX_SEGMENT_SECONDS = 3600.0
 MAX_CLIP_SECONDS = 60.0
 
@@ -548,16 +548,16 @@ def resolve_prefix_budgets(languages: list[str], prefix_mib: int, max_total_mib:
     """Resolve per-language caps and enforce the aggregate compressed-byte ceiling."""
     if not 8 <= prefix_mib <= 256:
         raise SampleError("prefix_mib must be between 8 and 256")
-    if not 8 <= max_total_mib <= 1024:
-        raise SampleError("max_total_mib must be between 8 and 1024")
+    if not 8 <= max_total_mib <= 6144:
+        raise SampleError("max_total_mib must be between 8 and 6144 MiB")
     overrides = overrides or {}
     unknown = set(overrides) - set(languages)
     if unknown:
         raise SampleError("prefix overrides include languages not selected: " + ", ".join(sorted(unknown)))
     budgets = {language: int(overrides.get(language, prefix_mib)) for language in languages}
-    invalid = {language: value for language, value in budgets.items() if not 8 <= value <= 512}
+    invalid = {language: value for language, value in budgets.items() if not 8 <= value <= 6144}
     if invalid:
-        raise SampleError("each language prefix must be between 8 and 512 MiB")
+        raise SampleError("each language prefix must be between 8 and 6144 MiB")
     total = sum(budgets.values())
     if total > max_total_mib:
         raise SampleError(
@@ -671,8 +671,8 @@ def main() -> int:
     parser.add_argument("--prefix-mib-per-language", type=int, default=128,
                         help="Default compressed prefix cap per language when no override is given (8–256 MiB)")
     parser.add_argument("--prefix-mib-by-language", default=None,
-                        help="Optional overrides, e.g. assamese=64,bengali=64,hindi=64,odia=320 (8–512 MiB each)")
-    parser.add_argument("--max-total-mib", type=int, default=512)
+                        help="Optional overrides, e.g. assamese=256,bengali=256,hindi=256,odia=5120 (8–6144 MiB each)")
+    parser.add_argument("--max-total-mib", type=int, default=6144)
     parser.add_argument("--target-speakers-per-language", type=int, default=32)
     parser.add_argument("--max-recordings-per-speaker", type=int, default=2)
     parser.add_argument("--max-segments-per-language", type=int, default=1500)
