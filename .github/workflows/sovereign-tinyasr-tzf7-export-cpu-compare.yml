@@ -129,6 +129,46 @@ jobs:
           print({"status":"passed","loader":"safetensors and torch tensor-state-dict bridge","source_file":str(root/"model_io.py")})
           PY
 
+      - name: Correct TZF7 header for the shared Indic tokenizer aliases
+        run: |
+          set -euo pipefail
+          python - "$RUNNER_TEMP/TinyASR/train/export_tzf_zapformer.py" <<'PY'
+          import pathlib,sys
+          path=pathlib.Path(sys.argv[1])
+          source=path.read_text(encoding="utf-8")
+          anchor='''        "shared": 32,
+          "lang_size": tok_size,
+          "first_block_all": 0,
+          }
+          
+          for s in range(ns):
+          '''
+          replacement='''        "shared": 32,
+          "lang_size": tok_size,
+          "first_block_all": 0,
+          }
+
+          # The six Indic language codes intentionally alias one shared
+          # SentencePiece block (3,616 global IDs including shared symbols).
+          # The TZF runtime represents this as shared=vocab_size, lang_size=0.
+          alias_map = dict(x.split(":") for x in tok_alias.split(",") if x)
+          if len({alias_map.get(lang, lang) for lang in langs}) == 1:
+              cfg["shared"] = len(pieces)
+              cfg["lang_size"] = 0
+              cfg["first_block_all"] = 1
+
+          for s in range(ns):
+          '''
+          if anchor not in source:
+              raise SystemExit("Pinned exporter header anchor changed; refusing a blind patch")
+          source=source.replace(anchor,replacement,1)
+          path.write_text(source,encoding="utf-8")
+          check=path.read_text(encoding="utf-8")
+          assert 'cfg["shared"] = len(pieces)' in check
+          assert 'cfg["lang_size"] = 0' in check
+          print({"status":"patched","shared_vocab_rule":"one shared block for all six language aliases","runtime_shared_expected":3616,"runtime_lang_size_expected":0})
+          PY
+
       - name: Export same pretrained weights as native INT8 and mixed INT4 TZF7
         run: |
           set -euo pipefail
