@@ -1,17 +1,6 @@
 name: SOVEREIGN pretrained Indic replay-balanced 64-update CPU fine-tune
 
 on:
-  push:
-    branches:
-      - sovereign-tinyasr-student-distill-2026-12-30
-    paths:
-      - ".github/workflows/sovereign-tinyasr-indic-replay-cpu-finetune.yml"
-      - "experiments/prepare_fleurs14_manifest.py"
-      - "experiments/fleurs14_manifest_contract.py"
-      - "experiments/fleurs14_exclusion_ledger_2026-12-29.json"
-      - "experiments/preflight_tinyasr_indic_zapformer_warmstart.py"
-      - "experiments/tinyasr_tdt_greedy_decode_smoke.py"
-      - "experiments/patch_tinyasr_pruned_tdt_cpu.py"
   workflow_dispatch:
 
 permissions:
@@ -342,6 +331,50 @@ jobs:
             --start-step 1000 --end-step 1064 --cooldown 32 \
             --lr-scale 0.03 --max-duration 30 --save-every 16
 
+      - name: Build uniform cooldown-tail model soup from three snapshots
+        run: |
+          set -euo pipefail
+          EXP="$RUNNER_TEMP/sovereign-indic-replay-finetune"
+          python - "$EXP" "$RUNNER_TEMP/TinyASR/train/checkpoint.py" "$RUNNER_TEMP/replay-cooldown-soup-selection.json" <<'PY'
+          import json,pathlib,subprocess,sys,torch
+          exp=pathlib.Path(sys.argv[1])
+          checkpoint_tool=pathlib.Path(sys.argv[2])
+          selection_path=pathlib.Path(sys.argv[3])
+          start_step=1032
+          end_step=1064
+          by_step={}
+          candidates=list(exp.glob("checkpoint-*.pt"))+[exp/"epoch-1.pt"]
+          for path in candidates:
+              if not path.is_file():
+                  continue
+              payload=torch.load(path,map_location="cpu",weights_only=False)
+              step=int(payload.get("batch_idx_train",-1))
+              model=payload.get("model")
+              if start_step <= step <= end_step and isinstance(model,dict) and model:
+                  # One checkpoint per global step; prefer the explicit final epoch file if duplicated.
+                  if step not in by_step or path.name == "epoch-1.pt":
+                      by_step[step]=path
+              del payload
+          selected=sorted(by_step.items())[-3:]
+          if len(selected) != 3:
+              raise SystemExit(f"Expected 3 saved cooldown-tail snapshots at steps >= {start_step}; found {[(k,v.name) for k,v in sorted(by_step.items())]}")
+          if [step for step,_ in selected] != sorted(step for step,_ in selected):
+              raise SystemExit("Cooldown checkpoints are not strictly ordered")
+          output=exp/"cooldown-soup.pt"
+          command=[sys.executable,str(checkpoint_tool),*[str(path) for _,path in selected],"--output",str(output),"--step",str(end_step)]
+          subprocess.run(command,check=True)
+          soup=torch.load(output,map_location="cpu",weights_only=False)
+          model=soup.get("model")
+          if int(soup.get("batch_idx_train",-1)) != end_step or not isinstance(model,dict) or not model:
+              raise RuntimeError("Uniform cooldown soup checkpoint failed its structure/step check")
+          bad=[name for name,value in model.items() if torch.is_tensor(value) and value.is_floating_point() and not torch.isfinite(value).all()]
+          if bad:
+              raise RuntimeError(f"Non-finite cooldown-soup tensors: {bad[:5]}")
+          report={"status":"passed","method":"uniform mean of model states from last three saved cooldown checkpoints","cooldown_start_step":start_step,"final_step":end_step,"selected":[{"step":step,"file":path.name} for step,path in selected],"tensor_count":len(model),"output_bytes":output.stat().st_size}
+          selection_path.write_text(json.dumps(report,indent=2)+"\\n",encoding="utf-8")
+          print(json.dumps(report,indent=2))
+          PY
+
       - name: Verify replay-balanced checkpoint and decode same DEV clips
         run: |
           set -euo pipefail
@@ -366,6 +399,17 @@ jobs:
             --checkpoint-state avg \
             --dev-dir "$DATA" \
             --output "$RUNNER_TEMP/replay-finetuned-dev.json" \
+            --max-per-language 8 \
+            --model-languages "$LANGS" --tokenizer-size 3584 \
+            --tokenizer-alias "$ALIAS" --own-pieces gu \
+            --eval-languages as,bn,or,gu,pa
+          python experiments/tinyasr_tdt_greedy_decode_smoke.py \
+            --tinyasr-root "$RUNNER_TEMP/TinyASR" --tokenizer-dir "$MODEL/tokenizer" \
+            --recipe "$RUNNER_TEMP/replay-recipe.json" \
+            --checkpoint "$RUNNER_TEMP/sovereign-indic-replay-finetune/cooldown-soup.pt" \
+            --checkpoint-state live \
+            --dev-dir "$DATA" \
+            --output "$RUNNER_TEMP/replay-cooldown-soup-dev.json" \
             --max-per-language 8 \
             --model-languages "$LANGS" --tokenizer-size 3584 \
             --tokenizer-alias "$ALIAS" --own-pieces gu \
@@ -478,7 +522,30 @@ jobs:
                  "checkpoint_sha256":hashlib.sha256(source.read_bytes()).hexdigest(),"safetensors_bytes":target.stat().st_size})
           PY
 
-      - name: Export pretrained control and replay EMA as INT8 and mixed INT4
+      - name: Convert uniform cooldown-tail model soup to safetensors
+        run: |
+          set -euo pipefail
+          MODEL="$RUNNER_TEMP/TinyASR/checkpoints/float32/gu-bn-pa-si-or-as"
+          python - "$RUNNER_TEMP/sovereign-indic-replay-finetune/cooldown-soup.pt" "$RUNNER_TEMP/replay-cooldown-soup.safetensors" "$MODEL/model.safetensors" <<'PY'
+          import pathlib,sys,torch
+          from safetensors.torch import load_file,save_file
+          source=pathlib.Path(sys.argv[1]); target=pathlib.Path(sys.argv[2])
+          state=torch.load(source,map_location="cpu",weights_only=False)
+          pretrained=load_file(sys.argv[3],device="cpu")
+          model=state.get("model")
+          if int(state.get("batch_idx_train",-1)) != 1064 or not isinstance(model,dict) or model.keys()!=pretrained.keys():
+              raise RuntimeError("Cooldown soup is not compatible with the pinned pretrained checkpoint")
+          for name,value in model.items():
+              if not torch.is_tensor(value) or value.shape != pretrained[name].shape:
+                  raise RuntimeError(f"Invalid cooldown-soup tensor: {name}")
+              if value.is_floating_point() and not torch.isfinite(value).all():
+                  raise RuntimeError(f"Non-finite cooldown-soup tensor: {name}")
+          tensors={key:value.detach().cpu().float().contiguous() if value.is_floating_point() else value.detach().cpu().contiguous() for key,value in model.items()}
+          save_file(tensors,str(target))
+          print({"status":"passed","selected_weights":"uniform cooldown-tail model soup","step":1064,"tensor_count":len(tensors),"safetensors_bytes":target.stat().st_size})
+          PY
+
+      - name: Export pretrained control, global model_avg and cooldown soup as INT8 and mixed INT4
         run: |
           set -euo pipefail
           MODEL="$RUNNER_TEMP/TinyASR/checkpoints/float32/gu-bn-pa-si-or-as"
@@ -490,6 +557,8 @@ jobs:
           python "$RUNNER_TEMP/TinyASR/train/export_tzf_zapformer.py" "$MODEL/model.safetensors" "$MODEL/tokenizer" "$EXPORT/pretrained-int4.tzf" --langs "$LANGS" --tok-size 3584 --own-pieces gu --tok-alias "$ALIAS" --int8 1 --int4 1
           python "$RUNNER_TEMP/TinyASR/train/export_tzf_zapformer.py" "$RUNNER_TEMP/replay-adapted-ema.safetensors" "$MODEL/tokenizer" "$EXPORT/replay-ema-int8.tzf" --langs "$LANGS" --tok-size 3584 --own-pieces gu --tok-alias "$ALIAS" --int8 1 --int4 0
           python "$RUNNER_TEMP/TinyASR/train/export_tzf_zapformer.py" "$RUNNER_TEMP/replay-adapted-ema.safetensors" "$MODEL/tokenizer" "$EXPORT/replay-ema-int4.tzf" --langs "$LANGS" --tok-size 3584 --own-pieces gu --tok-alias "$ALIAS" --int8 1 --int4 1
+          python "$RUNNER_TEMP/TinyASR/train/export_tzf_zapformer.py" "$RUNNER_TEMP/replay-cooldown-soup.safetensors" "$MODEL/tokenizer" "$EXPORT/replay-soup-int8.tzf" --langs "$LANGS" --tok-size 3584 --own-pieces gu --tok-alias "$ALIAS" --int8 1 --int4 0
+          python "$RUNNER_TEMP/TinyASR/train/export_tzf_zapformer.py" "$RUNNER_TEMP/replay-cooldown-soup.safetensors" "$MODEL/tokenizer" "$EXPORT/replay-soup-int4.tzf" --langs "$LANGS" --tok-size 3584 --own-pieces gu --tok-alias "$ALIAS" --int8 1 --int4 1
           gzip -9 -k "$EXPORT/"*.tzf
           sha256sum "$EXPORT/"*.tzf "$EXPORT/"*.gz
           ls -lh "$EXPORT"
@@ -530,6 +599,9 @@ jobs:
           ARGS=(--native-root "$RUNNER_TEMP/native-bundle/sovereign-cpu-asr" --validation-dir "$RUNNER_TEMP/replay-native-eval" --int8-model "$RUNNER_TEMP/replay-tzf7-export/pretrained-int8.tzf" --int4-model "$RUNNER_TEMP/replay-tzf7-export/pretrained-int4.tzf" --adapted-int8-model "$RUNNER_TEMP/replay-tzf7-export/replay-ema-int8.tzf" --adapted-int4-model "$RUNNER_TEMP/replay-tzf7-export/replay-ema-int4.tzf" --clips-per-language 30 --threads 2)
           python experiments/benchmark_tinyasr_tzf_export_capi.py "${ARGS[@]}" --beam 4 --output "$RUNNER_TEMP/replay-native-beam4.json"
           python experiments/benchmark_tinyasr_tzf_export_capi.py "${ARGS[@]}" --beam 1 --output "$RUNNER_TEMP/replay-native-beam1.json"
+          SOUP_ARGS=(--native-root "$RUNNER_TEMP/native-bundle/sovereign-cpu-asr" --validation-dir "$RUNNER_TEMP/replay-native-eval" --int8-model "$RUNNER_TEMP/replay-tzf7-export/pretrained-int8.tzf" --int4-model "$RUNNER_TEMP/replay-tzf7-export/pretrained-int4.tzf" --adapted-int8-model "$RUNNER_TEMP/replay-tzf7-export/replay-soup-int8.tzf" --adapted-int4-model "$RUNNER_TEMP/replay-tzf7-export/replay-soup-int4.tzf" --clips-per-language 30 --threads 2)
+          python experiments/benchmark_tinyasr_tzf_export_capi.py "${SOUP_ARGS[@]}" --beam 4 --output "$RUNNER_TEMP/replay-soup-native-beam4.json"
+          python experiments/benchmark_tinyasr_tzf_export_capi.py "${SOUP_ARGS[@]}" --beam 1 --output "$RUNNER_TEMP/replay-soup-native-beam1.json"
 
       - name: Verify native positive controls and report EMA deltas
         if: success()
@@ -557,12 +629,14 @@ jobs:
               })
           PY
 
-      - name: Upload conservative replay-balanced checkpoint
+      - name: Upload replay-balanced checkpoint and cooldown soup
         if: success()
         uses: actions/upload-artifact@v4
         with:
           name: sovereign-indic-replay-balanced-cpu-64updates
-          path: ${{ runner.temp }}/sovereign-indic-replay-finetune/epoch-1.pt
+          path: |
+            ${{ runner.temp }}/sovereign-indic-replay-finetune/epoch-1.pt
+            ${{ runner.temp }}/sovereign-indic-replay-finetune/cooldown-soup.pt
           if-no-files-found: error
           compression-level: 0
           retention-days: 30
@@ -579,6 +653,10 @@ jobs:
             ${{ runner.temp }}/replay-comparison.json
             ${{ runner.temp }}/replay-native-beam4.json
             ${{ runner.temp }}/replay-native-beam1.json
+            ${{ runner.temp }}/replay-soup-native-beam4.json
+            ${{ runner.temp }}/replay-soup-native-beam1.json
+            ${{ runner.temp }}/replay-cooldown-soup-selection.json
+            ${{ runner.temp }}/replay-cooldown-soup-dev.json
             ${{ runner.temp }}/replay-native-eval-summary.json
           if-no-files-found: ignore
           retention-days: 30
