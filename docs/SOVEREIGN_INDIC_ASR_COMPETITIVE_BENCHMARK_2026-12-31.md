@@ -139,6 +139,52 @@ The adapted INT4 export therefore has slightly lower macro WER at both beam sett
 
 Artifacts: [aggregate diagnostics, artifact 18352415243](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53011029804/artifacts/18352415243) and [64-update checkpoint, artifact 18351112476](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53011029804/artifacts/18351112476).
 
+## Same-checkpoint live-versus-EMA diagnostic — 1 Jan 2027
+
+[Workflow #53026752637](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53026752637) extracted the live and `model_avg` states from the exact same 64-update checkpoint (step 1064; SHA-256 `829fd756ccfd1437083ae910b957a44955e6c85bc945df2070d81b043c731ef2)). Both states were exported to INT8 and mixed INT4, then evaluated in the native Linux CPU C API on the same 90 FLEURS validation clips (30 each Assamese, Bengali, Odia) at beam 1 and beam 4. Publisher TEST was not accessed.
+
+The native evaluation step completed. The workflow's final summary step failed before writing its combined summary because of a malformed per-language dictionary expression (`SyntaxError: ':' expected after dictionary key`). The four per-beam reports and checkpoint-state diagnostics were uploaded and inspected directly; the measured native results below come from those artifacts, not from the failed summary step. The workflow summary expression has since been corrected, and this expensive comparison is now manual-dispatch only to avoid an automatic repeat.
+
+### Checkpoint movement
+
+| State | Relative L2 distance from pretrained |
+|---|---:|
+| Live weights | 0.005536 (0.5536%) |
+| EMA / `model_avg` | 0.000206 (0.0206%) |
+| Live vs EMA | 0.005336 (0.5336%) |
+
+The EMA state remains very close to the pretrained model, while the live state moved substantially farther. This is consistent with the native quality gap below.
+
+### Native CPU comparison
+
+All values are macro means. Deltas are percentage points (pp) versus the upstream INT4 baseline at the same beam.
+
+| Decoder | Candidate | WER | CER | Δ WER | Δ CER |
+|---|---|---:|---:|---:|---:|
+| Beam 4 | Upstream INT4 | 18.826% | 4.640% | — | — |
+| Beam 4 | Live INT8 | 22.206% | 6.050% | +3.380 | +1.409 |
+| Beam 4 | EMA INT8 | 19.214% | 4.730% | +0.388 | +0.090 |
+| Beam 4 | Live INT4 | 23.609% | 6.903% | +4.783 | +2.263 |
+| Beam 4 | EMA INT4 | 18.815% | 4.426% | -0.011 | -0.215 |
+| Beam 1 | Upstream INT4 | 20.190% | 5.362% | — | — |
+| Beam 1 | Live INT8 | 23.734% | 6.554% | +3.545 | +1.193 |
+| Beam 1 | EMA INT8 | 20.102% | 5.367% | -0.088 | +0.005 |
+| Beam 1 | Live INT4 | 24.910% | 6.926% | +4.720 | +1.564 |
+| Beam 1 | EMA INT4 | 19.958% | 5.388% | -0.231 | +0.027 |
+
+The direct live-minus-EMA gap is large at every setting: live INT8 is worse by **2.992 pp WER / 1.319 pp CER** at beam 4 and **3.632 / 1.188 pp** at beam 1; live INT4 is worse by **4.795 / 2.477 pp** at beam 4 and **4.952 / 1.537 pp** at beam 1. The degradation appears across all three languages, not just in the macro average.
+
+The EMA scores reproduce the earlier 64-update report to rounding precision. The live weights, by contrast, are substantially worse. This makes it unsafe to export or serve the live checkpoint: the averaged `model_avg` state is essential for this candidate. It does **not** establish that EMA is generally superior for every TinyASR training recipe; it is a result for this exact short run.
+
+### Decision
+
+- Never use the live weights from this checkpoint as an inference candidate.
+- Keep the EMA INT4 export as research-only: its beam-4 WER/CER is fractionally better than baseline, while beam-1 WER is modestly better but CER is fractionally worse. Those small changes on 90 read-speech clips are not sufficient for promotion.
+- Keep the upstream pretrained INT4 pack as the only release baseline. No runtime routing or protected model was changed.
+- For the next training attempt, preserve `model_avg` from initialization and export/evaluate only EMA checkpoints for promotion consideration. Increase the evidence base with speaker-disjoint natural speech before making any release claim.
+
+Artifacts: [same-checkpoint live-versus-EMA reports and diagnostics, artifact 18356476369](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53026752637/artifacts/18356476369).
+
 ## Decision
 
 - Keep the current pretrained INT4 runtime as the only validated release baseline.
