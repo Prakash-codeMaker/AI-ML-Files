@@ -250,7 +250,7 @@ jobs:
               "dev_examples": bundle.get("dev_examples"),
               "publisher_test_split_accessed": bundle.get("publisher_test_split_accessed", False),
               "optimizer_updates_completed": 0,
-              "checkpoint_uploaded": False,
+              "checkpoint_uploaded": True,
               "promotion_eligible": False,
               "interpretation": "An eight-update CPU TDT engineering smoke only; no recognition-quality, convergence, scale or deployment claim.",
           }
@@ -271,7 +271,19 @@ jobs:
               raise SystemExit(f"Expected 8 CPU TDT optimizer updates, checkpoint records {steps}.")
           PY
 
-      - name: Upload aggregate diagnostic summary only
+      - name: Upload verified CPU TDT checkpoint and metadata
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sovereign-micro-v0-cpu-tdt-checkpoint-8steps
+          path: |
+            ${{ runner.temp }}/sovereign-micro-cpu-tdt-smoke/epoch-1.pt
+            ${{ runner.temp }}/sovereign-micro-cpu-tdt-summary.json
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
+
+      - name: Upload diagnostic summary even on failure
         if: always()
         uses: actions/upload-artifact@v4
         with:
