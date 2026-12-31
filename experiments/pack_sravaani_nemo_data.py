@@ -204,6 +204,11 @@ def pack_bundle(
     overlap = train_speakers & validation_speakers
     if overlap:
         raise BundleError(f"speaker overlap between TRAIN and validation: {len(overlap)} HMACs")
+    train_audio_hashes = {row["audio_sha256"] for row in train_rows}
+    validation_audio_hashes = {row["audio_sha256"] for row in validation_rows}
+    audio_overlap = train_audio_hashes & validation_audio_hashes
+    if audio_overlap:
+        raise BundleError(f"audio hash overlap between TRAIN and validation: {len(audio_overlap)} hashes")
 
     for split, rows in (("train", train_rows), ("validation", validation_rows)):
         missing = sorted(set(LANGUAGES) - {row["language"] for row in rows})
