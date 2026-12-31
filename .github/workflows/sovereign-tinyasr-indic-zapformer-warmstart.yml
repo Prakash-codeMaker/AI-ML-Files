@@ -12,7 +12,7 @@ permissions:
   contents: read
 concurrency:
   group: sovereign-tinyasr-indic-zapformer-warmstart
-  cancel-in-progress: false
+  cancel-in-progress: true
 env:
   OMP_NUM_THREADS: "2"
   MKL_NUM_THREADS: "2"
