@@ -215,6 +215,27 @@ class PrepareIndicVoicesTrainSampleTests(unittest.TestCase):
                 {"assamese": 256, "odia": 5120},
             )
 
+    def test_segment_cap_accepts_configured_10000_and_rejects_above_it(self):
+        common = {
+            "languages": ["assamese"],
+            "prefix_mib": 8,
+            "max_total_mib": 8,
+            "target_speakers": 2,
+            "max_recordings_per_speaker": 1,
+            "max_output_mib": 64,
+            "key": b"k" * 32,
+        }
+        with tempfile.TemporaryDirectory() as root:
+            # The existing-directory error proves 10,000 passed the cap check.
+            with self.assertRaisesRegex(sample.SampleError, "output directory already exists"):
+                sample.prepare_sample(
+                    Path(root), max_segments_per_language=10_000, **common
+                )
+            with self.assertRaisesRegex(sample.SampleError, "between 1 and 10000"):
+                sample.prepare_sample(
+                    Path(root), max_segments_per_language=10_001, **common
+                )
+
     def test_archive_member_path_traversal_is_rejected(self):
         with self.assertRaises(sample.SampleError):
             sample.safe_member_name("../../private.wav")
