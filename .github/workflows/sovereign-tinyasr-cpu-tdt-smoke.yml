@@ -1,4 +1,4 @@
-name: SOVEREIGN Micro-v0 CPU TDT feasibility smoke
+name: SOVEREIGN Micro-v0 CPU TDT boundary preflight (no optimizer)
 
 on:
   push:
@@ -144,7 +144,7 @@ jobs:
           print({"train_cutsets": len(mix), "dev_manifest": str(root / "dev_all.jsonl.gz")})
           PY
 
-      - name: Build a one-update CPU TDT recipe from the corrected Micro-v0 encoder
+      - name: Build and validate the one-update TDT recipe (CPU does not train)
         run: |
           python - "$RUNNER_TEMP/TinyASR" "$RUNNER_TEMP/cpu-tdt-recipe.json" <<'PY'
           import json, pathlib, sys
@@ -182,32 +182,56 @@ jobs:
               "objective": "TDT transducer plus upstream simple RNN-T regularizer",
               "tokenizer_size": 128,
               "precision": "FP32",
-              "requested_updates": 1,
+              "cpu_optimizer_updates": 0,
+  "cuda_t4_optimizer_updates_target": 1,
           })
           PY
 
-      - name: Execute one real upstream CPU TDT optimizer update
-        timeout-minutes: 70
+      - name: Confirm CPU runner is not a TDT optimizer target
         run: |
-          set -euo pipefail
-          DATA="$RUNNER_TEMP/fleurs-tinyasr-bundle"
-          TINYASR="$RUNNER_TEMP/TinyASR"
-          python "$TINYASR/train/run.py" \
-            --icefall-root "$RUNNER_TEMP/icefall" \
-            --training-root "$TINYASR/train/support" \
-            --config "$RUNNER_TEMP/cpu-tdt-recipe.json" \
-            --exp-dir "$RUNNER_TEMP/sovereign-micro-cpu-tdt-smoke" \
-            --tok-dir "$RUNNER_TEMP/tinyasr-cpu-tokenizers" \
-            --mix "$DATA/cuts/mix.json" \
-            --dev "$DATA/cuts/dev_all.jsonl.gz" \
-            --langs as,bn,hi,or \
-            --gpus 0 \
-            --start-step 0 \
-            --end-step 1 \
-            --cooldown 1 \
-            --lr-scale 0.01 \
-            --max-duration 6 \
-            --save-every 1
+          python - <<'PY'
+          import torch
+          from numba import cuda
+          assert not torch.cuda.is_available()
+          assert not cuda.is_available()
+          print({
+              "status": "expected_no_cuda",
+              "optimizer_updates_completed": 0,
+              "reason": "The pinned upstream TDT implementation invokes a Numba CUDA kernel; real optimizer updates must run on a CUDA device.",
+              "execution_target": "free Kaggle NVIDIA T4",
+          })
+          PY
+
+      - name: Record CPU boundary result (no checkpoint expected)
+        if: always()
+        run: |
+          python - "$RUNNER_TEMP/fleurs-tinyasr-bundle/bundle_summary.json" "$RUNNER_TEMP/sovereign-micro-cpu-tdt-summary.json" <<'PY'
+          import json, pathlib, sys
+          bundle_path = pathlib.Path(sys.argv[1])
+          output = pathlib.Path(sys.argv[2])
+          bundle = json.loads(bundle_path.read_text()) if bundle_path.exists() else {}
+          summary = {
+              "status": "skipped_no_cuda_expected",
+              "experiment": "SOVEREIGN Micro-v0 CPU TDT boundary preflight",
+              "training_device": "cpu",
+              "objective": "upstream TDT transducer; no CTC",
+              "encoder_dims": [192, 256, 384, 256],
+              "encoder_output_dim": 384,
+              "feedforward_dims": [768, 1024, 1536, 1024],
+              "languages": ["as", "bn", "hi", "or"],
+              "train_examples": bundle.get("train_examples"),
+              "dev_examples": bundle.get("dev_examples"),
+              "publisher_test_split_accessed": bundle.get("publisher_test_split_accessed", False),
+              "optimizer_updates_completed": 0,
+              "checkpoint_uploaded": False,
+              "cuda_required_for_tdt_optimizer": True,
+              "next_execution_target": "free Kaggle NVIDIA T4",
+              "promotion_eligible": False,
+              "interpretation": "CPU source/data/recipe preflight only. No optimizer update was attempted because this upstream TDT path requires the Numba CUDA kernel.",
+          }
+          output.write_text(json.dumps(summary, indent=2, sort_keys=True) + "\\n")
+          print(json.dumps(summary, indent=2))
+          PY
 
       - name: Verify one-step TDT checkpoint and upload aggregate summary only
         if: always()
@@ -257,7 +281,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: sovereign-micro-v0-cpu-tdt-diagnostic-summary
+          name: sovereign-micro-v0-cpu-tdt-boundary-summary
           path: ${{ runner.temp }}/sovereign-micro-cpu-tdt-summary.json
           if-no-files-found: ignore
           retention-days: 30
