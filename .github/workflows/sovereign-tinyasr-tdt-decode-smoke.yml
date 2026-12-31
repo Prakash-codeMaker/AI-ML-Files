@@ -101,14 +101,17 @@ jobs:
       - name: Verify checkpoint artifact and checksum
         run: |
           set -euo pipefail
-          test -s "$RUNNER_TEMP/sovereign-checkpoint/epoch-1.pt"
-          sha256sum "$RUNNER_TEMP/sovereign-checkpoint/epoch-1.pt"
-          python - "$RUNNER_TEMP/sovereign-checkpoint/epoch-1.pt" <<'PY'
+          CHECKPOINT="$(find "$RUNNER_TEMP/sovereign-checkpoint" -type f -name 'epoch-1.pt' -print -quit)"
+          test -n "$CHECKPOINT"
+          test -s "$CHECKPOINT"
+          echo "SOVEREIGN_CHECKPOINT=$CHECKPOINT" >> "$GITHUB_ENV"
+          sha256sum "$CHECKPOINT"
+          python - "$CHECKPOINT" <<'PY'
           import pathlib, sys, torch
           p = pathlib.Path(sys.argv[1])
           state = torch.load(p, map_location="cpu", weights_only=False)
           assert int(state.get("batch_idx_train", -1)) == 8, state.get("batch_idx_train")
-          print({"checkpoint_bytes": p.stat().st_size, "batch_idx_train": state["batch_idx_train"]})
+          print({"checkpoint_path": str(p), "checkpoint_bytes": p.stat().st_size, "batch_idx_train": state["batch_idx_train"]})
           PY
 
       - name: Prepare isolated public FLEURS TRAIN and DEV sample
@@ -178,7 +181,7 @@ jobs:
             --tinyasr-root "$RUNNER_TEMP/TinyASR" \
             --tokenizer-dir "$RUNNER_TEMP/tinyasr-cpu-tokenizers" \
             --recipe "$RUNNER_TEMP/cpu-tdt-recipe.json" \
-            --checkpoint "$RUNNER_TEMP/sovereign-checkpoint/epoch-1.pt" \
+            --checkpoint "$SOVEREIGN_CHECKPOINT" \
             --dev-dir "$RUNNER_TEMP/fleurs-tinyasr-bundle" \
             --output "$RUNNER_TEMP/sovereign-native-tdt-decode-summary.json" \
             --max-per-language 2
