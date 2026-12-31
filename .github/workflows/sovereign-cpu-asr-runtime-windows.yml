@@ -96,7 +96,7 @@ jobs:
           curl.exe --fail --location --retry 4 "$base/LICENSE?download=true" -o (Join-Path $licenses "TINYASR_WEIGHTS_LICENSE.txt")
           curl.exe --fail --location --retry 4 "$base/README.md?download=true" -o (Join-Path $licenses "TINYASR_MODEL_CARD.md")
           Copy-Item runtime/sovereign_cpu_asr/licenses/TINYASR_RUNTIME_LICENSE.txt $licenses
-          python - "$models" <<'PY'
+          @'
           import gzip, hashlib, pathlib, sys
           root = pathlib.Path(sys.argv[1])
           expected = {
@@ -110,7 +110,9 @@ jobs:
             with gzip.open(path, "rb") as handle:
               assert handle.read(16), path
           print({"status":"assets_verified","compressed_bytes":sum(p.stat().st_size for p in root.glob("*.gz"))})
-          PY
+          '@ | Set-Content -Path "$env:RUNNER_TEMP\verify_assets.py" -Encoding utf8
+          python "$env:RUNNER_TEMP\verify_assets.py" "$models"
+          if ($LASTEXITCODE -ne 0) { throw "Model asset validation failed" }
 
       - name: Stage launcher and Python wrapper
         shell: pwsh
@@ -132,8 +134,8 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
           $out = Join-Path $env:GITHUB_WORKSPACE "dist\sovereign-cpu-asr"
-          python - "$out" <<'PY'
-          import ctypes, gzip, pathlib, shutil, sys
+          @'
+          import gzip, pathlib, shutil, sys
           import numpy as np
           root=pathlib.Path(sys.argv[1]); models=root/"models"
           for stem, suffix in (("gu-bn-pa-si-or-as",".tzf"),("hi-mr-ur",".tzf"),("silero_vad",".onnx")):
@@ -147,10 +149,11 @@ jobs:
               have={x.lower() for x in pack.languages}
               assert set(langs).issubset(have),(stem,have)
               for lang in langs:
-                out=pack.transcribe(np.zeros(16000,dtype=np.float32),lang,beam=1)
-                assert isinstance(out,str)
+                result=pack.transcribe(np.zeros(16000,dtype=np.float32),lang,beam=1)
+                assert isinstance(result,str)
               print({"pack":stem,"languages":langs,"cpu_smoke":"passed"})
-          PY
+          '@ | Set-Content -Path "$env:RUNNER_TEMP\verify_windows_cpu.py" -Encoding utf8
+          python "$env:RUNNER_TEMP\verify_windows_cpu.py" "$out"
           if ($LASTEXITCODE -ne 0) { throw "Windows CPU loader smoke failed" }
 
       - name: Create Windows x64 CPU archive
