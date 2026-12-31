@@ -52,6 +52,7 @@ MAX_TAR_MEMBERS = 200_000
 MAX_UNCOMPRESSED_BYTES_PER_LANGUAGE = 8 * 1024**3
 MAX_SEGMENT_SECONDS = 3600.0
 MAX_CLIP_SECONDS = 60.0
+MAX_SEGMENTS_PER_LANGUAGE = 10_000
 
 # Pinned official v1 TRAIN object metadata already checked by the 30 Dec 2026
 # bounded-prefix run. A metadata change is a hard stop requiring review.
@@ -599,8 +600,10 @@ def prepare_sample(output_dir: Path, *, languages: list[str], prefix_mib: int,
         raise SampleError("target_speakers must be between 2 and 256")
     if not 1 <= max_recordings_per_speaker <= 10:
         raise SampleError("max_recordings_per_speaker must be between 1 and 10")
-    if not 1 <= max_segments_per_language <= 5000:
-        raise SampleError("max_segments_per_language must be between 1 and 5000")
+    if not 1 <= max_segments_per_language <= MAX_SEGMENTS_PER_LANGUAGE:
+        raise SampleError(
+            f"max_segments_per_language must be between 1 and {MAX_SEGMENTS_PER_LANGUAGE}"
+        )
     if not 64 <= max_output_mib <= 8192:
         raise SampleError("max_output_mib must be between 64 and 8192")
     output_dir = output_dir.expanduser()
