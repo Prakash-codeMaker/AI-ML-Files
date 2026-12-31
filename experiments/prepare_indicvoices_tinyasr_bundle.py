@@ -325,6 +325,8 @@ def prepare_bundle(
             encoding="utf-8",
         )
 
+        if (staging / "audio_16k").exists() and (root / "audio_16k").exists():
+            raise BundleError("audio_16k destination unexpectedly exists; refusing partial publish")
         for language in LANGUAGES:
             for split in ("train", "dev"):
                 os.replace(staging / f"{split}_{language}.jsonl", root / f"{split}_{language}.jsonl")
