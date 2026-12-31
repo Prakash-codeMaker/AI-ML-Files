@@ -1,4 +1,4 @@
-name: SOVEREIGN Micro-v0 Kaggle T4 notebook contract tests
+name: SOVEREIGN Micro-v0 notebook contract tests
 # Re-run after fixing test assertions and checking the pruned TDT import.
 
 on:
@@ -9,6 +9,8 @@ on:
       - ".github/workflows/sovereign-tinyasr-kaggle-notebook-tests.yml"
       - "experiments/kaggle_free_gpu_tinyasr_micro_v0_t4_smoke.ipynb"
       - "experiments/kaggle_indicvoices_micro_v0_t4_tdt_smoke.ipynb"
+      - "experiments/colab_indicvoices_micro_v0_t4_tdt_smoke.ipynb"
+      - "experiments/test_colab_indicvoices_micro_v0_t4_notebook.py"
       - "experiments/configs/sovereign_tinyasr_micro_v0_kaggle_t4_recipe.json"
       - "experiments/test_kaggle_micro_v0_t4_notebook.py"
       - "experiments/test_kaggle_indicvoices_micro_v0_t4_notebook.py"
@@ -30,8 +32,10 @@ jobs:
         run: |
           python -m py_compile experiments/test_kaggle_micro_v0_t4_notebook.py experiments/test_tinyasr_kaggle_t4_recipe.py
           python -m py_compile experiments/test_kaggle_indicvoices_micro_v0_t4_notebook.py
+          python -m py_compile experiments/test_colab_indicvoices_micro_v0_t4_notebook.py
           python -m unittest discover -s experiments -p 'test_kaggle_micro_v0_t4_notebook.py' -v
           python -m unittest discover -s experiments -p 'test_kaggle_indicvoices_micro_v0_t4_notebook.py' -v
+          python -m unittest discover -s experiments -p 'test_colab_indicvoices_micro_v0_t4_notebook.py' -v
           python -m unittest discover -s experiments -p 'test_tinyasr_kaggle_t4_recipe.py' -v
       - name: Confirm this is synthetic contract validation only
         run: echo "No Kaggle session, GPU quota, model weights, audio, transcripts or paid compute were accessed."
