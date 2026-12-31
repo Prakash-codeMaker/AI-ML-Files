@@ -606,9 +606,39 @@ A longer 128-update CPU run completed end to end, retained the checkpoint, and r
 
 **Interpretation:** exactly 128 CPU TDT optimizer updates and checkpoint retention are verified training-engineering milestones. However, the decoder used for the historical WER/CER and output-length diagnostics was later found to omit the predictor-side joiner projection and to differ from the pinned native greedy TDT rules. Those decoding metrics are withdrawn and must not be used to claim either failure or success of the model. The training run itself remains valid; model quality is undetermined until corrected decoding is completed. This was CPU-only with a pure-PyTorch diagnostic TDT DP fallback, not CUDA/T4. The sample was small, publisher TEST remained untouched, and no promotion claim is supported.
 
+## 1N. Corrected native TDT evaluation of pretrained Indic Zapformer and 32-update adaptation — 31 Dec 2026
+
+The corrected evaluator was run against the exact same 24 FLEURS DEV clips (8 each for Assamese, Bengali and Odia), comparing the untouched upstream pretrained Zapformer checkpoint against the retained 32-update warm-start checkpoint:
+
+- Workflow: [#52951339397](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52951339397) — completed successfully.
+- Aggregate artifact: [#18324936041](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52951339397/artifacts/18324936041), name `sovereign-indic-zapformer-32updates-corrected-decode-comparison`; expires 30 January 2027.
+- Upstream pretrained model file SHA-256: `0e2d6a68ca6d34952ba386274ded85308a6514c9a0b5f9b2a12678d54898fbc6`.
+- Adapted checkpoint SHA-256: `640aa2d187855082351280fbe7b5221ab66317d97cb9662bc706d1a064d60bfd`.
+- Evaluation: same 24 FLEURS DEV clips, 8 per language; no raw audio or per-utterance hypotheses retained; publisher TEST was not accessed.
+- Decoder: corrected to match pinned native TinyASR greedy TDT rules and joiner projections. The earlier evaluator omitted `joiner.decoder_proj()` when `forward_tdt(project_input=False)` was used, so all earlier WER/CER reports are invalid and superseded.
+
+| Metric | Untouched pretrained baseline | 32-update fine-tune |
+|---|---:|---:|
+| Macro WER | 37.56% | 100.60% |
+| Macro CER | 20.47% | 75.77% |
+| Micro WER | 37.39% | 100.43% |
+| Micro CER | 20.28% | 76.11% |
+| Blank DEV outputs | 0 / 24 | 0 / 24 |
+
+Per-language WER / CER:
+- Assamese: 36.11% / 19.34% → 96.11% / 79.20%.
+- Bengali: 39.23% / 22.73% → 100.00% / 72.80%.
+- Odia: 37.34% / 19.34% → 105.70% / 75.30%.
+
+The 32-update adaptation is substantially worse on this paired sample (macro WER +63.04 percentage points; macro CER +55.30 points). This is a small engineering evaluation, not a statistically powered benchmark, but the direction is severe enough to reject this adapted checkpoint for quality selection or promotion.
+
+**Training diagnostic:** workflow [#52949692987](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52949692987) did complete 32 optimizer updates from `batch_idx_train=1000` to 1032, but its fine-tune invocation used `--max-duration 6`; the trainer logged a batch size of 1 and a learning rate of `7.43e-03`. The pinned upstream `train/README.md` recommends starting with `--max-duration 600` and general-domain speech replay when adapting a narrow domain. Its `finetune.sh` defaults are 5,000 total steps and 1,500 cooldown steps. Therefore the 32-step / 6-second-batch run was only a bounded engineering smoke and does not establish that the pretrained foundation is unsuitable. The small data volume, extreme under-batching, and high effective update magnitude are plausible contributors; the logs do not isolate a single cause.
+
+**Decision:** retain the untouched pretrained baseline as the stronger current candidate; do not promote or continue from the degraded 32-update checkpoint. Next test should start again from the untouched upstream weights, use materially larger batches and a conservative learning-rate scale, and compare on the same fixed DEV clips with this corrected evaluator. Do not scale to thousands of updates without a positive, repeatable validation signal and suitable general-domain replay data.
+
 ### Next engineering priorities
 
-1. Validate the new exact-architecture pretrained Zapformer path: strict-load the upstream six-language checkpoint and its shared 3,584-piece SentencePiece tokenizer before any update.
-2. Measure the pretrained baseline and compare a short warm-start fine-tune on the same held-out Assamese, Bengali and Odia DEV clips. Keep Hindi on its separate Zipformer architecture until a distinct evaluation/adapter design exists.
-3. If the warm-start result is promising, investigate the remaining tokenization/segmentation errors with aggregate-only diagnostics, then expand the sample and update budget on free CPU runners.
-4. Retain the publisher TEST isolation, balanced-sampling checks, speaker-disjoint evaluation, and every existing promotion gate.
+1. Keep the untouched pretrained C6 baseline as the current reference: on the corrected 24-clip DEV comparison it substantially outperformed the 32-update / max-duration-6 adaptation. Keep Hindi separate on its own Zipformer architecture.
+2. Run a cautious adaptation diagnostic from the untouched baseline with materially larger batches and a lower learning-rate scale; verify realized language mix and record per-step loss, validation loss, and learning rate. Compare on the same corrected DEV clips.
+3. Do not attempt a long 5,000-step fine-tune on the tiny 64-per-language sample. First add lawful general-domain replay data for retention and enough human-gold target speech to support adaptation.
+4. Retain publisher TEST isolation, strict tokenizer/architecture checks, balanced-sampling evidence, speaker-disjoint evaluation, and all promotion gates.
