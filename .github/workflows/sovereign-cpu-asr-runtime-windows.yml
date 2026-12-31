@@ -77,7 +77,7 @@ jobs:
           $bridge = Join-Path $env:GITHUB_WORKSPACE "third_party\tinyasr\sovereign_tinyasr_bridge.c"
           $staticLib = Join-Path $env:RUNNER_TEMP "tinyasr\target\release\tinyasr.lib"
           $dll = Join-Path $libOut "sovereign_tinyasr.dll"
-          cl.exe /nologo /LD /O2 /I $include $bridge $staticLib /link /OUT:$dll kernel32.lib ws2_32.lib ntdll.lib userenv.lib
+          cl.exe /nologo /LD /O2 /I $include $bridge $staticLib /link /OUT:$dll kernel32.lib ws2_32.lib ntdll.lib userenv.lib Synchronization.lib
           if ($LASTEXITCODE -ne 0 -or -not (Test-Path $dll)) { throw "Windows native DLL link failed" }
           Write-Host "DLL produced: $dll"
 
