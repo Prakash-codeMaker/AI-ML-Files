@@ -124,3 +124,12 @@ These are explicit project operational gates, not statistical guarantees or corp
 The next bounded acquisition pass will focus additional source budget on Assamese and Bengali while preserving the large Odia prefix and allowing more recordings and speakers per language: **384 MiB Assamese + 384 MiB Bengali + 256 MiB Hindi + 5,120 MiB Odia = 6,144 MiB maximum**; up to 192 speakers per language; up to eight source recordings per speaker; 10,000 segments per language; the same 20% whole-speaker DEV split and 4 GiB output ceiling. This is a bounded prefix experiment, not a full-corpus download.
 
 Publisher VALID remains a separately labelled comparison because earlier TRAIN-prefix checks found speakers shared with it. Publisher TEST remains closed. No training, paid compute or GPU job is started by this data-only workflow.
+
+
+## 10,000-segment cap validation fix — 31 December 2026
+
+The first attempt using the expanded 6,144 MiB configuration, [run #52903374965](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52903374965), failed before any source archive bytes were requested. The sampler still contained a hard-coded `max_segments_per_language <= 5000` validation bound even though the workflow had been increased to 10,000. This was a configuration/validation mismatch, not an archive, annotation, speaker-split or audio-integrity failure.
+
+Fixed in commit `26a447b8036d2d3be98766c27ab3cfbacc70cd3d` by defining and enforcing `MAX_SEGMENTS_PER_LANGUAGE = 10_000`. Added a regression test in commit `ac7314792ee95b4ef15cab6725be4546bd5a937b` which proves 10,000 passes the cap validation and 10,001 is rejected. Full manifest/sampler CI [#52904509523](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52904509523) passed, including the bounded sample-preparer fixture suite.
+
+The corrected bounded data run [#52904509517](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52904509517), pinned to the code/test commit above and using the configured 6,144 MiB budget, is pending at the time of this report update. No result or new data inventory is claimed until its aggregate report is produced and checked.
