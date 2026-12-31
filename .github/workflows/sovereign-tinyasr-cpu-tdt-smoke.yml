@@ -7,6 +7,7 @@ on:
     paths:
       - ".github/workflows/sovereign-tinyasr-cpu-tdt-smoke.yml"
       - "experiments/patch_tinyasr_pruned_tdt_cpu.py"
+      - "experiments/tinyasr_tdt_greedy_decode_smoke.py"
       - "experiments/configs/sovereign_tinyasr_micro_v0_recipe.json"
       - "experiments/prepare_fleurs_tinyasr_bundle.py"
   workflow_dispatch:
@@ -108,6 +109,11 @@ jobs:
           python experiments/patch_tinyasr_pruned_tdt_cpu.py --self-test
           python experiments/patch_tinyasr_pruned_tdt_cpu.py \
             --source "$RUNNER_TEMP/TinyASR/train/support/tdt/pruned_tdt.py"
+
+      - name: Self-test native greedy TDT action constraints
+        run: |
+          python -m py_compile experiments/tinyasr_tdt_greedy_decode_smoke.py
+          python experiments/tinyasr_tdt_greedy_decode_smoke.py --self-test
 
       - name: Prepare isolated public FLEURS TRAIN and DEV sample
         run: |
@@ -294,6 +300,37 @@ jobs:
           summary["checkpoint_artifact_retention_days"] = 30
           path.write_text(json.dumps(summary, indent=2, sort_keys=True) + "\n")
           PY
+
+      - name: Run native TDT decoding smoke on two DEV clips per language
+        id: decode_smoke
+        continue-on-error: true
+        timeout-minutes: 20
+        env:
+          OMP_NUM_THREADS: "2"
+          MKL_NUM_THREADS: "2"
+          V5_LANGS: "as,bn,hi,or"
+          V5_TOK_SIZE: "128"
+          V5_OWN_PIECES: "as,bn,hi,or"
+          V5_MIXED_SPLIT: "1"
+        run: |
+          set -euo pipefail
+          python experiments/tinyasr_tdt_greedy_decode_smoke.py \
+            --tinyasr-root "$RUNNER_TEMP/TinyASR" \
+            --tokenizer-dir "$RUNNER_TEMP/tinyasr-cpu-tokenizers" \
+            --recipe "$RUNNER_TEMP/cpu-tdt-recipe.json" \
+            --checkpoint "$RUNNER_TEMP/sovereign-micro-cpu-tdt-smoke/epoch-1.pt" \
+            --dev-dir "$RUNNER_TEMP/fleurs-tinyasr-bundle" \
+            --output "$RUNNER_TEMP/sovereign-micro-cpu-tdt-decode-summary.json" \
+            --max-per-language 2
+
+      - name: Upload aggregate native TDT decode smoke summary
+        if: steps.decode_smoke.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: sovereign-micro-v0-cpu-tdt-decode-smoke-8clips
+          path: ${{ runner.temp }}/sovereign-micro-cpu-tdt-decode-summary.json
+          if-no-files-found: error
+          retention-days: 30
 
       - name: Upload diagnostic summary even on failure
         if: always()
