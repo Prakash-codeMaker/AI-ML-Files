@@ -189,6 +189,10 @@ def _build_model(tinyasr_root: Path, tokenizer_dir: Path, recipe_path: Path, che
         recipe = json.load(f)
 
     params = train_module.get_params()
+    # Training's main() layers argparse defaults on top of get_params().
+    # Mirror that same initialization here before applying the recipe overlay;
+    # otherwise model-only defaults such as decoder_dim/joiner_dim are absent.
+    params.update(vars(train_module.get_parser().parse_args([])))
     for key, value in recipe["args"].items():
         setattr(params, key.replace("-", "_"), value)
     _normalize_recipe_param_types(params)
