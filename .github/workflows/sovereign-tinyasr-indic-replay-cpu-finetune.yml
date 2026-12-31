@@ -20,7 +20,7 @@ permissions:
 
 concurrency:
   group: sovereign-tinyasr-indic-replay-cpu-finetune
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 env:
   OMP_NUM_THREADS: "2"
