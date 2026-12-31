@@ -148,6 +148,46 @@ jobs:
           print({"train_examples":train["total_examples"],"dev_examples":dev["total_examples"],"replay_languages":["gu","pa"],"target_languages":["as","bn","or"],"publisher_test_split_accessed":False,"historical_exposure_exclusions":True})
           PY
 
+      - name: Convert audited FLEURS rows to upstream TinyASR JSONL schema
+        run: |
+          set -euo pipefail
+          python - "$RUNNER_TEMP/fleurs14-five-language" <<'PY'
+          import hashlib,json,os,pathlib,sys
+          root=pathlib.Path(sys.argv[1]).resolve()
+          tiny=root/"tinyasr"
+          tiny.mkdir(exist_ok=True)
+          names={"as":"assamese","bn":"bengali","gu":"gujarati","or":"odia","pa":"punjabi"}
+          for split,tag,expected in (("train","train",512),("validation","dev",128)):
+            for code,name in names.items():
+              source=root/"manifests"/split/f"{code}.jsonl"
+              target=tiny/f"{tag}_{name}.jsonl"
+              count=0
+              with source.open(encoding="utf-8") as inp,target.open("x",encoding="utf-8") as out:
+                for line in inp:
+                  if not line.strip(): continue
+                  row=json.loads(line)
+                  audio=pathlib.Path(row["audio_filepath"]).resolve()
+                  if not audio.is_file(): raise FileNotFoundError(audio)
+                  digest=str(row.get("audio_sha256") or "").lower()
+                  if len(digest)!=64 or any(c not in "0123456789abcdef" for c in digest):
+                    raise ValueError(f"Missing staged WAV SHA-256: {code}")
+                  text=" ".join(str(row["text"]).split())
+                  if not text: raise ValueError(f"Empty transcript: {code}")
+                  if not text.endswith('"'): text += '"'
+                  rel=os.path.relpath(audio,tiny).replace(os.sep,"/")
+                  target_row={
+                    "audio":rel,
+                    "text":text,
+                    "duration":float(row["duration"]),
+                    "id":f"{code}-{digest[:32]}",
+                  }
+                  out.write(json.dumps(target_row,ensure_ascii=False)+"\n")
+                  count+=1
+              if count!=expected: raise ValueError(f"{split}/{code}: expected {expected}, found {count}")
+              print({"split":split,"language":code,"rows":count,"manifest":str(target)})
+          print({"status":"tinyasr_jsonl_schema_ready","publisher_test_split_accessed":False})
+          PY
+
       - name: Create five-language upstream Lhotse cuts and equal-weight replay mixture
         run: |
           set -euo pipefail
@@ -158,12 +198,12 @@ jobs:
           for spec in "as:assamese" "bn:bengali" "gu:gujarati" "or:odia" "pa:punjabi"; do
             IFS=: read -r code language <<< "$spec"
             python "$TINYASR/train/prepare_cuts.py" \
-              --input "$DATA/manifests/train/$code.jsonl" --lang "$code" \
+              --input "$DATA/tinyasr/train_$language.jsonl" --lang "$code" \
               --min-duration 1.0 --max-duration 30.5 \
               --out-cuts "$CUTS/train_$language.jsonl.gz" \
               --out-mix "$CUTS/mix_$language.json"
             python "$TINYASR/train/prepare_cuts.py" \
-              --input "$DATA/manifests/validation/$code.jsonl" --lang "$code" \
+              --input "$DATA/tinyasr/dev_$language.jsonl" --lang "$code" \
               --min-duration 1.0 --max-duration 30.5 \
               --out-cuts "$CUTS/dev_$language.jsonl.gz"
           done
