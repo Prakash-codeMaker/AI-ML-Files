@@ -15,10 +15,10 @@ The sample-preparer defaults to:
 | Compressed bytes requested total | 512 MiB |
 | Keyed target speakers per language | 32 (target, not guaranteed) |
 | Recordings retained per selected speaker | Up to 2 |
-| Normalized transcript segments per language | Up to 1,500 |
+| Normalized transcript segments per language | Up to 1,500 by default; current expanded workflow allows 5,000 |
 | Maximum duration per emitted clip | 60 seconds |
-| Total extracted clip-audio output | 1 GiB |
-| Uncompressed tar-member bytes scanned per language | 4 GiB |
+| Total extracted clip-audio output | 1 GiB by default; current expanded workflow allows 4 GiB |
+| Uncompressed tar-member bytes scanned per language | 8 GiB |
 | Maximum single source WAV member | 256 MiB |
 
 The tool uses an HTTP byte-range request and then independently enforces the byte cap while reading. If the object store ignores the range request, the reader still consumes no more than the configured cap. Object ETag and Last-Modified values are checked against the pinned listing; a source metadata change is a hard stop for review.
@@ -122,7 +122,7 @@ python experiments/prepare_indicvoices_train_sample.py \
   --max-recordings-per-speaker 4
 ```
 
-The per-language uncompressed tar-member scan guard is 8 GiB. These higher limits remain hard caps; do not increase them automatically if a run stops. Review source metadata, disk, time and the resulting aggregate inventory before changing the limits.
+The current workflow also sets `--max-segments-per-language 5000` and `--max-output-mib 4096`; the tool defaults remain 1,500 segments and 1 GiB of extracted clip audio when these flags are not passed. The per-language uncompressed tar-member scan guard is 8 GiB. These higher limits remain hard caps; do not increase them automatically if a run stops. Review source metadata, disk, time and the resulting aggregate inventory before changing the limits.
 
 After creating the speaker holdout and running the integrity auditor, assess inventory readiness separately:
 
