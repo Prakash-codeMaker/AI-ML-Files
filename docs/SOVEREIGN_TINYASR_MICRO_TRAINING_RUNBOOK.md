@@ -527,3 +527,20 @@ The CPU fallback's synthetic path-enumeration test and finite-gradient checks pa
 3. Build and validate the native TDT decoder and untouched speaker-clustered DEV evaluator; report per-language WER/CER before considering any model-quality or promotion claim.
 
 No paid GPU compute was launched.
+
+
+## 1J. Google Colab Free T4 route for IndicVoices TDT — 31 Dec 2026
+
+A Colab-compatible copy of the natural-speech TDT notebook is available as an alternative to Kaggle:
+
+- Notebook: [`experiments/colab_indicvoices_micro_v0_t4_tdt_smoke.ipynb`](https://github.com/Prakash-codeMaker/AI-ML-Files/blob/sovereign-tinyasr-student-distill-2026-12-30/experiments/colab_indicvoices_micro_v0_t4_tdt_smoke.ipynb)
+- Contract tests: [`experiments/test_colab_indicvoices_micro_v0_t4_notebook.py`](https://github.com/Prakash-codeMaker/AI-ML-Files/blob/sovereign-tinyasr-student-distill-2026-12-30/experiments/test_colab_indicvoices_micro_v0_t4_notebook.py)
+- CI: [#52913297137](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52913297137)
+
+The Colab copy retains the same pinned code, data-pipeline, TinyASR and icefall revisions; bounded official IndicVoices v1 TRAIN archive-prefix sample; ephemeral whole-speaker HMAC split; TEST/VALID exclusion; four TRAIN-only 1,024-piece tokenizers; Lhotse cuts; scratch initialization; FP16 TDT objective; original pruned-TDT CUDA kernel; and 100-update cap. Runtime-specific changes are limited to the Colab runtime guard, `/content` workspace and browser download of the privacy-safe package.
+
+The six Colab contract tests pass, including code-cell compilation and the privacy/package boundary. CI did not start a Colab session, allocate a GPU, materialize speech data or perform training.
+
+**Important free-tier limitation:** Google's Colab documentation says free GPU access and hardware availability vary dynamically and are not guaranteed; free runtimes can run for up to 12 hours subject to usage and availability. The notebook fails closed unless it receives an NVIDIA T4 with at least 14 GiB VRAM and the pinned CUDA TDT kernel works. Do not switch to paid plans or billing to bypass unavailable free resources.
+
+The Colab route is a backup execution option, not a claim that Colab has been tested with this recipe. The user must open and run it in their own Colab account. A real 100-update TDT checkpoint and untouched speaker-clustered DEV WER/CER evaluation remain outstanding.
