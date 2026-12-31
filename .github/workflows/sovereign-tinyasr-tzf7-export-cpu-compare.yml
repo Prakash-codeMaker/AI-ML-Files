@@ -75,6 +75,7 @@ jobs:
                   "train/*",
                   "checkpoints/float32/gu-bn-pa-si-or-as/model.safetensors",
                   "checkpoints/float32/gu-bn-pa-si-or-as/config.json",
+                  "checkpoints/float32/gu-bn-pa-si-or-as/tokens.json",
                   "checkpoints/float32/gu-bn-pa-si-or-as/tokenizer/tok_indic_e/*",
                   "LICENSE",
               ],
