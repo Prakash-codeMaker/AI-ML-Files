@@ -14,6 +14,7 @@ import os
 from pathlib import Path
 import re
 import sys
+import tempfile
 import unicodedata
 
 import torch
@@ -180,7 +181,26 @@ def _normalize_recipe_param_types(params):
     return params
 
 
-def _build_model(tinyasr_root: Path, tokenizer_dir: Path, recipe_path: Path, checkpoint_path: Path, model_languages: str, tokenizer_size: int, tokenizer_alias: str, own_pieces: str):
+def _load_checkpoint_state(model, model_avg, checkpoint_path: Path, checkpoint_state: str):
+    """Load the explicitly requested live or EMA weights from a training checkpoint."""
+    state_keys = {"live": "model", "avg": "model_avg"}
+    if checkpoint_state not in state_keys:
+        raise ValueError(f"Unsupported checkpoint state: {checkpoint_state}")
+    payload = torch.load(checkpoint_path, map_location="cpu", weights_only=False)
+    if not isinstance(payload, dict):
+        raise RuntimeError(f"Expected a training checkpoint dictionary: {checkpoint_path}")
+    key = state_keys[checkpoint_state]
+    state = payload.get(key)
+    if not isinstance(state, dict) or not state:
+        raise RuntimeError(f"Checkpoint {checkpoint_path} is missing required {key} weights")
+    selected = model_avg if checkpoint_state == "avg" else model
+    selected.load_state_dict(state, strict=True)
+    selected.eval()
+    del payload
+    return selected
+
+
+def _build_model(tinyasr_root: Path, tokenizer_dir: Path, recipe_path: Path, checkpoint_path: Path, model_languages: str, tokenizer_size: int, tokenizer_alias: str, own_pieces: str, checkpoint_state: str):
     train_root = tinyasr_root / "train"
     recipe_root = train_root / "zapformer_v10"
     support_root = train_root / "support"
@@ -199,7 +219,6 @@ def _build_model(tinyasr_root: Path, tokenizer_dir: Path, recipe_path: Path, che
 
     import train as train_module
     from v5tok import Tokenizer
-    from icefall.checkpoint import load_checkpoint
 
     tokenizer = Tokenizer(str(tokenizer_dir))
     with recipe_path.open(encoding="utf-8") as f:
@@ -222,9 +241,7 @@ def _build_model(tinyasr_root: Path, tokenizer_dir: Path, recipe_path: Path, che
     languages = _attach_v5_model_state(model, params, tokenizer, tokenizer_dir)
     model = model.cpu()
     model_avg = copy.deepcopy(model).cpu()
-    loaded = load_checkpoint(str(checkpoint_path), model=model, model_avg=model_avg)
-    selected = model_avg if loaded and "model_avg" in loaded else model
-    selected.eval()
+    selected = _load_checkpoint_state(model, model_avg, checkpoint_path, checkpoint_state)
     return selected, tokenizer, languages, params
 
 
@@ -322,7 +339,8 @@ def run(args):
 
     model, tokenizer, languages, _params = _build_model(
         tinyasr_root, tokenizer_dir, recipe_path, checkpoint_path,
-        args.model_languages, args.tokenizer_size, args.tokenizer_alias, args.own_pieces
+        args.model_languages, args.tokenizer_size, args.tokenizer_alias, args.own_pieces,
+        args.checkpoint_state,
     )
     rows = []
     eval_languages = tuple(x.strip() for x in args.eval_languages.split(",") if x.strip())
@@ -358,6 +376,7 @@ def run(args):
         "experiment": "SOVEREIGN Micro-v0 native greedy TDT decode smoke",
         "checkpoint_sha256": __import__("hashlib").sha256(checkpoint_path.read_bytes()).hexdigest(),
         "training_checkpoint": checkpoint_path.name,
+        "selected_checkpoint_state": args.checkpoint_state,
         "model_languages_in_exact_order": list(languages),
         "evaluation_languages": list(eval_languages),
         "dev_examples_per_language": args.max_per_language,
@@ -399,6 +418,23 @@ def self_test():
         blank_logits, duration_logits, [0, 1, 2], blank_id=0, zero_duration_run=4
     )
     assert (token, duration, run) == (0, 1, 0)
+    with tempfile.TemporaryDirectory() as tmp:
+        checkpoint = Path(tmp) / "state-selection.pt"
+        torch.save({
+            "model": {"weight": torch.zeros((2, 2))},
+            "model_avg": {"weight": torch.full((2, 2), 3.0)},
+        }, checkpoint)
+        live = torch.nn.Linear(2, 2, bias=False)
+        avg = copy.deepcopy(live)
+        selected = _load_checkpoint_state(live, avg, checkpoint, "avg")
+        assert selected is avg
+        assert torch.equal(selected.weight, torch.full((2, 2), 3.0))
+        live = torch.nn.Linear(2, 2, bias=False)
+        avg = copy.deepcopy(live)
+        selected = _load_checkpoint_state(live, avg, checkpoint, "live")
+        assert selected is live
+        assert torch.equal(selected.weight, torch.zeros((2, 2)))
+
     print({
         "status": "passed",
         "checks": [
@@ -407,6 +443,7 @@ def self_test():
             "blank-cannot-select-zero-duration",
             "nonblank-may-select-zero-duration",
             "five-zero-duration-token-run-forces-one-frame-advance",
+            "explicit-live-or-model-avg-checkpoint-selection",
         ],
     })
 
@@ -418,6 +455,7 @@ def main():
     parser.add_argument("--tokenizer-dir")
     parser.add_argument("--recipe")
     parser.add_argument("--checkpoint")
+    parser.add_argument("--checkpoint-state", choices=("live", "avg"), default="live")
     parser.add_argument("--dev-dir")
     parser.add_argument("--output", default="tdt-decode-summary.json")
     parser.add_argument("--max-per-language", type=int, default=2)
