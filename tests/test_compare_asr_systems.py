@@ -64,8 +64,14 @@ class TestASRComparison(unittest.TestCase):
         self.assertEqual(result["overall"]["systems"]["SOVEREIGN"]["latency_samples"], 6)
 
     def test_aggregate_contains_no_transcript_values(self):
-        rows = build_rows()
-        result = compare(rows, ["SARVAM", "SOVEREIGN", "TINYASR"], candidate_system="SOVEREIGN", replicates=1000)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "dev.jsonl"
+            path.write_text(
+                "\\n".join(json.dumps(row, ensure_ascii=False) for row in build_rows()) + "\\n",
+                encoding="utf-8",
+            )
+            rows, systems = load_rows(path)
+            result = compare(rows, systems, candidate_system="SOVEREIGN", replicates=1000)
         serialized = json.dumps(result, ensure_ascii=False)
         self.assertNotIn("নমস্কাৰ world", serialized)
         self.assertNotIn("wrong world", serialized)
