@@ -121,6 +121,8 @@ def main() -> int:
     parser.add_argument("--validation-dir", type=Path, required=True)
     parser.add_argument("--int8-model", type=Path, required=True)
     parser.add_argument("--int4-model", type=Path, required=True)
+    parser.add_argument("--adapted-int8-model", type=Path)
+    parser.add_argument("--adapted-int4-model", type=Path)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--clips-per-language", type=int, default=30)
     parser.add_argument("--threads", type=int, default=2)
@@ -143,6 +145,11 @@ def main() -> int:
         "exported_int8": args.int8_model.resolve(),
         "exported_int4": args.int4_model.resolve(),
     }
+    if bool(args.adapted_int8_model) != bool(args.adapted_int4_model):
+        raise ValueError("Provide both --adapted-int8-model and --adapted-int4-model together")
+    if args.adapted_int8_model and args.adapted_int4_model:
+        packs["adapted_int8"] = args.adapted_int8_model.resolve()
+        packs["adapted_int4"] = args.adapted_int4_model.resolve()
     for path in packs.values():
         if not path.is_file() or not path.stat().st_size:
             raise FileNotFoundError(path)
@@ -223,7 +230,7 @@ def main() -> int:
                 "macro_cer_delta": results[name]["macro_cer"] - baseline_cer,
                 "latency_ratio_vs_upstream": results[name]["mean_latency_seconds"] / max(1e-9, results["upstream_int4"]["mean_latency_seconds"]),
             }
-            for name in ("exported_int8", "exported_int4")
+            for name in (name for name in results if name != "upstream_int4")
         },
         "promotion_eligible": False,
         "interpretation": "Quantization/export feasibility and same-clip CPU comparison only; no universal superiority or release promotion claim.",
