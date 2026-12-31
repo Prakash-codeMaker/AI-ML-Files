@@ -88,7 +88,7 @@ python experiments/collect_asr_provider_hypotheses.py `
 
 On macOS/Linux, use the same Python arguments after exporting the matching environment variable.
 
-To resume a previous output after a partial collection, pass that output as the next `--manifest`, write to a different `--output` path, and add `--resume`. The source manifest is never modified in place.
+To resume a previous output after a partial collection, keep the original source `--manifest`, reuse the same existing `--output` path, and add `--resume`. The collector checks that both files describe the same clips and skips completed provider hypotheses; the source manifest is never modified in place.
 
 ## Score the collected rows
 
