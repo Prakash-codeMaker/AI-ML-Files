@@ -192,8 +192,8 @@ jobs:
             --checkpoint "$RUNNER_TEMP/sovereign-indic-zapformer-as-bn-or/epoch-1.pt" \
             --dev-dir "$RUNNER_TEMP/fleurs-tinyasr-bundle" --output "$RUNNER_TEMP/indic-zapformer-finetuned-dev-summary.json" \
             --max-per-language 2 --model-languages "gu,bn,pa,si,or,as" --tokenizer-size 3584 \
-            --tokenizer-alias "gu:tok_indic_e,bn:tok_indic_e,pa:tok_indic_e,si:tok_indic_e,or:tok_indic_e,as:tok_indic_e" \
-            --own-pieces "tok_indic_e" --eval-languages "as,bn,or"
+            --tokenizer-alias "bn:gu,pa:gu,si:gu,or:gu,as:gu" \
+            --own-pieces "gu" --eval-languages "as,bn,or"
       - name: Upload aggregate diagnostics
         if: always()
         uses: actions/upload-artifact@v4
