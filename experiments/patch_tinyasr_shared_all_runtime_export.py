@@ -28,7 +28,7 @@ def main() -> None:
     if ANCHOR not in source:
         raise SystemExit("Pinned Zapformer exporter config anchor not found; refusing to patch.")
 
-    patch = ANCHOR + f'''
+    patch = ANCHOR + '''
 
     {MARKER}
     if os.environ.get("SOVEREIGN_RUNTIME_SHARED_ALL") == "1":
