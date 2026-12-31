@@ -94,3 +94,25 @@ Per-language WER (base → 500 updates): Assamese 18.88 → 19.36% (regression);
 **Decision:** the 500-step run did not beat the earlier 100-step adapter on the four-language target macro. Both adapters lower target macro WER compared with the frozen base, but both raise the 14-language micro WER, and both regress on Assamese. The 500-step CTC loss reduction does not translate into a broad micro-WER gain. Keep the 500-step adapter as a reproducible experimental artifact; do not promote it or keep increasing steps as the primary strategy.
 
 The new independent strict adapter restore/replay validation is being run separately against this saved artifact. A successful restore test will prove packaging/reproducibility only; it cannot turn this development DEV result into independent test evidence.
+
+## 7. Full-checkpoint packaging and independent restore replay
+
+### Full checkpoint packaging — passed
+
+Workflow: https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52819496756  
+Artifact: `sovereign-indicconformer-600m-merged-500step-research-candidate` (artifact ID `18269372468`).
+
+- Packaging restored the exact base checkpoint, applied the 500-update adapter with strict state-dict loading, saved a full NeMo `.nemo` file, reloaded it, and verified that the CTC-head and final-encoder-block tensors exactly match the original adapter.
+- Full checkpoint file: `sovereign_indicconformer_600m_ctc_merged.nemo`; 2,519,951,360 bytes.
+- Full checkpoint SHA-256: `64d8b39f23d69f8a3ec4ff895b4ba0492a037977b50535c87bea25e7fedbef07`.
+- Base SHA-256: `5d33cd4c21b5ec60c51e292b9d8af065b67ad1e80135266a0546ec5c60148426`.
+- Adapter SHA-256: `7750926dd23cde05d51ca69ebbe6548ebdf5e92382117fc070c74456daa2fbf4`.
+- Strict-load report: 2 CTC decoder tensors and 40 final encoder block tensors; layer 23 of 24.
+- The packaged file is an experimental full-checkpoint form of a third-party-base fine-tune. It is not an independently trained architecture and `promotion_eligible=false` remains enforced.
+- No publisher TEST data was accessed.
+
+### Independent restore/replay — rerun after import-path fix
+
+The first replay attempt (run #52819319925) stopped before any model evaluation because the standalone script imported `experiments.*` while being executed by file path. This was an import-path defect, not a model or metric failure. The import was corrected in commit `33cb3cc82541efe6dae8e4d74d780fed8595d24b`, and a fresh replay is now running: https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52899783293.
+
+The replay reloads the adapter from the uploaded artifact, restores the exact base, reconstructs the same bounded TRAIN/DEV manifests using the exclusion ledger, and requires per-language DEV WER/CER and aggregate DEV WER/CER to match the training summary within 0.05 percentage points. Publisher TEST remains inaccessible. A passing replay will validate reproducibility of the saved package only, not generalization beyond the selected DEV set.
