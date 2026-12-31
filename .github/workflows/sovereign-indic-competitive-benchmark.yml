@@ -76,7 +76,6 @@ jobs:
       - name: Validate benchmark harness syntax
         run: |
           python -m py_compile experiments/benchmark_indic_competitors.py
-          python experiments/benchmark_indic_competitors.py --help >/dev/null
 
       - name: Install pinned CPU inference and benchmark dependencies
         run: |
@@ -102,6 +101,10 @@ jobs:
           })
           assert not torch.cuda.is_available()
           PY
+
+      - name: Smoke-test benchmark CLI after dependency installation
+        run: |
+          python experiments/benchmark_indic_competitors.py --help >/dev/null
 
       - name: Install Rust and native build tools
         uses: dtolnay/rust-toolchain@nightly
