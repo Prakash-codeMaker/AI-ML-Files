@@ -68,15 +68,18 @@ jobs:
             --find-links https://csukuangfj.github.io/kaldifeat/cpu.html \
             "kaldifeat==1.25.5.dev20260626+cpu.torch2.2.2"
           python - <<'PY'
-          import torch, torchaudio, k2, lhotse, sentencepiece, soundfile, datasets
+          import importlib.metadata
+          import torch, torchaudio, k2, kaldifeat, lhotse, sentencepiece, soundfile, datasets
           assert torch.__version__.startswith("2.2.2")
           assert torchaudio.__version__.startswith("2.2.2")
           assert torch.cuda.is_available() is False
-          assert "cpu" in k2.__dev_version__.lower()
+          assert "cpu" in importlib.metadata.version("k2").lower()
+          assert "cpu" in importlib.metadata.version("kaldifeat").lower()
           print({
               "torch": torch.__version__,
               "torchaudio": torchaudio.__version__,
-              "k2": k2.__version__,
+              "k2": importlib.metadata.version("k2"),
+              "kaldifeat": importlib.metadata.version("kaldifeat"),
               "cuda_available": torch.cuda.is_available(),
               "lhotse": lhotse.__version__,
               "sentencepiece": sentencepiece.__version__,
