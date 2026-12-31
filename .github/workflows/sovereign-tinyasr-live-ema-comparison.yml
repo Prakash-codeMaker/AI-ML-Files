@@ -1,11 +1,6 @@
 name: SOVEREIGN same-checkpoint live vs EMA native comparison
 
 on:
-  push:
-    branches:
-      - sovereign-tinyasr-student-distill-2026-12-30
-    paths:
-      - ".github/workflows/sovereign-tinyasr-live-ema-comparison.yml"
   workflow_dispatch:
 
 permissions:
@@ -315,7 +310,7 @@ jobs:
                   "mean_latency_seconds":m["mean_latency_seconds"],
                   "model_bytes":m["model_bytes"],
                   "model_sha256":m["model_sha256"],
-                  "per_language":{lang:{"wer_pct":100,v["wer"],"cer_pct":100*v["cer"]} for lang,v in m["languages"].items()},
+                  "per_language":{lang:{"wer_pct":100*v["wer"],"cer_pct":100*v["cer"]} for lang,v in m["languages"].items()},
                 }
             summary["reports"][beam]={
               "baseline":{"macro_wer_pct":100*base["macro_wer"],"macro_cer_pct":100*base["macro_cer"],"mean_latency_seconds":base["mean_latency_seconds"]},
