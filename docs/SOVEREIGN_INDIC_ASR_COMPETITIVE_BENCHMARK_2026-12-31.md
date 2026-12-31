@@ -44,6 +44,19 @@ The benchmark code and workflow are:
 
 The current [SraVaani 1.5 model card](https://huggingface.co/ARTPARK-IISc/SraVaani-1.5) reports FLEURS WER of 17.45% Assamese, 14.51% Bengali, and 18.38% Odia. Its card describes a gated ~458M-parameter FastConformer/TDT-CTC model, MIT licensed, with an FP16 TorchScript release (~940 MB). On those published FLEURS numbers, SOVEREIGN's current same-day sample is higher by roughly 1.30, 1.15, and 3.69 percentage points respectively. **Do not treat that as a controlled ranking:** the public card does not establish that its exact audio rows, exclusions, normalization and decoding match this 90-clip manifest.
 
+### Stronger public peer comparison from Project Vaani
+
+The [December 2026 Project Vaani SraVaani 1.5 evaluation](https://vaani.iisc.ac.in/models/sravaani-1.5) also compares SraVaani 1.5 with Sarvam Saaras v4 and Gemini 3.5 Transcribe on the same available test sets within each language. Its per-language average WER figures are:
+
+| Language | SraVaani 1.5 | Saaras v4 | Gemini 3.5 Transcribe |
+|---|---:|---:|---:|
+| Assamese | 13.70% | 15.75% | 20.90% |
+| Bengali | 14.49% | 17.74% | 17.09% |
+| Odia | 22.33% | 20.40% | 28.74% |
+| **Unweighted mean of these three rows** | **16.84%** | **17.96%** | **22.24%** |
+
+This is a useful published, common-test-set reference for SraVaani vs Saaras vs **Gemini 3.5 Transcribe**. It is not our 90-clip FLEURS manifest, and Gemini 3.5 Transcribe must not be conflated with the newer **Gemini Transcribe 1** API target in this workflow. The three-row means above are simple averages of the published per-language rows, not a separately published aggregate or a statistical test.
+
 Sarvam documents `saaras:v4` as its current STT model, supports Assamese/Bengali/Odia, and limits the synchronous REST endpoint to 30 seconds per file. Its public pay-as-you-go rate is ₹0.49/minute before GST; batch supports longer audio. Google documents `gemini-transcribe-1` synchronous transcription and lists Assamese, Bengali (India) and Oriya as Experimental readiness. The benchmark therefore uses a known-language hint and VERBATIM output for Gemini and a language-hinted `transcribe` mode for Saaras.
 
 Official source links:
