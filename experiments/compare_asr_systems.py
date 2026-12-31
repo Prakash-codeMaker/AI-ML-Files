@@ -255,6 +255,7 @@ def _quantile(values: list[float], probability: float) -> float:
 def _speaker_cluster_bootstrap(
     rows: list[dict[str, Any]],
     systems: list[str],
+    candidate_system: str,
     *,
     replicates: int,
     seed: int,
@@ -268,11 +269,12 @@ def _speaker_cluster_bootstrap(
 
     rng = random.Random(seed)
     metrics = ("macro_wer", "macro_cer", "micro_wer", "micro_cer")
+    baselines = [system for system in systems if system != candidate_system]
     deltas: dict[str, dict[str, list[float]]] = {
         system: {metric: [] for metric in metrics}
-        for system in systems
+        for system in baselines
     }
-    reference_system = systems[0]
+    point = _aggregate(rows, systems)["systems"]
 
     for _ in range(replicates):
         sampled_rows: list[dict[str, Any]] = []
@@ -283,23 +285,20 @@ def _speaker_cluster_bootstrap(
             for speaker_id in picks:
                 sampled_rows.extend(speakers[speaker_id])
         aggregate = _aggregate(sampled_rows, systems)
-        reference = aggregate["systems"][reference_system]
-        for system in systems[1:]:
-            candidate = aggregate["systems"][system]
+        candidate = aggregate["systems"][candidate_system]
+        for system in baselines:
+            baseline = aggregate["systems"][system]
             for metric in metrics:
-                deltas[system][metric].append(candidate[metric] - reference[metric])
+                deltas[system][metric].append(candidate[metric] - baseline[metric])
 
     result: dict[str, Any] = {}
-    for system in systems[1:]:
+    for system in baselines:
         result[system] = {}
         for metric in metrics:
             values = deltas[system][metric]
             lower, upper = _quantile(values, 0.025), _quantile(values, 0.975)
             result[system][metric] = {
-                "candidate_minus_reference": (
-                    _aggregate(rows, systems)["systems"][system][metric]
-                    - _aggregate(rows, systems)["systems"][reference_system][metric]
-                ),
+                "candidate_minus_baseline": point[candidate_system][metric] - point[system][metric],
                 "ci95_lower": lower,
                 "ci95_upper": upper,
                 "ci_excludes_zero": upper < 0 or lower > 0,
@@ -310,7 +309,7 @@ def _speaker_cluster_bootstrap(
         "speaker_clustered": True,
         "replicates": replicates,
         "seed": seed,
-        "reference_system": reference_system,
+        "candidate_system": candidate_system,
         "comparisons": result,
     }
 
@@ -319,11 +318,14 @@ def compare(
     rows: list[dict[str, Any]],
     systems: list[str],
     *,
+    candidate_system: str,
     replicates: int = 10000,
     seed: int = 20261231,
 ) -> dict[str, Any]:
     if not 1000 <= replicates <= 100000:
         raise ValueError("replicates must be between 1000 and 100000")
+    if candidate_system not in systems:
+        raise ContractError(f"candidate system {candidate_system!r} is absent from the DEV rows")
     languages = sorted({row["language"] for row in rows})
     if len(languages) < 2:
         raise ContractError("a multilingual comparison requires at least two languages")
@@ -339,10 +341,11 @@ def compare(
         "split": "dev",
         "languages": languages,
         "systems": systems,
+        "candidate_system": candidate_system,
         "overall": aggregate,
         "by_domain": domains,
         "paired_confidence_intervals": _speaker_cluster_bootstrap(
-            rows, systems, replicates=replicates, seed=seed
+            rows, systems, candidate_system, replicates=replicates, seed=seed
         ),
         "protocol": {
             "normalization": "Unicode NFC, casefold, punctuation-to-space; no transliteration; preserve native script",
@@ -362,12 +365,13 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", type=Path, required=True, help="Private local DEV JSONL; do not commit or upload")
     parser.add_argument("--output", type=Path, required=True, help="Aggregate-only JSON output")
+    parser.add_argument("--candidate", required=True, help="Exact system name to compare against every other system")
     parser.add_argument("--replicates", type=int, default=10000)
     parser.add_argument("--seed", type=int, default=20261231)
     args = parser.parse_args()
 
     rows, systems = load_rows(args.input)
-    result = compare(rows, systems, replicates=args.replicates, seed=args.seed)
+    result = compare(rows, systems, candidate_system=args.candidate, replicates=args.replicates, seed=args.seed)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(result, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     print(json.dumps({
