@@ -127,7 +127,7 @@ jobs:
           base=json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
           recipe={"recipe":"zapformer_v10","tokenizer_size":3584,"env":dict(base.get("env",{})),"args":dict(base["args"])}
           recipe["env"].update({"V5_TOK_ALIAS":",".join(f"{lang}:gu" for lang in ("bn","pa","si","or","as")),"V5_OWN_PIECES":"gu","V5_MIXED_SPLIT":"1"})
-          recipe["args"].update({"average-period":16,"valid-interval":16,"log-interval":8,"use-bf16":0,"use-fp16":0,"num-workers":1,"use-transducer":1,"use-ctc":0,"use-attention-decoder":0,"use-zapformer":1})
+          recipe["args"].update({"average-period":16,"use-bf16":0,"use-fp16":0,"num-workers":1,"use-transducer":1,"use-ctc":0,"use-attention-decoder":0,"use-zapformer":1})
           assert recipe["args"]["encoder-dim"]=="256,384,512,384" and recipe["args"]["num-encoder-layers"]=="3,4,12,4"
           assert recipe["args"]["tdt-durations"]=="0,1,2,3,4"
           pathlib.Path(sys.argv[2]).write_text(json.dumps(recipe,indent=2,sort_keys=True)+"\n",encoding="utf-8")
