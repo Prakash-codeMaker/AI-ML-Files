@@ -1,4 +1,4 @@
-name: SOVEREIGN pretrained Indic replay-balanced CPU fine-tune
+name: SOVEREIGN pretrained Indic replay-balanced 64-update CPU fine-tune
 
 on:
   push:
@@ -300,7 +300,7 @@ jobs:
           assert recipe["args"]["num-encoder-layers"]=="3,4,12,4"
           assert recipe["args"]["tdt-durations"]=="0,1,2,3,4"
           pathlib.Path(sys.argv[2]).write_text(json.dumps(recipe,ensure_ascii=False,indent=2,sort_keys=True)+"\n")
-          print({"recipe":"original_pretrained_zapformer","lr_scale":0.001,"training_mix":["as","bn","gu","or","pa"],"target_dev":["as","bn","or","gu","pa"]})
+          print({"recipe":"original_pretrained_zapformer","lr_scale":0.03,"training_mix":["as","bn","gu","or","pa"],"target_dev":["as","bn","or","gu","pa"]})
           PY
 
       - name: Decode untouched pretrained baseline on the same 40 DEV clips
@@ -323,7 +323,7 @@ jobs:
             --tokenizer-alias "$ALIAS" --own-pieces gu \
             --eval-languages as,bn,or,gu,pa
 
-      - name: Run 32 conservative replay-balanced TDT CPU updates
+      - name: Run 64 conservative replay-balanced TDT CPU updates
         timeout-minutes: 110
         run: |
           set -euo pipefail
@@ -339,8 +339,8 @@ jobs:
             --mix "$DATA/cuts/mix.json" \
             --dev "$DATA/cuts/dev_all.jsonl.gz" \
             --langs "gu,bn,pa,si,or,as" --gpus 0 \
-            --start-step 1000 --end-step 1032 --cooldown 8 \
-            --lr-scale 0.001 --max-duration 6 --save-every 32
+            --start-step 1000 --end-step 1064 --cooldown 32 \
+            --lr-scale 0.03 --max-duration 30 --save-every 16
 
       - name: Verify replay-balanced checkpoint and decode same DEV clips
         run: |
@@ -349,12 +349,12 @@ jobs:
           python - "$RUNNER_TEMP/sovereign-indic-replay-finetune/epoch-1.pt" <<'PY'
           import hashlib,pathlib,sys,torch
           p=pathlib.Path(sys.argv[1]); s=torch.load(p,map_location="cpu",weights_only=False)
-          assert int(s.get("batch_idx_train",-1))==1032
+          assert int(s.get("batch_idx_train",-1))==1064
           model,avg=s.get("model"),s.get("model_avg")
           assert isinstance(model,dict) and isinstance(avg,dict) and model.keys()==avg.keys()
           bad=[n for state in (model,avg) for n,v in state.items() if torch.is_tensor(v) and v.is_floating_point() and not torch.isfinite(v).all()]
           assert not bad,bad[:5]
-          print({"batch_idx_train":1032,"new_updates":32,"checkpoint_bytes":p.stat().st_size,"sha256":hashlib.sha256(p.read_bytes()).hexdigest(),"live_and_ema_tensors":len(model),"nonfinite_tensors":0,"ema_present":True})
+          print({"batch_idx_train":1064,"new_updates":64,"checkpoint_bytes":p.stat().st_size,"sha256":hashlib.sha256(p.read_bytes()).hexdigest(),"live_and_ema_tensors":len(model),"nonfinite_tensors":0,"ema_present":True})
           PY
           MODEL="$RUNNER_TEMP/TinyASR/checkpoints/float32/gu-bn-pa-si-or-as"
           LANGS="gu,bn,pa,si,or,as"
@@ -435,32 +435,47 @@ jobs:
           print({"status":"patched","runtime_shared_expected":3616,"runtime_lang_size_expected":0})
           PY
 
-      - name: Convert replay checkpoint EMA weights to safetensors
+      - name: Convert replay checkpoint EMA weights to safetensors and measure adaptation magnitude
         run: |
           set -euo pipefail
-          python - "$RUNNER_TEMP/sovereign-indic-replay-finetune/epoch-1.pt" "$RUNNER_TEMP/replay-adapted-ema.safetensors" <<'PY'
+          MODEL="$RUNNER_TEMP/TinyASR/checkpoints/float32/gu-bn-pa-si-or-as"
+          python - "$RUNNER_TEMP/sovereign-indic-replay-finetune/epoch-1.pt" "$RUNNER_TEMP/replay-adapted-ema.safetensors" "$MODEL/model.safetensors" <<'PY'
           import hashlib,pathlib,sys,torch
-          from safetensors.torch import save_file
+          from safetensors.torch import load_file,save_file
           source=pathlib.Path(sys.argv[1]); target=pathlib.Path(sys.argv[2])
           state=torch.load(source,map_location="cpu",weights_only=False)
-          assert int(state.get("batch_idx_train",-1))==1032
+          assert int(state.get("batch_idx_train",-1))==1064
           model=state.get("model"); avg=state.get("model_avg")
+          pretrained=load_file(sys.argv[3],device="cpu")
           if not isinstance(model,dict) or not isinstance(avg,dict) or not model or model.keys()!=avg.keys():
               raise RuntimeError("Corrected replay checkpoint must contain matching model and model_avg tensors")
-          if len(model)!=len(avg):
-              raise RuntimeError("Live/EMA tensor count mismatch")
-          rel_num=0.0; rel_den=0.0
+          if model.keys()!=pretrained.keys():
+              raise RuntimeError("Pretrained and adapted model tensor keys differ")
+          live_num=ema_num=den=0.0
           for name,value in avg.items():
               if not torch.is_tensor(value) or name not in model or not torch.is_tensor(model[name]):
                   raise RuntimeError(f"Invalid tensor entry: {name}")
               if value.is_floating_point() and not torch.isfinite(value).all():
                   raise RuntimeError(f"Non-finite EMA tensor: {name}")
-              delta=(value.float()-model[name].float()).norm().item()
-              rel_num += delta*delta
-              rel_den += model[name].float().norm().item()**2
+              if not torch.is_tensor(pretrained[name]):
+                  raise RuntimeError(f"Invalid pretrained tensor: {name}")
+              ref=pretrained[name].float()
+              den += ref.norm().item()**2
+              d_live=(model[name].float()-ref).norm().item()
+              d_ema=(value.float()-ref).norm().item()
+              live_num += d_live*d_live
+              ema_num += d_ema*d_ema
+          live_ema_num=0.0
+          for name,value in avg.items():
+              d=(value.float()-model[name].float()).norm().item()
+              live_ema_num += d*d
           tensors={k:v.detach().cpu().contiguous() for k,v in avg.items()}
           save_file(tensors,str(target))
-          print({"batch_idx_train":1032,"selected_weights":"model_avg","tensor_count":len(tensors),"live_ema_relative_l2":(rel_num/max(1e-30,rel_den))**0.5,"checkpoint_sha256":hashlib.sha256(source.read_bytes()).hexdigest(),"safetensors_bytes":target.stat().st_size})
+          print({"batch_idx_train":1064,"new_updates":64,"selected_weights":"model_avg","tensor_count":len(tensors),
+                 "live_vs_pretrained_relative_l2":(live_num/max(1e-30,den))**0.5,
+                 "ema_vs_pretrained_relative_l2":(ema_num/max(1e-30,den))**0.5,
+                 "live_ema_relative_l2":(live_ema_num/max(1e-30,den))**0.5,
+                 "checkpoint_sha256":hashlib.sha256(source.read_bytes()).hexdigest(),"safetensors_bytes":target.stat().st_size})
           PY
 
       - name: Export pretrained control and replay EMA as INT8 and mixed INT4
@@ -546,7 +561,7 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: sovereign-indic-replay-balanced-cpu-32updates
+          name: sovereign-indic-replay-balanced-cpu-64updates
           path: ${{ runner.temp }}/sovereign-indic-replay-finetune/epoch-1.pt
           if-no-files-found: error
           compression-level: 0
@@ -556,7 +571,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: sovereign-indic-replay-balanced-comparison
+          name: sovereign-indic-replay-balanced-64updates-comparison
           path: |
             ${{ runner.temp }}/replay-preflight.json
             ${{ runner.temp }}/replay-base-dev.json
