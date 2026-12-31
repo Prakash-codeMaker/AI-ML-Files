@@ -12,6 +12,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shutil
 import sys
 
 import torch
@@ -88,14 +89,24 @@ def main() -> None:
         encoding="utf-8",
     )
 
-    alias = ",".join(f"{lang}:tok_indic_e" for lang in langs)
+    # v5tok's alias implementation requires the canonical base to be one of
+    # LANGS. Reuse the exact shared Indic SentencePiece model in the Gujarati
+    # slot and alias the remaining five language codes to that slot.
+    shared_base = tokenizer_dir / "gu"
+    shared_base.mkdir(parents=True, exist_ok=True)
+    for filename in ("tokenizer.model", "tokenizer.vocab"):
+        source = tokenizer_dir / "tok_indic_e" / filename
+        if source.exists():
+            shutil.copy2(source, shared_base / filename)
+
+    alias = ",".join(f"{lang}:gu" for lang in langs if lang != "gu")
     os.environ.update({
         "TRAINING_ROOT": str(support_root),
         "V5_LANGS": ",".join(langs),
         "V5_TOK_DIR": str(tokenizer_dir),
         "V5_TOK_SIZE": str(EXPECTED_SP_SIZE),
         "V5_TOK_ALIAS": alias,
-        "V5_OWN_PIECES": "tok_indic_e",
+        "V5_OWN_PIECES": "gu",
         "V5_MIXED_SPLIT": "1",
         "OMP_NUM_THREADS": "2",
         "MKL_NUM_THREADS": "2",
@@ -185,7 +196,8 @@ def main() -> None:
         "format": model_config["format"],
         "model_languages_in_exact_order": list(langs),
         "fine_tune_target_languages": ["as", "bn", "or"],
-        "tokenizer_model": str(tokenizer_dir / "tok_indic_e" / "tokenizer.model"),
+        "tokenizer_model": str(shared_base / "tokenizer.model"),
+        "source_tokenizer_model": str(tokenizer_dir / "tok_indic_e" / "tokenizer.model"),
         "sentencepiece_piece_count": sp_size,
         "global_token_count": tokenizer.vocab_size,
         "shared_token_ranges": ranges,
