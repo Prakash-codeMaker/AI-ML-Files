@@ -573,7 +573,7 @@ def main() -> int:
         "status": report["status"],
         "provider_status": {name: value["status"] for name, value in providers.items()},
         "output": str(args.output),
-    }, flush=True))
+    }), flush=True)
     return 0
 
 
