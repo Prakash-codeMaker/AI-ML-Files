@@ -287,22 +287,56 @@ def _speaker_cluster_bootstrap(
         system: {metric: [] for metric in metrics}
         for system in baselines
     }
+    # Also retain uncertainty by language. The top-line macro interval alone
+    # can hide a language-specific regression behind gains elsewhere.
+    language_deltas: dict[str, dict[str, dict[str, list[float]]]] = {
+        language: {
+            system: {"wer": [], "cer": []}
+            for system in baselines
+        }
+        for language in sorted(by_language)
+    }
     point = _aggregate(rows, systems)["systems"]
+    language_point = {
+        language: _aggregate(
+            [row for speakers in by_language[language].values() for row in speakers],
+            systems,
+        )["systems"]
+        for language in sorted(by_language)
+    }
 
     for _ in range(replicates):
         sampled_rows: list[dict[str, Any]] = []
+        sampled_by_language: dict[str, list[dict[str, Any]]] = {}
         for language in sorted(by_language):
             speakers = by_language[language]
             speaker_ids = list(speakers)
             picks = [rng.choice(speaker_ids) for _ in speaker_ids]
+            language_rows: list[dict[str, Any]] = []
             for speaker_id in picks:
-                sampled_rows.extend(speakers[speaker_id])
+                cluster_rows = speakers[speaker_id]
+                language_rows.extend(cluster_rows)
+                sampled_rows.extend(cluster_rows)
+            sampled_by_language[language] = language_rows
+
         aggregate = _aggregate(sampled_rows, systems)
         candidate = aggregate["systems"][candidate_system]
         for system in baselines:
             baseline = aggregate["systems"][system]
             for metric in metrics:
                 deltas[system][metric].append(candidate[metric] - baseline[metric])
+
+        for language, language_rows in sampled_by_language.items():
+            language_systems = _aggregate(language_rows, systems)["systems"]
+            language_candidate = language_systems[candidate_system]
+            for system in baselines:
+                language_baseline = language_systems[system]
+                language_deltas[language][system]["wer"].append(
+                    language_candidate["micro_wer"] - language_baseline["micro_wer"]
+                )
+                language_deltas[language][system]["cer"].append(
+                    language_candidate["micro_cer"] - language_baseline["micro_cer"]
+                )
 
     result: dict[str, Any] = {}
     for system in baselines:
@@ -317,6 +351,26 @@ def _speaker_cluster_bootstrap(
                 "ci_excludes_zero": upper < 0 or lower > 0,
                 "interpretation": "candidate_better" if upper < 0 else "candidate_worse" if lower > 0 else "inconclusive",
             }
+
+    by_language_result: dict[str, Any] = {}
+    for language in sorted(language_deltas):
+        by_language_result[language] = {}
+        for system in baselines:
+            by_language_result[language][system] = {}
+            for metric in ("wer", "cer"):
+                values = language_deltas[language][system][metric]
+                lower, upper = _quantile(values, 0.025), _quantile(values, 0.975)
+                point_metric = "micro_wer" if metric == "wer" else "micro_cer"
+                candidate_value = language_point[language][candidate_system][point_metric]
+                baseline_value = language_point[language][system][point_metric]
+                by_language_result[language][system][metric] = {
+                    "candidate_minus_baseline": candidate_value - baseline_value,
+                    "ci95_lower": lower,
+                    "ci95_upper": upper,
+                    "ci_excludes_zero": upper < 0 or lower > 0,
+                    "interpretation": "candidate_better" if upper < 0 else "candidate_worse" if lower > 0 else "inconclusive",
+                }
+
     return {
         "method": "paired speaker-cluster bootstrap, stratified by language",
         "speaker_clustered": True,
@@ -324,6 +378,7 @@ def _speaker_cluster_bootstrap(
         "seed": seed,
         "candidate_system": candidate_system,
         "comparisons": result,
+        "by_language": by_language_result,
     }
 
 
