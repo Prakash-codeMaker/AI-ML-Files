@@ -62,6 +62,7 @@ jobs:
           test "$(git -C "$RUNNER_TEMP/tinyasr" rev-parse HEAD)" = "$TINYASR_RUNTIME_COMMIT"
           grep -q 'license = "Apache-2.0"' "$RUNNER_TEMP/tinyasr/Cargo.toml"
           grep -q 'uint32_t tinyasr_version' "$RUNNER_TEMP/tinyasr/include/tinyasr.h"
+          mkdir -p runtime/sovereign_cpu_asr/licenses
           cp "$RUNNER_TEMP/tinyasr/LICENSE" runtime/sovereign_cpu_asr/licenses/TINYASR_RUNTIME_LICENSE.txt
 
       - name: Compile native x86_64 CPU C API runtime
