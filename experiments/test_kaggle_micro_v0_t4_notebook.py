@@ -49,17 +49,23 @@ class KaggleMicroV0T4NotebookTests(unittest.TestCase):
 
     def test_training_is_from_scratch_fp16_and_bounded(self):
         self.assertIn("'--start-step','0'", self.code)
-        self.assertIn("'--end-step','100'", self.code)
-        self.assertIn("'--cooldown','20'", self.code)
-        self.assertIn("'--max-duration','120'", self.code)
+        self.assertIn("'--end-step','1'", self.code)
+        self.assertIn("'--cooldown','1'", self.code)
+        self.assertIn("'--max-duration','6'", self.code)
         self.assertIn("argv.index('--use-bf16')+1] == '0'", self.code)
         self.assertIn("argv.index('--use-fp16')+1] == '1'", self.code)
         self.assertIn("assert '--init' not in argv and '--v5-init' not in argv", self.code)
+        self.assertIn("smoke_recipe['args']['average-period'] = 1", self.code)
+        self.assertIn("argv.index('--average-period')+1] == '1'", self.code)
+        self.assertIn("argv.index('--save-every-n')+1] == '1'", self.code)
+        self.assertIn("argv.index('--v5-max-steps')+1] == '1'", self.code)
+        self.assertIn("completed_updates == 1", self.code)
         self.assertIn("tdt_kernel is not None", self.code)
         self.assertIn("import pruned_tdt", self.code)
 
     def test_outputs_omit_audio_and_transcript_rows(self):
         self.assertIn("audio_or_transcript_in_package", self.code)
+        self.assertIn("optimizer_steps_completed", self.code)
         self.assertIn("False,", self.code)
         markdown = "\\n".join(
             "".join(cell.get("source", []))
