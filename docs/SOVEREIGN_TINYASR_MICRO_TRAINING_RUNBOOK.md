@@ -447,3 +447,24 @@ The Odia-weighted v1 sample included 2,575 source segments, 1,994 TRAIN clips an
 The workflow generated private audio clips and transcript manifests only in the ephemeral GitHub runner directory, applied a randomly generated HMAC key, and deleted the private directory on job exit. GitHub retained only aggregate reports without row-level identifiers, paths, audio or transcript text. No publisher VALID/TEST archive was requested. No ASR training was started.
 
 This source route is useful for a next natural-speech TRAIN pilot, but v1 prefixes alone are too small and too uneven—especially Odia—for a promotion decision. Expand the bounded sample across additional officially documented v2–v5 archive versions and improve Odia speaker coverage before relying on IndicVoices as the main four-language training/evaluation corpus.
+
+
+## 1E. Corrected Micro-v0 CPU architecture smoke — 31 Dec 2026
+
+A bounded CPU-only diagnostic has now exercised the corrected four-stage Micro-v0 encoder through the pinned upstream training loop:
+
+- Workflow: [#52905639959](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52905639959)
+- Aggregate-only summary: [artifact #18306150259](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52905639959/artifacts/18306150259)
+- Result: exactly 8 optimizer updates completed and the checkpoint recorded `batch_idx_train=8`.
+- Device/objective: CPU, CTC-only diagnostic; this is not the intended TDT transducer objective.
+- Sample: 256 FLEURS TRAIN clips and 64 DEV clips total (64/16 per language) across Assamese, Bengali, Hindi and Odia. FLEURS publisher TEST was not accessed.
+- Corrected encoder: blocks `2,3,8,3`; dimensions `192,256,384,256`; output width 384; feedforward dimensions `768,1024,1536,1024`.
+- The local 432,155,578-byte checkpoint was not uploaded. The artifact contains aggregate metadata only. `promotion_eligible=false`.
+
+This confirms the encoder's feature width is aligned with the CTC diagnostic head and that a real CPU optimizer step/checkpoint path works. It does **not** establish TDT loss/kernel execution, recognition quality, WER/CER, streaming behavior, deployment size or competitive performance. Do not use this CTC checkpoint as a substitute for the TDT student.
+
+The free Kaggle T4 notebook was separately pinned to the corrected SOVEREIGN source commit `b2b3f159cbfa0bd3751c06137455e6dab95a0caf`. The notebook contract workflow [#52906734271](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52906734271) passed 12 tests, including explicit assertions for the corrected encoder/feedforward dimensions and `max(encoder_dims) == 2 * first_stage_dim`. Those were static/synthetic CI tests only; they did not open a Kaggle GPU session or start training.
+
+### Next actual training gate
+
+Run `experiments/kaggle_free_gpu_tinyasr_micro_v0_t4_smoke.ipynb` in a user-owned free Kaggle T4 session. It retains the intended FP16 TDT objective, scratch initialization, a 100-update cap and no publisher TEST access. If the free T4 is unavailable or the GPU memory gate fails, stop; do not silently fall back to CTC or use paid compute. After a TDT checkpoint exists, build and validate the native TDT decoder/evaluator against the untouched DEV references before making any quality claim.
