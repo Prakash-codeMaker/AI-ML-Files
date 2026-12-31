@@ -5,9 +5,7 @@ on:
     branches:
       - sovereign-tinyasr-student-distill-2026-12-30
     paths:
-      - ".github/workflows/sovereign-tinyasr-indic-64update-extended-eval.yml"
       - "experiments/tinyasr_tdt_greedy_decode_paired.py"
-      - "experiments/paired_tdt_metric_bootstrap.py"
       - "experiments/tinyasr_tdt_greedy_decode_smoke.py"
       - "experiments/prepare_fleurs_tinyasr_bundle.py"
       - "experiments/preflight_tinyasr_indic_zapformer_warmstart.py"

@@ -12,6 +12,12 @@ FORBIDDEN = {"reference", "hypothesis", "transcript", "text", "audio", "audio_fi
 
 def load_counts(path, label):
     data = json.loads(Path(path).read_text(encoding="utf-8"))
+    return load_counts_from_data(data, label)
+
+
+def load_counts_from_data(data, label="input"):
+    if not isinstance(data, dict):
+        raise TypeError(f"{label}: expected a JSON object")
     if data.get("status") != "completed" or data.get("publisher_test_split_accessed") is not False:
         raise ValueError(f"{label}: invalid completion or TEST boundary")
     metrics = data.get("metrics", {})
@@ -162,8 +168,12 @@ def self_test():
                 })
         return {"status": "completed", "publisher_test_split_accessed": False,
                 "metrics": {"per_clip_error_counts": rows, "per_clip_error_counts_only": True}}
-    a, b = load_object(summary(4, 10)), load_object(summary(4, 10))
-    c = load_object(summary(3, 8))
+    a_summary = summary(4, 10)
+    b_summary = summary(4, 10)
+    c_summary = summary(3, 8)
+    a = load_counts_from_data(a_summary, "self-test")[1]
+    b = load_counts_from_data(b_summary, "self-test")[1]
+    c = load_counts_from_data(c_summary, "self-test")[1]
     identical = compare(a, b, 200, 7)
     improved = compare(a, c, 200, 7)
     assert all(abs(v) < 1e-12 for v in identical["delta_candidate_minus_baseline"].values())
@@ -211,16 +221,6 @@ def main():
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(result, indent=2, ensure_ascii=False, sort_keys=True) + "\n", encoding="utf-8")
     print(json.dumps(result, indent=2, ensure_ascii=False, sort_keys=True))
-
-
-def load_counts_from_data(data):
-    import tempfile
-    class PseudoPath:
-        def __init__(self, value):
-            self.value = value
-        def read_text(self, encoding="utf-8"):
-            return json.dumps(self.value)
-    return load_counts(PseudoPath(data), "input")[1]
 
 
 if __name__ == "__main__":
