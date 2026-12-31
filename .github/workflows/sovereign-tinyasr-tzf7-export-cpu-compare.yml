@@ -136,29 +136,25 @@ jobs:
           import pathlib,sys
           path=pathlib.Path(sys.argv[1])
           source=path.read_text(encoding="utf-8")
-          anchor='''        "shared": 32,
-          "lang_size": tok_size,
-          "first_block_all": 0,
-          }
-          
-          for s in range(ns):
-          '''
-          replacement='''        "shared": 32,
-          "lang_size": tok_size,
-          "first_block_all": 0,
-          }
+          anchor='''        "first_block_all": 0,
+    }
 
-          # The six Indic language codes intentionally alias one shared
-          # SentencePiece block (3,616 global IDs including shared symbols).
-          # The TZF runtime represents this as shared=vocab_size, lang_size=0.
-          alias_map = dict(x.split(":") for x in tok_alias.split(",") if x)
-          if len({alias_map.get(lang, lang) for lang in langs}) == 1:
-              cfg["shared"] = len(pieces)
-              cfg["lang_size"] = 0
-              cfg["first_block_all"] = 1
+    for s in range(ns):
+'''
+          replacement='''        "first_block_all": 0,
+    }
 
-          for s in range(ns):
-          '''
+    # All six model languages share one tokenizer block, so the native runtime
+    # must interpret the entire 3,616-ID vocabulary as shared, with no per-lang
+    # token block. This is derived from the actual tokenizer aliases.
+    alias_map = dict(x.split(":") for x in tok_alias.split(",") if x)
+    if len({alias_map.get(lang, lang) for lang in langs}) == 1:
+        cfg["shared"] = len(pieces)
+        cfg["lang_size"] = 0
+        cfg["first_block_all"] = 1
+
+    for s in range(ns):
+'''
           if anchor not in source:
               raise SystemExit("Pinned exporter header anchor changed; refusing a blind patch")
           source=source.replace(anchor,replacement,1)
