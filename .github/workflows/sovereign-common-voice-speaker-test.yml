@@ -1,0 +1,97 @@
+name: SOVEREIGN expanded speaker-balanced Common Voice 19 CPU test
+
+on:
+  push:
+    branches:
+      - sovereign-tinyasr-eval-2026-12-30
+    paths:
+      - ".github/workflows/sovereign-common-voice-speaker-test.yml"
+      - "experiments/run_common_voice_speaker_test.py"
+      - "experiments/test_common_voice_speaker_test.py"
+      - "experiments/tinyasr_runtime.py"
+      - "experiments/tinyasr_runner/**"
+      - "sovereign_fast/**"
+  pull_request:
+    branches:
+      - sovereign-600m-last-block-cpu-2026-12-30
+    paths:
+      - ".github/workflows/sovereign-common-voice-speaker-test.yml"
+      - "experiments/run_common_voice_speaker_test.py"
+      - "experiments/test_common_voice_speaker_test.py"
+      - "experiments/tinyasr_runtime.py"
+      - "experiments/tinyasr_runner/**"
+      - "sovereign_fast/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sovereign-common-voice-speaker-test-${{ github.ref }}-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  common-voice-speaker-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      OMP_NUM_THREADS: "4"
+      MKL_NUM_THREADS: "4"
+      RUST_BACKTRACE: "0"
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      TOKENIZERS_PARALLELISM: "false"
+      CUDA_VISIBLE_DEVICES: ""
+    steps:
+      - name: Checkout isolated TinyASR research branch
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Set up stable Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install CPU-only PyTorch
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.6,<3"
+
+      - name: Install local ASR and audio dependencies
+        run: |
+          python -m pip install \
+            "numpy>=2" \
+            "soundfile>=0.13.1" \
+            "scipy>=1.10" \
+            "huggingface_hub>=0.36,<1" \
+            "safetensors>=0.4,<1" \
+            "sentencepiece>=0.2" \
+            "lhotse>=1.30,<2"
+
+      - name: Test and build pinned TinyASR Rust worker
+        run: |
+          cargo test --manifest-path experiments/tinyasr_runner/Cargo.toml
+          cargo build --release --manifest-path experiments/tinyasr_runner/Cargo.toml
+
+      - name: Run speaker selection and bootstrap unit tests
+        run: |
+          cd experiments
+          python -m unittest -v test_common_voice_speaker_test
+
+      - name: Run paired CPU benchmark on pinned Common Voice test split
+        env:
+          SOVEREIGN_TINYASR_BINARY: experiments/tinyasr_runner/target/release/tinyasr_runner
+        run: |
+          python experiments/run_common_voice_speaker_test.py \
+            --out-dir /tmp/sovereign-tinyasr-common-voice-speaker-test \
+            --threads 4
+
+      - name: Upload aggregate metrics only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sovereign-common-voice-speaker-test-${{ github.run_id }}
+          path: /tmp/sovereign-tinyasr-common-voice-speaker-test/summary.json
+          if-no-files-found: warn
+          retention-days: 30

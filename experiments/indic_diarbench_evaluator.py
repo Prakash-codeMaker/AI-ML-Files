@@ -83,6 +83,9 @@ PRAVEGA_REPO = "dheeyantra/pravega-streaming-asr-v1"
 PRAVEGA_REVISION = "5c3ef886ca037b9b5d0df62348796ce2dcdca69c"
 INDICCONFORMER_REPO = "yashwork-byte/indic-conformer-600m-int8-onnx"
 INDICCONFORMER_REVISION = "9c590ef62f537c30de47df62e525539938549f13"
+TINYASR_REPO = "TelegramMessenger/TinyASR"
+TINYASR_REVISION = "fd84d0d9d53869464859e521b7e783ddae89f056"
+TINYASR_LIBRARY_REVISION = "c2e03f26442ab2e4b9e14c3919a85eede2f86d84"
 MODEL_SET = {
     "pravega_beam": {
         "repo": PRAVEGA_REPO,
@@ -98,6 +101,14 @@ MODEL_SET = {
         "repo": INDICCONFORMER_REPO,
         "revision": INDICCONFORMER_REVISION,
         "decoder": "RNNT",
+    },
+    "tinyasr_int4": {
+        "repo": TINYASR_REPO,
+        "revision": TINYASR_REVISION,
+        "runtime_repo": "https://github.com/dkaraush/tinyasr",
+        "runtime_revision": TINYASR_LIBRARY_REVISION,
+        "decoder": "full-context second pass, beam=4",
+        "weight_license_status": "conflicting GPL-3.0-or-later README and Apache-2.0 Hub metadata; research-only pending publisher clarification",
     },
 }
 PRIMARY_BASELINE = "pravega_beam"
@@ -818,6 +829,10 @@ def model_preflight(*, threads: int, source_commit: str, output_path: Path) -> d
         _transcribe_indicconformer_int8,
     )
     from sovereign_fast.transcribe import load_pravega, transcribe_one
+    from tinyasr_runtime import (
+        load_tinyasr_pack,
+        tinyasr_pack_for_language,
+    )
 
     if "CPUExecutionProvider" not in ort.get_available_providers():
         raise RuntimeError("ONNX Runtime CPUExecutionProvider is unavailable")
@@ -866,6 +881,31 @@ def model_preflight(*, threads: int, source_commit: str, output_path: Path) -> d
             smoke[language][decoding + "_synthetic_smoke_seconds"] = inference_elapsed
     del indic
 
+    tinyasr_runtime_assets = {}
+    tinyasr_load_seconds = {}
+    loaded_tinyasr_packs = {}
+    try:
+        for language in TARGET_LANGUAGES:
+            route = tinyasr_pack_for_language(language)
+            pack_name = route["pack"]
+            if pack_name not in loaded_tinyasr_packs:
+                started = time.perf_counter()
+                loaded_tinyasr_packs[pack_name] = load_tinyasr_pack(
+                    pack_name, threads=threads, beam=4, offline=False,
+                )
+                tinyasr_load_seconds[pack_name] = time.perf_counter() - started
+                tinyasr_runtime_assets[pack_name] = dict(
+                    loaded_tinyasr_packs[pack_name].asset_hashes
+                )
+            _, inference_elapsed = loaded_tinyasr_packs[pack_name].transcribe(
+                synthetic_audio, route["language_code"],
+            )
+            smoke[language]["tinyasr_synthetic_smoke_seconds"] = inference_elapsed
+            smoke[language]["tinyasr_pack"] = pack_name
+    finally:
+        for runner in loaded_tinyasr_packs.values():
+            runner.close()
+
     if torch.version.cuda is not None or torch.cuda.is_available():
         raise RuntimeError("A CUDA-enabled or CUDA-available PyTorch runtime was detected")
 
@@ -880,6 +920,9 @@ def model_preflight(*, threads: int, source_commit: str, output_path: Path) -> d
         "dataset_transcripts_read": False,
         "models": MODEL_SET,
         "indicconformer_load_seconds": indic_load,
+        "tinyasr_load_seconds_by_pack": tinyasr_load_seconds,
+        "tinyasr_runtime_assets": tinyasr_runtime_assets,
+        "tinyasr_weight_license_status": MODEL_SET["tinyasr_int4"]["weight_license_status"],
         "per_language_model_smoke": smoke,
         "threads": threads,
         "torch_threads": torch.get_num_threads(),
@@ -935,6 +978,7 @@ def _score_all_models(samples_by_track, *, threads: int, offline: bool):
         _transcribe_indicconformer_int8,
     )
     from sovereign_fast.transcribe import load_pravega, transcribe_one
+    from tinyasr_runtime import load_tinyasr_pack, tinyasr_pack_for_language
 
     _set_cpu_threads(threads)
     scored_by_track: dict[str, dict[str, list[dict[str, Any]]]] = {
@@ -1006,6 +1050,45 @@ def _score_all_models(samples_by_track, *, threads: int, offline: bool):
     finally:
         del indic
 
+    tinyasr_runtime_assets = {}
+    loaded_tinyasr_packs = {}
+    try:
+        for language in TARGET_LANGUAGES:
+            route = tinyasr_pack_for_language(language)
+            pack_name = route["pack"]
+            if pack_name not in loaded_tinyasr_packs:
+                started = time.perf_counter()
+                loaded_tinyasr_packs[pack_name] = load_tinyasr_pack(
+                    pack_name, threads=threads, beam=4, offline=offline,
+                )
+                model_load_seconds["tinyasr_int4"][pack_name] = time.perf_counter() - started
+                tinyasr_runtime_assets[pack_name] = dict(
+                    loaded_tinyasr_packs[pack_name].asset_hashes
+                )
+            runner = loaded_tinyasr_packs[pack_name]
+            for track in TRACK_NAMES:
+                for item in samples_by_track[track][language]:
+                    audio = _load_spooled_audio(item)
+                    try:
+                        hypothesis, elapsed = runner.transcribe(
+                            audio, route["language_code"],
+                        )
+                    finally:
+                        del audio
+                    scored_by_track[track]["tinyasr_int4"].append({
+                        **score_pair(item["reference"], hypothesis),
+                        "crop_key": item["crop_key"],
+                        "crop_sha256": item["crop_sha256"],
+                        "recording_id": item["recording_id"],
+                        "language": item["language"],
+                        "condition": item["condition"],
+                        "latency_seconds": elapsed,
+                        "audio_seconds": item["audio_seconds"],
+                    })
+    finally:
+        for runner in loaded_tinyasr_packs.values():
+            runner.close()
+
     matched_by_track = {}
     for track in TRACK_NAMES:
         baseline_rows = scored_by_track[track][PRIMARY_BASELINE]
@@ -1017,7 +1100,7 @@ def _score_all_models(samples_by_track, *, threads: int, offline: bool):
                 "reason": "no turns were available for this track in the selected languages",
                 "turns_per_model": {name: 0 for name in MODEL_SET},
             }
-    return scored_by_track, model_load_seconds, matched_by_track
+    return scored_by_track, model_load_seconds, matched_by_track, tinyasr_runtime_assets
 
 
 def _bootstrap_estimable(rows: list[dict[str, Any]]) -> tuple[bool, dict[str, int]]:
@@ -1052,7 +1135,7 @@ def run_locked_evaluation(
         # Test data is opened only after model pins, the segment/crop policy and
         # evaluator source hash are frozen and the synthetic model preflight passed.
         samples_by_track, dataset_diagnostics = iter_locked_samples(spool_dir)
-        scored_by_track, model_load_seconds, matched_by_track = _score_all_models(
+        scored_by_track, model_load_seconds, matched_by_track, tinyasr_runtime_assets = _score_all_models(
             samples_by_track, threads=threads, offline=True,
         )
     
@@ -1124,6 +1207,8 @@ def run_locked_evaluation(
                 "raw_or_pseudonymous_identifiers_exported": False,
             },
             "models": MODEL_SET,
+            "tinyasr_runtime_assets": tinyasr_runtime_assets,
+            "tinyasr_weight_license_status": MODEL_SET["tinyasr_int4"]["weight_license_status"],
             "track_definitions": {
                 TRACK_A: {
                     "name": "Track A — non-overlapping ASR",
@@ -1177,7 +1262,8 @@ def run_locked_evaluation(
                 "All candidates process identical crop hashes within each track.",
                 "Results are one-time public-test evidence; do not use for training, tuning, prompt choice, threshold calibration, language routing or default route selection.",
                 "Indic DiarBench is public; this is a SOVEREIGN-held-out evaluation, not a secret or globally uncontaminated benchmark.",
-                "This first local comparison includes Pravega beam and a third-party public IndicConformer INT8 ONNX export; it is not the complete publisher-comparator matrix.",
+                "This local comparison includes Pravega beam, a third-party public IndicConformer INT8 ONNX export, and Telegram TinyASR INT4 as a research-only challenger; it is not the complete publisher-comparator matrix.",
+                "TinyASR model weights have conflicting upstream GPL-3.0-or-later and Apache-2.0 declarations; research-only use pending publisher clarification.",
                 "Per-condition macro scores use only languages present in that condition and explicitly state coverage.",
             ],
         }

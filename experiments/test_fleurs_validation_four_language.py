@@ -109,6 +109,94 @@ class FleursValidationBenchmarkTests(unittest.TestCase):
         self.assertEqual(result["cer_errors"], 1)
         self.assertEqual(result["cer_units"], len("hello world"))
 
+    def test_tinyasr_is_an_explicit_non_default_cpu_candidate(self):
+        import tinyasr_runtime
+
+        self.assertIn("tinyasr_int4", bench.MODEL_NAMES)
+        self.assertNotIn("tinyasr_int4", bench.DEFAULT_MODEL_NAMES)
+        self.assertEqual(
+            tinyasr_runtime.tinyasr_pack_for_language("assamese")["pack"],
+            tinyasr_runtime.tinyasr_pack_for_language("odia")["pack"],
+        )
+        self.assertNotEqual(
+            tinyasr_runtime.tinyasr_pack_for_language("bengali")["pack"],
+            tinyasr_runtime.tinyasr_pack_for_language("hindi")["pack"],
+        )
+
+    def test_tinyasr_benchmark_reuses_three_packs_and_scores_same_fleurs_clips(self):
+        import io
+        import soundfile
+        import tinyasr_runtime
+
+        wav = io.BytesIO()
+        soundfile.write(
+            wav, np.zeros(16000, dtype=np.float32), bench.SAMPLE_RATE,
+            format="WAV", subtype="PCM_16",
+        )
+        samples = {
+            language: [{
+                "id": f"group-{language}",
+                "transcription": "same transcript",
+                "audio": {"bytes": wav.getvalue()},
+            }]
+            for language in ("assamese", "bengali", "hindi", "odia")
+        }
+        loaded = []
+
+        class FakeTinyASR:
+            def __init__(self, pack):
+                self.pack = pack
+                self.asset_hashes = {"pack": pack, "test_only": "true"}
+                self.closed = False
+
+            def transcribe(self, audio, language_code):
+                self.assertions = (len(audio), language_code)
+                return "same transcript", 0.01
+
+            def close(self):
+                self.closed = True
+
+        def fake_load(pack, **kwargs):
+            runner = FakeTinyASR(pack)
+            loaded.append(runner)
+            return runner
+
+        with tempfile.TemporaryDirectory() as tmp:
+            with patch.object(bench, "load_pravega", return_value=("fake-pravega", "path")):
+                with patch.object(
+                    bench, "transcribe_one",
+                    return_value=("same transcript", 0.02, None),
+                ):
+                    with patch.object(tinyasr_runtime, "load_tinyasr_pack", side_effect=fake_load):
+                        result = bench.run_benchmark(
+                            samples, 4, Path(tmp) / "out",
+                            ["pravega_beam", "tinyasr_int4"],
+                            sample_count=1, seed=2026, threads=1,
+                            bootstrap_replicates=10,
+                        )
+
+        self.assertEqual(len(loaded), 3)
+        self.assertEqual({runner.pack for runner in loaded}, {
+            "gu-bn-pa-si-or-as.tzf.gz", "bn.tzf.gz", "hi-mr-ur.tzf.gz",
+        })
+        self.assertTrue(all(runner.closed for runner in loaded))
+        tiny_metrics = result["metrics"]["tinyasr_int4"]
+        self.assertTrue(tiny_metrics["coverage_complete"])
+        self.assertEqual(tiny_metrics["micro_WER"], 0.0)
+        self.assertEqual(set(tiny_metrics["coverage_languages"]), {
+            "assamese", "bengali", "hindi", "odia",
+        })
+        self.assertEqual(
+            set(result["model_runtime_assets"]["tinyasr_int4"]),
+            {runner.pack for runner in loaded},
+        )
+        self.assertFalse(result["test_accessed"])
+        self.assertFalse(result["speaker_disjoint"])
+        license_review = result["open_model_license_review"]["tinyasr_int4"]
+        self.assertIn("GPL-3.0-or-later", license_review["declared"])
+        self.assertIn("Apache-2.0", license_review["declared"])
+        self.assertIn("Research-only", license_review["project_decision"])
+
     def test_reservoir_is_reproducible_and_does_not_exceed_count(self):
         rows = [
             {"id": i // 2, "transcription": f"sentence {i // 2}",

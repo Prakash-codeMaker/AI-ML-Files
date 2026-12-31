@@ -94,7 +94,7 @@ MODEL_NAMES = (
     "pravega_beam", "sravaani_int8", "omniasr_ctc_300m_v2",
     "whisper_large_v3_turbo", "vakya_hima_asr", "gemini_transcribe_1",
     "gemini_35_transcribe", "indicconformer_int8_ctc", "indicconformer_int8_rnnt",
-    "indicconformer_120m_ctc",
+    "indicconformer_120m_ctc", "tinyasr_int4",
 )
 DEFAULT_MODEL_NAMES = (
     "pravega_beam", "sravaani_int8", "omniasr_ctc_300m_v2",
@@ -718,10 +718,54 @@ def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, 
     scored = {model: [] for model in models}
     model_load_seconds = defaultdict(dict)
     model_language_file_bytes = {}
+    model_runtime_assets = {}
     prediction_path = output_dir / "prediction_metrics.jsonl"
     handle = prediction_path.open("w", encoding="utf-8")
     try:
         for name in models:
+            if name == "tinyasr_int4":
+                from tinyasr_runtime import load_tinyasr_pack, tinyasr_pack_for_language
+
+                loaded_packs = {}
+                try:
+                    for language, items in samples.items():
+                        route = tinyasr_pack_for_language(language)
+                        pack_name = route["pack"]
+                        if pack_name not in loaded_packs:
+                            started = time.perf_counter()
+                            loaded_packs[pack_name] = load_tinyasr_pack(
+                                pack_name, threads=threads, beam=4, offline=offline,
+                            )
+                            model_load_seconds[name][pack_name] = time.perf_counter() - started
+                            model_runtime_assets.setdefault(name, {})[pack_name] = dict(
+                                loaded_packs[pack_name].asset_hashes
+                            )
+
+                        runner = loaded_packs[pack_name]
+                        for item in items:
+                            hypothesis, elapsed = runner.transcribe(
+                                item["audio"], route["language_code"],
+                            )
+                            counts = score_pair(item["reference"], hypothesis)
+                            scored[name].append({
+                                **counts, "language": language,
+                                "sentence_group_id": item["sentence_group_id"],
+                                "audio_sha256": item["audio_sha256"],
+                                "latency_seconds": elapsed,
+                                "audio_seconds": item["audio_seconds"],
+                            })
+                            handle.write(json.dumps({
+                                "model": name, "language": language,
+                                "sentence_group_id": item["sentence_group_id"],
+                                "audio_sha256": item["audio_sha256"],
+                                "reference": item["reference"], "hypothesis": hypothesis, **counts,
+                                "latency_seconds": elapsed, "audio_seconds": item["audio_seconds"],
+                            }) + "\n")
+                finally:
+                    for runner in loaded_packs.values():
+                        runner.close()
+                continue
+
             if name in {"omniasr_ctc_300m_v2", "whisper_large_v3_turbo", "vakya_hima_asr", "gemini_transcribe_1", "gemini_35_transcribe", "indicconformer_int8_ctc", "indicconformer_int8_rnnt", "indicconformer_120m_ctc"}:
                 started = time.perf_counter()
                 if name == "omniasr_ctc_300m_v2":
@@ -853,6 +897,7 @@ def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, 
             "indicconformer_int8_ctc": MODEL_INDICCONFORMER_REVISION,
             "indicconformer_int8_rnnt": MODEL_INDICCONFORMER_REVISION,
             "indicconformer_120m_ctc": MODEL_INDICCONFORMER_120M_REVISION,
+            "tinyasr_int4": "TelegramMessenger/TinyASR@" + "fd84d0d9d53869464859e521b7e783ddae89f056",
         },
         "models": models, "metrics": metrics,
         "terms_review": {
@@ -926,6 +971,49 @@ def run_benchmark(samples_by_language, publisher_rows_seen, output_dir, models, 
                 "quantization": "float32 ONNX export; not quantized",
                 "lazy_single_language_session": True,
             } if "indicconformer_120m_ctc" in models else None,
+            "tinyasr_int4": {
+                "supported_languages": ["assamese", "bengali", "hindi", "odia"],
+                "language_codes": {
+                    "assamese": "as", "bengali": "bn", "hindi": "hi", "odia": "or",
+                },
+                "language_packs": {
+                    "assamese": "gu-bn-pa-si-or-as.tzf.gz",
+                    "bengali": "bn.tzf.gz",
+                    "hindi": "hi-mr-ur.tzf.gz",
+                    "odia": "gu-bn-pa-si-or-as.tzf.gz",
+                },
+                "decoder": "full-context second pass",
+                "beam": 4,
+                "device": "CPU",
+                "quantization": "upstream INT4 runtime packs",
+                "publisher_FLEURS_WER_percent": {
+                    "assamese": 19.5, "bengali": 14.4, "hindi": 10.4, "odia": 19.7,
+                },
+                "publisher_FLEURS_CER_percent": {
+                    "assamese": 5.4, "bengali": 4.6, "hindi": 3.9, "odia": 4.7,
+                },
+                "publisher_claims_reproduced_by_SOVEREIGN": False,
+            } if "tinyasr_int4" in models else None,
+        },
+        "model_runtime_assets": model_runtime_assets,
+        "open_model_license_review": {
+            "tinyasr_int4": {
+                "declared": (
+                    "Conflicting upstream declarations: pinned model README says GPL-3.0-or-later; "
+                    "current Hub metadata says Apache-2.0."
+                ),
+                "model_repo_revision": "fd84d0d9d53869464859e521b7e783ddae89f056",
+                "upstream_library_revision": "c2e03f26442ab2e4b9e14c3919a85eede2f86d84",
+                "project_decision": (
+                    "Research-only use until publisher clarification; do not bundle or redistribute "
+                    "model weights in a closed-source product."
+                ),
+                "note": (
+                    "The Rust library licence and model-weight licence are distinct. The runtime "
+                    "repository changed to Apache-2.0, but that does not resolve the model README "
+                    "versus Hub metadata conflict."
+                ),
+            } if "tinyasr_int4" in models else None,
         },
         "model_load_seconds": dict(model_load_seconds),
         "model_language_file_bytes": model_language_file_bytes,

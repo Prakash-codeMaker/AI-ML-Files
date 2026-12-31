@@ -1,0 +1,12 @@
+[package]
+name = "sovereign-tinyasr-runner"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "tinyasr_runner"
+path = "src/main.rs"
+
+[dependencies]
+tinyasr = { git = "https://github.com/dkaraush/tinyasr", rev = "c2e03f26442ab2e4b9e14c3919a85eede2f86d84" }

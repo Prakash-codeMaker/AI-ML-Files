@@ -1,0 +1,113 @@
+name: SOVEREIGN TinyASR four-language FLEURS CPU challenger
+
+on:
+  push:
+    branches:
+      - sovereign-tinyasr-eval-2026-12-30
+    paths:
+      - ".github/workflows/sovereign-tinyasr-fleurs-cpu.yml"
+      - "experiments/run_fleurs_validation_four_language.py"
+      - "experiments/tinyasr_runtime.py"
+      - "experiments/tinyasr_runner/**"
+      - "experiments/test_tinyasr_runtime.py"
+      - "experiments/test_fleurs_validation_four_language.py"
+      - "sovereign_fast/**"
+  workflow_dispatch:
+    inputs:
+      sample_count_per_language:
+        description: "Deterministic FLEURS validation clips per language (10–100)"
+        required: true
+        default: "100"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sovereign-tinyasr-cpu-${{ github.ref }}-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  tinyasr-cpu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      OMP_NUM_THREADS: "4"
+      MKL_NUM_THREADS: "4"
+      RUST_BACKTRACE: "0"
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      TOKENIZERS_PARALLELISM: "false"
+      CUDA_VISIBLE_DEVICES: ""
+    steps:
+      - name: Checkout isolated TinyASR evaluation branch
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Set up stable Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install CPU-only PyTorch
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.6,<3"
+
+      - name: Install public-data and local inference dependencies
+        run: |
+          python -m pip install \
+            "numpy>=2" \
+            "soundfile>=0.13.1" \
+            "scipy>=1.10" \
+            "datasets>=3.0,<5" \
+            "huggingface_hub>=2.4,<3" \
+            "safetensors>=0.4,<1" \
+            "sentencepiece>=0.2" \
+            "lhotse>=1.30,<2"
+
+      - name: Test and build the pinned TinyASR Rust worker
+        run: |
+          cargo test --manifest-path experiments/tinyasr_runner/Cargo.toml
+          cargo build --release --manifest-path experiments/tinyasr_runner/Cargo.toml
+
+      - name: Run TinyASR asset, routing and benchmark contract tests
+        run: |
+          cd experiments
+          python -m unittest -v test_tinyasr_runtime test_fleurs_validation_four_language test_competitive_model_registry
+
+      - name: Validate requested sample size
+        env:
+          SAMPLE_COUNT: ${{ inputs.sample_count_per_language || '100' }}
+        run: |
+          python - <<'PY'
+          import os
+          value = int(os.environ["SAMPLE_COUNT"])
+          if value < 10 or value > 100:
+              raise SystemExit("sample_count_per_language must be between 10 and 100")
+          print(f"Using {value} FLEURS validation clips per language")
+          PY
+
+      - name: Run matched Pravega beam versus TinyASR INT4 benchmark
+        env:
+          SAMPLE_COUNT: ${{ inputs.sample_count_per_language || '100' }}
+          SOVEREIGN_TINYASR_BINARY: experiments/tinyasr_runner/target/release/tinyasr_runner
+        run: |
+          python experiments/run_fleurs_validation_four_language.py \
+            --out-dir /tmp/sovereign-tinyasr-fleurs-cpu \
+            --models pravega_beam tinyasr_int4 \
+            --sample-count-per-language "$SAMPLE_COUNT" \
+            --seed 20261229 \
+            --threads 4 \
+            --bootstrap-replicates 2000
+
+      - name: Upload aggregate metrics only (no source audio or full transcripts)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sovereign-tinyasr-fleurs-metrics-${{ github.run_id }}
+          path: /tmp/sovereign-tinyasr-fleurs-cpu/summary.json
+          if-no-files-found: warn
+          retention-days: 30
