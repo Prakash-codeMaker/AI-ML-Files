@@ -387,7 +387,7 @@ jobs:
           assert isinstance(model,dict) and isinstance(avg,dict) and model.keys()==avg.keys()
           bad=[n for state in (model,avg) for n,v in state.items() if torch.is_tensor(v) and v.is_floating_point() and not torch.isfinite(v).all()]
           assert not bad,bad[:5]
-          print({"batch_idx_train":1064,"new_updates":64,"checkpoint_bytes":p.stat().st_size,"sha256":hashlib.sha256(p.read_bytes()).hexdigest(),"live_and_ema_tensors":len(model),"nonfinite_tensors":0,"ema_present":True})
+          print({"batch_idx_train":1064,"new_updates":64,"checkpoint_bytes":p.stat().st_size,"sha256":hashlib.sha256(p.read_bytes()).hexdigest(),"live_and_model_avg_tensors":len(model),"nonfinite_tensors":0,"model_avg_present":True})
           PY
           MODEL="$RUNNER_TEMP/TinyASR/checkpoints/float32/gu-bn-pa-si-or-as"
           LANGS="gu,bn,pa,si,or,as"
@@ -479,11 +479,11 @@ jobs:
           print({"status":"patched","runtime_shared_expected":3616,"runtime_lang_size_expected":0})
           PY
 
-      - name: Convert replay checkpoint EMA weights to safetensors and measure adaptation magnitude
+      - name: Convert replay checkpoint global model_avg weights to safetensors and measure adaptation magnitude
         run: |
           set -euo pipefail
           MODEL="$RUNNER_TEMP/TinyASR/checkpoints/float32/gu-bn-pa-si-or-as"
-          python - "$RUNNER_TEMP/sovereign-indic-replay-finetune/epoch-1.pt" "$RUNNER_TEMP/replay-adapted-ema.safetensors" "$MODEL/model.safetensors" <<'PY'
+          python - "$RUNNER_TEMP/sovereign-indic-replay-finetune/epoch-1.pt" "$RUNNER_TEMP/replay-global-model-avg.safetensors" "$MODEL/model.safetensors" <<'PY'
           import hashlib,pathlib,sys,torch
           from safetensors.torch import load_file,save_file
           source=pathlib.Path(sys.argv[1]); target=pathlib.Path(sys.argv[2])
@@ -555,8 +555,8 @@ jobs:
           ALIAS="bn:gu,pa:gu,si:gu,or:gu,as:gu"
           python "$RUNNER_TEMP/TinyASR/train/export_tzf_zapformer.py" "$MODEL/model.safetensors" "$MODEL/tokenizer" "$EXPORT/pretrained-int8.tzf" --langs "$LANGS" --tok-size 3584 --own-pieces gu --tok-alias "$ALIAS" --int8 1 --int4 0
           python "$RUNNER_TEMP/TinyASR/train/export_tzf_zapformer.py" "$MODEL/model.safetensors" "$MODEL/tokenizer" "$EXPORT/pretrained-int4.tzf" --langs "$LANGS" --tok-size 3584 --own-pieces gu --tok-alias "$ALIAS" --int8 1 --int4 1
-          python "$RUNNER_TEMP/TinyASR/train/export_tzf_zapformer.py" "$RUNNER_TEMP/replay-adapted-ema.safetensors" "$MODEL/tokenizer" "$EXPORT/replay-ema-int8.tzf" --langs "$LANGS" --tok-size 3584 --own-pieces gu --tok-alias "$ALIAS" --int8 1 --int4 0
-          python "$RUNNER_TEMP/TinyASR/train/export_tzf_zapformer.py" "$RUNNER_TEMP/replay-adapted-ema.safetensors" "$MODEL/tokenizer" "$EXPORT/replay-ema-int4.tzf" --langs "$LANGS" --tok-size 3584 --own-pieces gu --tok-alias "$ALIAS" --int8 1 --int4 1
+          python "$RUNNER_TEMP/TinyASR/train/export_tzf_zapformer.py" "$RUNNER_TEMP/replay-global-model-avg.safetensors" "$MODEL/tokenizer" "$EXPORT/replay-global-model-avg-int8.tzf" --langs "$LANGS" --tok-size 3584 --own-pieces gu --tok-alias "$ALIAS" --int8 1 --int4 0
+          python "$RUNNER_TEMP/TinyASR/train/export_tzf_zapformer.py" "$RUNNER_TEMP/replay-global-model-avg.safetensors" "$MODEL/tokenizer" "$EXPORT/replay-global-model-avg-int4.tzf" --langs "$LANGS" --tok-size 3584 --own-pieces gu --tok-alias "$ALIAS" --int8 1 --int4 1
           python "$RUNNER_TEMP/TinyASR/train/export_tzf_zapformer.py" "$RUNNER_TEMP/replay-cooldown-soup.safetensors" "$MODEL/tokenizer" "$EXPORT/replay-soup-int8.tzf" --langs "$LANGS" --tok-size 3584 --own-pieces gu --tok-alias "$ALIAS" --int8 1 --int4 0
           python "$RUNNER_TEMP/TinyASR/train/export_tzf_zapformer.py" "$RUNNER_TEMP/replay-cooldown-soup.safetensors" "$MODEL/tokenizer" "$EXPORT/replay-soup-int4.tzf" --langs "$LANGS" --tok-size 3584 --own-pieces gu --tok-alias "$ALIAS" --int8 1 --int4 1
           gzip -9 -k "$EXPORT/"*.tzf
@@ -596,37 +596,46 @@ jobs:
       - name: Compare native CPU WER/CER and latency at beam 4 and beam 1
         run: |
           set -euo pipefail
-          ARGS=(--native-root "$RUNNER_TEMP/native-bundle/sovereign-cpu-asr" --validation-dir "$RUNNER_TEMP/replay-native-eval" --int8-model "$RUNNER_TEMP/replay-tzf7-export/pretrained-int8.tzf" --int4-model "$RUNNER_TEMP/replay-tzf7-export/pretrained-int4.tzf" --adapted-int8-model "$RUNNER_TEMP/replay-tzf7-export/replay-ema-int8.tzf" --adapted-int4-model "$RUNNER_TEMP/replay-tzf7-export/replay-ema-int4.tzf" --clips-per-language 30 --threads 2)
+          ARGS=(--native-root "$RUNNER_TEMP/native-bundle/sovereign-cpu-asr" --validation-dir "$RUNNER_TEMP/replay-native-eval" --int8-model "$RUNNER_TEMP/replay-tzf7-export/pretrained-int8.tzf" --int4-model "$RUNNER_TEMP/replay-tzf7-export/pretrained-int4.tzf" --adapted-int8-model "$RUNNER_TEMP/replay-tzf7-export/replay-global-model-avg-int8.tzf" --adapted-int4-model "$RUNNER_TEMP/replay-tzf7-export/replay-global-model-avg-int4.tzf" --clips-per-language 30 --threads 2)
           python experiments/benchmark_tinyasr_tzf_export_capi.py "${ARGS[@]}" --beam 4 --output "$RUNNER_TEMP/replay-native-beam4.json"
           python experiments/benchmark_tinyasr_tzf_export_capi.py "${ARGS[@]}" --beam 1 --output "$RUNNER_TEMP/replay-native-beam1.json"
           SOUP_ARGS=(--native-root "$RUNNER_TEMP/native-bundle/sovereign-cpu-asr" --validation-dir "$RUNNER_TEMP/replay-native-eval" --int8-model "$RUNNER_TEMP/replay-tzf7-export/pretrained-int8.tzf" --int4-model "$RUNNER_TEMP/replay-tzf7-export/pretrained-int4.tzf" --adapted-int8-model "$RUNNER_TEMP/replay-tzf7-export/replay-soup-int8.tzf" --adapted-int4-model "$RUNNER_TEMP/replay-tzf7-export/replay-soup-int4.tzf" --clips-per-language 30 --threads 2)
           python experiments/benchmark_tinyasr_tzf_export_capi.py "${SOUP_ARGS[@]}" --beam 4 --output "$RUNNER_TEMP/replay-soup-native-beam4.json"
           python experiments/benchmark_tinyasr_tzf_export_capi.py "${SOUP_ARGS[@]}" --beam 1 --output "$RUNNER_TEMP/replay-soup-native-beam1.json"
 
-      - name: Verify native positive controls and report EMA deltas
+      - name: Verify native positive controls and report global model_avg versus cooldown-soup deltas
         if: success()
         run: |
-          python - "$RUNNER_TEMP/replay-native-beam4.json" "$RUNNER_TEMP/replay-native-beam1.json" <<'PY'
+          python - "$RUNNER_TEMP/replay-native-beam4.json" "$RUNNER_TEMP/replay-native-beam1.json" "$RUNNER_TEMP/replay-soup-native-beam4.json" "$RUNNER_TEMP/replay-soup-native-beam1.json" <<'PY'
           import json,sys
-          for beam,path in ((4,sys.argv[1]),(1,sys.argv[2])):
-            report=json.load(open(path,encoding="utf-8"))
-            assert report["status"]=="completed"
-            assert report["publisher_test_split_accessed"] is False
-            models=report["models"]
-            base=models["upstream_int4"]
-            exported=models["exported_int4"]
-            assert abs(base["macro_wer"]-exported["macro_wer"])<1e-6
-            assert abs(base["macro_cer"]-exported["macro_cer"])<1e-6
-            for name in ("adapted_int8","adapted_int4"):
-              candidate=models[name]
-              print({
-                "beam":beam,"candidate":name,
-                "macro_wer_pct":round(100*candidate["macro_wer"],3),
-                "macro_cer_pct":round(100*candidate["macro_cer"],3),
-                "wer_delta_pp_vs_upstream_int4":round(100*(candidate["macro_wer"]-base["macro_wer"]),3),
-                "cer_delta_pp_vs_upstream_int4":round(100*(candidate["macro_cer"]-base["macro_cer"]),3),
-                "latency_seconds":round(candidate["mean_latency_seconds"],4),
-              })
+          pairs=((4,sys.argv[1],sys.argv[3]),(1,sys.argv[2],sys.argv[4]))
+          for beam,global_path,soup_path in pairs:
+            reports=(("global_model_avg",json.load(open(global_path,encoding="utf-8"))),
+                     ("cooldown_soup",json.load(open(soup_path,encoding="utf-8"))))
+            baseline=None
+            for label,report in reports:
+              assert report["status"]=="completed"
+              assert report["publisher_test_split_accessed"] is False
+              models=report["models"]
+              base=models["upstream_int4"]
+              exported=models["exported_int4"]
+              assert abs(base["macro_wer"]-exported["macro_wer"])<1e-6
+              assert abs(base["macro_cer"]-exported["macro_cer"])<1e-6
+              if baseline is None:
+                baseline=base
+              else:
+                assert abs(base["macro_wer"]-baseline["macro_wer"])<1e-12
+                assert abs(base["macro_cer"]-baseline["macro_cer"])<1e-12
+              for name in ("adapted_int8","adapted_int4"):
+                candidate=models[name]
+                print({
+                  "beam":beam,"candidate":label,"quantization":name,
+                  "macro_wer_pct":round(100*candidate["macro_wer"],3),
+                  "macro_cer_pct":round(100*candidate["macro_cer"],3),
+                  "wer_delta_pp_vs_upstream_int4":round(100*(candidate["macro_wer"]-base["macro_wer"]),3),
+                  "cer_delta_pp_vs_upstream_int4":round(100*(candidate["macro_cer"]-base["macro_cer"]),3),
+                  "latency_seconds":round(candidate["mean_latency_seconds"],4),
+                })
           PY
 
       - name: Upload replay-balanced checkpoint and cooldown soup
