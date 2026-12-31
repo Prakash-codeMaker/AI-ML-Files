@@ -57,7 +57,7 @@ class PrepareIndicVoicesTinyASRBundleTests(TestCase):
                     "audio_path": f"audio/{language}/{split}.wav",
                     "audio_sha256": audio_hash,
                     "duration_seconds": 1.0,
-                    "transcript": f"  hello\\n  {language}  ",
+                    "transcript": f"  hello\n  {language}  ",
                     "transcript_source": "gold",
                     "speaker_hmac": speaker,
                     "scenario": "read_speech",
@@ -66,7 +66,7 @@ class PrepareIndicVoicesTinyASRBundleTests(TestCase):
         manifest = root / "manifest_audited.jsonl"
         with manifest.open("w", encoding="utf-8") as stream:
             for row in rows:
-                stream.write(json.dumps(row) + "\\n")
+                stream.write(json.dumps(row) + "\n")
         audit = root / "audit_summary.json"
         audit.write_text(json.dumps({
             "status": "passed",
@@ -93,7 +93,7 @@ class PrepareIndicVoicesTinyASRBundleTests(TestCase):
                 dev = json.loads((root / f"dev_{language}.jsonl").read_text().splitlines()[0])
                 self.assertEqual(train["lang"], bundle.LANG_CODES[language])
                 self.assertTrue(train["text"].endswith('"'))
-                self.assertEqual(train["text"], f"hello {language}\"")
+                self.assertEqual(train["text"], f'hello {language}"')
                 self.assertNotEqual(train["speaker_id"], dev["speaker_id"])
                 self.assertEqual(train["samples"], 16000)
                 self.assertTrue((root / train["audio"]).is_file())
@@ -132,7 +132,7 @@ class PrepareIndicVoicesTinyASRBundleTests(TestCase):
             row = json.loads(lines[0])
             row["split"] = "test"
             lines[0] = json.dumps(row)
-            manifest.write_text("\\n".join(lines) + "\\n")
+            manifest.write_text("\n".join(lines) + "\n")
             with self.assertRaisesRegex(bundle.BundleError, "TRAIN/DEV rows"):
                 bundle.prepare_bundle(root, manifest, audit)
 
@@ -145,7 +145,7 @@ class PrepareIndicVoicesTinyASRBundleTests(TestCase):
             dev = json.loads(lines[1])
             dev["speaker_hmac"] = train["speaker_hmac"]
             lines[1] = json.dumps(dev)
-            manifest.write_text("\\n".join(lines) + "\\n")
+            manifest.write_text("\n".join(lines) + "\n")
             with self.assertRaisesRegex(bundle.BundleError, "speaker leakage"):
                 bundle.prepare_bundle(root, manifest, audit)
 
@@ -157,7 +157,7 @@ class PrepareIndicVoicesTinyASRBundleTests(TestCase):
             row = json.loads(lines[0])
             row["audio_sha256"] = "0" * 64
             lines[0] = json.dumps(row)
-            manifest.write_text("\\n".join(lines) + "\\n")
+            manifest.write_text("\n".join(lines) + "\n")
             with self.assertRaisesRegex(bundle.BundleError, "source audio SHA-256"):
                 bundle.prepare_bundle(root, manifest, audit)
 
