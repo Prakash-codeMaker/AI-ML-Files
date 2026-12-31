@@ -1,0 +1,310 @@
+name: SOVEREIGN pretrained Indic replay-balanced CPU fine-tune
+
+on:
+  push:
+    branches:
+      - sovereign-tinyasr-student-distill-2026-12-30
+    paths:
+      - ".github/workflows/sovereign-tinyasr-indic-replay-cpu-finetune.yml"
+      - "experiments/prepare_fleurs14_manifest.py"
+      - "experiments/fleurs14_manifest_contract.py"
+      - "experiments/fleurs14_exclusion_ledger_2026-12-29.json"
+      - "experiments/preflight_tinyasr_indic_zapformer_warmstart.py"
+      - "experiments/tinyasr_tdt_greedy_decode_smoke.py"
+      - "experiments/patch_tinyasr_pruned_tdt_cpu.py"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sovereign-tinyasr-indic-replay-cpu-finetune
+  cancel-in-progress: false
+
+env:
+  OMP_NUM_THREADS: "2"
+  MKL_NUM_THREADS: "2"
+  OPENBLAS_NUM_THREADS: "2"
+  TOKENIZERS_PARALLELISM: "false"
+  HF_HUB_DISABLE_TELEMETRY: "1"
+  HF_HUB_DISABLE_PROGRESS_BARS: "1"
+  CUDA_VISIBLE_DEVICES: ""
+
+jobs:
+  replay-balanced-indic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: sovereign-tinyasr-student-distill-2026-12-30
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+          cache: pip
+
+      - name: Install pinned CPU PyTorch and training dependencies
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch==2.2.2" "torchaudio==2.2.2"
+          python -m pip install --no-deps --find-links https://k2-fsa.github.io/k2/cpu.html "k2==1.24.4.dev20250714+cpu.torch2.2.2"
+          python -m pip install \
+            "numpy==1.26.4" "scipy==1.13.1" \
+            "soundfile==0.12.1" "librosa==0.10.2.post1" "datasets==2.19.2" \
+            "pyarrow==15.0.2" "pyarrow-hotfix==0.7" "fsspec==2024.3.1" \
+            "huggingface_hub==0.24.7" "safetensors==0.4.3" \
+            "sentencepiece==0.2.0" "lhotse==1.26.0" \
+            "tensorboard==2.17.1" "typeguard==2.13.3" \
+            "dill==0.3.8" "packaging==24.1" "tqdm==4.66.5" \
+            "kaldialign" "pypinyin==0.50.0" "numba==0.59.1"
+          python -m pip install --no-deps --find-links https://csukuangfj.github.io/kaldifeat/cpu.html "kaldifeat==1.25.5.dev20260626+cpu.torch2.2.2"
+          python - <<'PY'
+          import torch, torchaudio, k2, kaldifeat, lhotse, sentencepiece, numba
+          assert torch.__version__.startswith("2.2.2")
+          assert not torch.cuda.is_available()
+          print({"torch":torch.__version__,"torchaudio":torchaudio.__version__,"k2":"cpu","kaldifeat":kaldifeat.__version__,"lhotse":lhotse.__version__,"sentencepiece":sentencepiece.__version__,"numba":numba.__version__,"cuda_available":False})
+          PY
+
+      - name: Install native audio tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg libsndfile1 sox libsox-fmt-all
+
+      - name: Download pinned pretrained model and trainer
+        env:
+          TINYASR_REVISION: 0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import os
+          from huggingface_hub import snapshot_download
+          snapshot_download(
+              repo_id="TelegramMessenger/TinyASR",
+              repo_type="model",
+              revision=os.environ["TINYASR_REVISION"],
+              allow_patterns=[
+                  "train/*",
+                  "checkpoints/float32/gu-bn-pa-si-or-as/model.safetensors",
+                  "checkpoints/float32/gu-bn-pa-si-or-as/config.json",
+                  "checkpoints/float32/gu-bn-pa-si-or-as/tokens.json",
+                  "checkpoints/float32/gu-bn-pa-si-or-as/tokenizer/tok_indic_e/*",
+                  "LICENSE",
+                  "NOTICE",
+              ],
+              ignore_patterns=["*.tzf","*.tzf.gz","*.wav","*.flac","*.pt","*.pth"],
+              local_dir=os.path.join(os.environ["RUNNER_TEMP"],"TinyASR"),
+          )
+          PY
+          git clone https://github.com/k2-fsa/icefall.git "$RUNNER_TEMP/icefall"
+          git -C "$RUNNER_TEMP/icefall" checkout b7d623af542d6100cbe0e982bf69ca36dbc5fe83
+          test "$(git -C "$RUNNER_TEMP/icefall" rev-parse HEAD)" = "b7d623af542d6100cbe0e982bf69ca36dbc5fe83"
+          python -m pip install --no-deps -e "$RUNNER_TEMP/icefall"
+          python - "$RUNNER_TEMP/TinyASR/checkpoints/float32/gu-bn-pa-si-or-as/model.safetensors" <<'PY'
+          import hashlib,pathlib,sys
+          p=pathlib.Path(sys.argv[1]); d=hashlib.sha256(p.read_bytes()).hexdigest()
+          expected="0e2d6a68ca6d34952ba386274ded85308a6514c9a0b5f9b2a12678d54898fbc6"
+          assert d==expected,(d,expected)
+          print({"pretrained_sha256":d,"bytes":p.stat().st_size})
+          PY
+
+      - name: Patch pinned TDT loss for CPU diagnostic and test decoder
+        run: |
+          set -euo pipefail
+          python experiments/patch_tinyasr_pruned_tdt_cpu.py --self-test
+          python experiments/patch_tinyasr_pruned_tdt_cpu.py \
+            --source "$RUNNER_TEMP/TinyASR/train/support/tdt/pruned_tdt.py"
+          python -m py_compile experiments/tinyasr_tdt_greedy_decode_smoke.py
+          python experiments/tinyasr_tdt_greedy_decode_smoke.py --self-test
+
+      - name: Materialize FLEURS TRAIN and DEV with Gujarati and Punjabi replay
+        run: |
+          set -euo pipefail
+          DATA="$RUNNER_TEMP/fleurs14-five-language"
+          LEDGER="experiments/fleurs14_exclusion_ledger_2026-12-29.json"
+          LANGS="as,bn,gu,or,pa"
+          python experiments/prepare_fleurs14_manifest.py \
+            --split train --max-examples-per-language 512 \
+            --languages "$LANGS" --output-root "$DATA" \
+            --summary-json "$RUNNER_TEMP/fleurs14-train-summary.json" \
+            --exclusion-ledger "$LEDGER"
+          python experiments/prepare_fleurs14_manifest.py \
+            --split validation --max-examples-per-language 128 \
+            --languages "$LANGS" --output-root "$DATA" \
+            --summary-json "$RUNNER_TEMP/fleurs14-dev-summary.json" \
+            --exclusion-ledger "$LEDGER"
+          python - "$RUNNER_TEMP/fleurs14-train-summary.json" "$RUNNER_TEMP/fleurs14-dev-summary.json" <<'PY'
+          import json,sys
+          train=json.load(open(sys.argv[1],encoding="utf-8"))
+          dev=json.load(open(sys.argv[2],encoding="utf-8"))
+          wanted=("as","bn","gu","or","pa")
+          assert set(train["languages"])==set(wanted)
+          assert set(dev["languages"])==set(wanted)
+          assert all(train["languages"][x]["examples"]==512 for x in wanted)
+          assert all(dev["languages"][x]["examples"]==128 for x in wanted)
+          assert train["publisher_test_split_accessed"] is False
+          assert dev["publisher_test_split_accessed"] is False
+          print({"train_examples":train["total_examples"],"dev_examples":dev["total_examples"],"replay_languages":["gu","pa"],"target_languages":["as","bn","or"],"publisher_test_split_accessed":False,"historical_exposure_exclusions":True})
+          PY
+
+      - name: Create five-language upstream Lhotse cuts and equal-weight replay mixture
+        run: |
+          set -euo pipefail
+          DATA="$RUNNER_TEMP/fleurs14-five-language"
+          CUTS="$DATA/cuts"
+          TINYASR="$RUNNER_TEMP/TinyASR"
+          mkdir -p "$CUTS"
+          for spec in "as:assamese" "bn:bengali" "gu:gujarati" "or:odia" "pa:punjabi"; do
+            IFS=: read -r code language <<< "$spec"
+            python "$TINYASR/train/prepare_cuts.py" \
+              --input "$DATA/manifests/train/$code.jsonl" --lang "$code" \
+              --min-duration 1.0 --max-duration 30.5 \
+              --out-cuts "$CUTS/train_$language.jsonl.gz" \
+              --out-mix "$CUTS/mix_$language.json"
+            python "$TINYASR/train/prepare_cuts.py" \
+              --input "$DATA/manifests/validation/$code.jsonl" --lang "$code" \
+              --min-duration 1.0 --max-duration 30.5 \
+              --out-cuts "$CUTS/dev_$language.jsonl.gz"
+          done
+          python - "$CUTS" <<'PY'
+          import gzip,json,pathlib,sys
+          root=pathlib.Path(sys.argv[1]); mixes=[]
+          for language in ("assamese","bengali","gujarati","odia","punjabi"):
+            m=json.loads((root/f"mix_{language}.json").read_text())
+            assert len(m)==1
+            mixes.append(next(iter(m)))
+          mix={p:1.0 for p in mixes}
+          (root/"mix.json").write_text(json.dumps(mix,sort_keys=True,indent=2)+"\n")
+          assert len(mix)==5
+          print({"equal_weight_train_cutsets":len(mix),"mix":str(root/"mix.json")})
+          PY
+
+      - name: Strict pretrained checkpoint and tokenizer preflight
+        run: |
+          MODEL="$RUNNER_TEMP/TinyASR/checkpoints/float32/gu-bn-pa-si-or-as"
+          python experiments/preflight_tinyasr_indic_zapformer_warmstart.py \
+            --tinyasr-root "$RUNNER_TEMP/TinyASR" \
+            --checkpoint "$MODEL/model.safetensors" \
+            --model-config "$MODEL/config.json" \
+            --tokenizer-dir "$MODEL/tokenizer" \
+            --output "$RUNNER_TEMP/replay-preflight.json"
+
+      - name: Build conservative shared-tokenizer Zapformer TDT recipe
+        run: |
+          python - "$RUNNER_TEMP/TinyASR/train/recipes/zapformer_c6.json" "$RUNNER_TEMP/replay-recipe.json" <<'PY'
+          import json,pathlib,sys
+          base=json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
+          recipe={"recipe":"zapformer_v10","tokenizer_size":3584,"env":dict(base.get("env",{})),"args":dict(base["args"])}
+          recipe["env"].update({"V5_TOK_ALIAS":",".join(f"{l}:gu" for l in ("bn","pa","si","or","as")),"V5_OWN_PIECES":"gu","V5_MIXED_SPLIT":"1","V5_MAX_CUTS":"320"})
+          recipe["args"].update({"average-period":8,"use-bf16":0,"use-fp16":0,"num-workers":1,"v9-manual-gc":0,"v9-rank-shard":0,"zap-compile-enc":0,"use-transducer":1,"use-ctc":0,"use-attention-decoder":0,"use-zapformer":1})
+          assert recipe["args"]["encoder-dim"]=="256,384,512,384"
+          assert recipe["args"]["num-encoder-layers"]=="3,4,12,4"
+          assert recipe["args"]["tdt-durations"]=="0,1,2,3,4"
+          pathlib.Path(sys.argv[2]).write_text(json.dumps(recipe,ensure_ascii=False,indent=2,sort_keys=True)+"\n")
+          print({"recipe":"original_pretrained_zapformer","lr_scale":0.001,"training_mix":["as","bn","gu","or","pa"],"target_dev":["as","bn","or","gu","pa"]})
+          PY
+
+      - name: Decode untouched pretrained baseline on the same 40 DEV clips
+        run: |
+          set -euo pipefail
+          DATA="$RUNNER_TEMP/fleurs14-five-language"
+          MODEL="$RUNNER_TEMP/TinyASR/checkpoints/float32/gu-bn-pa-si-or-as"
+          python "$RUNNER_TEMP/TinyASR/train/checkpoint.py" "$MODEL/model.safetensors" --output "$RUNNER_TEMP/replay-base.pt" --step 1000
+          LANGS="gu,bn,pa,si,or,as"
+          ALIAS="bn:gu,pa:gu,si:gu,or:gu,as:gu"
+          python experiments/tinyasr_tdt_greedy_decode_smoke.py \
+            --tinyasr-root "$RUNNER_TEMP/TinyASR" --tokenizer-dir "$MODEL/tokenizer" \
+            --recipe "$RUNNER_TEMP/replay-recipe.json" \
+            --checkpoint "$RUNNER_TEMP/replay-base.pt" \
+            --dev-dir "$DATA" \
+            --output "$RUNNER_TEMP/replay-base-dev.json" \
+            --max-per-language 8 \
+            --model-languages "$LANGS" --tokenizer-size 3584 \
+            --tokenizer-alias "$ALIAS" --own-pieces gu \
+            --eval-languages as,bn,or,gu,pa
+
+      - name: Run 32 conservative replay-balanced TDT CPU updates
+        timeout-minutes: 110
+        run: |
+          set -euo pipefail
+          DATA="$RUNNER_TEMP/fleurs14-five-language"
+          MODEL="$RUNNER_TEMP/TinyASR/checkpoints/float32/gu-bn-pa-si-or-as"
+          python "$RUNNER_TEMP/TinyASR/train/run.py" \
+            --icefall-root "$RUNNER_TEMP/icefall" \
+            --training-root "$RUNNER_TEMP/TinyASR/train/support" \
+            --config "$RUNNER_TEMP/replay-recipe.json" \
+            --exp-dir "$RUNNER_TEMP/sovereign-indic-replay-finetune" \
+            --init "$MODEL/model.safetensors" \
+            --tok-dir "$MODEL/tokenizer" \
+            --mix "$DATA/cuts/mix.json" \
+            --dev "$DATA/cuts/dev_all.jsonl.gz" \
+            --langs "gu,bn,pa,si,or,as" --gpus 0 \
+            --start-step 1000 --end-step 1032 --cooldown 8 \
+            --lr-scale 0.001 --max-duration 6 --save-every 32
+
+      - name: Verify replay-balanced checkpoint and decode same DEV clips
+        run: |
+          set -euo pipefail
+          DATA="$RUNNER_TEMP/fleurs14-five-language"
+          python - "$RUNNER_TEMP/sovereign-indic-replay-finetune/epoch-1.pt" <<'PY'
+          import hashlib,pathlib,sys,torch
+          p=pathlib.Path(sys.argv[1]); s=torch.load(p,map_location="cpu",weights_only=False)
+          assert int(s.get("batch_idx_train",-1))==1032
+          bad=[n for n,v in s.get("model",{}).items() if torch.is_tensor(v) and v.is_floating_point() and not torch.isfinite(v).all()]
+          assert not bad,bad[:5]
+          print({"batch_idx_train":1032,"new_updates":32,"checkpoint_bytes":p.stat().st_size,"sha256":hashlib.sha256(p.read_bytes()).hexdigest(),"nonfinite_tensors":0})
+          PY
+          MODEL="$RUNNER_TEMP/TinyASR/checkpoints/float32/gu-bn-pa-si-or-as"
+          LANGS="gu,bn,pa,si,or,as"
+          ALIAS="bn:gu,pa:gu,si:gu,or:gu,as:gu"
+          python experiments/tinyasr_tdt_greedy_decode_smoke.py \
+            --tinyasr-root "$RUNNER_TEMP/TinyASR" --tokenizer-dir "$MODEL/tokenizer" \
+            --recipe "$RUNNER_TEMP/replay-recipe.json" \
+            --checkpoint "$RUNNER_TEMP/sovereign-indic-replay-finetune/epoch-1.pt" \
+            --dev-dir "$DATA" \
+            --output "$RUNNER_TEMP/replay-finetuned-dev.json" \
+            --max-per-language 8 \
+            --model-languages "$LANGS" --tokenizer-size 3584 \
+            --tokenizer-alias "$ALIAS" --own-pieces gu \
+            --eval-languages as,bn,or,gu,pa
+
+      - name: Compare baseline and replay-balanced checkpoint
+        if: always()
+        run: |
+          python - "$RUNNER_TEMP/replay-base-dev.json" "$RUNNER_TEMP/replay-finetuned-dev.json" "$RUNNER_TEMP/replay-comparison.json" <<'PY'
+          import json,pathlib,sys
+          bp,fp,out=map(pathlib.Path,sys.argv[1:])
+          if not bp.is_file() or not fp.is_file():
+            s={"status":"incomplete","reason":"base or fine-tuned metrics not found"}
+          else:
+            b=json.loads(bp.read_text())["metrics"]; f=json.loads(fp.read_text())["metrics"]
+            langs=("as","bn","or","gu","pa")
+            per={k:{"base_wer":b["languages"][k]["wer"],"fine_tuned_wer":f["languages"][k]["wer"],"base_cer":b["languages"][k]["cer"],"fine_tuned_cer":f["languages"][k]["cer"]} for k in langs}
+            s={"status":"completed","base_macro_wer":b["macro_wer"],"fine_tuned_macro_wer":f["macro_wer"],"base_macro_cer":b["macro_cer"],"fine_tuned_macro_cer":f["macro_cer"],"per_language":per,"examples":f["examples"],"train_languages":["as","bn","gu","or","pa"],"replay_languages":["gu","pa"],"evaluation":"same FLEURS DEV clips, 8 per language; limited read-speech diagnostic","publisher_test_split_accessed":False,"promotion_eligible":False}
+          out.write_text(json.dumps(s,indent=2,ensure_ascii=False)+"\n")
+          print(json.dumps(s,indent=2,ensure_ascii=False))
+          PY
+
+      - name: Upload conservative replay-balanced checkpoint
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sovereign-indic-replay-balanced-cpu-32updates
+          path: ${{ runner.temp }}/sovereign-indic-replay-finetune/epoch-1.pt
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
+
+      - name: Upload aggregate diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sovereign-indic-replay-balanced-comparison
+          path: |
+            ${{ runner.temp }}/replay-preflight.json
+            ${{ runner.temp }}/replay-base-dev.json
+            ${{ runner.temp }}/replay-finetuned-dev.json
+            ${{ runner.temp }}/replay-comparison.json
+          if-no-files-found: ignore
+          retention-days: 30
