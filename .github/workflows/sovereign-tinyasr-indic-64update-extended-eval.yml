@@ -1,0 +1,262 @@
+name: SOVEREIGN 64-update Indic Zapformer extended paired DEV evaluation
+
+on:
+  push:
+    branches:
+      - sovereign-tinyasr-student-distill-2026-12-30
+    paths:
+      - ".github/workflows/sovereign-tinyasr-indic-64update-extended-eval.yml"
+      - "experiments/tinyasr_tdt_greedy_decode_paired.py"
+      - "experiments/paired_tdt_metric_bootstrap.py"
+      - "experiments/tinyasr_tdt_greedy_decode_smoke.py"
+      - "experiments/prepare_fleurs_tinyasr_bundle.py"
+      - "experiments/preflight_tinyasr_indic_zapformer_warmstart.py"
+      - "experiments/patch_tinyasr_pruned_tdt_cpu.py"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: sovereign-tinyasr-indic-64update-extended-eval
+  cancel-in-progress: false
+
+env:
+  OMP_NUM_THREADS: "2"
+  MKL_NUM_THREADS: "2"
+  OPENBLAS_NUM_THREADS: "2"
+  TOKENIZERS_PARALLELISM: "false"
+  HF_HUB_DISABLE_TELEMETRY: "1"
+  HF_HUB_DISABLE_PROGRESS_BARS: "1"
+  CUDA_VISIBLE_DEVICES: ""
+
+jobs:
+  paired-extended-dev:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: sovereign-tinyasr-student-distill-2026-12-30
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+          cache: pip
+
+      - name: Install pinned CPU PyTorch, audio and training dependencies
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch==2.2.2" "torchaudio==2.2.2"
+          python -m pip install --no-deps --find-links https://k2-fsa.github.io/k2/cpu.html "k2==1.24.4.dev20250714+cpu.torch2.2.2"
+          python -m pip install --no-deps --find-links https://csukuangfj.github.io/kaldifeat/cpu.html "kaldifeat==1.25.5.dev20260626+cpu.torch2.2.2"
+          python -m pip install \
+            "numpy==1.26.4" "scipy==1.13.1" "soundfile==0.12.1" "librosa==0.10.2.post1" \
+            "datasets==2.19.2" "pyarrow==15.0.2" "pyarrow-hotfix==0.7" "fsspec==2024.3.1" \
+            "huggingface_hub==0.24.7" "safetensors==0.4.3" "sentencepiece==0.2.0" \
+            "lhotse==1.26.0" "tensorboard==2.17.1" "typeguard==2.13.3" "dill==0.3.8" \
+            "packaging==24.1" "tqdm==4.66.5" "kaldialign" "pypinyin==0.50.0" "numba==0.59.1"
+          python - <<'PY'
+          import torch, torchaudio, k2, kaldifeat, lhotse, sentencepiece, soundfile, librosa
+          assert torch.__version__.startswith("2.2.2")
+          assert not torch.cuda.is_available()
+          print({"torch":torch.__version__,"torchaudio":torchaudio.__version__,"k2":"cpu","kaldifeat":kaldifeat.__version__,"lhotse":lhotse.__version__,"sentencepiece":sentencepiece.__version__,"soundfile":soundfile.__version__,"librosa":librosa.__version__,"cuda_available":False})
+          PY
+
+      - name: Install native audio tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg libsndfile1 sox libsox-fmt-all
+
+      - name: Download exact pretrained checkpoint and upstream trainer
+        env:
+          TINYASR_REVISION: 0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import os
+          from huggingface_hub import snapshot_download
+          snapshot_download(
+              repo_id="TelegramMessenger/TinyASR",
+              repo_type="model",
+              revision=os.environ["TINYASR_REVISION"],
+              allow_patterns=[
+                  "train/*",
+                  "checkpoints/float32/gu-bn-pa-si-or-as/model.safetensors",
+                  "checkpoints/float32/gu-bn-pa-si-or-as/config.json",
+                  "checkpoints/float32/gu-bn-pa-si-or-as/tokens.json",
+                  "checkpoints/float32/gu-bn-pa-si-or-as/tokenizer/tok_indic_e/*",
+                  "LICENSE", "NOTICE",
+              ],
+              ignore_patterns=["*.onnx","*.tzf","*.tzf.gz","*.wav","*.flac","*.pt","*.pth"],
+              local_dir=os.path.join(os.environ["RUNNER_TEMP"],"TinyASR"),
+          )
+          PY
+          git clone https://github.com/k2-fsa/icefall.git "$RUNNER_TEMP/icefall"
+          git -C "$RUNNER_TEMP/icefall" checkout b7d623af542d6100cbe0e982bf69ca36dbc5fe83
+          test "$(git -C "$RUNNER_TEMP/icefall" rev-parse HEAD)" = "b7d623af542d6100cbe0e982bf69ca36dbc5fe83"
+          python -m pip install --no-deps -e "$RUNNER_TEMP/icefall"
+          MODEL="$RUNNER_TEMP/TinyASR/checkpoints/float32/gu-bn-pa-si-or-as"
+          python - "$MODEL/model.safetensors" <<'PY'
+          import hashlib,pathlib,sys
+          p=pathlib.Path(sys.argv[1]); digest=hashlib.sha256(p.read_bytes()).hexdigest()
+          expected="0e2d6a68ca6d34952ba386274ded85308a6514c9a0b5f9b2a12678d54898fbc6"
+          assert digest==expected,(digest,expected)
+          print({"pretrained_checkpoint_sha256":digest,"bytes":p.stat().st_size})
+          PY
+
+      - name: Patch pinned TDT CPU path and self-test corrected decoder
+        run: |
+          set -euo pipefail
+          python experiments/patch_tinyasr_pruned_tdt_cpu.py --self-test
+          python experiments/patch_tinyasr_pruned_tdt_cpu.py --source "$RUNNER_TEMP/TinyASR/train/support/tdt/pruned_tdt.py"
+          python -m py_compile experiments/tinyasr_tdt_greedy_decode_smoke.py experiments/tinyasr_tdt_greedy_decode_paired.py experiments/paired_tdt_metric_bootstrap.py
+          python experiments/tinyasr_tdt_greedy_decode_smoke.py --self-test
+          python experiments/paired_tdt_metric_bootstrap.py --self-test
+
+      - name: Materialize previously unexposed FLEURS TRAIN and DEV rows
+        run: |
+          set -euo pipefail
+          python experiments/prepare_fleurs_tinyasr_bundle.py \
+            --output-dir "$RUNNER_TEMP/fleurs-tinyasr-extended" \
+            --train-per-language 64 \
+            --dev-per-language 30
+          python - "$RUNNER_TEMP/fleurs-tinyasr-extended/bundle_summary.json" <<'PY'
+          import json,sys
+          s=json.load(open(sys.argv[1],encoding="utf-8"))
+          assert s["train_examples"]==256
+          assert s["dev_examples"]==120
+          assert s["historical_validation_and_test_exposures_excluded"] is True
+          assert s["publisher_test_split_accessed"] is False
+          print({"train_examples":s["train_examples"],"dev_examples":s["dev_examples"],"previously_exposed_audio_excluded":True,"publisher_test_accessed":False,"speaker_ids_available":False})
+          PY
+
+      - name: Build exact upstream DEV cuts for target languages
+        run: |
+          set -euo pipefail
+          DATA="$RUNNER_TEMP/fleurs-tinyasr-extended"
+          CUTS="$DATA/cuts"
+          TINYASR="$RUNNER_TEMP/TinyASR"
+          mkdir -p "$CUTS"
+          for spec in "assamese:as" "bengali:bn" "odia:or"; do
+            IFS=: read -r language code <<< "$spec"
+            python "$TINYASR/train/prepare_cuts.py" \
+              --input "$DATA/tinyasr/dev_$language.jsonl" \
+              --lang "$code" --min-duration 1.0 --max-duration 30.5 \
+              --out-cuts "$CUTS/dev_$language.jsonl.gz"
+          done
+          python - "$CUTS" <<'PY'
+          import gzip,pathlib,sys
+          root=pathlib.Path(sys.argv[1])
+          with gzip.open(root/"dev_all.jsonl.gz","wt",encoding="utf-8") as out:
+            for language in ("assamese","bengali","odia"):
+              with gzip.open(root/f"dev_{language}.jsonl.gz","rt",encoding="utf-8") as inp:
+                for line in inp:
+                  if line.strip(): out.write(line)
+          print({"target_languages":["as","bn","or"],"clips_per_language":30,"total_clips":90})
+          PY
+
+      - name: Strictly validate upstream checkpoint and reconstruct original shared tokenizer
+        run: |
+          set -euo pipefail
+          MODEL="$RUNNER_TEMP/TinyASR/checkpoints/float32/gu-bn-pa-si-or-as"
+          python experiments/preflight_tinyasr_indic_zapformer_warmstart.py \
+            --tinyasr-root "$RUNNER_TEMP/TinyASR" \
+            --checkpoint "$MODEL/model.safetensors" \
+            --model-config "$MODEL/config.json" \
+            --tokenizer-dir "$MODEL/tokenizer" \
+            --output "$RUNNER_TEMP/preflight.json"
+          python - "$RUNNER_TEMP/TinyASR/train/recipes/zapformer_c6.json" "$RUNNER_TEMP/indic-zapformer-recipe.json" <<'PY'
+          import json,pathlib,sys
+          base=json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
+          recipe={"recipe":"zapformer_v10","tokenizer_size":3584,"env":dict(base.get("env",{})),"args":dict(base["args"])}
+          recipe["env"].update({"V5_TOK_ALIAS":",".join(f"{lang}:gu" for lang in ("bn","pa","si","or","as")),"V5_OWN_PIECES":"gu","V5_MIXED_SPLIT":"1"})
+          recipe["args"].update({"average-period":16,"use-bf16":0,"use-fp16":0,"num-workers":1,"use-transducer":1,"use-ctc":0,"use-attention-decoder":0,"use-zapformer":1})
+          assert recipe["args"]["encoder-dim"]=="256,384,512,384"
+          assert recipe["args"]["num-encoder-layers"]=="3,4,12,4"
+          assert recipe["args"]["tdt-durations"]=="0,1,2,3,4"
+          pathlib.Path(sys.argv[2]).write_text(json.dumps(recipe,indent=2,sort_keys=True)+"\n",encoding="utf-8")
+          print({"architecture":"Zapformer v10","model_languages":["gu","bn","pa","si","or","as"],"tokenizer_size":3584,"global_vocab":3616})
+          PY
+
+      - name: Download and verify the retained 64-update cautious checkpoint
+        uses: actions/download-artifact@v4
+        with:
+          name: sovereign-indic-zapformer-cautious-lr003-maxdur30-64updates
+          repository: Prakash-codeMaker/AI-ML-Files
+          run-id: 52953262037
+          github-token: \${{ github.token }}
+          path: checkpoint
+      - name: Validate the candidate update count and checksum
+        run: |
+          set -euo pipefail
+          python - checkpoint/epoch-1.pt <<'PY'
+          import hashlib,pathlib,sys,torch
+          candidate=pathlib.Path(sys.argv[1])
+          assert candidate.is_file() and candidate.stat().st_size>1_000_000_000
+          digest=hashlib.sha256(candidate.read_bytes()).hexdigest()
+          expected="21222a44b3b41719bf25dc64b48f4b74f655e23bd6f37957f98667d31d193a82"
+          assert digest==expected,(digest,expected)
+          state=torch.load(candidate,map_location="cpu",weights_only=False)
+          assert int(state.get("batch_idx_train",-1))==1064
+          print({"candidate_sha256":digest,"batch_idx_train":1064,"new_updates":64,"publisher_test":False})
+          PY
+
+      - name: Convert untouched pretrained weights to upstream checkpoint format
+        run: |
+          set -euo pipefail
+          MODEL="$RUNNER_TEMP/TinyASR/checkpoints/float32/gu-bn-pa-si-or-as"
+          python "$RUNNER_TEMP/TinyASR/train/checkpoint.py" "$MODEL/model.safetensors" --output "$RUNNER_TEMP/pretrained-base.pt" --step 1000
+          test -s "$RUNNER_TEMP/pretrained-base.pt"
+
+      - name: Decode baseline and candidate on identical 90 DEV clips
+        env:
+          V5_LANGS: "gu,bn,pa,si,or,as"
+          V5_TOK_SIZE: "3584"
+          V5_TOK_ALIAS: "bn:gu,pa:gu,si:gu,or:gu,as:gu"
+          V5_OWN_PIECES: "gu"
+          V5_MIXED_SPLIT: "1"
+        run: |
+          set -euo pipefail
+          MODEL="$RUNNER_TEMP/TinyASR/checkpoints/float32/gu-bn-pa-si-or-as"
+          COMMON=(
+            --tinyasr-root "$RUNNER_TEMP/TinyASR"
+            --tokenizer-dir "$MODEL/tokenizer"
+            --recipe "$RUNNER_TEMP/indic-zapformer-recipe.json"
+            --dev-dir "$RUNNER_TEMP/fleurs-tinyasr-extended"
+            --max-per-language 30
+            --model-languages "gu,bn,pa,si,or,as"
+            --tokenizer-size 3584
+            --tokenizer-alias "bn:gu,pa:gu,si:gu,or:gu,as:gu"
+            --own-pieces "gu"
+            --eval-languages "as,bn,or"
+          )
+          python experiments/tinyasr_tdt_greedy_decode_paired.py "\${COMMON[@]}" \
+            --checkpoint "$RUNNER_TEMP/pretrained-base.pt" \
+            --output "$RUNNER_TEMP/paired-baseline.json"
+          python experiments/tinyasr_tdt_greedy_decode_paired.py "\${COMMON[@]}" \
+            --checkpoint checkpoint/epoch-1.pt \
+            --output "$RUNNER_TEMP/paired-candidate.json"
+
+      - name: Compute paired bootstrap confidence intervals
+        run: |
+          python experiments/paired_tdt_metric_bootstrap.py \
+            --baseline "$RUNNER_TEMP/paired-baseline.json" \
+            --candidate "$RUNNER_TEMP/paired-candidate.json" \
+            --output "$RUNNER_TEMP/paired-extended-comparison.json" \
+            --bootstrap-samples 10000 --seed 20261231
+
+      - name: Upload aggregate-only paired evaluation
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sovereign-indic-zapformer-64updates-90clip-paired-dev-evaluation
+          path: |
+            \${{ runner.temp }}/preflight.json
+            \${{ runner.temp }}/paired-baseline.json
+            \${{ runner.temp }}/paired-candidate.json
+            \${{ runner.temp }}/paired-extended-comparison.json
+          if-no-files-found: ignore
+          retention-days: 30
