@@ -123,7 +123,9 @@ Workflow: [52951192677](https://github.com/Prakash-codeMaker/AI-ML-Files/actions
 
 ## Next controlled experiment: low-rate multi-language replay
 
-Workflow: [`sovereign-tinyasr-indic-replay-cpu-finetune.yml`](../.github/workflows/sovereign-tinyasr-indic-replay-cpu-finetune.yml), current run [#52997226324](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52997226324).
+Workflow: [`sovereign-tinyasr-indic-replay-cpu-finetune.yml`](../.github/workflows/sovereign-tinyasr-indic-replay-cpu-finetune.yml), corrected EMA-selection run [#52998382475](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52998382475). The preceding run #52997226324 was cancelled before its fine-tuning stage and is not a result.
+
+The Python DEV evaluator now takes `--checkpoint-state live|avg` and loads that exact tensor dictionary directly instead of inferring the selection from Icefall's returned metadata (which removes the `model_avg` key after loading). A synthetic self-test verifies that deliberately different live and EMA values result in the requested model being selected. The replay workflow passes `--checkpoint-state avg` for both baseline and fine-tuned DEV comparisons.
 
 - Original six-language checkpoint and tokenizer remain unchanged.
 - Use FLEURS TRAIN/DEV only; 512 TRAIN and 128 DEV examples each for Assamese, Bengali, Gujarati, Odia, Punjabi.
