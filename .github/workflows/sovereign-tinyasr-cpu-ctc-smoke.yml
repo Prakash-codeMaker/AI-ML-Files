@@ -72,7 +72,7 @@ jobs:
           assert torch.__version__.startswith("2.2.2")
           assert torchaudio.__version__.startswith("2.2.2")
           assert torch.cuda.is_available() is False
-          assert "cpu" in k2.__version__.lower()
+          assert "cpu" in k2.__dev_version__.lower()
           print({
               "torch": torch.__version__,
               "torchaudio": torchaudio.__version__,
