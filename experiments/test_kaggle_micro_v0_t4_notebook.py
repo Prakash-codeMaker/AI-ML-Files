@@ -40,7 +40,7 @@ class KaggleMicroV0T4NotebookTests(unittest.TestCase):
         self.assertIn("publisher_test_split_accessed", self.code)
 
     def test_sovereign_data_preparation_code_revision_is_pinned(self):
-        self.assertIn("74750fb37b21d0964e37248f90943c7f24c7e73c", self.code)
+        self.assertIn("b2b3f159cbfa0bd3751c06137455e6dab95a0caf", self.code)
         self.assertIn("SOVEREIGN_CODE_REVISION", self.code)
 
     def test_upstream_source_and_icefall_revisions_are_immutable(self):
