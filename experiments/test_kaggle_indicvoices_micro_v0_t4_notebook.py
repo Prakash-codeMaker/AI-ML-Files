@@ -106,7 +106,7 @@ class KaggleIndicVoicesMicroV0T4NotebookTests(unittest.TestCase):
         self.assertNotIn('shutil.copytree(CUTS', self.code)
         self.assertNotIn('shutil.copytree(WORK', self.code)
         self.assertIn("package deliberately excludes all audio, transcripts", self.markdown)
-        self.assertIn("does not prove recognition quality", self.markdown)
+        self.assertIn("does **not** prove recognition quality", self.markdown)
 
     def test_t4_recipe_preserves_transducer_and_fp16(self):
         recipe = json.loads(T4_RECIPE.read_text(encoding="utf-8"))
