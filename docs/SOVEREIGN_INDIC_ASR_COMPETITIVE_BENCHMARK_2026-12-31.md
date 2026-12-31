@@ -1,0 +1,87 @@
+# SOVEREIGN Indic ASR competitive benchmark — 31 Dec 2026
+
+## Executive status
+
+The benchmark harness and the local SOVEREIGN reference evaluation completed successfully in [workflow #53002712933](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53002712933). It ran on 90 FLEURS validation clips (30 Assamese, 30 Bengali, 30 Odia), with a pinned validation manifest and aggregate-only output.
+
+**This is not yet a Saaras/SraVaani/Gemini head-to-head.** SOVEREIGN was evaluated; all three external providers were marked skipped because the GitHub Actions environment had no required provider credentials/access. No paid API calls were made. The paid-provider switches remain off by default.
+
+## SOVEREIGN reference result
+
+| Language | Clips | WER | CER |
+|---|---:|---:|---:|
+| Assamese | 30 | 18.75% | 4.47% |
+| Bengali | 30 | 15.66% | 4.19% |
+| Odia | 30 | 22.07% | 5.26% |
+| **Macro mean** | **90** | **18.83%** | **4.64%** |
+| Micro pooled | 90 | 18.90% | 4.66% |
+
+- Model: current SOVEREIGN upstream pretrained INT4 CPU pack (not the unpromoted replay checkpoint).
+- Runtime: pinned local Linux CPU C API, two threads, beam 4.
+- Mean inference latency: 0.4854 seconds/clip; real-time factor 0.0399 on the runner. Treat latency as runner-specific; vendor APIs will have network and queue overhead.
+- Manifest SHA-256: `f2dc284a634cb3be5a6dcbebb13ce3fc384050f6201f6566f6313409975f6c1d`.
+- Total audio: 18.243 minutes.
+- Publisher TEST was not accessed; the materializer explicitly reported `publisher_test_split_accessed=false`.
+- Raw transcripts and per-utterance hypotheses were not persisted; the report keeps audio hashes and aggregate counts only.
+
+Artifact: [aggregate competitor benchmark report, artifact 18345726194](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53002712933/artifacts/18345726194).
+
+## External-provider status
+
+| Provider | Intended endpoint/model | Current result |
+|---|---|---|
+| SraVaani 1.5 | Local CPU inference from `ARTPARK-IISc/SraVaani-1.5` | Skipped: gated repo access token was not present in Actions secrets |
+| Sarvam Saaras v4 | REST `saaras:v4` transcription | Skipped: API key absent and paid API opt-in false |
+| Google Gemini Transcribe 1 | Vertex AI `gemini-transcribe-1`, VERBATIM | Skipped: GCP service-account/project secrets absent and paid API opt-in false |
+
+No external provider result or paired confidence interval is claimed. The harness has shared audio hashes, a common text normalizer, macro/micro WER and CER, latency/RTF, and paired language-stratified utterance bootstrap intervals (2,000 iterations) ready for any provider that is enabled.
+
+The benchmark code and workflow are:
+- [`experiments/benchmark_indic_competitors.py`](../experiments/benchmark_indic_competitors.py)
+- [`sovereign-indic-competitive-benchmark.yml`](../.github/workflows/sovereign-indic-competitive-benchmark.yml)
+
+## Public reported context — not a same-audio comparison
+
+The current [SraVaani 1.5 model card](https://huggingface.co/ARTPARK-IISc/SraVaani-1.5) reports FLEURS WER of 17.45% Assamese, 14.51% Bengali, and 18.38% Odia. Its card describes a gated ~458M-parameter FastConformer/TDT-CTC model, MIT licensed, with an FP16 TorchScript release (~940 MB). On those published FLEURS numbers, SOVEREIGN's current same-day sample is higher by roughly 1.30, 1.15, and 3.69 percentage points respectively. **Do not treat that as a controlled ranking:** the public card does not establish that its exact audio rows, exclusions, normalization and decoding match this 90-clip manifest.
+
+Sarvam documents `saaras:v4` as its current STT model, supports Assamese/Bengali/Odia, and limits the synchronous REST endpoint to 30 seconds per file. Its public pay-as-you-go rate is ₹0.49/minute before GST; batch supports longer audio. Google documents `gemini-transcribe-1` synchronous transcription and lists Assamese, Bengali (India) and Oriya as Experimental readiness. The benchmark therefore uses a known-language hint and VERBATIM output for Gemini and a language-hinted `transcribe` mode for Saaras.
+
+Official source links:
+- [SraVaani 1.5 model card and FLEURS table](https://huggingface.co/ARTPARK-IISc/SraVaani-1.5)
+- [Sarvam Saaras model docs](https://docs.sarvam.ai/api/api-guides-tutorials/models/saaras)
+- [Sarvam speech-to-text REST API and limits](https://docs.sarvam.ai/api/api-guides-tutorials/speech-to-text/rest-api)
+- [Sarvam pricing](https://www.sarvam.ai/api-pricing)
+- [Google Gemini Transcribe 1 docs](https://docs.cloud.google.com/gemini/platform/models/gemini/transcribe-1)
+
+## How to enable the missing comparisons
+
+The repository owner must add these under **GitHub → repository Settings → Secrets and variables → Actions**. Do not paste secret values into chat or commit them.
+
+1. `HF_TOKEN`: a Hugging Face read token for an account that has accepted access to the gated [SraVaani 1.5 model card](https://huggingface.co/ARTPARK-IISc/SraVaani-1.5).
+2. `SARVAM_API_KEY`: Sarvam subscription key.
+3. `GCP_SA_KEY`: Vertex AI service-account JSON.
+4. `GCP_PROJECT_ID`: project ID with access to Gemini Transcribe 1.
+
+After secrets are available, manually dispatch the workflow. Enable `run_sravaani` to attempt the gated local model. Paid calls require both `allow_paid_apis=true` and the individual `run_sarvam=true` and/or `run_gemini=true` input. For the current 18.243 audio minutes, published-rate estimates are approximately ₹8.94 ex GST for Saaras and US$0.0584 for Gemini; actual billing, minimums and taxes may differ. No spend has occurred in the runs documented here.
+
+## Replay-balanced adaptation — separate experiment
+
+[Workflow #52998382475](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52998382475) completed with 32 CPU updates on an equal-weight five-language mixture (Assamese, Bengali, Gujarati, Odia, Punjabi). The corrected evaluator explicitly selected `model_avg` for both untouched baseline and adapted checkpoint.
+
+The EMA INT4 comparison on the same 90 Assamese/Bengali/Odia clips produced:
+
+| Decoder | Pretrained INT4 WER / CER | Replay EMA INT4 WER / CER | Candidate delta |
+|---|---:|---:|---:|
+| Beam 4 | 18.826% / 4.640% | 18.882% / 4.658% | +0.056 pp WER / +0.018 pp CER |
+| Beam 1 | 20.190% / 5.362% | 19.666% / 5.237% | -0.523 pp WER / -0.124 pp CER |
+
+At beam 4 the candidate is fractionally worse; at beam 1 it is better. This decoder-dependent outcome is promising but inconclusive on 90 read-speech clips. The run itself marks the candidate `promotion_eligible=false`; no production bundle or route was changed.
+
+Artifacts: [replay aggregate diagnostics, artifact 18345248963](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52998382475/artifacts/18345248963) and [verified 32-update checkpoint, artifact 18345064269](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52998382475/artifacts/18345064269).
+
+## Decision
+
+- Keep the current pretrained INT4 runtime as the only validated release baseline.
+- Do not claim superiority over Saaras, SraVaani or Gemini until their hypotheses are obtained on the exact same audio manifest and paired confidence intervals are calculated.
+- The next external-model run is blocked only on gated/API credentials and paid-provider opt-in; the local benchmark harness, native runtime build and FLEURS materialization are verified.
+- A larger, speaker-disjoint, spontaneous and code-switched evaluation is still required for release qualification.
