@@ -292,7 +292,7 @@ jobs:
           summary["checkpoint_uploaded"] = True
           summary["checkpoint_artifact_name"] = "sovereign-micro-v0-cpu-tdt-checkpoint-8steps"
           summary["checkpoint_artifact_retention_days"] = 30
-          path.write_text(json.dumps(summary, indent=2, sort_keys=True) + "\\n")
+          path.write_text(json.dumps(summary, indent=2, sort_keys=True) + "\n")
           PY
 
       - name: Upload diagnostic summary even on failure
