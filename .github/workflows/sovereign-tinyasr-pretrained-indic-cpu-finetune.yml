@@ -325,7 +325,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: sovereign-pretrained-indic-zapformer-cpu-finetune-8updates
-          path: \${{ runner.temp }}/sovereign-pretrained-indic-finetune/epoch-1.pt
+          path: ${{ runner.temp }}/sovereign-pretrained-indic-finetune/epoch-1.pt
           if-no-files-found: error
           retention-days: 30
           compression-level: 0
@@ -336,9 +336,9 @@ jobs:
         with:
           name: sovereign-pretrained-indic-cpu-finetune-comparison
           path: |
-            \${{ runner.temp }}/sovereign-pretrained-indic-comparison.json
-            \${{ runner.temp }}/indic-finetune-recipe.json
-            \${{ runner.temp }}/sovereign-pretrained-indic-finetune/summary.json
+            ${{ runner.temp }}/sovereign-pretrained-indic-comparison.json
+            ${{ runner.temp }}/indic-finetune-recipe.json
+            ${{ runner.temp }}/sovereign-pretrained-indic-finetune/summary.json
           if-no-files-found: ignore
           retention-days: 30
           compression-level: 6
