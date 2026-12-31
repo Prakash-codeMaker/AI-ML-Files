@@ -70,6 +70,28 @@ The corrected checkpoint has now been wired into the native export workflow: [wo
 
 All prior warm-start results that selected `model_avg` from the old seed path must be treated as invalid for checkpoint selection. They do not establish that the pretrained Zapformer architecture itself is unsuitable. No production promotion or route change is authorized by the small paired diagnostic.
 
+### Corrected native live-versus-EMA evaluation — 31 Dec 2026
+
+Workflow: [52990898369](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52990898369) (completed successfully)  
+Aggregate diagnostics and exported packs: [artifact 18340358910](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52990898369/artifacts/18340358910)
+
+This is the decision-grade native comparison for the corrected 64-update checkpoint. It exported the pretrained control, adapted live state, and adapted EMA state independently to INT8 and INT4, then evaluated them with the same native Linux CPU C API, beam 4, two CPU threads, and 90 FLEURS validation clips (30 each Assamese, Bengali and Odia). The publisher TEST split was not accessed. The exported pretrained INT4 positive control reproduced the upstream INT4 WER and CER exactly.
+
+| Pack | Macro WER | Macro CER | Mean latency/clip |
+|---|---:|---:|---:|
+| Upstream pretrained INT4 | 18.826% | 4.640% | 0.5990 s |
+| Pretrained export INT8 | 19.441% | 4.763% | 0.6706 s |
+| Adapted live INT8 | 21.768% | 5.640% | 0.6681 s |
+| Adapted live INT4 | 23.674% | 6.429% | 0.5950 s |
+| Corrected adapted EMA INT8 | 19.272% | 4.762% | 0.6682 s |
+| Corrected adapted EMA INT4 | 19.111% | 4.702% | 0.6001 s |
+
+The corrected live-versus-EMA relative L2 distance is 0.004998 across 574 tensors. This is radically different from the 0.97376 distance measured with the incorrectly initialized old EMA and confirms that the seed initialization fix worked: the EMA now tracks the pretrained warm-start model rather than random initialization.
+
+**Decision: no promotion.** The corrected EMA INT4 is still behind the upstream INT4 baseline by 0.286 percentage points WER and 0.062 percentage points CER, with effectively unchanged latency. Corrected EMA INT8 is marginally better than the pretrained INT8 export (WER by 0.169 pp; CER by 0.001 pp), but it remains worse than the production-like pretrained INT4 baseline and provides no meaningful speed advantage. The live state regresses materially in both quantizations. The small 24-clip paired DEV smoke improvement is therefore not representative of the decision-grade 90-clip native comparison.
+
+The original pretrained INT4 runtime and route remain unchanged. The corrected EMA bug is fixed, but this particular 64-update adaptation is rejected as a release candidate. A later replay experiment must be evaluated from its own corrected checkpoint on held-out multilingual data before any promotion is reconsidered.
+
 ## Measured pretrained warm-starts
 
 ### 32 optimizer updates, target-only sample
