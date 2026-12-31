@@ -21,6 +21,10 @@ def load_counts_from_data(data, label="input"):
     if data.get("status") != "completed" or data.get("publisher_test_split_accessed") is not False:
         raise ValueError(f"{label}: invalid completion or TEST boundary")
     metrics = data.get("metrics", {})
+    if not isinstance(metrics, dict):
+        raise TypeError(f"{label}: metrics must be a JSON object")
+    if data.get("raw_audio_or_per_utterance_hypotheses_included", False) is not False:
+        raise ValueError(f"{label}: raw audio or per-utterance hypotheses are forbidden")
     rows = metrics.get("per_clip_error_counts")
     if metrics.get("per_clip_error_counts_only") is not True or not isinstance(rows, list) or not rows:
         raise ValueError(f"{label}: missing counts-only per-clip rows")
@@ -38,11 +42,27 @@ def load_counts_from_data(data, label="input"):
                 raise ValueError(f"{label}: invalid {key}")
         if row["reference_words"] <= 0 or row["reference_characters"] <= 0:
             raise ValueError(f"{label}: empty reference")
+        for key in ("hypothesis_words", "hypothesis_characters", "emitted_tokens"):
+            if key in row and (isinstance(row[key], bool) or not isinstance(row[key], int) or row[key] < 0):
+                raise ValueError(f"{label}: invalid {key}")
+        if "blank_output" in row and not isinstance(row["blank_output"], bool):
+            raise ValueError(f"{label}: invalid blank_output")
         grouped.setdefault(lang, []).append({key: row[key] for key in (
             "clip_index", "word_errors", "reference_words", "char_errors",
             "reference_characters", "hypothesis_words", "hypothesis_characters",
-            "blank_output"
+            "emitted_tokens", "blank_output"
         ) if key in row})
+    declared_languages = metrics.get("languages")
+    if declared_languages is not None:
+        if not isinstance(declared_languages, dict) or sorted(declared_languages) != sorted(grouped):
+            raise ValueError(f"{label}: declared language summaries differ from clip rows")
+        for lang, clips in grouped.items():
+            declared = declared_languages[lang]
+            if not isinstance(declared, dict) or declared.get("examples") != len(clips):
+                raise ValueError(f"{label}: example count mismatch for {lang}")
+    declared_examples = metrics.get("examples")
+    if declared_examples is not None and declared_examples != sum(map(len, grouped.values())):
+        raise ValueError(f"{label}: total example count mismatch")
     for lang, clips in grouped.items():
         clips.sort(key=lambda x: x["clip_index"])
         indices = [x["clip_index"] for x in clips]
