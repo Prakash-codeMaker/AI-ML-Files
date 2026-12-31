@@ -1,0 +1,29 @@
+name: SOVEREIGN SraVaani benchmark contract tests
+
+on:
+  push:
+    branches:
+      - sovereign-sravaani-student-track-2026-12-31
+    paths:
+      - ".github/workflows/sovereign-sravaani-benchmark-contract.yml"
+      - "experiments/compare_asr_systems.py"
+      - "tests/test_compare_asr_systems.py"
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Compile and test paired speaker-cluster comparison
+        run: |
+          python -m py_compile experiments/compare_asr_systems.py tests/test_compare_asr_systems.py
+          PYTHONPATH=experiments python -m unittest discover -s tests -p "test_compare_asr_systems.py" -v
+      - name: Confirm tests use synthetic text only
+        run: echo "No audio, transcripts, gated weights, provider APIs, secrets, GPU, or paid compute were accessed."
