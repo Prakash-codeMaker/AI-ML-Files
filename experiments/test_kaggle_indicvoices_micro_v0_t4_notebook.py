@@ -42,7 +42,7 @@ class KaggleIndicVoicesMicroV0T4NotebookTests(unittest.TestCase):
         self.assertIn("gpu_mem_gib >= 14.0", self.code)
         self.assertIn('os.environ["CUDA_VISIBLE_DEVICES"] = "0"', self.code)
         self.assertIn("free_disk_gib >= 8.0", self.code)
-        self.assertIn("if shutil.which(\\"ffmpeg\\") is None", self.code)
+        self.assertIn('if shutil.which("ffmpeg") is None', self.code)
         self.assertIn("no paid fallback", self.markdown)
 
     def test_pins_data_pipeline_and_upstream_training_sources(self):
