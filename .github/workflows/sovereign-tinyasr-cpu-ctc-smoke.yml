@@ -220,8 +220,8 @@ jobs:
               "num-workers": 1,
           })
           assert recipe["args"]["num-encoder-layers"] == "2,3,8,3"
-          assert recipe["args"]["encoder-dim"] == "192,256,320,256"
-          assert recipe["args"]["feedforward-dim"] == "768,1024,1280,1024"
+          assert recipe["args"]["encoder-dim"] == "192,256,384,256"
+          assert recipe["args"]["feedforward-dim"] == "768,1024,1536,1024"
           assert recipe["args"]["use-transducer"] == 0
           assert recipe["args"]["use-ctc"] == 1
           assert recipe["args"]["use-bf16"] == 0
@@ -287,8 +287,8 @@ jobs:
               "optimizer_updates_completed": steps,
               "objective": "CTC-only diagnostic; not the intended TDT transducer objective",
               "encoder_stages": [2, 3, 8, 3],
-              "encoder_dims": [192, 256, 320, 256],
-              "feedforward_dims": [768, 1024, 1280, 1024],
+              "encoder_dims": [192, 256, 384, 256],
+              "feedforward_dims": [768, 1024, 1536, 1024],
               "languages": ["as", "bn", "hi", "or"],
               "tokenizer_size_per_language": 128,
               "train_examples": bundle["train_examples"],
