@@ -589,9 +589,28 @@ The standalone decoder now loads the retained eight-update TDT checkpoint, recon
 
 The follow-up report is in artifact [#18321301018](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52943636419/artifacts/18321301018), named `sovereign-micro-v0-native-tdt-decode-smoke-8clips`; publisher TEST was not accessed.
 
+## 1M. 128-update CPU TDT training and decode smoke completed — 31 Dec 2026
+
+A longer 128-update CPU run completed end to end, retained the checkpoint, and ran the same aggregate-only native greedy decoder on two FLEURS DEV clips per language:
+
+- Workflow: [#52945114347](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52945114347) — completed successfully.
+- Checkpoint artifact: [`sovereign-micro-v0-cpu-tdt-checkpoint-128steps`](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52945114347/artifacts/18322795663), artifact ID 18322795663; expires 30 January 2027.
+- Checkpoint file: `epoch-1.pt`, 459,400,755 bytes; SHA-256 `e78594a08927c974189e6989fe26e6bb78a990f36026bffebef2bc594c614bc8`.
+- Aggregate decoder artifact: [`sovereign-micro-v0-cpu-tdt-decode-smoke-128steps-8clips`](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52945114347/artifacts/18321368697), artifact ID 18321368697; 1,221-byte ZIP; expires 30 January 2027. Boundary summary artifact: [#18321994051](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52945114347/artifacts/18321994051).
+- Training: exactly 128 optimizer updates recorded in the saved checkpoint; CPU FP32; TDT transducer objective; CTC disabled; pure-PyTorch diagnostic fallback for the pinned pruned-TDT dynamic program; the original upstream CUDA kernel source was not changed.
+- Data: 256 FLEURS TRAIN / 64 DEV examples across Assamese, Bengali, Hindi and Odia. Decode sample: 8 DEV clips, exactly 2 per language. Publisher TEST was not accessed. Per-utterance hypotheses and raw audio were not retained in the artifacts.
+- Blank outputs: 0 / 8; emitted tokens: 2,010.
+- Macro WER: 3.158952 (315.90%); macro CER: 2.966051 (296.61%). Micro WER: 3.578431 (357.84%); micro CER: 2.806391 (280.64%).
+- Per-language WER / CER: Assamese 107.84% / 347.31% (55 word errors / 51 reference words; 969 character errors / 279 reference characters); Bengali 100.00% / 434.01% (35 / 35 words; 855 / 197 characters); Hindi 100.00% / 223.56% (57 / 57 words; 503 / 225 characters); Odia 955.74% / 181.54% (583 / 61 words; 659 / 363 characters).
+- Output-length diagnostic: 694 hypothesis words versus 204 reference words (3.40×); 3,115 hypothesis characters versus 1,064 reference characters (2.93×). Word-count ratios by language: Assamese 1.08×, Bengali 0.06×, Hindi 0.95×, Odia 9.56×. Character-count ratios: 3.66×, 4.40×, 2.50× and 1.83×, respectively.
+- Relative to the same eight-clip smoke on the retained eight-update checkpoint, macro and micro WER improved modestly (332.17% → 315.90%; 377.45% → 357.84%). Macro and micro CER changed only slightly (297.40% → 296.61%; 285.34% → 280.64%). These are descriptive comparisons on eight clips only, not statistically powered quality evidence.
+- The configured four-source sampler uses equal source weights; realized per-update language balance remains unmeasured.
+
+**Interpretation:** 128 real CPU optimizer updates and native decoding are now reproducible engineering milestones, but recognition remains unusable. The Odia hypothesis still contains almost 9.6× as many whitespace-delimited words as its reference, while Bengali is severely under-segmented at 0.06×. Hindi and Assamese also remain far from an acceptable character error rate. No convergence, quality improvement, usable ASR, CUDA/T4 performance, or promotion claim is supported. The sample is too small for a generalization claim, publisher TEST remains untouched, and this checkpoint does not pass acceptance gates.
+
 ### Next engineering priorities
 
 1. Add aggregate-only hypothesis token/word/character counts and output-to-reference length ratios per language to distinguish runaway emission from tokenization/script mismatch.
 2. Inspect the greedy TDT action trace and v5 vocabulary mask under controlled synthetic inputs; keep all per-utterance predictions private and out of artifacts.
-3. Increase actual TDT training only after the model/decoder/data path is instrumented. Eight scratch updates are a serialization and execution smoke, not sufficient optimization.
+3. Increase actual TDT training only after the model/decoder/data path is instrumented. The 128-update scratch run remains a bounded engineering smoke; its WER/CER are still unusable and do not justify scaling before fixing decoding/tokenization diagnostics.
 4. Run a substantially larger, speaker-disjoint DEV evaluation only after the model produces reasonable outputs; compare to matched baselines and retain all existing promotion gates.
