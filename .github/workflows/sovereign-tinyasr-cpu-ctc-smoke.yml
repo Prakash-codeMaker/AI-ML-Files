@@ -1,0 +1,310 @@
+name: SOVEREIGN TinyASR CPU CTC encoder smoke
+
+on:
+  push:
+    branches:
+      - sovereign-tinyasr-student-distill-2026-12-30
+    paths:
+      - ".github/workflows/sovereign-tinyasr-cpu-ctc-smoke.yml"
+      - "experiments/prepare_fleurs_tinyasr_bundle.py"
+      - "experiments/prepare_fleurs14_manifest.py"
+      - "experiments/fleurs14_manifest_contract.py"
+      - "experiments/fleurs14_exclusion_ledger_2026-12-29.json"
+      - "experiments/configs/sovereign_tinyasr_micro_v0_recipe.json"
+      - "experiments/validate_tinyasr_upstream_training_snapshot.py"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sovereign-tinyasr-cpu-ctc-smoke
+  cancel-in-progress: false
+
+env:
+  OMP_NUM_THREADS: "2"
+  MKL_NUM_THREADS: "2"
+  OPENBLAS_NUM_THREADS: "2"
+  TOKENIZERS_PARALLELISM: "false"
+  HF_HUB_DISABLE_TELEMETRY: "1"
+  HF_HUB_DISABLE_PROGRESS_BARS: "1"
+  CUDA_VISIBLE_DEVICES: ""
+
+jobs:
+  cpu-ctc-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout isolated SOVEREIGN student branch
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.10
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+          cache: "pip"
+
+      - name: Install pinned CPU PyTorch and matching CPU k2
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch==2.2.2" "torchaudio==2.2.2"
+          python -m pip install --no-deps \
+            --find-links https://k2-fsa.github.io/k2/cpu.html \
+            "k2==1.24.4.dev20250714+cpu.torch2.2.2"
+
+      - name: Install pinned audio, data and upstream training dependencies
+        run: |
+          set -euo pipefail
+          python -m pip install \
+            "numpy==1.26.4" "scipy==1.13.1" \
+            "soundfile==0.12.1" "datasets==2.19.2" \
+            "pyarrow==15.0.2" "pyarrow-hotfix==0.7" "fsspec==2024.3.1" \
+            "huggingface_hub==0.24.7" "safetensors==0.4.3" \
+            "sentencepiece==0.2.0" "lhotse==1.26.0" \
+            "tensorboard==2.17.1" "typeguard==2.13.3" \
+            "dill==0.3.8" "packaging==24.1" "tqdm==4.66.5" \
+            "kaldifeat"
+          python - <<'PY'
+          import torch, torchaudio, k2, lhotse, sentencepiece, soundfile, datasets
+          assert torch.__version__.startswith("2.2.2")
+          assert torchaudio.__version__.startswith("2.2.2")
+          assert torch.cuda.is_available() is False
+          assert "cpu" in k2.__version__.lower()
+          print({
+              "torch": torch.__version__,
+              "torchaudio": torchaudio.__version__,
+              "k2": k2.__version__,
+              "cuda_available": torch.cuda.is_available(),
+              "lhotse": lhotse.__version__,
+              "sentencepiece": sentencepiece.__version__,
+              "soundfile": soundfile.__version__,
+              "datasets": datasets.__version__,
+              "device": "cpu",
+          })
+          PY
+
+      - name: Install native audio tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg libsndfile1 sox libsox-fmt-all
+
+      - name: Checkout immutable upstream TinyASR training source
+        env:
+          TINYASR_REVISION: 0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239
+        run: |
+          python - <<'PY'
+          import os
+          from huggingface_hub import snapshot_download
+          path = snapshot_download(
+              repo_id="TelegramMessenger/TinyASR",
+              repo_type="model",
+              revision=os.environ["TINYASR_REVISION"],
+              allow_patterns=["train/*"],
+              local_dir=os.path.join(os.environ["RUNNER_TEMP"], "TinyASR"),
+          )
+          print({"upstream_source": path, "revision": os.environ["TINYASR_REVISION"]})
+          PY
+          test -s "$RUNNER_TEMP/TinyASR/train/run.py"
+          test -s "$RUNNER_TEMP/TinyASR/train/zapformer_v10/train.py"
+          test -s "$RUNNER_TEMP/TinyASR/train/support/v5tok.py"
+
+      - name: Checkout pinned stock icefall helpers
+        run: |
+          git clone https://github.com/k2-fsa/icefall.git "$RUNNER_TEMP/icefall"
+          git -C "$RUNNER_TEMP/icefall" checkout b7d623af542d6100cbe0e982bf69ca36dbc5fe83
+          test "$(git -C "$RUNNER_TEMP/icefall" rev-parse HEAD)" = "b7d623af542d6100cbe0e982bf69ca36dbc5fe83"
+
+      - name: Validate production Micro-v0 config and upstream snapshot
+        run: |
+          python experiments/validate_tinyasr_student_config.py
+          python experiments/validate_tinyasr_upstream_training_snapshot.py
+
+      - name: Materialize a small public FLEURS TRAIN and DEV bundle
+        run: |
+          python experiments/prepare_fleurs_tinyasr_bundle.py \
+            --output-dir "$RUNNER_TEMP/fleurs-tinyasr-bundle" \
+            --train-per-language 64 \
+            --dev-per-language 16
+
+      - name: Train small language tokenizers from TRAIN text only
+        run: |
+          set -euo pipefail
+          DATA="$RUNNER_TEMP/fleurs-tinyasr-bundle"
+          TINYASR="$RUNNER_TEMP/TinyASR"
+          TOK="$RUNNER_TEMP/tinyasr-cpu-tokenizers"
+          mkdir -p "$TOK"
+          for spec in "assamese:as" "bengali:bn" "hindi:hi" "odia:or"; do
+            language="${spec%%:*}"
+            code="${spec##*:}"
+            python "$TINYASR/train/train_tokenizer.py" \
+              --text "$DATA/tokenizer_text/$language.txt" \
+              --output-dir "$TOK/$code" \
+              --size 128
+            test -s "$TOK/$code/tokenizer.model"
+          done
+
+      - name: Convert TRAIN and DEV to upstream Lhotse cuts
+        run: |
+          set -euo pipefail
+          DATA="$RUNNER_TEMP/fleurs-tinyasr-bundle"
+          TINYASR="$RUNNER_TEMP/TinyASR"
+          mkdir -p "$DATA/cuts"
+          for spec in "assamese:as" "bengali:bn" "hindi:hi" "odia:or"; do
+            language="${spec%%:*}"
+            code="${spec##*:}"
+            python "$TINYASR/train/prepare_cuts.py" \
+              --input "$DATA/tinyasr/train_$language.jsonl" \
+              --lang "$code" \
+              --min-duration 1.0 --max-duration 30.0 \
+              --out-cuts "$DATA/cuts/train_$language.jsonl.gz" \
+              --out-mix "$DATA/cuts/mix_$language.json"
+            python "$TINYASR/train/prepare_cuts.py" \
+              --input "$DATA/tinyasr/dev_$language.jsonl" \
+              --lang "$code" \
+              --min-duration 1.0 --max-duration 30.0 \
+              --out-cuts "$DATA/cuts/dev_$language.jsonl.gz"
+          done
+          python - "$DATA/cuts" <<'PY'
+          import gzip, json, pathlib, sys
+          root = pathlib.Path(sys.argv[1])
+          mix = {}
+          dev_files = []
+          for language in ("assamese", "bengali", "hindi", "odia"):
+              mix.update(json.loads((root / f"mix_{language}.json").read_text()))
+              dev_files.append(root / f"dev_{language}.jsonl.gz")
+          (root / "mix.json").write_text(json.dumps(mix, sort_keys=True) + "\n")
+          with gzip.open(root / "dev_all.jsonl.gz", "wt", encoding="utf-8") as out:
+              for source in dev_files:
+                  with gzip.open(source, "rt", encoding="utf-8") as inp:
+                      for line in inp:
+                          if line.strip():
+                              out.write(line)
+          if len(mix) != 4:
+              raise SystemExit(f"Expected exactly four language TRAIN cutsets, found {len(mix)}")
+          print({"train_cutsets": len(mix), "dev_manifest": str(root / "dev_all.jsonl.gz")})
+          PY
+
+      - name: Build isolated CPU CTC diagnostic recipe from Micro-v0 encoder
+        run: |
+          python - "$RUNNER_TEMP/TinyASR" "$RUNNER_TEMP/cpu-ctc-recipe.json" <<'PY'
+          import json, pathlib, sys
+          root = pathlib.Path(sys.argv[1])
+          destination = pathlib.Path(sys.argv[2])
+          base = json.loads((root / "train/recipes/zapformer_c6.json").read_text())
+          micro = json.loads(pathlib.Path(
+              "experiments/configs/sovereign_tinyasr_micro_v0_recipe.json"
+          ).read_text())
+          recipe = {
+              "recipe": "zapformer_v10",
+              "tokenizer_size": 128,
+              "env": dict(micro["env"]),
+              "args": dict(base["args"]),
+          }
+          recipe["args"].update(micro["args"])
+          # Diagnostic-only CPU objective: preserve the four-stage Micro-v0
+          # Zapformer encoder, but replace the intended TDT objective with CTC.
+          recipe["args"].update({
+              "use-transducer": 0,
+              "use-ctc": 1,
+              "use-attention-decoder": 0,
+              "use-bf16": 0,
+              "tdt-durations": "",
+              "tdt-prune-range": 0,
+              "tdt-simple-scale": 0.0,
+              "num-workers": 0,
+          })
+          assert recipe["args"]["num-encoder-layers"] == "2,3,8,3"
+          assert recipe["args"]["encoder-dim"] == "192,256,320,256"
+          assert recipe["args"]["feedforward-dim"] == "768,1024,1280,1024"
+          assert recipe["args"]["use-transducer"] == 0
+          assert recipe["args"]["use-ctc"] == 1
+          assert recipe["args"]["use-bf16"] == 0
+          assert recipe["args"]["tdt-durations"] == ""
+          destination.write_text(json.dumps(recipe, indent=2, sort_keys=True) + "\n")
+          print({
+              "status": "cpu_ctc_diagnostic_recipe_ready",
+              "encoder_layers": recipe["args"]["num-encoder-layers"],
+              "encoder_dims": recipe["args"]["encoder-dim"],
+              "tokenizer_size_per_language": recipe["tokenizer_size"],
+              "objective": "CTC-only diagnostic; not TDT Micro-v0",
+              "use_bf16": False,
+          })
+          PY
+
+      - name: Execute eight real CPU optimizer updates
+        run: |
+          set -euo pipefail
+          DATA="$RUNNER_TEMP/fleurs-tinyasr-bundle"
+          TINYASR="$RUNNER_TEMP/TinyASR"
+          python "$TINYASR/train/run.py" \
+            --icefall-root "$RUNNER_TEMP/icefall" \
+            --training-root "$TINYASR/train/support" \
+            --config "$RUNNER_TEMP/cpu-ctc-recipe.json" \
+            --exp-dir "$RUNNER_TEMP/sovereign-micro-cpu-ctc-smoke" \
+            --tok-dir "$RUNNER_TEMP/tinyasr-cpu-tokenizers" \
+            --mix "$DATA/cuts/mix.json" \
+            --dev "$DATA/cuts/dev_all.jsonl.gz" \
+            --langs as,bn,hi,or \
+            --gpus 0 \
+            --start-step 0 \
+            --end-step 8 \
+            --cooldown 2 \
+            --lr-scale 0.1 \
+            --max-duration 24 \
+            --save-every 500
+
+      - name: Verify the checkpoint records eight completed optimizer updates
+        run: |
+          python - "$RUNNER_TEMP/sovereign-micro-cpu-ctc-smoke/epoch-1.pt" "$RUNNER_TEMP/fleurs-tinyasr-bundle/bundle_summary.json" "$RUNNER_TEMP/sovereign-micro-cpu-ctc-summary.json" <<'PY'
+          import hashlib, json, pathlib, sys, torch
+          checkpoint = pathlib.Path(sys.argv[1])
+          bundle_path = pathlib.Path(sys.argv[2])
+          output = pathlib.Path(sys.argv[3])
+          if not checkpoint.is_file() or checkpoint.stat().st_size == 0:
+              raise SystemExit("Trainer did not write epoch-1.pt")
+          state = torch.load(checkpoint, map_location="cpu", weights_only=False)
+          steps = int(state.get("batch_idx_train", -1))
+          if steps != 8:
+              raise SystemExit(f"Expected exactly 8 completed updates, checkpoint has {steps}")
+          bundle = json.loads(bundle_path.read_text())
+          if bundle.get("publisher_test_split_accessed") is not False:
+              raise SystemExit("FLEURS publisher TEST must remain inaccessible")
+          if bundle.get("training_performed") is not False:
+              raise SystemExit("Bundle-preparation summary should not claim training")
+          digest = hashlib.sha256(checkpoint.read_bytes()).hexdigest()
+          summary = {
+              "status": "completed",
+              "experiment": "SOVEREIGN Micro-v0 encoder CPU CTC diagnostic",
+              "upstream_revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+              "icefall_revision": "b7d623af542d6100cbe0e982bf69ca36dbc5fe83",
+              "training_device": "cpu",
+              "optimizer_updates_completed": steps,
+              "objective": "CTC-only diagnostic; not the intended TDT transducer objective",
+              "encoder_stages": [2, 3, 8, 3],
+              "encoder_dims": [192, 256, 320, 256],
+              "feedforward_dims": [768, 1024, 1280, 1024],
+              "languages": ["as", "bn", "hi", "or"],
+              "tokenizer_size_per_language": 128,
+              "train_examples": bundle["train_examples"],
+              "dev_examples": bundle["dev_examples"],
+              "publisher_test_split_accessed": False,
+              "read_speech_only": True,
+              "checkpoint_bytes": checkpoint.stat().st_size,
+              "checkpoint_sha256": digest,
+              "checkpoint_uploaded": False,
+              "promotion_eligible": False,
+              "interpretation": "Proves a real CPU CTC optimizer path and the Micro-v0 encoder can execute on a tiny FLEURS sample. It does not train or validate the intended TDT student and has no deployment or quality claim."
+          }
+          output.write_text(json.dumps(summary, indent=2, sort_keys=True) + "\n")
+          print(json.dumps(summary, indent=2, sort_keys=True))
+          PY
+
+      - name: Upload aggregate smoke summary only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sovereign-micro-v0-cpu-ctc-diagnostic-summary
+          path: ${{ runner.temp }}/sovereign-micro-cpu-ctc-summary.json
+          if-no-files-found: ignore
+          retention-days: 30
