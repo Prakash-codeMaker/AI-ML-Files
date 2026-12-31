@@ -123,16 +123,19 @@ Workflow: [52951192677](https://github.com/Prakash-codeMaker/AI-ML-Files/actions
 
 ## Next controlled experiment: low-rate multi-language replay
 
-Workflow: `sovereign-tinyasr-indic-replay-cpu-finetune.yml`.
+Workflow: [`sovereign-tinyasr-indic-replay-cpu-finetune.yml`](../.github/workflows/sovereign-tinyasr-indic-replay-cpu-finetune.yml), current run [#52997226324](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52997226324).
 
 - Original six-language checkpoint and tokenizer remain unchanged.
 - Use FLEURS TRAIN/DEV only; 512 TRAIN and 128 DEV examples each for Assamese, Bengali, Gujarati, Odia, Punjabi.
 - Gujarati and Punjabi are included as rehearsal/replay languages; target scores are also reported for Assamese, Bengali and Odia.
 - Equal-weight mixture across the five train-language cutsets.
 - 32 CPU TDT updates, learning-rate scale 0.001, FP32, CTC disabled.
-- Evaluate the untouched checkpoint and adapted checkpoint on the exact same eight DEV clips per language across all five languages.
+- **EMA warm-start is corrected:** the workflow patches the pinned checkpoint converter to write `model_avg` as an exact tensor clone of the pretrained `model`, then runs a synthetic checkpoint round-trip assertion before training. The same patched converter is used for the untouched baseline decode.
+- The workflow checks the fine-tuned checkpoint, selects `model_avg` explicitly, exports the pretrained control and replay EMA to INT8/mixed-INT4 TZF7, then measures native C-API WER/CER and latency at beam 4 and beam 1 on the same 90 FLEURS DEV clips (30 each Assamese, Bengali, Odia).
 - The FLEURS exclusion ledger removes previously exposed validation/test audio hashes; publisher TEST remains inaccessible.
-- Success criterion is not merely completing training: the same-clip comparison must avoid regression overall and must not hide material degradation in a target or replay language. Even a positive small DEV result remains a diagnostic, not release approval.
+- Success criterion is not merely completing training: both native beam settings must avoid regression overall and must not hide material degradation in a target language. Even a positive small DEV result remains a diagnostic, not release approval.
+
+This workflow is deliberately decision-grade relative to the earlier Python-only smoke: it will not select a checkpoint unless the native evaluation agrees. It still does not cover Hindi, natural conversational speech, or speaker-disjoint four-language qualification.
 
 ## Release boundary
 
