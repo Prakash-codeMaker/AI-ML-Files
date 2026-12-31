@@ -216,6 +216,7 @@ class PrepareIndicVoicesTrainSampleTests(unittest.TestCase):
             )
 
     def test_segment_cap_accepts_configured_10000_and_rejects_above_it(self):
+        self.assertEqual(sample.MAX_SEGMENTS_PER_LANGUAGE, 10_000)
         common = {
             "languages": ["assamese"],
             "prefix_mib": 8,
