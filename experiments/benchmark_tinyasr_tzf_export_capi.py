@@ -28,8 +28,12 @@ def sha256(path: Path) -> str:
 
 
 def normalize(text: str) -> str:
-    value = unicodedata.normalize("NFC", str(text)).replace("\u00a0", " ")
-    return " ".join(value.split()).strip()
+    value = unicodedata.normalize("NFC", str(text or "")).casefold()
+    chars = []
+    for char in value:
+        category = unicodedata.category(char)
+        chars.append(char if category[0] in {"L", "N", "M"} or char.isspace() else " ")
+    return " ".join("".join(chars).split())
 
 
 def edit_distance(a, b) -> int:
@@ -57,9 +61,7 @@ def aggregate(rows):
         hyp = normalize(hypothesis)
         ref_words, hyp_words = ref.split(), hyp.split()
         word_errors = edit_distance(ref_words, hyp_words)
-        ref_chars = [ch for ch in ref if not ch.isspace()]
-        hyp_chars = [ch for ch in hyp if not ch.isspace()]
-        char_errors = edit_distance(ref_chars, hyp_chars)
+        char_errors = edit_distance(ref, hyp)
         item = by_language.setdefault(language, {
             "examples": 0, "word_errors": 0, "reference_words": 0,
             "char_errors": 0, "reference_characters": 0,
@@ -69,13 +71,13 @@ def aggregate(rows):
         item["word_errors"] += word_errors
         item["reference_words"] += len(ref_words)
         item["char_errors"] += char_errors
-        item["reference_characters"] += len(ref_chars)
+        item["reference_characters"] += len(ref)
         item["latency_seconds"] += latency
         item["audio_seconds"] += duration
         all_word_errors += word_errors
         all_words += len(ref_words)
         all_char_errors += char_errors
-        all_chars += len(ref_chars)
+        all_chars += len(ref)
         elapsed += latency
         audio_seconds += duration
     for item in by_language.values():
