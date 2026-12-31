@@ -67,7 +67,7 @@ class TestASRComparison(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "dev.jsonl"
             path.write_text(
-                "\\n".join(json.dumps(row, ensure_ascii=False) for row in build_rows()) + "\\n",
+                "\n".join(json.dumps(row, ensure_ascii=False) for row in build_rows()) + "\n",
                 encoding="utf-8",
             )
             rows, systems = load_rows(path)
