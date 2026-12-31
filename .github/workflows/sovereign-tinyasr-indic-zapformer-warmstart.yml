@@ -1,0 +1,208 @@
+name: SOVEREIGN pretrained Indic Zapformer warm-start CPU diagnostic
+on:
+  push:
+    branches: [sovereign-tinyasr-student-distill-2026-12-30]
+    paths:
+      - "experiments/preflight_tinyasr_indic_zapformer_warmstart.py"
+      - "experiments/tinyasr_tdt_greedy_decode_smoke.py"
+      - "experiments/prepare_fleurs_tinyasr_bundle.py"
+      - ".github/workflows/sovereign-tinyasr-indic-zapformer-warmstart.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: sovereign-tinyasr-indic-zapformer-warmstart
+  cancel-in-progress: false
+env:
+  OMP_NUM_THREADS: "2"
+  MKL_NUM_THREADS: "2"
+  OPENBLAS_NUM_THREADS: "2"
+  TOKENIZERS_PARALLELISM: "false"
+  HF_HUB_DISABLE_TELEMETRY: "1"
+  HF_HUB_DISABLE_PROGRESS_BARS: "1"
+  CUDA_VISIBLE_DEVICES: ""
+jobs:
+  indic-zapformer-warmstart:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: sovereign-tinyasr-student-distill-2026-12-30
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+          cache: pip
+      - name: Install pinned CPU PyTorch and audio stack
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch==2.2.2" "torchaudio==2.2.2"
+          python -m pip install --no-deps --find-links https://k2-fsa.github.io/k2/cpu.html "k2==1.24.4.dev20250714+cpu.torch2.2.2"
+          python -m pip install \
+            "numpy==1.26.4" "scipy==1.13.1" "soundfile==0.12.1" "librosa==0.10.2.post1" \
+            "datasets==2.19.2" "pyarrow==15.0.2" "pyarrow-hotfix==0.7" "fsspec==2024.3.1" \
+            "huggingface_hub==0.24.7" "safetensors==0.4.3" "sentencepiece==0.2.0" \
+            "lhotse==1.26.0" "tensorboard==2.17.1" "typeguard==2.13.3" "dill==0.3.8" \
+            "packaging==24.1" "tqdm==4.66.5" "kaldialign" "pypinyin==0.50.0" "numba==0.59.1"
+          python -m pip install --no-deps --find-links https://csukuangfj.github.io/kaldifeat/cpu.html "kaldifeat==1.25.5.dev20260626+cpu.torch2.2.2"
+          python - <<'PY'
+          import torch, torchaudio, k2, kaldifeat, lhotse, sentencepiece, safetensors
+          assert not torch.cuda.is_available()
+          assert torch.__version__.startswith("2.2.2")
+          print({"torch":torch.__version__,"torchaudio":torchaudio.__version__,"k2":getattr(k2,"__dev_version__","installed"),"kaldifeat":kaldifeat.__version__,"lhotse":lhotse.__version__,"sentencepiece":sentencepiece.__version__,"safetensors":safetensors.__version__,"cuda_available":False})
+          PY
+      - name: Install audio tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg libsndfile1 sox libsox-fmt-all
+      - name: Fetch pinned TinyASR and pretrained Indic pack
+        env:
+          TINYASR_REVISION: 0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import os
+          from huggingface_hub import snapshot_download
+          snapshot_download(repo_id="TelegramMessenger/TinyASR",repo_type="model",revision=os.environ["TINYASR_REVISION"],allow_patterns=["train/*","checkpoints/float32/gu-bn-pa-si-or-as/**","LICENSE","NOTICE"],ignore_patterns=["*.onnx","*.tzf","*.tzf.gz","*.bin","*.wav","*.flac"],local_dir=os.path.join(os.environ["RUNNER_TEMP"],"TinyASR"))
+          PY
+          git clone https://github.com/k2-fsa/icefall.git "$RUNNER_TEMP/icefall"
+          git -C "$RUNNER_TEMP/icefall" checkout b7d623af542d6100cbe0e982bf69ca36dbc5fe83
+          python -m pip install --no-deps -e "$RUNNER_TEMP/icefall"
+          MODEL="$RUNNER_TEMP/TinyASR/checkpoints/float32/gu-bn-pa-si-or-as"
+          test -s "$MODEL/model.safetensors"
+          test -s "$MODEL/config.json"
+          test -s "$MODEL/tokens.json"
+          test -s "$MODEL/tokenizer/tok_indic_e/tokenizer.model"
+          test -s "$RUNNER_TEMP/TinyASR/train/zapformer_v10/train.py"
+          sha256sum "$MODEL/model.safetensors"
+      - name: Patch TDT DP for CPU diagnostic
+        run: |
+          set -euo pipefail
+          python experiments/patch_tinyasr_pruned_tdt_cpu.py --self-test
+          python experiments/patch_tinyasr_pruned_tdt_cpu.py --source "$RUNNER_TEMP/TinyASR/train/support/tdt/pruned_tdt.py"
+      - name: Compile and self-test decoder
+        run: |
+          python -m py_compile experiments/preflight_tinyasr_indic_zapformer_warmstart.py experiments/tinyasr_tdt_greedy_decode_smoke.py
+          python experiments/tinyasr_tdt_greedy_decode_smoke.py --self-test
+      - name: Prepare isolated FLEURS sample without publisher TEST
+        run: |
+          python experiments/prepare_fleurs_tinyasr_bundle.py --output-dir "$RUNNER_TEMP/fleurs-tinyasr-bundle" --train-per-language 64 --dev-per-language 16
+          python - "$RUNNER_TEMP/fleurs-tinyasr-bundle/bundle_summary.json" <<'PY'
+          import json,sys
+          s=json.load(open(sys.argv[1],encoding="utf-8"))
+          assert s["train_examples"]==256 and s["dev_examples"]==64 and s["publisher_test_split_accessed"] is False
+          print({"bundle_train":256,"bundle_dev":64,"warmstart_train_languages":["as","bn","or"],"target_train":192,"target_dev":48,"publisher_test_accessed":False})
+          PY
+      - name: Make Assamese Bengali Odia cuts
+        run: |
+          set -euo pipefail
+          DATA="$RUNNER_TEMP/fleurs-tinyasr-bundle"; CUTS="$DATA/cuts"; mkdir -p "$CUTS"
+          for spec in "assamese:as" "bengali:bn" "odia:or"; do
+            language="${spec%%:*}"; code="${spec##*:}"
+            python "$RUNNER_TEMP/TinyASR/train/prepare_cuts.py" --input "$DATA/tinyasr/train_$language.jsonl" --lang "$code" --min-duration 1.0 --max-duration 30.0 --out-cuts "$CUTS/train_$language.jsonl.gz" --out-mix "$CUTS/mix_$language.json"
+            python "$RUNNER_TEMP/TinyASR/train/prepare_cuts.py" --input "$DATA/tinyasr/dev_$language.jsonl" --lang "$code" --min-duration 1.0 --max-duration 30.0 --out-cuts "$CUTS/dev_$language.jsonl.gz"
+          done
+          python - "$CUTS" <<'PY'
+          import gzip,json,pathlib,sys
+          root=pathlib.Path(sys.argv[1]); mix={}
+          with gzip.open(root/"dev_all.jsonl.gz","wt",encoding="utf-8") as out:
+              for language in ("assamese","bengali","odia"):
+                  mix.update(json.loads((root/f"mix_{language}.json").read_text()))
+                  with gzip.open(root/f"dev_{language}.jsonl.gz","rt",encoding="utf-8") as inp:
+                      for line in inp:
+                          if line.strip(): out.write(line)
+          (root/"mix.json").write_text(json.dumps(mix,sort_keys=True,indent=2)+"\n")
+          print({"mix_sources":len(mix),"weights":list(mix.values()),"train_per_language":64,"dev_per_language":16})
+          PY
+      - name: Strict checkpoint and tokenizer preflight
+        run: |
+          set -euo pipefail
+          MODEL="$RUNNER_TEMP/TinyASR/checkpoints/float32/gu-bn-pa-si-or-as"
+          python experiments/preflight_tinyasr_indic_zapformer_warmstart.py --tinyasr-root "$RUNNER_TEMP/TinyASR" --checkpoint "$MODEL/model.safetensors" --model-config "$MODEL/config.json" --tokenizer-dir "$MODEL/tokenizer" --output "$RUNNER_TEMP/indic-zapformer-preflight.json"
+      - name: Build original Zapformer recipe and shared tokenizer aliases
+        run: |
+          python - "$RUNNER_TEMP/TinyASR/train/recipes/zapformer_c6.json" "$RUNNER_TEMP/indic-zapformer-recipe.json" <<'PY'
+          import json,pathlib,sys
+          base=json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
+          recipe={"recipe":"zapformer_v10","tokenizer_size":3584,"env":dict(base.get("env",{})),"args":dict(base["args"])}
+          recipe["env"].update({"V5_TOK_ALIAS":",".join(f"{lang}:tok_indic_e" for lang in ("gu","bn","pa","si","or","as")),"V5_OWN_PIECES":"tok_indic_e","V5_MIXED_SPLIT":"1"})
+          recipe["args"].update({"average-period":16,"use-bf16":0,"use-fp16":0,"num-workers":1,"use-transducer":1,"use-ctc":0,"use-attention-decoder":0,"use-zapformer":1})
+          assert recipe["args"]["encoder-dim"]=="256,384,512,384" and recipe["args"]["num-encoder-layers"]=="3,4,12,4"
+          assert recipe["args"]["tdt-durations"]=="0,1,2,3,4"
+          pathlib.Path(sys.argv[2]).write_text(json.dumps(recipe,indent=2,sort_keys=True)+"\n",encoding="utf-8")
+          print({"architecture":"zapformer_v10","encoder_dims":recipe["args"]["encoder-dim"],"encoder_layers":recipe["args"]["num-encoder-layers"],"sentencepiece_size":3584,"global_vocab_size":3616,"model_lang_order":"gu,bn,pa,si,or,as","sampled_train_langs":"as,bn,or","device":"CPU FP32"})
+          PY
+      - name: Decode upstream checkpoint before fine-tuning
+        run: |
+          set -euo pipefail
+          MODEL="$RUNNER_TEMP/TinyASR/checkpoints/float32/gu-bn-pa-si-or-as"
+          python "$RUNNER_TEMP/TinyASR/train/checkpoint.py" "$MODEL/model.safetensors" --output "$RUNNER_TEMP/pretrained-indic-checkpoint.pt" --step 1000
+          python experiments/tinyasr_tdt_greedy_decode_smoke.py \
+            --tinyasr-root "$RUNNER_TEMP/TinyASR" --tokenizer-dir "$MODEL/tokenizer" \
+            --recipe "$RUNNER_TEMP/indic-zapformer-recipe.json" --checkpoint "$RUNNER_TEMP/pretrained-indic-checkpoint.pt" \
+            --dev-dir "$RUNNER_TEMP/fleurs-tinyasr-bundle" --output "$RUNNER_TEMP/indic-zapformer-pretrained-baseline.json" \
+            --max-per-language 2 --model-languages "gu,bn,pa,si,or,as" --tokenizer-size 3584 \
+            --tokenizer-alias "gu:tok_indic_e,bn:tok_indic_e,pa:tok_indic_e,si:tok_indic_e,or:tok_indic_e,as:tok_indic_e" \
+            --own-pieces "tok_indic_e" --eval-languages "as,bn,or"
+      - name: Fine-tune matching Indic Zapformer for 32 CPU updates
+        timeout-minutes: 95
+        run: |
+          set -euo pipefail
+          MODEL="$RUNNER_TEMP/TinyASR/checkpoints/float32/gu-bn-pa-si-or-as"
+          python "$RUNNER_TEMP/TinyASR/train/run.py" \
+            --icefall-root "$RUNNER_TEMP/icefall" --training-root "$RUNNER_TEMP/TinyASR/train/support" \
+            --config "$RUNNER_TEMP/indic-zapformer-recipe.json" --exp-dir "$RUNNER_TEMP/sovereign-indic-zapformer-as-bn-or" \
+            --tok-dir "$MODEL/tokenizer" --mix "$RUNNER_TEMP/fleurs-tinyasr-bundle/cuts/mix.json" \
+            --dev "$RUNNER_TEMP/fleurs-tinyasr-bundle/cuts/dev_all.jsonl.gz" --init "$MODEL/model.safetensors" \
+            --langs "gu,bn,pa,si,or,as" --gpus "" --start-step 1000 --end-step 1032 \
+            --cooldown 8 --lr-scale 0.30 --max-duration 6 --save-every 32
+      - name: Verify warm-start checkpoint and write training summary
+        if: always()
+        run: |
+          python - "$RUNNER_TEMP/sovereign-indic-zapformer-as-bn-or" "$RUNNER_TEMP/indic-zapformer-preflight.json" "$RUNNER_TEMP/indic-zapformer-training-summary.json" <<'PY'
+          import hashlib,json,pathlib,sys,torch
+          exp=pathlib.Path(sys.argv[1]); pre=pathlib.Path(sys.argv[2]); out=pathlib.Path(sys.argv[3])
+          pf=json.loads(pre.read_text()) if pre.exists() else {}; ckpt=exp/"epoch-1.pt"
+          s={"status":"failed_before_checkpoint","experiment":"SOVEREIGN Indic Zapformer CPU warm-start diagnostic","model_language_order":["gu","bn","pa","si","or","as"],"fine_tune_languages":["as","bn","or"],"training_device":"cpu","precision":"FP32","objective":"TDT transducer; CTC disabled","cpu_tdt_fallback":True,"target_new_updates":32,"start_batch_idx_train":1000,"expected_final_batch_idx_train":1032,"publisher_test_split_accessed":False,"checkpoint_uploaded":False,"promotion_eligible":False,"strict_preflight":pf.get("status"),"interpretation":"Bounded compatibility and warm-start engineering diagnostic only; not an ASR quality or promotion claim."}
+          if ckpt.is_file():
+              state=torch.load(ckpt,map_location="cpu",weights_only=False); step=int(state.get("batch_idx_train",-1))
+              s.update({"status":"completed" if step==1032 else "checkpoint_step_mismatch","optimizer_batch_idx_train":step,"new_updates":step-1000 if step>=1000 else None,"checkpoint_file":ckpt.name,"checkpoint_bytes":ckpt.stat().st_size,"checkpoint_sha256":hashlib.sha256(ckpt.read_bytes()).hexdigest()})
+              if step!=1032: raise SystemExit(f"Expected batch_idx_train=1032, got {step}")
+          out.write_text(json.dumps(s,indent=2,sort_keys=True)+"\n"); print(json.dumps(s,indent=2,sort_keys=True))
+          PY
+      - name: Upload warm-start checkpoint
+        id: checkpoint_artifact
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sovereign-indic-zapformer-as-bn-or-warmstart-32updates
+          path: ${{ runner.temp }}/sovereign-indic-zapformer-as-bn-or/epoch-1.pt
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
+      - name: Decode the fine-tuned checkpoint on held-out DEV
+        if: steps.checkpoint_artifact.outcome == 'success'
+        timeout-minutes: 25
+        run: |
+          MODEL="$RUNNER_TEMP/TinyASR/checkpoints/float32/gu-bn-pa-si-or-as"
+          python experiments/tinyasr_tdt_greedy_decode_smoke.py \
+            --tinyasr-root "$RUNNER_TEMP/TinyASR" --tokenizer-dir "$MODEL/tokenizer" \
+            --recipe "$RUNNER_TEMP/indic-zapformer-recipe.json" \
+            --checkpoint "$RUNNER_TEMP/sovereign-indic-zapformer-as-bn-or/epoch-1.pt" \
+            --dev-dir "$RUNNER_TEMP/fleurs-tinyasr-bundle" --output "$RUNNER_TEMP/indic-zapformer-finetuned-dev-summary.json" \
+            --max-per-language 2 --model-languages "gu,bn,pa,si,or,as" --tokenizer-size 3584 \
+            --tokenizer-alias "gu:tok_indic_e,bn:tok_indic_e,pa:tok_indic_e,si:tok_indic_e,or:tok_indic_e,as:tok_indic_e" \
+            --own-pieces "tok_indic_e" --eval-languages "as,bn,or"
+      - name: Upload aggregate diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sovereign-indic-zapformer-warmstart-32updates-diagnostics
+          path: |
+            ${{ runner.temp }}/indic-zapformer-preflight.json
+            ${{ runner.temp }}/indic-zapformer-pretrained-baseline.json
+            ${{ runner.temp }}/indic-zapformer-training-summary.json
+            ${{ runner.temp }}/indic-zapformer-finetuned-dev-summary.json
+          if-no-files-found: ignore
+          retention-days: 30
