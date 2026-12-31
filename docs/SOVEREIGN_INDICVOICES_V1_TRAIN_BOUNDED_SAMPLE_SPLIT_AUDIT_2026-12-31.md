@@ -76,3 +76,51 @@ Next, expand the full TRAIN inventory using an authorized private acquisition ro
 - Aggregate-only workflow artifact: [sovereign-indicvoices-aggregate-audit-52820024797](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52820024797).
 
 The artifact contains only `sample_report.json`, `split_summary.json`, `audit_summary.json`, `readiness_report.json` and `ATTRIBUTION.txt`. It contains no raw clips, transcript strings, row-level manifests, speaker IDs, HMAC values or HMAC key.
+
+
+
+## Superseding expanded TRAIN result — 31 December 2026
+
+The current PR-head run [#52902245194](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52902245194) completed successfully on commit `8b5ed6d5ba4bffd255014316ef666d77ca26d2ef`. It read **5,888 MiB (5.75 GiB) of compressed official v1 TRAIN prefixes**: 256 MiB Assamese, 256 MiB Bengali, 256 MiB Hindi and 5,120 MiB Odia. The workflow used a 20% whole-speaker DEV holdout, up to 128 selected speakers and four source recordings per speaker, a 5,000-segment-per-language cap and a 4 GiB extracted-audio ceiling.
+
+Aggregate inventory:
+
+- **8,005** unique gold clip rows and **8,005** unique clip SHA-256 hashes.
+- **397** selected speakers across the four languages.
+- **752** source recordings in the final split (588 TRAIN and 164 DEV).
+- **6,352 TRAIN clips / 8.3533 hours** and **1,653 internal DEV clips / 2.3761 hours**.
+- Extracted clip-audio output: **1,128,869,090 bytes** (about 1.05 GiB).
+- All emitted clips used human-gold transcripts; no pseudo-labelled rows were used.
+
+| Language | Selected speakers | TRAIN speakers | TRAIN clips | TRAIN hours | DEV speakers | DEV clips | DEV hours | Pilot | Promotion inventory |
+|---|---:|---:|---:|---:|---:|---:|---:|---|---|
+| Assamese | 54 | 43 | 822 | 0.9472 | 11 | 244 | 0.2237 | Pass | Blocked: DEV hours |
+| Bengali | 87 | 70 | 1,616 | 2.0901 | 17 | 345 | 0.4847 | Pass | Blocked: DEV hours |
+| Hindi | 128 | 102 | 3,181 | 3.8888 | 26 | 907 | 1.2671 | Pass | **Pass** |
+| Odia | 128 | 102 | 733 | 1.4272 | 26 | 157 | 0.4006 | Pass | Blocked: DEV hours |
+
+The local integrity auditor and readiness assessor both passed their status gates:
+
+- TRAIN/DEV speaker overlap: **0 in every language**.
+- TRAIN/DEV source-recording overlap: **0**.
+- TRAIN/DEV source-audio-path overlap: **0**.
+- Duplicate clip hashes: **0**.
+- DEV transcript sources: human gold only; pseudo rows: **0**.
+- Publisher VALID and TEST were not requested or accessed by this run.
+- No raw speaker IDs, recording IDs, transcript values, audio, row-level manifests or HMAC key were included in the uploaded artifact. The workflow removed its private runner directory at exit.
+
+The parser skipped 208 individually misaligned segment annotations and one segment with invalid timing; it did not silently trim or rewrite their boundaries. Aggregate-only artifact boundary passed. Artifact: [run #52902245194 artifact](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52902245194/artifacts/18304031899). Current-head manifest/readiness CI [#52902245243](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52902245243) passed.
+
+## Readiness interpretation and next bounded pass
+
+The project pilot gate requires, per language, at least 3 DEV speakers, 25 DEV clips and 0.05 DEV hours. **All four languages pass.** The promotion-inventory gate requires at least 10 DEV speakers, 100 DEV clips and 0.5 DEV hours. Hindi passes all three conditions. Assamese, Bengali and Odia already exceed the speaker and clip minimums; their remaining blockers are only DEV duration:
+
+- Assamese needs another **0.2763 DEV hours** (about 16.6 minutes) to reach the inventory threshold.
+- Bengali needs another **0.0153 hours** (about 55 seconds).
+- Odia needs another **0.0994 hours** (about 6 minutes).
+
+These are explicit project operational gates, not statistical guarantees or corpus-representativeness claims. Meeting the inventory gate will still require manual audio/transcript/domain-quality review and a matched model evaluation before model promotion. This run is not ASR training, a WER/CER result, or evidence of a model improvement.
+
+The next bounded acquisition pass will focus additional source budget on Assamese and Bengali while preserving the large Odia prefix and allowing more recordings and speakers per language: **384 MiB Assamese + 384 MiB Bengali + 256 MiB Hindi + 5,120 MiB Odia = 6,144 MiB maximum**; up to 192 speakers per language; up to eight source recordings per speaker; 10,000 segments per language; the same 20% whole-speaker DEV split and 4 GiB output ceiling. This is a bounded prefix experiment, not a full-corpus download.
+
+Publisher VALID remains a separately labelled comparison because earlier TRAIN-prefix checks found speakers shared with it. Publisher TEST remains closed. No training, paid compute or GPU job is started by this data-only workflow.
