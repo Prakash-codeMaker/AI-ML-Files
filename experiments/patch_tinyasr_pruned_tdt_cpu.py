@@ -161,9 +161,14 @@ def self_test() -> dict:
     torch.testing.assert_close(actual, expected, rtol=1e-5, atol=1e-6)
 
     actual.backward()
+    gradient_norms = {}
     for name, tensor in (("blk", blk), ("tok", tok), ("dlp", dlp)):
         if tensor.grad is None or not torch.isfinite(tensor.grad).all():
             raise AssertionError(f"{name} did not receive finite gradients")
+        grad_norm = float(tensor.grad.abs().sum().item())
+        if not grad_norm > 0.0:
+            raise AssertionError(f"{name} received zero gradient; CPU TDT fallback is not trainable")
+        gradient_norms[name] = grad_norm
 
     return {
         "status": "passed",
@@ -171,6 +176,7 @@ def self_test() -> dict:
         "enumerated_paths": 3,
         "forward_matches_explicit_enumeration": True,
         "finite_gradients": True,
+        "nonzero_gradient_norms": gradient_norms,
     }
 
 
