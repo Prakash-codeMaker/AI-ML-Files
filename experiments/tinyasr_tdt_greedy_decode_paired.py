@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """Native TDT decoder wrapper that retains per-clip error counts only."""
 from __future__ import annotations
+import sys
 import tinyasr_tdt_greedy_decode_smoke as native
+
+_ORIGINAL_METRICS = native._metrics
 
 
 def _metrics_with_clip_counts(rows):
-    summary = native._metrics(rows)
+    summary = _ORIGINAL_METRICS(rows)
     per_clip = []
     next_index = {}
     for language, reference, hypothesis, emitted_tokens in rows:
@@ -35,5 +38,25 @@ def _metrics_with_clip_counts(rows):
 
 native._metrics = _metrics_with_clip_counts
 
+
+def self_test():
+    rows = [
+        ("as", "hello world", "hello there", 2),
+        ("bn", "one two", "one two", 2),
+        ("or", "ଓଡ଼ିଆ", "ଓଡ଼ିଆ", 1),
+    ]
+    result = _metrics_with_clip_counts(rows)
+    assert result["examples"] == 3
+    assert result["per_clip_error_counts_only"] is True
+    assert len(result["per_clip_error_counts"]) == 3
+    assert result["per_clip_error_counts"][0]["word_errors"] == 1
+    assert "reference" not in result["per_clip_error_counts"][0]
+    assert "hypothesis" not in result["per_clip_error_counts"][0]
+    print({"status": "passed", "checks": ["original-metrics-delegation", "per-clip-error-counts", "no-raw-text-fields"]})
+
+
 if __name__ == "__main__":
-    native.main()
+    if "--self-test" in sys.argv:
+        self_test()
+    else:
+        native.main()

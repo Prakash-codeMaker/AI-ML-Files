@@ -114,6 +114,7 @@ jobs:
           python experiments/patch_tinyasr_pruned_tdt_cpu.py --source "$RUNNER_TEMP/TinyASR/train/support/tdt/pruned_tdt.py"
           python -m py_compile experiments/tinyasr_tdt_greedy_decode_smoke.py experiments/tinyasr_tdt_greedy_decode_paired.py experiments/paired_tdt_metric_bootstrap.py
           python experiments/tinyasr_tdt_greedy_decode_smoke.py --self-test
+          python experiments/tinyasr_tdt_greedy_decode_paired.py --self-test
           python experiments/paired_tdt_metric_bootstrap.py --self-test
 
       - name: Materialize previously unexposed FLEURS TRAIN and DEV rows
