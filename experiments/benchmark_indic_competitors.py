@@ -334,6 +334,63 @@ def run_sravaani(samples: dict, token: str) -> tuple[list[dict], dict]:
     }
 
 
+def run_hima(samples: dict) -> tuple[list[dict], dict]:
+    """Run the public Hima-ASR q4 ONNX package on the exact shared clips."""
+    from huggingface_hub import snapshot_download
+    import sys
+
+    too_long = [
+        row for language in LANGUAGES for row in samples[language]
+        if row["duration"] > 30.0
+    ]
+    if too_long:
+        raise RuntimeError(
+            f"Hima-ASR accepts 1-30 second clips; {len(too_long)} shared clips exceed 30 seconds"
+        )
+
+    model_repo = "Prahaladha/hima-asr-ONNX"
+    local = snapshot_download(
+        model_repo,
+        allow_patterns=[
+            "*.py", "*.npy", "*.json", "decide/*",
+            "onnx/encoder_model_q4.onnx*",
+            "onnx/decoder_model_int8.onnx*",
+        ],
+    )
+    if local not in sys.path:
+        sys.path.insert(0, local)
+    from hima_onnx import HimaONNX
+
+    started = time.perf_counter()
+    model = HimaONNX(local, precision="q4", threads=2)
+    load_seconds = time.perf_counter() - started
+    rows = []
+    for language in LANGUAGES:
+        for item in samples[language]:
+            started = time.perf_counter()
+            hypothesis = model.transcribe(str(item["audio_path"]), language=language)
+            latency = time.perf_counter() - started
+            if not isinstance(hypothesis, str) or not hypothesis.strip():
+                raise RuntimeError(f"Hima-ASR returned an empty transcript for {language}")
+            rows.append({
+                "language": language,
+                "reference": item["text"],
+                "hypothesis": hypothesis,
+                "duration": item["duration"],
+                "latency_seconds": latency,
+                "audio_sha256": item["audio_sha256"],
+            })
+    del model
+    return rows, {
+        "model_id": model_repo,
+        "precision": "q4 encoder + int8 decoder (publisher ONNX export)",
+        "decode": "greedy; explicit language code; native script; no prompt/keyterms",
+        "device": "ONNX Runtime CPU, two threads",
+        "model_load_seconds": load_seconds,
+        "license": "Apache-2.0 components plus Gemma Terms of Use for derived text decoder; see publisher NOTICE",
+    }
+
+
 def run_sarvam(samples: dict, api_key: str) -> tuple[list[dict], dict]:
     import requests
 
@@ -464,6 +521,7 @@ def main() -> int:
     parser.add_argument("--validation-summary", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--run-sravaani", action="store_true")
+    parser.add_argument("--run-hima", action="store_true")
     parser.add_argument("--run-sarvam", action="store_true")
     parser.add_argument("--run-gemini", action="store_true")
     parser.add_argument("--allow-paid-apis", action="store_true")
@@ -504,6 +562,14 @@ def main() -> int:
         "sravaani_1_5",
         args.run_sravaani and bool(hf_token),
         lambda: run_sravaani(samples, hf_token),
+        providers,
+        scored_rows,
+    )
+
+    safe_provider_run(
+        "hima_asr_onnx_q4",
+        args.run_hima,
+        lambda: run_hima(samples),
         providers,
         scored_rows,
     )
