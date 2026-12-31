@@ -147,6 +147,52 @@ jobs:
             --int8 1 --int4 1
           gzip -9 -k "$EXPORT/float32-base-int8.tzf"
           gzip -9 -k "$EXPORT/float32-base-int4.tzf"
+
+      - name: Download verified 64-update cautious adaptation checkpoint
+        uses: actions/download-artifact@v4
+        with:
+          name: sovereign-indic-zapformer-cautious-lr003-maxdur30-64updates
+          repository: Prakash-codeMaker/AI-ML-Files
+          run-id: 52953262037
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/adapted-checkpoint
+
+      - name: Convert verified adaptation checkpoint to tensor-only safetensors
+        run: |
+          set -euo pipefail
+          python - "$RUNNER_TEMP/adapted-checkpoint/epoch-1.pt" "$RUNNER_TEMP/adapted-64updates.safetensors" <<'PY'
+          import hashlib,pathlib,sys,torch
+          from safetensors.torch import save_file
+          source=pathlib.Path(sys.argv[1]); target=pathlib.Path(sys.argv[2])
+          state=torch.load(source,map_location="cpu",weights_only=False)
+          assert int(state.get("batch_idx_train",-1))==1064
+          model=state.get("model")
+          if not isinstance(model,dict) or not model:
+              raise RuntimeError("Expected a training checkpoint with a non-empty model state")
+          tensors={k:v.detach().cpu().contiguous() for k,v in model.items() if torch.is_tensor(v)}
+          if len(tensors)!=len(model):
+              raise RuntimeError("Non-tensor entries found in model state dict")
+          save_file(tensors,str(target))
+          print({"batch_idx_train":1064,"tensor_count":len(tensors),"checkpoint_sha256":hashlib.sha256(source.read_bytes()).hexdigest(),"safetensors_bytes":target.stat().st_size})
+          PY
+
+      - name: Export 64-update adapted checkpoint as native INT8 and mixed INT4 TZF7
+        run: |
+          set -euo pipefail
+          MODEL="$RUNNER_TEMP/TinyASR/checkpoints/float32/gu-bn-pa-si-or-as"
+          EXPORT="$RUNNER_TEMP/tzf7-export"
+          LANGS="gu,bn,pa,si,or,as"
+          ALIAS="bn:gu,pa:gu,si:gu,or:gu,as:gu"
+          python "$RUNNER_TEMP/TinyASR/train/export_tzf_zapformer.py" \
+            "$RUNNER_TEMP/adapted-64updates.safetensors" "$MODEL/tokenizer" "$EXPORT/adapted-64updates-int8.tzf" \
+            --langs "$LANGS" --tok-size 3584 --own-pieces gu --tok-alias "$ALIAS" \
+            --int8 1 --int4 0
+          python "$RUNNER_TEMP/TinyASR/train/export_tzf_zapformer.py" \
+            "$RUNNER_TEMP/adapted-64updates.safetensors" "$MODEL/tokenizer" "$EXPORT/adapted-64updates-int4.tzf" \
+            --langs "$LANGS" --tok-size 3584 --own-pieces gu --tok-alias "$ALIAS" \
+            --int8 1 --int4 1
+          gzip -9 -k "$EXPORT/adapted-64updates-int8.tzf"
+          gzip -9 -k "$EXPORT/adapted-64updates-int4.tzf"
           sha256sum "$EXPORT/"*.tzf "$EXPORT/"*.gz
           ls -lh "$EXPORT"
 
@@ -194,17 +240,21 @@ jobs:
             --validation-dir "$RUNNER_TEMP/fleurs-export-eval" \
             --int8-model "$RUNNER_TEMP/tzf7-export/float32-base-int8.tzf" \
             --int4-model "$RUNNER_TEMP/tzf7-export/float32-base-int4.tzf" \
+            --adapted-int8-model "$RUNNER_TEMP/tzf7-export/adapted-64updates-int8.tzf" \
+            --adapted-int4-model "$RUNNER_TEMP/tzf7-export/adapted-64updates-int4.tzf" \
             --clips-per-language 30 --threads 2 --beam 4 \
             --output "$RUNNER_TEMP/tzf7-export-comparison.json"
 
       - name: Upload aggregate benchmark and candidate TZF7 models
         uses: actions/upload-artifact@v4
         with:
-          name: sovereign-tinyasr-tzf7-cpu-int8-int4-comparison
+          name: sovereign-tinyasr-tzf7-cpu-pretrained-vs-adapted-int8-int4
           path: |
             ${{ runner.temp }}/tzf7-export-comparison.json
             ${{ runner.temp }}/tzf7-export/float32-base-int8.tzf.gz
             ${{ runner.temp }}/tzf7-export/float32-base-int4.tzf.gz
+            ${{ runner.temp }}/tzf7-export/adapted-64updates-int8.tzf.gz
+            ${{ runner.temp }}/tzf7-export/adapted-64updates-int4.tzf.gz
             ${{ runner.temp }}/preflight.json
             ${{ runner.temp }}/fleurs-export-eval-summary.json
           if-no-files-found: error
