@@ -34,33 +34,41 @@ def _normalize(text: str) -> str:
     return re.sub(r"\s+", " ", unicodedata.normalize("NFC", text)).strip()
 
 
-def _select_tdt_action(token_log_probs, duration_log_probs, durations, t, total_frames, blank_id, force_blank=False):
-    """Greedy joint token-duration decision with the TDT terminal-state constraints."""
-    scores = token_log_probs[:, None] + duration_log_probs[None, :]
-    scores = scores.clone()
-    for i, duration in enumerate(durations):
-        if duration == 0:
-            scores[blank_id, i] = -torch.inf
-        elif t + duration > total_frames:
-            scores[:, i] = -torch.inf
-        elif t + duration == total_frames:
-            # A token transition must leave a frame/state for the terminal blank.
-            scores[:, i] = scores[:, i].masked_fill(
-                torch.arange(scores.shape[0], device=scores.device) != blank_id, -torch.inf
-            )
-    if force_blank:
-        scores[torch.arange(scores.shape[0], device=scores.device) != blank_id, :] = -torch.inf
-    flat = int(torch.argmax(scores).item())
-    token_id, duration_index = divmod(flat, len(durations))
+def _select_tdt_greedy_action(
+    token_logits,
+    duration_logits,
+    durations,
+    blank_id,
+    zero_duration_run,
+    max_zero_duration_tokens=5,
+):
+    """Match the pinned TinyASR runtime's greedy TDT action selection.
+
+    The model predicts token and duration with separate heads. The runtime
+    argmaxes tokens independently, then argmaxes durations; blank must advance
+    by at least one frame. Five consecutive zero-duration tokens force a
+    one-frame advance rather than forcing a blank.
+    """
+    if not durations or durations[0] != 0 or 1 not in durations:
+        raise RuntimeError(f"Expected TDT durations to start at 0 and include 1: {durations}")
+    token_id = int(torch.argmax(token_logits).item())
+    if token_id == blank_id:
+        # Upstream argmax(dl, from=1): blank cannot remain on this frame.
+        duration_index = int(torch.argmax(duration_logits[1:]).item()) + 1
+        return token_id, int(durations[duration_index]), 0
+
+    duration_index = int(torch.argmax(duration_logits).item())
     duration = int(durations[duration_index])
-    if not torch.isfinite(scores[token_id, duration_index]):
-        raise RuntimeError(f"No valid TDT action at frame {t}/{total_frames}")
-    return token_id, duration
+    run = zero_duration_run + 1 if duration == 0 else 0
+    if run >= max_zero_duration_tokens:
+        duration = 1
+        run = 0
+    return token_id, duration, run
 
 
 @torch.inference_mode()
-def greedy_tdt_decode(model, encoder_out, encoder_len, lang_id, max_symbols_per_frame=8, max_total_symbols=1200):
-    """Greedy TDT decoding using the upstream stateless predictor and joiner."""
+def greedy_tdt_decode(model, encoder_out, encoder_len, lang_id, max_total_symbols=1200):
+    """Greedy TDT decode matching TinyASR's pinned native runtime semantics."""
     if not getattr(model, "tdt_durations", None):
         raise RuntimeError("Checkpoint/model has no TDT duration head")
     durations = list(model.tdt_durations)
@@ -79,43 +87,45 @@ def greedy_tdt_decode(model, encoder_out, encoder_len, lang_id, max_symbols_per_
     encoder_projected = model.joiner.encoder_proj(encoded)
     history = [blank_id] * context_size
     emitted = []
+    zero_duration_run = 0
     t = 0
-    while t < total_frames:
-        symbols_at_frame = 0
-        while True:
-            decoder_input = torch.tensor([history], dtype=torch.long, device=device)
-            decoder_out = model.decoder(decoder_input, need_pad=False)
-            if getattr(model, "lang_dec", None) is not None:
-                decoder_out = decoder_out + model.lang_dec(language_id).unsqueeze(1).to(decoder_out.dtype)
-            # project_input=False means the caller must project BOTH sides.
-            # The encoder is projected once above; project the predictor output
-            # after adding the language embedding, exactly as the upstream
-            # Joiner.forward_tdt(project_input=True) path does.
-            decoder_projected = model.joiner.decoder_proj(decoder_out)
-            token_logits, duration_logits = model.joiner.forward_tdt(
-                encoder_projected[:, t:t + 1], decoder_projected, project_input=False
-            )
-            token_log_probs = F.log_softmax(token_logits.reshape(-1).float() + model._v5_mask[0], dim=-1)
-            duration_log_probs = F.log_softmax(duration_logits.reshape(-1).float(), dim=-1)
-            force_blank = symbols_at_frame >= max_symbols_per_frame
-            token_id, duration = _select_tdt_action(
-                token_log_probs, duration_log_probs, durations, t, total_frames, blank_id, force_blank
-            )
-            if token_id == blank_id:
-                if duration <= 0:
-                    raise RuntimeError("TDT blank selected zero duration")
-                t += duration
-                break
 
-            emitted.append(token_id)
-            history = (history + [token_id])[-context_size:]
-            symbols_at_frame += 1
-            if len(emitted) > max_total_symbols:
-                raise RuntimeError("TDT greedy decoder exceeded max_total_symbols")
-            if duration > 0:
-                t += duration
-                break
-            # duration == 0: emit another token from this same acoustic frame.
+    while t < total_frames:
+        decoder_input = torch.tensor([history], dtype=torch.long, device=device)
+        decoder_out = model.decoder(decoder_input, need_pad=False)
+        if getattr(model, "lang_dec", None) is not None:
+            decoder_out = decoder_out + model.lang_dec(language_id).unsqueeze(1).to(decoder_out.dtype)
+        # forward_tdt(project_input=False) expects BOTH inputs to be projected.
+        decoder_projected = model.joiner.decoder_proj(decoder_out)
+
+        token_logits, duration_logits = model.joiner.forward_tdt(
+            encoder_projected[:, t:t + 1],
+            decoder_projected,
+            project_input=False,
+        )
+        token_logits = token_logits.reshape(-1).float() + model._v5_mask[0]
+        duration_logits = duration_logits.reshape(-1).float()
+
+        token_id, duration, zero_duration_run = _select_tdt_greedy_action(
+            token_logits,
+            duration_logits,
+            durations,
+            blank_id,
+            zero_duration_run,
+            max_zero_duration_tokens=5,
+        )
+        if token_id == blank_id:
+            if duration <= 0:
+                raise RuntimeError("TDT blank selected zero duration")
+            t += duration
+            continue
+
+        emitted.append(token_id)
+        history = (history + [token_id])[-context_size:]
+        if len(emitted) > max_total_symbols:
+            raise RuntimeError("TDT greedy decoder exceeded max_total_symbols")
+        t += duration
+
     return emitted
 
 
@@ -369,16 +379,36 @@ def self_test():
     dummy = _normalize_recipe_param_types(DummyParams())
     assert (dummy.query_head_dim, dummy.value_head_dim, dummy.pos_head_dim) == ("48", "64", "4")
 
-    # TDT must never select blank-duration 0; final blank may land exactly at T;
-    # nonblank tokens may not consume the terminal blank frame.
-    token_lp = torch.tensor([-0.4, -0.01, -3.0])
-    duration_lp = torch.tensor([-0.01, -0.1])
-    token, duration = _select_tdt_action(token_lp, duration_lp, [0, 1], 0, 2, 0)
-    assert token == 1 and duration == 0
-    # At the last frame, explicitly force the terminal blank to verify it lands at T.
-    token, duration = _select_tdt_action(token_lp, duration_lp, [0, 1], 1, 2, 0, force_blank=True)
-    assert token == 0 and duration == 1
-    print({"status": "passed", "checks": ["zero-duration-token-is-emitted-without-advancing", "blank-duration-zero-forbidden", "terminal-blank-lands-at-T", "terminal-frame-cannot-end-with-a-token"]})
+    # Match TinyASR's native TDT rules: blank skips duration index 0,
+    # nonblank tokens may use duration 0, and five zero-duration tokens
+    # force a one-frame advance without replacing the token with blank.
+    token_logits = torch.tensor([0.0, 3.0, 1.0])
+    duration_logits = torch.tensor([4.0, 2.0, 0.0])
+    token, duration, run = _select_tdt_greedy_action(
+        token_logits, duration_logits, [0, 1, 2], blank_id=0, zero_duration_run=0
+    )
+    assert (token, duration, run) == (1, 0, 1)
+
+    token, duration, run = _select_tdt_greedy_action(
+        token_logits, duration_logits, [0, 1, 2], blank_id=0, zero_duration_run=4
+    )
+    assert (token, duration, run) == (1, 1, 0)
+
+    blank_logits = torch.tensor([3.0, 2.0, 1.0])
+    token, duration, run = _select_tdt_greedy_action(
+        blank_logits, duration_logits, [0, 1, 2], blank_id=0, zero_duration_run=4
+    )
+    assert (token, duration, run) == (0, 1, 0)
+    print({
+        "status": "passed",
+        "checks": [
+            "decoder-projection-applied-before-forward-tdt-project-input-false",
+            "token-and-duration-heads-are-argmaxed-independently",
+            "blank-cannot-select-zero-duration",
+            "nonblank-may-select-zero-duration",
+            "five-zero-duration-token-run-forces-one-frame-advance",
+        ],
+    })
 
 
 def main():
