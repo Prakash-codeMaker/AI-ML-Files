@@ -199,7 +199,7 @@ jobs:
           TINYASR="$RUNNER_TEMP/TinyASR"
           CHECKPOINT="$TINYASR/checkpoints/float32/gu-bn-pa-si-or-as/model.safetensors"
           LANGS="gu,bn,pa,si,or,as"
-          ALIAS="gu:indic,bn:indic,pa:indic,si:indic,or:indic,as:indic"
+          ALIAS="gu:gu,bn:gu,pa:gu,si:gu,or:gu,as:gu"
           python "$TINYASR/train/checkpoint.py" "$CHECKPOINT" \
             --output "$RUNNER_TEMP/indic-base-checkpoint.pt" --step 1000
           python experiments/tinyasr_tdt_greedy_decode_smoke.py \
@@ -213,7 +213,7 @@ jobs:
             --model-languages "$LANGS" \
             --tokenizer-size 3584 \
             --tokenizer-alias "$ALIAS" \
-            --own-pieces indic \
+            --own-pieces gu \
             --eval-languages as,bn,or
 
       - name: Run eight bounded real CPU fine-tuning updates from pretrained weights
@@ -266,7 +266,7 @@ jobs:
           print(json.dumps(summary, indent=2))
           PY
           LANGS="gu,bn,pa,si,or,as"
-          ALIAS="gu:indic,bn:indic,pa:indic,si:indic,or:indic,as:indic"
+          ALIAS="gu:gu,bn:gu,pa:gu,si:gu,or:gu,as:gu"
           python experiments/tinyasr_tdt_greedy_decode_smoke.py \
             --tinyasr-root "$RUNNER_TEMP/TinyASR" \
             --tokenizer-dir "$RUNNER_TEMP/indic-tokenizer" \
@@ -278,7 +278,7 @@ jobs:
             --model-languages "$LANGS" \
             --tokenizer-size 3584 \
             --tokenizer-alias "$ALIAS" \
-            --own-pieces indic \
+            --own-pieces gu \
             --eval-languages as,bn,or
 
       - name: Compare base and fine-tuned checkpoint on the identical six DEV clips

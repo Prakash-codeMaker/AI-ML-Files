@@ -20,8 +20,8 @@ EXPECTED_LANGS = ("gu", "bn", "pa", "si", "or", "as")
 EXPECTED_CHECKPOINT_SHA256 = "0e2d6a68ca6d34952ba386274ded85308a6514c9a0b5f9b2a12678d54898fbc6"
 EXPECTED_VOCAB = 3616
 SHARED_IDS = 32
-TOKENIZER_BASE = "indic"
-TOKENIZER_ALIAS = "gu:indic,bn:indic,pa:indic,si:indic,or:indic,as:indic"
+TOKENIZER_BASE = "gu"
+TOKENIZER_ALIAS = "gu:gu,bn:gu,pa:gu,si:gu,or:gu,as:gu"
 TARGET_TRAIN_LANGS = ("as", "bn", "or")
 
 
