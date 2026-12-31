@@ -119,6 +119,46 @@ class PrepareIndicVoicesTrainSampleTests(unittest.TestCase):
         with self.assertRaises(sample.SampleError):
             sample.parse_annotation(raw)
 
+    def test_annotation_skips_and_counts_malformed_segment_timing(self):
+        raw = json.dumps({
+            "speaker_id": "s1",
+            "verbatim": [
+                {"start": 0.0, "end": 1.0},
+                {"start": "not-a-time", "end": 2.0},
+                {"start": 3.0, "end": 2.0},
+                {"start": float("nan"), "end": 4.0},
+            ],
+            "normalized": [
+                {"text": "valid human reference"},
+                {"text": "malformed timestamp"},
+                {"text": "reversed timestamp"},
+                {"text": "non-finite timestamp"},
+            ],
+        }).encode()
+        parsed = sample.parse_annotation(raw)
+        self.assertEqual(parsed["speaker_id"], "s1")
+        self.assertEqual(len(parsed["segments"]), 1)
+        self.assertEqual(parsed["segments"][0]["text"], "valid human reference")
+        self.assertEqual(parsed["skipped_invalid_timing_segments"], 3)
+        self.assertEqual(parsed["skipped_invalid_transcript_segments"], 0)
+
+    def test_annotation_skips_and_counts_missing_normalized_text(self):
+        raw = json.dumps({
+            "speaker_id": "s1",
+            "verbatim": [
+                {"start": 0.0, "end": 1.0},
+                {"start": 1.0, "end": 2.0},
+            ],
+            "normalized": [
+                {"text": "valid human reference"},
+                {"text": "   "},
+            ],
+        }).encode()
+        parsed = sample.parse_annotation(raw)
+        self.assertEqual(len(parsed["segments"]), 1)
+        self.assertEqual(parsed["skipped_invalid_timing_segments"], 0)
+        self.assertEqual(parsed["skipped_invalid_transcript_segments"], 1)
+
     def test_parse_per_language_prefix_budget_overrides(self):
         parsed = sample.parse_prefix_budget_overrides(
             "assamese=64,bengali=64,hindi=64,odia=320"
