@@ -48,7 +48,7 @@ def load_counts_from_data(data, label="input"):
         indices = [x["clip_index"] for x in clips]
         if len(indices) != len(set(indices)):
             raise ValueError(f"{label}: duplicate clip ids in {lang}")
-    return data, grouped
+    return grouped
 
 
 def aggregate(grouped):
@@ -171,9 +171,9 @@ def self_test():
     a_summary = summary(4, 10)
     b_summary = summary(4, 10)
     c_summary = summary(3, 8)
-    a = load_counts_from_data(a_summary, "self-test")[1]
-    b = load_counts_from_data(b_summary, "self-test")[1]
-    c = load_counts_from_data(c_summary, "self-test")[1]
+    a = load_counts_from_data(a_summary, "self-test")
+    b = load_counts_from_data(b_summary, "self-test")
+    c = load_counts_from_data(c_summary, "self-test")
     identical = compare(a, b, 200, 7)
     improved = compare(a, c, 200, 7)
     assert all(abs(v) < 1e-12 for v in identical["delta_candidate_minus_baseline"].values())
