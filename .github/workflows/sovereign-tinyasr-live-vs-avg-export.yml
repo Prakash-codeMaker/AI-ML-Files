@@ -1,1 +1,261 @@
 name: SOVEREIGN live-vs-averaged TinyASR checkpoint export diagnostic
+
+on:
+  push:
+    branches:
+      - sovereign-tinyasr-student-distill-2026-12-30
+    paths:
+      - ".github/workflows/sovereign-tinyasr-live-vs-avg-export.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: sovereign-tinyasr-live-vs-avg-export
+  cancel-in-progress: false
+
+env:
+  OMP_NUM_THREADS: "2"
+  MKL_NUM_THREADS: "2"
+  OPENBLAS_NUM_THREADS: "2"
+  TOKENIZERS_PARALLELISM: "false"
+  HF_HUB_DISABLE_TELEMETRY: "1"
+  HF_HUB_DISABLE_PROGRESS_BARS: "1"
+  CUDA_VISIBLE_DEVICES: ""
+
+jobs:
+  live-vs-averaged:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: sovereign-tinyasr-student-distill-2026-12-30
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+          cache: pip
+
+      - name: Install pinned CPU model and data dependencies
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch==2.2.2" "torchaudio==2.2.2"
+          python -m pip install --no-deps --find-links https://k2-fsa.github.io/k2/cpu.html "k2==1.24.4.dev20250714+cpu.torch2.2.2"
+          python -m pip install --no-deps --find-links https://csukuangfj.github.io/kaldifeat/cpu.html "kaldifeat==1.25.5.dev20260626+cpu.torch2.2.2"
+          python -m pip install \
+            "numpy==1.26.4" "scipy==1.13.1" "soundfile==0.12.1" "librosa==0.10.2.post1" \
+            "datasets==2.19.2" "pyarrow==15.0.2" "pyarrow-hotfix==0.7" "fsspec==2024.3.1" \
+            "huggingface_hub==0.24.7" "safetensors==0.4.3" "sentencepiece==0.2.0" \
+            "lhotse==1.26.0" "tensorboard==2.17.1" "typeguard==2.13.3" \
+            "dill==0.3.8" "packaging==24.1" "tqdm==4.66.5" "kaldialign" "pypinyin==0.50.0" "numba==0.59.1"
+          python -m pip install --no-deps --find-links https://csukuangfj.github.io/kaldifeat/cpu.html "kaldifeat==1.25.5.dev20260626+cpu.torch2.2.2"
+          python -c "import torch; assert torch.__version__.startswith('2.2.2') and not torch.cuda.is_available(); print({'torch':torch.__version__,'cuda':False})"
+
+      - name: Fetch the pinned TinyASR exporter and model
+        env:
+          TINYASR_REVISION: 0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import os
+          from huggingface_hub import snapshot_download
+          snapshot_download(
+              repo_id="TelegramMessenger/TinyASR", repo_type="model",
+              revision=os.environ["TINYASR_REVISION"],
+              allow_patterns=[
+                  "train/*",
+                  "checkpoints/float32/gu-bn-pa-si-or-as/model.safetensors",
+                  "checkpoints/float32/gu-bn-pa-si-or-as/config.json",
+                  "checkpoints/float32/gu-bn-pa-si-or-as/tokens.json",
+                  "checkpoints/float32/gu-bn-pa-si-or-as/tokenizer/tok_indic_e/*",
+                  "LICENSE",
+              ],
+              ignore_patterns=["*.tzf","*.tzf.gz","*.wav","*.flac","*.pt","*.pth"],
+              local_dir=os.path.join(os.environ["RUNNER_TEMP"],"TinyASR"),
+          )
+          PY
+          git clone https://github.com/k2-fsa/icefall.git "$RUNNER_TEMP/icefall"
+          git -C "$RUNNER_TEMP/icefall" checkout b7d623af542d6100cbe0e982bf69ca36dbc5fe83
+          python -m pip install --no-deps -e "$RUNNER_TEMP/icefall"
+
+      - name: Patch the pinned exporter for training-state input and shared Indic vocabulary
+        run: |
+          set -euo pipefail
+          cat >> "$RUNNER_TEMP/TinyASR/train/model_io.py" <<'PY'
+
+          def load_model_state(path):
+              from pathlib import Path
+              p = Path(path)
+              if p.suffix == ".safetensors":
+                  from safetensors.torch import load_file
+                  return load_file(str(p), device="cpu")
+              import torch
+              checkpoint = torch.load(p, map_location="cpu", weights_only=True)
+              if isinstance(checkpoint, dict) and isinstance(checkpoint.get("model"), dict):
+                  return checkpoint["model"]
+              if not isinstance(checkpoint, dict):
+                  raise TypeError(f"Expected a tensor state dict in {p}")
+              return checkpoint
+          PY
+          python - "$RUNNER_TEMP/TinyASR/train/export_tzf_zapformer.py" <<'PY'
+          import pathlib,sys
+          p=pathlib.Path(sys.argv[1]); source=p.read_text(encoding="utf-8")
+          anchor='        "first_block_all": 0,\n    }\n\n    for s in range(ns):\n'
+          replacement='        "first_block_all": 0,\n    }\n\n    alias_map = dict(x.split(":") for x in tok_alias.split(",") if x)\n    if len({alias_map.get(lang, lang) for lang in langs}) == 1:\n        cfg["shared"] = len(pieces)\n        cfg["lang_size"] = 0\n        cfg["first_block_all"] = 1\n\n    for s in range(ns):\n'
+          if anchor not in source: raise SystemExit("Pinned exporter header changed; refusing blind patch")
+          p.write_text(source.replace(anchor,replacement,1),encoding="utf-8")
+          check=p.read_text(encoding="utf-8")
+          assert 'cfg["shared"] = len(pieces)' in check and 'cfg["lang_size"] = 0' in check
+          print({"status":"patched","shared_vocabulary_size":3616})
+          PY
+
+      - name: Download and split the verified 64-update checkpoint into live and averaged states
+        uses: actions/download-artifact@v4
+        with:
+          name: sovereign-indic-zapformer-cautious-lr003-maxdur30-64updates
+          repository: Prakash-codeMaker/AI-ML-Files
+          run-id: 52953262037
+          github-token: \${{ github.token }}
+          path: \${{ runner.temp }}/checkpoint
+
+      - name: Validate and export both state dictionaries without mixing them
+        run: |
+          set -euo pipefail
+          python - "$RUNNER_TEMP/checkpoint/epoch-1.pt" "$RUNNER_TEMP/states" <<'PY'
+          import hashlib,json,math,pathlib,sys,torch
+          from safetensors.torch import save_file
+          src=pathlib.Path(sys.argv[1]); out=pathlib.Path(sys.argv[2]); out.mkdir(parents=True,exist_ok=True)
+          ckpt=torch.load(src,map_location="cpu",weights_only=False)
+          assert int(ckpt.get("batch_idx_train",-1))==1064, "checkpoint is not the verified 64-update run"
+          live,avg=ckpt.get("model"),ckpt.get("model_avg")
+          if not isinstance(live,dict) or not isinstance(avg,dict): raise RuntimeError("Missing live/model_avg dictionaries")
+          if live.keys()!=avg.keys(): raise RuntimeError("Live and averaged state keys differ")
+          live_out,avg_out={},{}
+          live_sq=delta_sq=max_delta=0.0
+          for key in live:
+              a,b=live[key],avg[key]
+              if not torch.is_tensor(a) or not torch.is_tensor(b) or a.shape!=b.shape:
+                  raise RuntimeError(f"State tensor mismatch: {key}")
+              if not torch.isfinite(a).all() or not torch.isfinite(b).all():
+                  raise RuntimeError(f"Non-finite state: {key}")
+              live_out[key]=a.detach().cpu().contiguous()
+              avg_out[key]=b.detach().cpu().contiguous()
+              af=a.detach().double(); bf=b.detach().double()
+              live_sq+=float((af*af).sum().item())
+              delta=af-bf; delta_sq+=float((delta*delta).sum().item())
+              max_delta=max(max_delta,float(delta.abs().max().item()))
+          save_file(live_out,str(out/"model-live.safetensors"))
+          save_file(avg_out,str(out/"model-avg.safetensors"))
+          report={
+              "status":"validated","batch_idx_train":int(ckpt["batch_idx_train"]),
+              "checkpoint_sha256":hashlib.sha256(src.read_bytes()).hexdigest(),
+              "tensor_count":len(live_out),"parameter_count":sum(x.numel() for x in live_out.values()),
+              "live_minus_avg_relative_l2":math.sqrt(delta_sq/max(live_sq,1e-30)),
+              "max_abs_delta":max_delta,
+              "live_safetensors_bytes":(out/"model-live.safetensors").stat().st_size,
+              "avg_safetensors_bytes":(out/"model-avg.safetensors").stat().st_size,
+          }
+          (out/"state-difference.json").write_text(json.dumps(report,indent=2)+"\n",encoding="utf-8")
+          print(json.dumps(report,indent=2),flush=True)
+          PY
+
+      - name: Export pretrained control plus live and averaged INT8/INT4 packs
+        run: |
+          set -euo pipefail
+          MODEL="$RUNNER_TEMP/TinyASR/checkpoints/float32/gu-bn-pa-si-or-as"
+          OUT="$RUNNER_TEMP/tzf7"
+          mkdir -p "$OUT"
+          LANGS="gu,bn,pa,si,or,as"
+          ALIAS="bn:gu,pa:gu,si:gu,or:gu,as:gu"
+          export_pair() {
+            local src="$1" name="$2"
+            python "$RUNNER_TEMP/TinyASR/train/export_tzf_zapformer.py" "$src" "$MODEL/tokenizer" "$OUT/$name-int8.tzf" \
+              --langs "$LANGS" --tok-size 3584 --own-pieces gu --tok-alias "$ALIAS" --int8 1 --int4 0
+            python "$RUNNER_TEMP/TinyASR/train/export_tzf_zapformer.py" "$src" "$MODEL/tokenizer" "$OUT/$name-int4.tzf" \
+              --langs "$LANGS" --tok-size 3584 --own-pieces gu --tok-alias "$ALIAS" --int8 1 --int4 1
+            gzip -9 -k "$OUT/$name-int8.tzf"
+            gzip -9 -k "$OUT/$name-int4.tzf"
+          }
+          export_pair "$MODEL/model.safetensors" pretrained
+          export_pair "$RUNNER_TEMP/states/model-live.safetensors" adapted-live
+          export_pair "$RUNNER_TEMP/states/model-avg.safetensors" adapted-avg
+
+      - name: Download the verified native Linux CPU runtime
+        uses: actions/download-artifact@v4
+        with:
+          name: sovereign-cpu-asr-linux-x86_64
+          repository: Prakash-codeMaker/AI-ML-Files
+          run-id: 52946155143
+          github-token: \${{ github.token }}
+          path: \${{ runner.temp }}/native
+
+      - name: Materialize the same 90 held-out FLEURS DEV clips
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/native-bundle"
+          unzip -oq "$RUNNER_TEMP/native/sovereign-cpu-asr-linux-x86_64.zip" -d "$RUNNER_TEMP/native-bundle"
+          python experiments/prepare_fleurs14_manifest.py \
+            --split validation --max-examples-per-language 30 --languages "as,bn,or" \
+            --output-root "$RUNNER_TEMP/fleurs" \
+            --summary-json "$RUNNER_TEMP/fleurs-summary.json" \
+            --exclusion-ledger experiments/fleurs14_exclusion_ledger_2026-12-29.json
+          python - "$RUNNER_TEMP/fleurs-summary.json" <<'PY'
+          import json,sys
+          s=json.load(open(sys.argv[1],encoding="utf-8"))
+          assert s["publisher_test_split_accessed"] is False and s["total_examples"]==90
+          assert all(s["languages"][k]["examples"]==30 for k in ("as","bn","or"))
+          print({"clips":90,"publisher_test_split_accessed":False,"ledger":s["exclusion_ledger_sha256"]})
+          PY
+
+      - name: Benchmark live weights against the pretrained control
+        run: |
+          python experiments/benchmark_tinyasr_tzf_export_capi.py \
+            --native-root "$RUNNER_TEMP/native-bundle/sovereign-cpu-asr" --validation-dir "$RUNNER_TEMP/fleurs" \
+            --int8-model "$RUNNER_TEMP/tzf7/pretrained-int8.tzf" --int4-model "$RUNNER_TEMP/tzf7/pretrained-int4.tzf" \
+            --adapted-int8-model "$RUNNER_TEMP/tzf7/adapted-live-int8.tzf" --adapted-int4-model "$RUNNER_TEMP/tzf7/adapted-live-int4.tzf" \
+            --clips-per-language 30 --threads 2 --beam 4 --output "$RUNNER_TEMP/live-comparison.json"
+
+      - name: Benchmark averaged weights against the pretrained control
+        run: |
+          python experiments/benchmark_tinyasr_tzf_export_capi.py \
+            --native-root "$RUNNER_TEMP/native-bundle/sovereign-cpu-asr" --validation-dir "$RUNNER_TEMP/fleurs" \
+            --int8-model "$RUNNER_TEMP/tzf7/pretrained-int8.tzf" --int4-model "$RUNNER_TEMP/tzf7/pretrained-int4.tzf" \
+            --adapted-int8-model "$RUNNER_TEMP/tzf7/adapted-avg-int8.tzf" --adapted-int4-model "$RUNNER_TEMP/tzf7/adapted-avg-int4.tzf" \
+            --clips-per-language 30 --threads 2 --beam 4 --output "$RUNNER_TEMP/avg-comparison.json"
+
+      - name: Verify the pretrained positive control and print the comparison
+        run: |
+          python - "$RUNNER_TEMP/live-comparison.json" "$RUNNER_TEMP/avg-comparison.json" "$RUNNER_TEMP/states/state-difference.json" <<'PY'
+          import json,sys
+          live,avg,diff=(json.load(open(p,encoding="utf-8")) for p in sys.argv[1:])
+          for name,report in (("live",live),("avg",avg)):
+              assert report["status"]=="completed" and not report["publisher_test_split_accessed"]
+              base=report["models"]["upstream_int4"]; positive=report["models"]["exported_int4"]
+              assert abs(base["macro_wer"]-positive["macro_wer"])<1e-6
+              assert abs(base["macro_cer"]-positive["macro_cer"])<1e-6
+              for key in ("adapted_int8","adapted_int4"):
+                  m=report["models"][key]
+                  print({"state":name,"pack":key,"macro_wer_pct":round(100*m["macro_wer"],3),
+                         "macro_cer_pct":round(100*m["macro_cer"],3),"micro_wer_pct":round(100*m["micro_wer"],3),
+                         "micro_cer_pct":round(100*m["micro_cer"],3),"mean_latency_seconds":round(m["mean_latency_seconds"],4),
+                         "model_bytes":m["model_bytes"]})
+          print({"live_minus_avg_relative_l2":diff["live_minus_avg_relative_l2"],"tensor_count":diff["tensor_count"]})
+          PY
+
+      - name: Upload aggregate reports and candidate packs
+        uses: actions/upload-artifact@v4
+        with:
+          name: sovereign-tinyasr-live-vs-avg-export-diagnostic
+          path: |
+            \${{ runner.temp }}/live-comparison.json
+            \${{ runner.temp }}/avg-comparison.json
+            \${{ runner.temp }}/states/state-difference.json
+            \${{ runner.temp }}/tzf7/*.tzf.gz
+            \${{ runner.temp }}/fleurs-summary.json
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 0
