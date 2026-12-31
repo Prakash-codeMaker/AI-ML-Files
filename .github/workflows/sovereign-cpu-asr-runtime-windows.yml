@@ -1,0 +1,173 @@
+name: SOVEREIGN CPU ASR Windows x64 runtime bundle
+
+on:
+  push:
+    branches:
+      - sovereign-tinyasr-student-distill-2026-12-30
+    paths:
+      - ".github/workflows/sovereign-cpu-asr-runtime-windows.yml"
+      - "runtime/sovereign_cpu_asr/**"
+      - "sovereign_fast/tinyasr_capi.py"
+      - "third_party/tinyasr/sovereign_tinyasr_bridge.c"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sovereign-cpu-asr-runtime-windows
+  cancel-in-progress: false
+
+env:
+  OMP_NUM_THREADS: "4"
+  MKL_NUM_THREADS: "4"
+  OPENBLAS_NUM_THREADS: "4"
+  TOKENIZERS_PARALLELISM: "false"
+  HF_HUB_DISABLE_TELEMETRY: "1"
+  CUDA_VISIBLE_DEVICES: ""
+
+jobs:
+  build-windows-x64:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: sovereign-tinyasr-student-distill-2026-12-30
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install CPU-only Python dependency
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r runtime/sovereign_cpu_asr/requirements.txt
+
+      - uses: dtolnay/rust-toolchain@nightly
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Fetch and build pinned TinyASR Windows static library
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $runtime = Join-Path $env:RUNNER_TEMP "tinyasr"
+          git clone https://github.com/dkaraush/tinyasr.git $runtime
+          git -C $runtime checkout c2e03f26442ab2e4b9e14c3919a85eede2f86d84
+          if ((git -C $runtime rev-parse HEAD).Trim() -ne "c2e03f26442ab2e4b9e14c3919a85eede2f86d84") { throw "TinyASR source revision mismatch" }
+          if (-not (Select-String -Path (Join-Path $runtime "Cargo.toml") -Pattern 'license = "Apache-2.0"' -Quiet)) { throw "Expected Apache-2.0 runtime license was not found" }
+          cargo build --manifest-path (Join-Path $runtime "Cargo.toml") --release --features c-api
+          $staticLib = Join-Path $runtime "target\release\tinyasr.lib"
+          if (-not (Test-Path $staticLib)) { throw "Rust static library not produced: $staticLib" }
+          New-Item -ItemType Directory -Force -Path runtime/sovereign_cpu_asr/licenses | Out-Null
+          Copy-Item (Join-Path $runtime "LICENSE") runtime/sovereign_cpu_asr/licenses/TINYASR_RUNTIME_LICENSE.txt
+          Write-Host "Pinned TinyASR Windows static library ready."
+
+      - name: Link Windows DLL bridge
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $out = Join-Path $env:GITHUB_WORKSPACE "dist\sovereign-cpu-asr"
+          $libOut = Join-Path $out "lib"
+          New-Item -ItemType Directory -Force -Path $libOut | Out-Null
+          $include = Join-Path $env:RUNNER_TEMP "tinyasr\include"
+          $bridge = Join-Path $env:GITHUB_WORKSPACE "third_party\tinyasr\sovereign_tinyasr_bridge.c"
+          $staticLib = Join-Path $env:RUNNER_TEMP "tinyasr\target\release\tinyasr.lib"
+          $dll = Join-Path $libOut "sovereign_tinyasr.dll"
+          cl.exe /nologo /LD /O2 /I $include $bridge $staticLib /link /OUT:$dll
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path $dll)) { throw "Windows native DLL link failed" }
+          Write-Host "DLL produced: $dll"
+
+      - name: Download pinned model packs and licences
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $out = Join-Path $env:GITHUB_WORKSPACE "dist\sovereign-cpu-asr"
+          $models = Join-Path $out "models"
+          $licenses = Join-Path $out "licenses"
+          New-Item -ItemType Directory -Force -Path $models,$licenses | Out-Null
+          $base = "https://huggingface.co/TelegramMessenger/TinyASR/resolve/0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239"
+          curl.exe --fail --location --retry 4 "$base/models/gu-bn-pa-si-or-as.tzf.gz?download=true" -o (Join-Path $models "gu-bn-pa-si-or-as.tzf.gz")
+          curl.exe --fail --location --retry 4 "$base/models/hi-mr-ur.tzf.gz?download=true" -o (Join-Path $models "hi-mr-ur.tzf.gz")
+          curl.exe --fail --location --retry 4 "$base/models/silero_vad.onnx.gz?download=true" -o (Join-Path $models "silero_vad.onnx.gz")
+          curl.exe --fail --location --retry 4 "$base/LICENSE?download=true" -o (Join-Path $licenses "TINYASR_WEIGHTS_LICENSE.txt")
+          curl.exe --fail --location --retry 4 "$base/README.md?download=true" -o (Join-Path $licenses "TINYASR_MODEL_CARD.md")
+          Copy-Item runtime/sovereign_cpu_asr/licenses/TINYASR_RUNTIME_LICENSE.txt $licenses
+          python - "$models" <<'PY'
+          import gzip, hashlib, pathlib, sys
+          root = pathlib.Path(sys.argv[1])
+          expected = {
+            "gu-bn-pa-si-or-as.tzf.gz": "5199fb8981ed019731d7baa1b078043607814b9c10ee76f0ef741a4583d9c83d",
+            "hi-mr-ur.tzf.gz": "e3e961db0dfb0fc7508b70015280a1e7aae97d5a458840ca08b7d475e59a94ed",
+          }
+          for name, digest in expected.items():
+            actual = hashlib.sha256((root/name).read_bytes()).hexdigest()
+            assert actual == digest, (name, actual, digest)
+          for path in root.glob("*.gz"):
+            with gzip.open(path, "rb") as handle:
+              assert handle.read(16), path
+          print({"status":"assets_verified","compressed_bytes":sum(p.stat().st_size for p in root.glob("*.gz"))})
+          PY
+
+      - name: Stage launcher and Python wrapper
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $out = Join-Path $env:GITHUB_WORKSPACE "dist\sovereign-cpu-asr"
+          Copy-Item runtime/sovereign_cpu_asr/run_sov_cpu_asr.py $out
+          Copy-Item runtime/sovereign_cpu_asr/requirements.txt $out
+          Copy-Item runtime/sovereign_cpu_asr/README.md $out
+          Copy-Item runtime/sovereign_cpu_asr/THIRD_PARTY_NOTICES.md $out
+          New-Item -ItemType Directory -Force -Path (Join-Path $out "sovereign_fast") | Out-Null
+          Copy-Item sovereign_fast/tinyasr_capi.py (Join-Path $out "sovereign_fast")
+          python -m py_compile (Join-Path $out "run_sov_cpu_asr.py") (Join-Path $out "sovereign_fast\tinyasr_capi.py")
+          python (Join-Path $out "run_sov_cpu_asr.py") --help
+          if ($LASTEXITCODE -ne 0) { throw "CLI help check failed" }
+
+      - name: Verify Windows DLL and all four language packs on CPU
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $out = Join-Path $env:GITHUB_WORKSPACE "dist\sovereign-cpu-asr"
+          python - "$out" <<'PY'
+          import ctypes, gzip, pathlib, shutil, sys
+          import numpy as np
+          root=pathlib.Path(sys.argv[1]); models=root/"models"
+          for stem, suffix in (("gu-bn-pa-si-or-as",".tzf"),("hi-mr-ur",".tzf"),("silero_vad",".onnx")):
+            with gzip.open(models/(stem+suffix+".gz"),"rb") as src, (models/(stem+suffix)).open("wb") as dst:
+              shutil.copyfileobj(src,dst)
+          sys.path.insert(0,str(root))
+          from sovereign_fast.tinyasr_capi import TinyASRPack
+          dll=root/"lib"/"sovereign_tinyasr.dll"; vad=models/"silero_vad.onnx"
+          for stem,langs in (("gu-bn-pa-si-or-as",("as","bn","or")),("hi-mr-ur",("hi",))):
+            with TinyASRPack(dll,models/(stem+".tzf"),vad,threads=2) as pack:
+              have={x.lower() for x in pack.languages}
+              assert set(langs).issubset(have),(stem,have)
+              for lang in langs:
+                out=pack.transcribe(np.zeros(16000,dtype=np.float32),lang,beam=1)
+                assert isinstance(out,str)
+              print({"pack":stem,"languages":langs,"cpu_smoke":"passed"})
+          PY
+          if ($LASTEXITCODE -ne 0) { throw "Windows CPU loader smoke failed" }
+
+      - name: Create Windows x64 CPU archive
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $out = Join-Path $env:GITHUB_WORKSPACE "dist\sovereign-cpu-asr"
+          Get-ChildItem $out -Directory -Filter __pycache__ -Recurse | Remove-Item -Recurse -Force
+          Get-ChildItem (Join-Path $out "models") -File -Include *.tzf,*.onnx | Remove-Item -Force
+          $zip = Join-Path $env:GITHUB_WORKSPACE "dist\sovereign-cpu-asr-windows-x64.zip"
+          New-Item -ItemType Directory -Force -Path (Split-Path $zip) | Out-Null
+          Compress-Archive -Path $out -DestinationPath $zip -CompressionLevel Optimal
+          Get-FileHash $zip -Algorithm SHA256
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sovereign-cpu-asr-windows-x64
+          path: dist/sovereign-cpu-asr-windows-x64.zip
+          if-no-files-found: error
+          retention-days: 30

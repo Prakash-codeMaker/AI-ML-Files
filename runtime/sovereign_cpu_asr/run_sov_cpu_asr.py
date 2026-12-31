@@ -81,7 +81,13 @@ def main() -> int:
     pack_name = PACKS[args.language]
     model_path = _ensure_uncompressed(pack_name, ".tzf")
     vad_path = _ensure_uncompressed("silero_vad", ".onnx")
-    library = ROOT / "lib" / "libsovereign_tinyasr.so"
+    if os.name == "nt":
+        library_name = "sovereign_tinyasr.dll"
+    elif sys.platform == "darwin":
+        library_name = "libsovereign_tinyasr.dylib"
+    else:
+        library_name = "libsovereign_tinyasr.so"
+    library = ROOT / "lib" / library_name
     if not library.is_file():
         raise FileNotFoundError(f"Missing native runtime library: {library}")
     audio = _read_audio_16k_mono(audio_path)
