@@ -179,20 +179,31 @@ def parse_annotation(raw: bytes) -> dict[str, Any]:
     if not verbatim or len(verbatim) != len(normalized):
         raise SampleError("annotation segment arrays must be non-empty and have identical lengths")
     segments: list[dict[str, Any]] = []
+    skipped_invalid_timing = 0
+    skipped_invalid_transcript = 0
     for index, (vrow, nrow) in enumerate(zip(verbatim, normalized)):
         if not isinstance(vrow, dict) or not isinstance(nrow, dict):
             raise SampleError(f"annotation segment {index} must be an object")
         try:
             start, end = float(vrow["start"]), float(vrow["end"])
-        except (KeyError, TypeError, ValueError) as exc:
-            raise SampleError(f"annotation segment {index} has invalid start/end timing") from exc
+        except (KeyError, TypeError, ValueError, OverflowError):
+            skipped_invalid_timing += 1
+            continue
+        if (not math.isfinite(start) or not math.isfinite(end) or start < 0
+                or end - start < 0.05 or end - start > MAX_SEGMENT_SECONDS):
+            skipped_invalid_timing += 1
+            continue
         text = nrow.get("text")
-        if not math.isfinite(start) or not math.isfinite(end) or start < 0 or end - start < 0.05 or end - start > MAX_SEGMENT_SECONDS:
-            raise SampleError(f"annotation segment {index} has an invalid finite time range")
         if not isinstance(text, str) or not text.strip():
-            raise SampleError(f"annotation segment {index} has no normalized transcript text")
+            skipped_invalid_transcript += 1
+            continue
         segments.append({"start": start, "end": end, "text": text.strip()})
-    return {"speaker_id": speaker_id, "segments": segments}
+    return {
+        "speaker_id": speaker_id,
+        "segments": segments,
+        "skipped_invalid_timing_segments": skipped_invalid_timing,
+        "skipped_invalid_transcript_segments": skipped_invalid_transcript,
+    }
 
 
 def source_revision() -> str:
@@ -289,6 +300,8 @@ def stream_archive(language: str, response: BinaryIO, status: int, headers: Any,
     skipped_segment_cap = 0
     skipped_output_budget = 0
     skipped_too_long = 0
+    skipped_invalid_timing = 0
+    skipped_invalid_transcript = 0
     wav_decode_count = 0
     evicted_speakers = 0
     member_count = 0
@@ -396,7 +409,7 @@ def stream_archive(language: str, response: BinaryIO, status: int, headers: Any,
                     raise SampleError("archive contains a non-regular file member")
                 uncompressed_bytes += int(member.size)
                 if uncompressed_bytes > MAX_UNCOMPRESSED_BYTES_PER_LANGUAGE:
-                    raise SampleError("uncompressed archive prefix exceeded the 4 GiB safety cap")
+                    raise SampleError("uncompressed archive prefix exceeded the 8 GiB safety cap")
                 suffix = PurePosixPath(name).suffix.lower()
                 if suffix not in {".wav", ".json"}:
                     raise SampleError(f"unexpected archive member extension: {suffix or '<none>'}")
@@ -418,6 +431,8 @@ def stream_archive(language: str, response: BinaryIO, status: int, headers: Any,
                             break
                         raise SampleError("annotation member byte count mismatch")
                     annotation = parse_annotation(raw)
+                    skipped_invalid_timing += annotation.pop("skipped_invalid_timing_segments", 0)
+                    skipped_invalid_transcript += annotation.pop("skipped_invalid_transcript_segments", 0)
                     if stem in pending_json:
                         raise SampleError("duplicate annotation stem")
                     if stem in pending_wav:
@@ -505,6 +520,8 @@ def stream_archive(language: str, response: BinaryIO, status: int, headers: Any,
         "recordings_with_usable_clips": len({row["recording_id"] for row in rows}),
         "gold_segments_emitted": len(rows),
         "segments_skipped_alignment_overrun": skipped_alignment,
+        "segments_skipped_invalid_timing": skipped_invalid_timing,
+        "segments_skipped_invalid_transcript": skipped_invalid_transcript,
         "segments_skipped_language_cap": skipped_segment_cap,
         "segments_skipped_output_budget": skipped_output_budget,
         "segments_skipped_over_60_seconds": skipped_too_long,
