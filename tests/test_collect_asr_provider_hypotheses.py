@@ -23,7 +23,7 @@ def make_wav(seconds: float = 1.0, sample_rate: int = 16000) -> bytes:
         wav.setnchannels(1)
         wav.setsampwidth(2)
         wav.setframerate(sample_rate)
-        wav.writeframes(b"\\x00\\x00" * int(seconds * sample_rate))
+        wav.writeframes(b"\x00\x00" * int(seconds * sample_rate))
     return buffer.getvalue()
 
 
