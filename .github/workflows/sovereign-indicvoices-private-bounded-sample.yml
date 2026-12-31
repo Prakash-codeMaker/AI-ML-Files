@@ -64,8 +64,8 @@ jobs:
             --max-total-mib 6144 \
             --target-speakers-per-language 128 \
             --max-recordings-per-speaker 4 \
-            --max-segments-per-language 1500 \
-            --max-output-mib 1024
+            --max-segments-per-language 5000 \
+            --max-output-mib 4096
 
           python experiments/build_speaker_group_holdout.py \
             --input "$PRIVATE_OUTPUT/source_train_manifest.jsonl" \
