@@ -8,8 +8,10 @@ on:
     paths:
       - ".github/workflows/sovereign-tinyasr-kaggle-notebook-tests.yml"
       - "experiments/kaggle_free_gpu_tinyasr_micro_v0_t4_smoke.ipynb"
+      - "experiments/kaggle_indicvoices_micro_v0_t4_tdt_smoke.ipynb"
       - "experiments/configs/sovereign_tinyasr_micro_v0_kaggle_t4_recipe.json"
       - "experiments/test_kaggle_micro_v0_t4_notebook.py"
+      - "experiments/test_kaggle_indicvoices_micro_v0_t4_notebook.py"
       - "experiments/test_tinyasr_kaggle_t4_recipe.py"
 
 permissions:
@@ -27,7 +29,9 @@ jobs:
       - name: Compile notebook cells and test the bounded T4 contract
         run: |
           python -m py_compile experiments/test_kaggle_micro_v0_t4_notebook.py experiments/test_tinyasr_kaggle_t4_recipe.py
+          python -m py_compile experiments/test_kaggle_indicvoices_micro_v0_t4_notebook.py
           python -m unittest discover -s experiments -p 'test_kaggle_micro_v0_t4_notebook.py' -v
+          python -m unittest discover -s experiments -p 'test_kaggle_indicvoices_micro_v0_t4_notebook.py' -v
           python -m unittest discover -s experiments -p 'test_tinyasr_kaggle_t4_recipe.py' -v
       - name: Confirm this is synthetic contract validation only
         run: echo "No Kaggle session, GPU quota, model weights, audio, transcripts or paid compute were accessed."
