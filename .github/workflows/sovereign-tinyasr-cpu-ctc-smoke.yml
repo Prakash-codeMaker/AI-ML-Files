@@ -222,6 +222,12 @@ jobs:
           assert recipe["args"]["num-encoder-layers"] == "2,3,8,3"
           assert recipe["args"]["encoder-dim"] == "192,256,384,256"
           assert recipe["args"]["feedforward-dim"] == "768,1024,1536,1024"
+          encoder_dims = [int(x) for x in recipe["args"]["encoder-dim"].split(",")]
+          zapformer_output_dim = 2 * encoder_dims[0]
+          assert max(encoder_dims) == zapformer_output_dim, {
+              "encoder_dims": encoder_dims,
+              "zapformer_output_dim": zapformer_output_dim,
+          }
           assert recipe["args"]["use-transducer"] == 0
           assert recipe["args"]["use-ctc"] == 1
           assert recipe["args"]["use-bf16"] == 0
@@ -288,6 +294,7 @@ jobs:
               "objective": "CTC-only diagnostic; not the intended TDT transducer objective",
               "encoder_stages": [2, 3, 8, 3],
               "encoder_dims": [192, 256, 384, 256],
+              "encoder_output_dim": 384,
               "feedforward_dims": [768, 1024, 1536, 1024],
               "languages": ["as", "bn", "hi", "or"],
               "tokenizer_size_per_language": 128,
