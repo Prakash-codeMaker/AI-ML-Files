@@ -51,19 +51,19 @@
       "encoder_dims": [
         192,
         256,
-        320,
+        384,
         256
       ],
       "unmasked_dims": [
         192,
         256,
-        320,
+        384,
         256
       ],
       "feedforward_dims": [
         768,
         1024,
-        1280,
+        1536,
         1024
       ],
       "attention_heads": [
