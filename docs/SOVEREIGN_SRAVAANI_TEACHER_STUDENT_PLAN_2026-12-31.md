@@ -7,6 +7,8 @@
 
 Use SraVaani as the next high-accuracy teacher candidate, not as the final CPU release model. Retain the already validated upstream TinyASR INT4 runtime as the deployable baseline while the SOVEREIGN adaptation/export mismatch is debugged. A 430M-parameter SraVaani checkpoint is not, by itself, the compact/fast endpoint we are trying to build; it is a promising teacher and fine-tuning base.
 
+SraVaani is **not itself the fast compact endpoint**: the official page lists about 430M parameters and roughly 900 MB FP16. The reason to investigate it is as a high-accuracy teacher. The compact student remains the product target. The existing Micro-v0 design has a 20 MiB package-size goal, but that remains a target, not a measured achievement; the accepted student must meet accuracy, quantization and native CPU latency gates before the size target matters.
+
 The intended path is:
 
 1. Secure lawful model/checkpoint access and prepare a reproducible four-language gold dataset.
