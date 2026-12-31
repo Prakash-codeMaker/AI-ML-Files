@@ -280,3 +280,48 @@ Implementation:
 - Hima-enabled workflow update run: [#53031042361](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53031042361) (queued behind the first run at time this record was written).
 
 No Vaani login, API key, paid API request or paid compute was needed for this additional comparator. No model superiority claim is made until the workflow produces a completed 90/90 result and paired CI.
+
+
+## Hima-ASR q4 ONNX — completed same-audio comparison (1 Jan 2027)
+
+A public, no-credential Hima-ASR ONNX comparator was run on the same pinned 90-clip FLEURS validation manifest as SOVEREIGN. The full paired benchmark completed successfully in [workflow #53031042361](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53031042361), with aggregate result [artifact #18356154770](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53031042361/artifacts/18356154770). A separate Hima-only diagnostic completed in [workflow #53031649900](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53031649900), artifact [#18357203629](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53031649900/artifacts/18357203629). The full paired result is the authoritative comparison below.
+
+### Paired aggregate results
+
+| System | Macro WER | Macro CER | Mean latency / clip | RTF |
+|---|---:|---:|---:|---:|
+| SOVEREIGN upstream INT4 | 18.83% | 4.64% | 0.609 s | 0.0501 |
+| Hima-ASR q4 ONNX | 17.92% | 4.52% | 1.951 s | 0.1605 |
+| Hima minus SOVEREIGN | -0.92 pp | -0.11 pp | +1.342 s | +0.1104 |
+
+Hima's macro WER is lower by 0.92 percentage points on this sample. However, the paired, language-stratified, 2,000-replicate utterance bootstrap 95% confidence interval is **[-2.664, +0.936] percentage points** for macro WER. The interval crosses zero, so this 90-clip experiment does **not** establish statistically reliable superiority. Macro CER delta is -0.114 pp with 95% CI **[-0.944, +0.662] pp**, also crossing zero. No superiority claim or promotion is justified.
+
+### Per-language results
+
+| Language | SOVEREIGN WER | Hima WER | Hima minus SOV WER |
+|---|---:|---:|---:|
+| Assamese | 18.75% | 20.27% | +1.52 pp |
+| Bengali | 15.66% | 15.09% | -0.57 pp |
+| Odia | 22.07% | 18.39% | -3.68 pp |
+
+Hima's strongest signal is Odia; it also gives a small Bengali WER improvement, but Assamese is worse. This makes it a useful research candidate for Odia error analysis, not a universal replacement.
+
+### Latency and model/license caveats
+
+Hima's measured mean per-clip latency is about **3.2× SOVEREIGN's** on the same GitHub runner. Both are faster than real time in this test (Hima RTF 0.1605; SOVEREIGN 0.0501), but SOVEREIGN is materially faster and has the smaller CPU inference footprint. Do not compare this CI-runner latency directly with a mobile-device result.
+
+The Hima model repository `Prahaladha/hima-asr-ONNX` was pinned after the result to exact Hub revision `18fa854f8ecaf2f48fe7416035643f86da3834d8` in commit `bce7d372e60b85fadb3c0b0416ac6f3a7066e328`. The just-completed full paired workflow had downloaded the then-current public `main` revision before that pin commit; its artifact records the model ID but not the resolved commit. Re-run the pinned revision before treating this result as the locked reproducibility record.
+
+License caveat remains: Hima's code/ONNX components and Qwen3-derived audio encoder are Apache 2.0, but the Gemma-derived text decoder is subject to Gemma Terms of Use. Do not assume the full package is an unrestricted Apache-only commercial dependency; preserve the publisher NOTICE and review the Gemma terms before redistribution or commercial deployment.
+
+### Data and provider status
+
+- Exact manifest SHA-256: `f2dc284a634cb3be5a6dcbebb13ce3fc384050f6201f6566f6313409975f6c1d`.
+- 90 clips total: 30 Assamese, 30 Bengali, 30 Odia.
+- `publisher_test_split_accessed=false`.
+- Shared normalization, native-script hypotheses, explicit language hints, no keyterms/prompts/transcript correction.
+- The report stores aggregate metrics and audio hashes only; it does not persist raw audio, references or per-utterance hypotheses.
+- SraVaani 1.5 remained skipped due gated HF access, Saaras v4 remained skipped due missing key and paid opt-in false, and Gemini Transcribe 1 remained skipped due missing Google Cloud credentials and paid opt-in false. No paid API calls were made.
+- `promotion_eligible=false`; retain SOVEREIGN upstream INT4 as the release baseline.
+
+The next quality step is a larger, speaker-disjoint, natural/conversational evaluation and an Odia-focused error analysis. Hima is a valuable new benchmark point, but this result is not enough to ship Hima or claim a reliable SOVEREIGN win/loss.
