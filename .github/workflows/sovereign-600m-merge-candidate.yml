@@ -1,0 +1,149 @@
+name: SOVEREIGN 600M adapter full-checkpoint packaging
+# Package only the pinned 500-update adapter after its metrics are recorded; promotion stays disabled.
+
+on:
+  push:
+    branches:
+      - sovereign-600m-last-block-cpu-2026-12-30
+    paths:
+      - ".github/workflows/sovereign-600m-merge-candidate.yml"
+      - "experiments/merge_indicconformer_600m_adapter.py"
+      - "experiments/test_merge_indicconformer_600m_adapter.py"
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: sovereign-600m-merge-candidate
+  cancel-in-progress: false
+
+jobs:
+  merge-candidate:
+    if: ${{ github.event.head_commit.message == 'RUN SOVEREIGN MERGE 600M ADAPTER' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      OMP_NUM_THREADS: "2"
+      MKL_NUM_THREADS: "2"
+      CUDA_VISIBLE_DEVICES: ""
+      TOKENIZERS_PARALLELISM: "false"
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      HF_HUB_DISABLE_PROGRESS_BARS: "1"
+      SOURCE_RUN_ID: "52810877255"
+      EXPECTED_BASE_SHA256: "5d33cd4c21b5ec60c51e292b9d8af065b67ad1e80135266a0546ec5c60148426"
+    steps:
+      - name: Checkout isolated 600M research branch
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.10
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: Install pinned CPU PyTorch
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch==2.2.2" "torchaudio==2.2.2"
+          python -m pip install "numpy==1.26.4" "neptune>=1.8,<2"
+
+      - name: Install native libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg libsndfile1 sox libsox-fmt-all
+
+      - name: Checkout pinned AI4Bharat NeMo fork
+        run: |
+          git clone https://github.com/AI4Bharat/NeMo.git "$RUNNER_TEMP/NeMo"
+          git -C "$RUNNER_TEMP/NeMo" checkout 8dce88cf8e94963e2033c3137f7b9993b51db88a
+
+      - name: Install pinned NeMo ASR dependencies
+        run: |
+          cd "$RUNNER_TEMP/NeMo"
+          python -m pip install -e ".[asr]"
+          python -m pip install --no-deps --force-reinstall \
+            "numpy==1.26.4" "ml_dtypes==0.3.2" "onnx==1.16.2" \
+            "protobuf==4.25.3" "pytorch-lightning==2.2.2" \
+            "torchmetrics==1.3.2" "datasets==2.19.2" \
+            "pyarrow==15.0.2" "pyarrow-hotfix==0.7" "fsspec==2024.3.1"
+          python -m pip install --no-deps --force-reinstall pyarrow-hotfix==0.7
+          python - <<'PY'
+          import torch, numpy, onnx, pytorch_lightning, google.protobuf, datasets, pyarrow, pyarrow_hotfix
+          from nemo.collections.asr.models import EncDecHybridRNNTCTCBPEModel
+          assert torch.cuda.is_available() is False
+          assert numpy.__version__ == "1.26.4"
+          assert onnx.__version__ == "1.16.2"
+          assert google.protobuf.__version__ == "4.25.3"
+          assert pytorch_lightning.__version__ == "2.2.2"
+          assert datasets.__version__ == "2.19.2"
+          assert pyarrow.__version__ == "15.0.2"
+          print({"torch": torch.__version__, "model_class": EncDecHybridRNNTCTCBPEModel.__name__})
+          PY
+
+      - name: Download the verified 500-update adapter and summary
+        uses: actions/download-artifact@v4
+        with:
+          name: sovereign-600m-last-block-cpu-pilot
+          run-id: ${{ env.SOURCE_RUN_ID }}
+          repository: ${{ github.repository }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: ${{ runner.temp }}/source-artifact
+
+      - name: Confirm source run artifact and exclusions
+        run: |
+          set -euo pipefail
+          SUMMARY="$RUNNER_TEMP/source-artifact/sovereign-600m-last-block/training_summary.json"
+          ADAPTER="$RUNNER_TEMP/source-artifact/sovereign-600m-last-block/sovereign_600m_last_block_ctc_adapter.pt"
+          test -s "$SUMMARY"
+          test -s "$ADAPTER"
+          python - "$SUMMARY" <<'PY'
+          import json, sys
+          summary = json.load(open(sys.argv[1], encoding="utf-8"))
+          if summary.get("status") != "completed":
+              raise SystemExit("The source training run did not complete.")
+          if summary.get("base_checkpoint_sha256") != __import__("os").environ["EXPECTED_BASE_SHA256"]:
+              raise SystemExit("Unexpected base checkpoint SHA-256.")
+          if summary.get("publisher_test_split_accessed") is not False:
+              raise SystemExit("Refusing to package a run with publisher TEST exposure.")
+          if summary.get("dataset", {}).get("publisher_test_split_accessed") is not False:
+              raise SystemExit("Dataset provenance does not confirm publisher TEST exclusion.")
+          if summary.get("training_device") != "cpu" or summary.get("optimizer_updates_completed", 0) != 500:
+              raise SystemExit("Expected the verified 500-update CPU adapter run.")
+          print({
+              "optimizer_updates_completed": summary["optimizer_updates_completed"],
+              "train_examples": summary["dataset"]["train_examples"],
+              "dev_examples": summary["dataset"]["dev_examples"],
+              "publisher_test_split_accessed": False,
+              "promotion_eligible": summary.get("promotion_eligible"),
+          })
+          PY
+
+      - name: Download and verify original 600M base checkpoint
+        env:
+          CHECKPOINT_URL: https://objectstore.e2enetworks.net/indicconformer/models/indicconformer_stt_multi_hybrid_rnnt_600m.nemo
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 --retry-delay 2 \
+            --max-filesize 8589934592 \
+            "$CHECKPOINT_URL" --output "$RUNNER_TEMP/indicconformer_600m.nemo"
+          echo "$EXPECTED_BASE_SHA256  $RUNNER_TEMP/indicconformer_600m.nemo" | sha256sum --check -
+
+      - name: Merge adapter into a full NeMo checkpoint and verify reload
+        run: |
+          python experiments/merge_indicconformer_600m_adapter.py \
+            --base-checkpoint "$RUNNER_TEMP/indicconformer_600m.nemo" \
+            --adapter "$RUNNER_TEMP/source-artifact/sovereign-600m-last-block/sovereign_600m_last_block_ctc_adapter.pt" \
+            --training-summary "$RUNNER_TEMP/source-artifact/sovereign-600m-last-block/training_summary.json" \
+            --output-dir "$RUNNER_TEMP/sovereign-600m-merged"
+
+      - name: Upload full candidate checkpoint and provenance manifest
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sovereign-indicconformer-600m-merged-500step-research-candidate
+          path: |
+            ${{ runner.temp }}/sovereign-600m-merged/sovereign_indicconformer_600m_ctc_merged.nemo
+            ${{ runner.temp }}/sovereign-600m-merged/merged_checkpoint_manifest.json
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
