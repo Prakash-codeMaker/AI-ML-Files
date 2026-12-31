@@ -140,3 +140,17 @@ This workflow is deliberately decision-grade relative to the earlier Python-only
 ## Release boundary
 
 The existing Windows x64 and Linux x86_64 CPU archives continue to use the validated upstream TinyASR INT4 native runtime. None of the scratch or pretrained float32 fine-tuned checkpoints above has been promoted into those packages. The user-facing CPU release remains unchanged until a candidate passes corrected multi-language evaluation, export, native CPU inference tests and a larger untouched evaluation.
+
+
+## Python decoder EMA-selection correction — 31 Dec 2026
+
+The pinned Icefall `load_checkpoint()` loads `model_avg` into the supplied averaged module, then removes the `model_avg` key from the dictionary it returns. The previous SOVEREIGN decoder incorrectly inspected that returned dictionary and consequently selected live `model` weights even when the checkpoint contained EMA weights.
+
+The decoder now checks the serialized checkpoint for a non-empty `model_avg` state before invoking Icefall's loader, verifies that live and averaged state dictionaries have identical tensor-key sets, then selects the correctly loaded module. If a checkpoint has no EMA state, it falls back to the live model. It does not infer EMA presence from the loader's post-consumption return value.
+
+The self-test and `tests/test_tinyasr_tdt_checkpoint_selection.py` cover:
+- EMA selection despite the loader removing the key from its returned mapping.
+- Correct live-weight fallback for model-only checkpoints.
+- Fail-closed rejection of mismatched live/EMA tensor keys.
+
+**Evaluation interpretation:** all earlier Python DEV results produced by the buggy selection path are live-weight diagnostics, not EMA results. The native 90-clip comparison for the corrected 64-update experiment explicitly selected `model_avg` and remains the authoritative result: adapted EMA INT4 19.111% macro WER / 4.702% macro CER versus upstream INT4 18.826% / 4.640%. The in-flight replay workflow #52997226324 was launched from the parent branch before this decoder fix; its native C-API export stage independently selects `model_avg`, so the native beam-4/beam-1 results remain the promotion gate. Its Python decoder smoke stage must be interpreted as live-weight-only diagnostic output.
