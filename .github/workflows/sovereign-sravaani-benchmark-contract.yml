@@ -8,6 +8,8 @@ on:
       - ".github/workflows/sovereign-sravaani-benchmark-contract.yml"
       - "experiments/compare_asr_systems.py"
       - "tests/test_compare_asr_systems.py"
+      - "experiments/pack_sravaani_nemo_data.py"
+      - "tests/test_pack_sravaani_nemo_data.py"
 
 permissions:
   contents: read
@@ -23,7 +25,8 @@ jobs:
           python-version: "3.11"
       - name: Compile and test paired speaker-cluster comparison
         run: |
-          python -m py_compile experiments/compare_asr_systems.py tests/test_compare_asr_systems.py
+          python -m py_compile experiments/compare_asr_systems.py experiments/pack_sravaani_nemo_data.py tests/test_compare_asr_systems.py tests/test_pack_sravaani_nemo_data.py
           PYTHONPATH=experiments python -m unittest discover -s tests -p "test_compare_asr_systems.py" -v
+          PYTHONPATH=experiments python -m unittest discover -s tests -p "test_pack_sravaani_nemo_data.py" -v
       - name: Confirm tests use synthetic text only
         run: echo "No audio, transcripts, gated weights, provider APIs, secrets, GPU, or paid compute were accessed."
