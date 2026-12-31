@@ -16,6 +16,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: sovereign-tinyasr-indic-replay-cpu-finetune
@@ -235,6 +236,58 @@ jobs:
             --tokenizer-dir "$MODEL/tokenizer" \
             --output "$RUNNER_TEMP/replay-preflight.json"
 
+      - name: Seed model_avg from the pretrained checkpoint (EMA warm-start fix)
+        run: |
+          set -euo pipefail
+          python - "$RUNNER_TEMP/TinyASR/train/checkpoint.py" <<'PY'
+          from pathlib import Path
+          import re
+          import sys
+          path = Path(sys.argv[1])
+          source = path.read_text(encoding="utf-8")
+          pattern = re.compile(
+              r"(?m)^(?P<indent>[ \\t]*)torch\\.save\\(dict\\(model=state, batch_idx_train=args\\.step, cur_epoch=1,\\r?\\n"
+              r"(?P=indent)[ \\t]+best_train_epoch=1, best_valid_epoch=1,\\r?\\n"
+              r"(?P=indent)[ \\t]+best_train_loss=float\\('inf'\\), best_valid_loss=float\\('inf'\\)\\), args\\.output\\)$"
+          )
+          match = pattern.search(source)
+          if match is None or len(pattern.findall(source)) != 1:
+              raise SystemExit("Pinned checkpoint serializer changed; refusing an unverified patch")
+          indent = match.group("indent")
+          patched = "\\n".join([
+              "{indent}torch.save(dict(model=state,".format(indent=indent),
+              "{indent}    model_avg={{k: v.clone() for k, v in state.items()}},".format(indent=indent),
+              "{indent}    batch_idx_train=args.step, cur_epoch=1,".format(indent=indent),
+              "{indent}    best_train_epoch=1, best_valid_epoch=1,".format(indent=indent),
+              "{indent}    best_train_loss=float('inf'), best_valid_loss=float('inf')), args.output)".format(indent=indent),
+          ])
+          path.write_text(pattern.sub(lambda _: patched, source, count=1), encoding="utf-8")
+          compile(path.read_text(encoding="utf-8"), str(path), "exec")
+          print({"status": "patched", "seed_model_avg": "clone_of_pretrained_model"})
+          PY
+          python - "$RUNNER_TEMP/TinyASR/train/checkpoint.py" "$RUNNER_TEMP/ema-seed-test" <<'PY'
+          import pathlib, subprocess, sys
+          import torch
+          from safetensors.torch import save_file
+          script = pathlib.Path(sys.argv[1])
+          output_dir = pathlib.Path(sys.argv[2])
+          output_dir.mkdir(parents=True, exist_ok=True)
+          source = output_dir / "synthetic-init.safetensors"
+          target = output_dir / "synthetic-seed.pt"
+          fixture = {
+              "weight": torch.arange(12, dtype=torch.float32).reshape(3, 4),
+              "bias": torch.tensor([0.25, -0.5], dtype=torch.float32),
+          }
+          save_file(fixture, str(source))
+          subprocess.run([sys.executable, str(script), str(source), "--output", str(target), "--step", "1000"], check=True)
+          checkpoint = torch.load(target, map_location="cpu", weights_only=False)
+          assert checkpoint["batch_idx_train"] == 1000
+          assert checkpoint["model"].keys() == checkpoint["model_avg"].keys()
+          for key, tensor in checkpoint["model"].items():
+              assert torch.equal(tensor, checkpoint["model_avg"][key]), f"EMA seed mismatch: {key}"
+          print({"status": "passed", "model_avg_present": True, "all_seed_tensors_identical": True, "batch_idx_train": 1000})
+          PY
+
       - name: Build conservative shared-tokenizer Zapformer TDT recipe
         run: |
           python - "$RUNNER_TEMP/TinyASR/train/recipes/zapformer_c6.json" "$RUNNER_TEMP/replay-recipe.json" <<'PY'
@@ -331,6 +384,138 @@ jobs:
           print(json.dumps(s,indent=2,ensure_ascii=False))
           PY
 
+      - name: Bridge pinned exporter checkpoint loader
+        run: |
+          set -euo pipefail
+          cat >> "$RUNNER_TEMP/TinyASR/train/model_io.py" <<'PY'
+
+          def load_model_state(path):
+              """Load training-format state dict for the pinned TZF7 exporter."""
+              from pathlib import Path
+              p = Path(path)
+              if p.suffix == ".safetensors":
+                  from safetensors.torch import load_file
+                  return load_file(str(p), device="cpu")
+              import torch
+              checkpoint = torch.load(p, map_location="cpu", weights_only=True)
+              if isinstance(checkpoint, dict) and isinstance(checkpoint.get("model"), dict):
+                  return checkpoint["model"]
+              if not isinstance(checkpoint, dict):
+                  raise TypeError(f"Expected a tensor state dict in {p}")
+              return checkpoint
+          PY
+          python - "$RUNNER_TEMP/TinyASR/train" <<'PY'
+          import pathlib,sys
+          root=pathlib.Path(sys.argv[1]); sys.path.insert(0,str(root))
+          import model_io
+          assert callable(model_io.load_model_state)
+          print({"status":"passed","loader":"safetensors and torch tensor-state-dict bridge"})
+          PY
+
+      - name: Correct TZF7 header for shared Indic tokenizer aliases
+        run: |
+          set -euo pipefail
+          python - "$RUNNER_TEMP/TinyASR/train/export_tzf_zapformer.py" <<'PY'
+          import pathlib,sys
+          path=pathlib.Path(sys.argv[1])
+          source=path.read_text(encoding="utf-8")
+          anchor = '        "first_block_all": 0,\\n    }\\n\\n    for s in range(ns):\\n'
+          replacement = '        "first_block_all": 0,\\n    }\\n\\n    # All model languages share one tokenizer block.\\n    alias_map = dict(x.split(":") for x in tok_alias.split(",") if x)\\n    if len({alias_map.get(lang, lang) for lang in langs}) == 1:\\n        cfg["shared"] = len(pieces)\\n        cfg["lang_size"] = 0\\n        cfg["first_block_all"] = 1\\n\\n    for s in range(ns):\\n'
+          if anchor not in source:
+              raise SystemExit("Pinned exporter header anchor changed; refusing a blind patch")
+          source=source.replace(anchor,replacement,1)
+          path.write_text(source,encoding="utf-8")
+          check=path.read_text(encoding="utf-8")
+          assert 'cfg["shared"] = len(pieces)' in check
+          assert 'cfg["lang_size"] = 0' in check
+          print({"status":"patched","runtime_shared_expected":3616,"runtime_lang_size_expected":0})
+          PY
+
+      - name: Convert replay checkpoint EMA weights to safetensors
+        run: |
+          set -euo pipefail
+          python - "$RUNNER_TEMP/sovereign-indic-replay-finetune/epoch-1.pt" "$RUNNER_TEMP/replay-adapted-ema.safetensors" <<'PY'
+          import hashlib,pathlib,sys,torch
+          from safetensors.torch import save_file
+          source=pathlib.Path(sys.argv[1]); target=pathlib.Path(sys.argv[2])
+          state=torch.load(source,map_location="cpu",weights_only=False)
+          assert int(state.get("batch_idx_train",-1))==1032
+          model=state.get("model"); avg=state.get("model_avg")
+          if not isinstance(model,dict) or not isinstance(avg,dict) or not model or model.keys()!=avg.keys():
+              raise RuntimeError("Corrected replay checkpoint must contain matching model and model_avg tensors")
+          if len(model)!=len(avg):
+              raise RuntimeError("Live/EMA tensor count mismatch")
+          rel_num=0.0; rel_den=0.0
+          for name,value in avg.items():
+              if not torch.is_tensor(value) or name not in model or not torch.is_tensor(model[name]):
+                  raise RuntimeError(f"Invalid tensor entry: {name}")
+              if value.is_floating_point() and not torch.isfinite(value).all():
+                  raise RuntimeError(f"Non-finite EMA tensor: {name}")
+              delta=(value.float()-model[name].float()).norm().item()
+              rel_num += delta*delta
+              rel_den += model[name].float().norm().item()**2
+          tensors={k:v.detach().cpu().contiguous() for k,v in avg.items()}
+          save_file(tensors,str(target))
+          print({"batch_idx_train":1032,"selected_weights":"model_avg","tensor_count":len(tensors),"live_ema_relative_l2":(rel_num/max(1e-30,rel_den))**0.5,"checkpoint_sha256":hashlib.sha256(source.read_bytes()).hexdigest(),"safetensors_bytes":target.stat().st_size})
+          PY
+
+      - name: Export pretrained control and replay EMA as INT8 and mixed INT4
+        run: |
+          set -euo pipefail
+          MODEL="$RUNNER_TEMP/TinyASR/checkpoints/float32/gu-bn-pa-si-or-as"
+          EXPORT="$RUNNER_TEMP/replay-tzf7-export"
+          mkdir -p "$EXPORT"
+          LANGS="gu,bn,pa,si,or,as"
+          ALIAS="bn:gu,pa:gu,si:gu,or:gu,as:gu"
+          python "$RUNNER_TEMP/TinyASR/train/export_tzf_zapformer.py" "$MODEL/model.safetensors" "$MODEL/tokenizer" "$EXPORT/pretrained-int8.tzf" --langs "$LANGS" --tok-size 3584 --own-pieces gu --tok-alias "$ALIAS" --int8 1 --int4 0
+          python "$RUNNER_TEMP/TinyASR/train/export_tzf_zapformer.py" "$MODEL/model.safetensors" "$MODEL/tokenizer" "$EXPORT/pretrained-int4.tzf" --langs "$LANGS" --tok-size 3584 --own-pieces gu --tok-alias "$ALIAS" --int8 1 --int4 1
+          python "$RUNNER_TEMP/TinyASR/train/export_tzf_zapformer.py" "$RUNNER_TEMP/replay-adapted-ema.safetensors" "$MODEL/tokenizer" "$EXPORT/replay-ema-int8.tzf" --langs "$LANGS" --tok-size 3584 --own-pieces gu --tok-alias "$ALIAS" --int8 1 --int4 0
+          python "$RUNNER_TEMP/TinyASR/train/export_tzf_zapformer.py" "$RUNNER_TEMP/replay-adapted-ema.safetensors" "$MODEL/tokenizer" "$EXPORT/replay-ema-int4.tzf" --langs "$LANGS" --tok-size 3584 --own-pieces gu --tok-alias "$ALIAS" --int8 1 --int4 1
+          gzip -9 -k "$EXPORT/"*.tzf
+          sha256sum "$EXPORT/"*.tzf "$EXPORT/"*.gz
+          ls -lh "$EXPORT"
+
+      - name: Download verified native Linux CPU baseline package
+        uses: actions/download-artifact@v4
+        with:
+          name: sovereign-cpu-asr-linux-x86_64
+          repository: Prakash-codeMaker/AI-ML-Files
+          run-id: 52974649450
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/native-artifact
+
+      - name: Extract native CPU baseline
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/native-bundle"
+          unzip -oq "$RUNNER_TEMP/native-artifact/sovereign-cpu-asr-linux-x86_64.zip" -d "$RUNNER_TEMP/native-bundle"
+          test -s "$RUNNER_TEMP/native-bundle/sovereign_cpu_asr/lib/libsovereign_tinyasr.so"
+          test -s "$RUNNER_TEMP/native-bundle/sovereign_cpu_asr/models/gu-bn-pa-si-or-as.tzf.gz"
+          test -s "$RUNNER_TEMP/native-bundle/sovereign_cpu_asr/models/silero_vad.onnx.gz"
+
+      - name: Materialize 90 FLEURS DEV clips for native evaluation
+        run: |
+          set -euo pipefail
+          python experiments/prepare_fleurs14_manifest.py \\
+            --split validation --max-examples-per-language 30 --languages "as,bn,or" \\
+            --output-root "$RUNNER_TEMP/replay-native-eval" \\
+            --summary-json "$RUNNER_TEMP/replay-native-eval-summary.json" \\
+            --exclusion-ledger experiments/fleurs14_exclusion_ledger_2026-12-29.json
+          python - "$RUNNER_TEMP/replay-native-eval-summary.json" <<'PY'
+          import json,sys
+          s=json.load(open(sys.argv[1],encoding="utf-8"))
+          assert s["publisher_test_split_accessed"] is False and s["total_examples"]==90
+          assert all(s["languages"][k]["examples"]==30 for k in ("as","bn","or"))
+          print({"clips":90,"publisher_test_split_accessed":False,"ledger_sha256":s["exclusion_ledger_sha256"]})
+          PY
+
+      - name: Compare native CPU WER/CER and latency at beam 4 and beam 1
+        run: |
+          set -euo pipefail
+          ARGS=(--native-root "$RUNNER_TEMP/native-bundle/sovereign_cpu_asr" --validation-dir "$RUNNER_TEMP/replay-native-eval" --int8-model "$RUNNER_TEMP/replay-tzf7-export/pretrained-int8.tzf" --int4-model "$RUNNER_TEMP/replay-tzf7-export/pretrained-int4.tzf" --adapted-int8-model "$RUNNER_TEMP/replay-tzf7-export/replay-ema-int8.tzf" --adapted-int4-model "$RUNNER_TEMP/replay-tzf7-export/replay-ema-int4.tzf" --clips-per-language 30 --threads 2)
+          python experiments/benchmark_tinyasr_tzf_export_capi.py "${ARGS[@]}" --beam 4 --output "$RUNNER_TEMP/replay-native-beam4.json"
+          python experiments/benchmark_tinyasr_tzf_export_capi.py "${ARGS[@]}" --beam 1 --output "$RUNNER_TEMP/replay-native-beam1.json"
+
       - name: Upload conservative replay-balanced checkpoint
         if: success()
         uses: actions/upload-artifact@v4
@@ -351,5 +536,8 @@ jobs:
             ${{ runner.temp }}/replay-base-dev.json
             ${{ runner.temp }}/replay-finetuned-dev.json
             ${{ runner.temp }}/replay-comparison.json
+            ${{ runner.temp }}/replay-native-beam4.json
+            ${{ runner.temp }}/replay-native-beam1.json
+            ${{ runner.temp }}/replay-native-eval-summary.json
           if-no-files-found: ignore
           retention-days: 30
