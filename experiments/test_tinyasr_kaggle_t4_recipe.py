@@ -26,6 +26,22 @@ class TinyASRKaggleT4RecipeTests(unittest.TestCase):
         ):
             self.assertEqual(base["args"][key], t4["args"][key], key)
 
+
+    def test_t4_architecture_matches_corrected_micro_v0_width(self):
+        base = json.loads(BASE.read_text(encoding="utf-8"))
+        t4 = json.loads(T4.read_text(encoding="utf-8"))
+        expected = {
+            "num-encoder-layers": "2,3,8,3",
+            "encoder-dim": "192,256,384,256",
+            "encoder-unmasked-dim": "192,256,384,256",
+            "feedforward-dim": "768,1024,1536,1024",
+        }
+        for key, value in expected.items():
+            self.assertEqual(base["args"][key], value, key)
+            self.assertEqual(t4["args"][key], value, key)
+        dims = [int(x) for x in t4["args"]["encoder-dim"].split(",")]
+        self.assertEqual(max(dims), 2 * dims[0])
+
     def test_t4_uses_fp16_not_bf16(self):
         args = json.loads(T4.read_text(encoding="utf-8"))["args"]
         self.assertEqual(args["use-bf16"], 0)
