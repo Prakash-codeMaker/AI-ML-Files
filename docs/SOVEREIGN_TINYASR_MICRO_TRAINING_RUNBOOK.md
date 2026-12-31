@@ -544,3 +544,22 @@ The six Colab contract tests pass, including code-cell compilation and the priva
 **Important free-tier limitation:** Google's Colab documentation says free GPU access and hardware availability vary dynamically and are not guaranteed; free runtimes can run for up to 12 hours subject to usage and availability. The notebook fails closed unless it receives an NVIDIA T4 with at least 14 GiB VRAM and the pinned CUDA TDT kernel works. Do not switch to paid plans or billing to bypass unavailable free resources.
 
 The Colab route is a backup execution option, not a claim that Colab has been tested with this recipe. The user must open and run it in their own Colab account. A real 100-update TDT checkpoint and untouched speaker-clustered DEV WER/CER evaluation remain outstanding.
+
+
+## 1K. Eight-update CPU TDT checkpoint retained — 31 Dec 2026
+
+A subsequent eight-update scratch Micro-v0 TDT run completed on the free GitHub Actions CPU runner and successfully retained the checkpoint as a downloadable Actions artifact.
+
+- Workflow: [#52925301099](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52925301099) — completed successfully.
+- Checkpoint artifact: [sovereign-micro-v0-cpu-tdt-checkpoint-8steps](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52925301099/artifacts/18312788454), artifact ID 18312788454; 459,402,102-byte uploaded ZIP; retention through 30 January 2027.
+- Checkpoint file: epoch-1.pt, 459,400,691 bytes; SHA-256 581e9936afd22b6bd10ab9e9e4ba8f87adec14c4a6ee5fad19998c244cd532b0.
+- The checkpoint records batch_idx_train=8. The bounded run reported training TDT loss 1.333 and validation TDT loss 1.344.
+- TDT transducer objective; CTC disabled; FP32 CPU; scratch initialization; pinned TinyASR revision 0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239; stock icefall revision b7d623af542d6100cbe0e982bf69ca36dbc5fe83.
+- Data contract: 256 TRAIN / 64 DEV FLEURS examples across Assamese, Bengali, Hindi and Odia; publisher TEST was not accessed.
+- The CPU TDT forward/backward self-test requires finite, nonzero gradients for blank, token and duration logits. The pinned CUDA kernel source remains unchanged.
+
+**Sampling caveat:** the training log reported lang_mix hi=100.0% at its observation point. The run therefore proves eight serialized TDT optimizer updates and a retained checkpoint, but it does not prove balanced optimization across all four languages. The underlying four-language tokenizer/data bundle is not a substitute for per-language sampling evidence.
+
+**Interpretation:** this is a small training-engineering smoke only. It is not a converged ASR model, balanced four-language result, native decoding result, WER/CER qualification, CUDA/T4 validation, throughput result or promotion claim. The CPU fallback is diagnostic and does not replace the pinned upstream CUDA TDT kernel.
+
+A native greedy TDT inference smoke has since been added to the workflow. It uses the pinned stateless decoder, token joiner, duration head and language-specific vocabulary mask; the planned first pass is two DEV clips per language with aggregate-only WER/CER output. Its result must be read separately from this training result.
