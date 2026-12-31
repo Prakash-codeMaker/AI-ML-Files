@@ -425,7 +425,7 @@ def run_gemini(samples: dict, project_id: str, location: str = "us") -> tuple[li
         "model_id": "gemini-transcribe-1",
         "decode": "GenerateContent VERBATIM; explicit BCP-47 language hint; no custom vocabulary",
         "location": location,
-        "public_estimated_price_usd_per_audio_minute": 0.0032,
+        "public_estimated_price_usd_per_audio_minute": 0.0031875,
     }
 
 
@@ -484,7 +484,7 @@ def main() -> int:
         "manifest_sha256": manifest_hash,
         "total_audio_minutes": round(total_audio_seconds / 60, 3),
         "estimated_saaras_cost_inr_ex_gst": round(total_audio_seconds / 60 * 0.49, 2),
-        "estimated_gemini_cost_usd": round(total_audio_seconds / 60 * 0.0032, 4),
+        "estimated_gemini_cost_usd": round(total_audio_seconds / 60 * 0.0031875, 4),
         "publisher_test_split_accessed": False,
     }), flush=True)
 
@@ -555,7 +555,7 @@ def main() -> int:
         "api_cost_estimate": {
             "total_audio_minutes": total_audio_seconds / 60,
             "saaras_v4_inr_ex_gst": total_audio_seconds / 60 * 0.49 if args.run_sarvam else 0.0,
-            "gemini_transcribe_1_usd": total_audio_seconds / 60 * 0.0032 if args.run_gemini else 0.0,
+            "gemini_transcribe_1_usd": total_audio_seconds / 60 * 0.0031875 if args.run_gemini else 0.0,
             "note": "Estimates only; actual provider billing and any minimums/taxes may differ. Paid calls require explicit workflow opt-in.",
         },
         "limitations": [
