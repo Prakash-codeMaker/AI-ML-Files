@@ -37,6 +37,9 @@ The native export investigation identified why the prior averaged checkpoints co
 
 The exact pinned source was inspected: TinyASR revision `0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239` and Icefall commit `b7d623af542d6100cbe0e982bf69ca36dbc5fe83`.
 
+The custom Python TDT evaluator also had a separate state-selection bug. It checked whether `"model_avg"` remained in the dictionary returned by Icefall's `load_checkpoint`, but that loader removes the `model_avg` key after loading its tensors into the supplied module. Therefore the evaluator selected the live `model` weights, not the EMA. The paired Python metrics above are live-weight diagnostics; they must not be described as EMA results. See the [pinned Icefall loader](https://github.com/k2-fsa/icefall/blob/b7d623af542d6100cbe0e982bf69ca36dbc5fe83/icefall/checkpoint.py) and the [SOVEREIGN decoder implementation](../experiments/tinyasr_tdt_greedy_decode_smoke.py).
+
+
 ### Native 90-clip live-versus-average diagnostic
 
 Workflow: [52973967002](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52973967002)  
