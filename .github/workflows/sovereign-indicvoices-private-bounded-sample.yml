@@ -23,7 +23,7 @@ jobs:
   prepare-split-audit:
     name: Bounded TRAIN sample, speaker DEV split and audit
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 180
     steps:
       - name: Checkout without persisted credentials
         uses: actions/checkout@v4
@@ -60,10 +60,10 @@ jobs:
           python experiments/prepare_indicvoices_train_sample.py \
             --output-dir "$PRIVATE_OUTPUT" \
             --prefix-mib-per-language 128 \
-            --prefix-mib-by-language "assamese=32,bengali=32,hindi=32,odia=416" \
-            --max-total-mib 512 \
-            --target-speakers-per-language 64 \
-            --max-recordings-per-speaker 2 \
+            --prefix-mib-by-language "assamese=256,bengali=256,hindi=256,odia=5120" \
+            --max-total-mib 6144 \
+            --target-speakers-per-language 128 \
+            --max-recordings-per-speaker 4 \
             --max-segments-per-language 1500 \
             --max-output-mib 1024
 
