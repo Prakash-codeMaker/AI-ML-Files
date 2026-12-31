@@ -19,7 +19,10 @@ def write_wav(path: Path) -> str:
         output.setnchannels(1)
         output.setsampwidth(2)
         output.setframerate(16000)
-        output.writeframes(b"\x00\x00" * 16000)
+        frames = bytearray(b"\x00\x00" * 16000)
+        marker = int(hashlib.sha256(path.name.encode()).hexdigest()[:4], 16)
+        frames[:2] = marker.to_bytes(2, byteorder="little", signed=False)
+        output.writeframes(bytes(frames))
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
