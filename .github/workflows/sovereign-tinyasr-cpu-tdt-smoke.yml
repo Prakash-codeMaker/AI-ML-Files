@@ -154,7 +154,7 @@ jobs:
           print({"train_cutsets": len(mix), "dev_manifest": str(root / "dev_all.jsonl.gz")})
           PY
 
-      - name: Build the one-update TDT recipe for CPU fallback execution
+      - name: Build the eight-update TDT recipe for CPU fallback execution
         run: |
           python - "$RUNNER_TEMP/TinyASR" "$RUNNER_TEMP/cpu-tdt-recipe.json" <<'PY'
           import json, pathlib, sys
@@ -193,11 +193,12 @@ jobs:
               "tokenizer_size": 128,
               "precision": "FP32",
               "cpu_optimizer_updates": 0,
-              "cuda_t4_optimizer_updates_target": 1,
+              "target_optimizer_updates": 8,
+              "cuda_t4_optimizer_updates_target": 8,
           })
           PY
 
-      - name: Execute one real CPU TDT optimizer update using the PyTorch fallback
+      - name: Execute eight real CPU TDT optimizer updates using the PyTorch fallback
         timeout-minutes: 70
         run: |
           set -euo pipefail
@@ -214,13 +215,13 @@ jobs:
             --langs as,bn,hi,or \
             --gpus 0 \
             --start-step 0 \
-            --end-step 1 \
+            --end-step 8 \
             --cooldown 1 \
             --lr-scale 0.01 \
             --max-duration 6 \
-            --save-every 1
+            --save-every 8
 
-      - name: Verify one-step CPU TDT checkpoint and write aggregate summary
+      - name: Verify eight-step CPU TDT checkpoint and write aggregate summary
         if: always()
         run: |
           python - "$RUNNER_TEMP/sovereign-micro-cpu-tdt-smoke" "$RUNNER_TEMP/fleurs-tinyasr-bundle/bundle_summary.json" "$RUNNER_TEMP/sovereign-micro-cpu-tdt-summary.json" <<'PY'
@@ -251,14 +252,14 @@ jobs:
               "optimizer_updates_completed": 0,
               "checkpoint_uploaded": False,
               "promotion_eligible": False,
-              "interpretation": "A one-update CPU diagnostic only; no recognition-quality, scale or deployment claim.",
+              "interpretation": "An eight-update CPU TDT engineering smoke only; no recognition-quality, convergence, scale or deployment claim.",
           }
           if checkpoints:
               checkpoint = checkpoints[-1]
               state = torch.load(checkpoint, map_location="cpu", weights_only=False)
               steps = int(state.get("batch_idx_train", -1))
               summary.update({
-                  "status": "completed" if steps == 1 else "checkpoint_step_mismatch",
+                  "status": "completed" if steps == 8 else "checkpoint_step_mismatch",
                   "optimizer_updates_completed": steps,
                   "checkpoint_file": checkpoint.name,
                   "checkpoint_bytes": checkpoint.stat().st_size,
@@ -267,7 +268,7 @@ jobs:
           output.write_text(json.dumps(summary, indent=2, sort_keys=True) + "\n")
           print(json.dumps(summary, indent=2))
           if summary["status"] != "completed":
-              raise SystemExit("One CPU TDT optimizer update was not verified in the checkpoint.")
+              raise SystemExit(f"Expected 8 CPU TDT optimizer updates, checkpoint records {steps}.")
           PY
 
       - name: Upload aggregate diagnostic summary only
