@@ -263,15 +263,15 @@ jobs:
             --int4-model "$RUNNER_TEMP/tzf7-export/float32-base-int4.tzf" \
             --adapted-int8-model "$RUNNER_TEMP/tzf7-export/ema-seeded-adapted-64updates-int8.tzf" \
             --adapted-int4-model "$RUNNER_TEMP/tzf7-export/ema-seeded-adapted-64updates-int4.tzf" \
-            --clips-per-language 30 --threads 2 --beam 1 \
-            --output "$RUNNER_TEMP/tzf7-export-comparison.json"
+            --clips-per-language 30 --threads 2 --beam 4 \
+            --output "$RUNNER_TEMP/tzf7-export-comparison-beam4.json"
 
       - name: Upload aggregate benchmark and candidate TZF7 models
         uses: actions/upload-artifact@v4
         with:
           name: sovereign-tinyasr-tzf7-cpu-pretrained-vs-ema-seeded-adapted-int8-int4
           path: |
-            ${{ runner.temp }}/tzf7-export-comparison.json
+            ${{ runner.temp }}/tzf7-export-comparison-beam4.json
             ${{ runner.temp }}/tzf7-export/float32-base-int8.tzf.gz
             ${{ runner.temp }}/tzf7-export/float32-base-int4.tzf.gz
             ${{ runner.temp }}/tzf7-export/ema-seeded-adapted-64updates-int8.tzf.gz
