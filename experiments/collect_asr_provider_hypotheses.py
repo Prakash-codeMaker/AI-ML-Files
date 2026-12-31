@@ -255,6 +255,8 @@ def collect(*, provider: str, system_name: str, manifest_path: Path, audio_root:
         raise ContractError("--delay-seconds must be finite and non-negative")
     if not api_key:
         raise ContractError(f"set the {PROVIDERS[provider]['env_key']} environment variable")
+    if output_path.resolve() == manifest_path.resolve():
+        raise ContractError("output must be separate from the source manifest")
     source_rows = load_jsonl(manifest_path)
     unsupported = sorted({row["language"] for row in source_rows} - PROVIDERS[provider]["supported_languages"])
     if unsupported:
