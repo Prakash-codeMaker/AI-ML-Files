@@ -48,15 +48,20 @@ jobs:
           set -euo pipefail
           python -m pip install --upgrade pip
           python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch==2.2.2" "torchaudio==2.2.2"
+          python -m pip install --no-deps --find-links https://k2-fsa.github.io/k2/cpu.html "k2==1.24.4.dev20250714+cpu.torch2.2.2"
           python -m pip install \
             "numpy==1.26.4" "scipy==1.13.1" "soundfile==0.12.1" \
             "datasets==2.19.2" "pyarrow==15.0.2" "pyarrow-hotfix==0.7" "fsspec==2024.3.1" \
-            "huggingface_hub==0.24.7" "safetensors==0.4.3" "sentencepiece==0.2.0"
+            "huggingface_hub==0.24.7" "safetensors==0.4.3" "sentencepiece==0.2.0" \
+            "lhotse==1.26.0" "tensorboard==2.17.1" "typeguard==2.13.3" \
+            "dill==0.3.8" "packaging==24.1" "tqdm==4.66.5" \
+            "kaldialign" "pypinyin==0.50.0" "numba==0.59.1"
+          python -m pip install --no-deps --find-links https://csukuangfj.github.io/kaldifeat/cpu.html "kaldifeat==1.25.5.dev20260626+cpu.torch2.2.2"
           python - <<'PY'
-          import torch, numpy, sentencepiece, soundfile
+          import torch, numpy, sentencepiece, soundfile, k2, kaldifeat, lhotse, numba
           assert torch.__version__.startswith("2.2.2")
           assert not torch.cuda.is_available()
-          print({"torch":torch.__version__,"numpy":numpy.__version__,"sentencepiece":sentencepiece.__version__,"soundfile":soundfile.__version__,"cuda_available":False})
+          print({"torch":torch.__version__,"numpy":numpy.__version__,"sentencepiece":sentencepiece.__version__,"soundfile":soundfile.__version__,"k2":"cpu","kaldifeat":kaldifeat.__version__,"lhotse":lhotse.__version__,"numba":numba.__version__,"cuda_available":False})
           PY
 
       - name: Download exact pretrained float32 Zapformer and exporter
