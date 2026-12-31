@@ -178,6 +178,34 @@ jobs:
             --source "$RUNNER_TEMP/TinyASR/train/export_tzf_zapformer.py"
           grep -q "SOVEREIGN_SHARED_ALL_RUNTIME_LAYOUT" "$RUNNER_TEMP/TinyASR/train/export_tzf_zapformer.py"
 
+      - name: Provide checkpoint-state loader expected by the pinned exporter
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/TinyASR/train/support/model_io.py" <<'PY'
+          from pathlib import Path
+          import torch
+
+          def load_model_state(path):
+              path = Path(path)
+              if path.suffix == ".safetensors":
+                  from safetensors.torch import load_file
+                  return load_file(str(path), device="cpu")
+              checkpoint = torch.load(path, map_location="cpu", weights_only=False)
+              if not isinstance(checkpoint, dict):
+                  raise TypeError("training checkpoint must contain a tensor state mapping")
+              state = checkpoint.get("model_avg")
+              selected = "model_avg"
+              if not isinstance(state, dict):
+                  state = checkpoint.get("model")
+                  selected = "model"
+              if not isinstance(state, dict) or not state:
+                  raise KeyError("checkpoint contains neither model_avg nor model state")
+              if any(not torch.is_tensor(value) for value in state.values()):
+                  raise TypeError(f"{selected} contains non-tensor entries")
+              print(f"TZF exporter selected {selected}: {len(state)} tensors", flush=True)
+              return state
+          PY
+          python -m py_compile "$RUNNER_TEMP/TinyASR/train/support/model_io.py"
       - name: Export the fine-tuned checkpoint as a runtime-compatible TZF7 model
         env:
           V5_LANGS: gu,bn,pa,si,or,as
