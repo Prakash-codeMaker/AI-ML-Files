@@ -61,7 +61,7 @@ jobs:
           print({
               "torch": torch.__version__,
               "torchaudio": torchaudio.__version__,
-              "k2": k2.__version__,
+              "k2": getattr(k2, "__dev_version__", "installed"),
               "kaldifeat": kaldifeat.__version__,
               "lhotse": lhotse.__version__,
               "sentencepiece": sentencepiece.__version__,
