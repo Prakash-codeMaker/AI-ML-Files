@@ -185,14 +185,16 @@ jobs:
           source=pathlib.Path(sys.argv[1]); target=pathlib.Path(sys.argv[2])
           state=torch.load(source,map_location="cpu",weights_only=False)
           assert int(state.get("batch_idx_train",-1))==1064
-          model=state.get("model")
+          # Match the corrected DEV evaluator: it selects model_avg when present.
+          selected_name="model_avg" if isinstance(state.get("model_avg"),dict) else "model"
+          model=state.get(selected_name)
           if not isinstance(model,dict) or not model:
-              raise RuntimeError("Expected a training checkpoint with a non-empty model state")
+              raise RuntimeError("Expected a non-empty averaged or live model state")
           tensors={k:v.detach().cpu().contiguous() for k,v in model.items() if torch.is_tensor(v)}
           if len(tensors)!=len(model):
-              raise RuntimeError("Non-tensor entries found in model state dict")
+              raise RuntimeError("Non-tensor entries found in selected model state")
           save_file(tensors,str(target))
-          print({"batch_idx_train":1064,"tensor_count":len(tensors),"checkpoint_sha256":hashlib.sha256(source.read_bytes()).hexdigest(),"safetensors_bytes":target.stat().st_size})
+          print({"batch_idx_train":1064,"selected_weights":selected_name,"tensor_count":len(tensors),"checkpoint_sha256":hashlib.sha256(source.read_bytes()).hexdigest(),"safetensors_bytes":target.stat().st_size})
           PY
 
       - name: Export 64-update adapted checkpoint as native INT8 and mixed INT4 TZF7
