@@ -75,7 +75,7 @@ The repository owner must add these under **GitHub → repository Settings → S
 3. `GCP_SA_KEY`: Vertex AI service-account JSON.
 4. `GCP_PROJECT_ID`: project ID with access to Gemini Transcribe 1.
 
-After secrets are available, manually dispatch the workflow. Enable `run_sravaani` to attempt the gated local model. Paid calls require both `allow_paid_apis=true` and the individual `run_sarvam=true` and/or `run_gemini=true` input. For the current 18.243 audio minutes, published-rate estimates are approximately ₹8.94 ex GST for Saaras and US$0.0584 for Gemini; actual billing, minimums and taxes may differ. No spend has occurred in the runs documented here.
+After secrets are available, manually dispatch the workflow. Enable `run_sravaani` to attempt the gated local model. Paid calls require both `allow_paid_apis=true` and the individual `run_sarvam=true` and/or `run_gemini=true` input. For the current 18.243 audio minutes, published-rate estimates are approximately ₹8.94 ex GST for Saaras and US$0.05815 for Gemini; actual billing, minimums and taxes may differ. No spend has occurred in the runs documented here.
 
 ## Replay-balanced adaptation — separate experiment
 
