@@ -1,0 +1,583 @@
+#!/usr/bin/env python3
+"""Controlled SOVEREIGN vs Indic ASR benchmark on a shared FLEURS DEV slice.
+
+Providers:
+- SOVEREIGN upstream INT4 native Linux CPU C API (local reference)
+- ARTPARK-IISc/SraVaani-1.5 (gated Hugging Face weights, local CPU)
+- Sarvam Saaras v4 (paid API, explicit opt-in)
+- Google Gemini Transcribe 1 (paid Vertex API, explicit opt-in)
+
+Only aggregate metrics and audio hashes are written. No transcripts or per-clip
+hypotheses are persisted. Publisher TEST is never loaded.
+"""
+from __future__ import annotations
+
+import argparse
+import gzip
+import hashlib
+import json
+import os
+from pathlib import Path
+import time
+import unicodedata
+
+import numpy as np
+import soundfile as sf
+
+
+LANGUAGES = ("as", "bn", "or")
+LANGUAGE_NAMES = {"as": "assamese", "bn": "bengali", "or": "odia"}
+SARVAM_CODES = {"as": "as-IN", "bn": "bn-IN", "or": "od-IN"}
+GEMINI_CODES = {"as": "as-IN", "bn": "bn-IN", "or": "or-IN"}
+NORMALIZATION = (
+    "Unicode NFC + casefold; retain Unicode letters/numbers/marks; replace "
+    "punctuation and symbols with spaces; collapse whitespace. CER is edit "
+    "distance over the resulting normalized string, including spaces. "
+    "No language-specific transliteration or number rewriting."
+)
+
+
+def sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for block in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def normalize(text: str) -> str:
+    value = unicodedata.normalize("NFC", str(text or "")).casefold()
+    chars = []
+    for char in value:
+        category = unicodedata.category(char)
+        chars.append(char if category[0] in {"L", "N", "M"} or char.isspace() else " ")
+    return " ".join("".join(chars).split())
+
+
+def edit_distance(a, b) -> int:
+    if len(a) < len(b):
+        a, b = b, a
+    previous = list(range(len(b) + 1))
+    for i, x in enumerate(a, 1):
+        current = [i]
+        for j, y in enumerate(b, 1):
+            current.append(min(
+                current[-1] + 1,
+                previous[j] + 1,
+                previous[j - 1] + (x != y),
+            ))
+        previous = current
+    return previous[-1]
+
+
+def sha256_manifest(samples: dict) -> str:
+    payload = []
+    for language in LANGUAGES:
+        for row in samples[language]:
+            payload.append({
+                "language": language,
+                "audio_sha256": row["audio_sha256"],
+                "duration": round(row["duration"], 6),
+            })
+    encoded = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
+    return hashlib.sha256(encoded).hexdigest()
+
+
+def load_samples(validation_dir: Path, summary_path: Path) -> dict:
+    summary = json.loads(summary_path.read_text(encoding="utf-8"))
+    if summary.get("publisher_test_split_accessed") is not False:
+        raise RuntimeError("FLEURS materializer did not confirm publisher TEST exclusion")
+    if summary.get("total_examples") != 90:
+        raise RuntimeError(f"Expected exactly 90 validation clips; got {summary.get('total_examples')}")
+
+    samples = {}
+    for language in LANGUAGES:
+        manifest = validation_dir / "manifests" / "validation" / f"{language}.jsonl"
+        if not manifest.is_file():
+            raise FileNotFoundError(manifest)
+        rows = []
+        for line in manifest.read_text(encoding="utf-8").splitlines():
+            if not line.strip():
+                continue
+            row = json.loads(line)
+            audio = Path(row["audio_filepath"]).resolve()
+            if not audio.is_file():
+                raise FileNotFoundError(audio)
+            with sf.info(audio) as info:
+                pass
+            if info.samplerate != 16000 or info.channels != 1:
+                raise ValueError(f"Expected mono 16 kHz WAV: {audio}")
+            duration = float(row["duration"])
+            if duration <= 0:
+                raise ValueError(f"Invalid FLEURS duration: {audio}")
+            digest = str(row.get("audio_sha256") or "").lower()
+            if len(digest) != 64:
+                digest = sha256(audio)
+            rows.append({
+                "audio_path": audio,
+                "text": str(row["text"]),
+                "duration": duration,
+                "audio_sha256": digest,
+            })
+        if len(rows) != 30:
+            raise RuntimeError(f"Expected 30 validation clips for {language}; got {len(rows)}")
+        samples[language] = rows
+    return samples
+
+
+def read_audio(path: Path) -> np.ndarray:
+    audio, rate = sf.read(path, dtype="float32", always_2d=False)
+    if rate != 16000:
+        raise ValueError(f"Expected 16 kHz audio, got {rate}: {path}")
+    if audio.ndim == 2:
+        audio = audio.mean(axis=1)
+    return np.ascontiguousarray(audio, dtype=np.float32)
+
+
+def score_rows(rows: list[dict]) -> tuple[dict, list[dict]]:
+    """Score per utterance in memory; persist only aggregate values."""
+    by_language = {}
+    scored = []
+    all_word_errors = all_words = all_char_errors = all_chars = 0
+    total_latency = total_audio = 0.0
+    for row in rows:
+        ref = normalize(row["reference"])
+        hyp = normalize(row["hypothesis"])
+        ref_words, hyp_words = ref.split(), hyp.split()
+        word_errors = edit_distance(ref_words, hyp_words)
+        char_errors = edit_distance(ref, hyp)
+        item = {
+            "language": row["language"],
+            "audio_sha256": row["audio_sha256"],
+            "word_errors": word_errors,
+            "reference_words": len(ref_words),
+            "char_errors": char_errors,
+            "reference_characters": len(ref),
+        }
+        scored.append(item)
+        cell = by_language.setdefault(row["language"], {
+            "examples": 0, "word_errors": 0, "reference_words": 0,
+            "char_errors": 0, "reference_characters": 0,
+            "latency_seconds": 0.0, "audio_seconds": 0.0,
+        })
+        cell["examples"] += 1
+        cell["word_errors"] += word_errors
+        cell["reference_words"] += len(ref_words)
+        cell["char_errors"] += char_errors
+        cell["reference_characters"] += len(ref)
+        cell["latency_seconds"] += float(row["latency_seconds"])
+        cell["audio_seconds"] += float(row["duration"])
+        all_word_errors += word_errors
+        all_words += len(ref_words)
+        all_char_errors += char_errors
+        all_chars += len(ref)
+        total_latency += float(row["latency_seconds"])
+        total_audio += float(row["duration"])
+
+    for cell in by_language.values():
+        cell["wer"] = cell["word_errors"] / max(1, cell["reference_words"])
+        cell["cer"] = cell["char_errors"] / max(1, cell["reference_characters"])
+        cell["mean_latency_seconds"] = cell["latency_seconds"] / max(1, cell["examples"])
+        cell["real_time_factor"] = cell["latency_seconds"] / max(1e-9, cell["audio_seconds"])
+        del cell["latency_seconds"]
+        del cell["audio_seconds"]
+
+    summary = {
+        "examples": len(rows),
+        "macro_wer": float(np.mean([cell["wer"] for cell in by_language.values()])),
+        "macro_cer": float(np.mean([cell["cer"] for cell in by_language.values()])),
+        "micro_wer": all_word_errors / max(1, all_words),
+        "micro_cer": all_char_errors / max(1, all_chars),
+        "mean_latency_seconds": total_latency / max(1, len(rows)),
+        "real_time_factor": total_latency / max(1e-9, total_audio),
+        "total_audio_seconds": total_audio,
+        "total_inference_seconds": total_latency,
+        "languages": by_language,
+    }
+    return summary, scored
+
+
+def bootstrap_delta(base: list[dict], candidate: list[dict], iterations: int = 2000) -> dict:
+    """Paired, stratified utterance bootstrap for candidate-minus-baseline macro WER/CER."""
+    if len(base) != 90 or len(candidate) != 90:
+        raise ValueError("Paired bootstrap requires all 90 clips for both systems")
+    base_map = {x["audio_sha256"]: x for x in base}
+    cand_map = {x["audio_sha256"]: x for x in candidate}
+    if base_map.keys() != cand_map.keys():
+        raise ValueError("Providers were not evaluated on the exact same 90 audio files")
+    rng = np.random.default_rng(20261231)
+    languages = LANGUAGES
+    samples = {}
+    for language in languages:
+        ids = [key for key, value in base_map.items() if value["language"] == language]
+        if len(ids) != 30:
+            raise ValueError(f"Expected 30 paired clips for {language}")
+        samples[language] = ids
+
+    baseline_wer, candidate_wer = [], []
+    baseline_cer, candidate_cer = [], []
+    for _ in range(iterations):
+        bwer, cwer, bcer, ccer = [], [], [], []
+        for language in languages:
+            chosen = rng.choice(samples[language], size=30, replace=True)
+            b_items = [base_map[key] for key in chosen]
+            c_items = [cand_map[key] for key in chosen]
+            bwer.append(sum(x["word_errors"] for x in b_items) / max(1, sum(x["reference_words"] for x in b_items)))
+            cwer.append(sum(x["word_errors"] for x in c_items) / max(1, sum(x["reference_words"] for x in c_items)))
+            bcer.append(sum(x["char_errors"] for x in b_items) / max(1, sum(x["reference_characters"] for x in b_items)))
+            ccer.append(sum(x["char_errors"] for x in c_items) / max(1, sum(x["reference_characters"] for x in c_items)))
+        baseline_wer.append(float(np.mean(bwer)))
+        candidate_wer.append(float(np.mean(cwer)))
+        baseline_cer.append(float(np.mean(bcer)))
+        candidate_cer.append(float(np.mean(ccer)))
+
+    dwer = np.asarray(candidate_wer) - np.asarray(baseline_wer)
+    dcer = np.asarray(candidate_cer) - np.asarray(baseline_cer)
+    return {
+        "candidate_minus_sovereign_macro_wer_delta": float(np.mean(dwer)),
+        "macro_wer_delta_95pct_ci": [float(np.quantile(dwer, 0.025)), float(np.quantile(dwer, 0.975))],
+        "candidate_minus_sovereign_macro_cer_delta": float(np.mean(dcer)),
+        "macro_cer_delta_95pct_ci": [float(np.quantile(dcer, 0.025)), float(np.quantile(dcer, 0.975))],
+        "bootstrap_unit": "utterance, stratified within language, paired by audio SHA-256",
+        "bootstrap_iterations": iterations,
+        "bootstrap_seed": 20261231,
+    }
+
+
+def native_sovereign(samples: dict, native_root: Path) -> tuple[list[dict], dict]:
+    sys_path = str(native_root.resolve())
+    import sys
+    if sys_path not in sys.path:
+        sys.path.insert(0, sys_path)
+    from sovereign_fast.tinyasr_capi import TinyASRPack
+
+    models = native_root / "models"
+    library = native_root / "lib" / "libsovereign_tinyasr.so"
+    model_gz = models / "gu-bn-pa-si-or-as.tzf.gz"
+    vad_gz = models / "silero_vad.onnx.gz"
+    model_path = models / "gu-bn-pa-si-or-as-benchmark.tzf"
+    vad_path = models / "silero_vad-benchmark.onnx"
+    for source, destination in ((model_gz, model_path), (vad_gz, vad_path)):
+        if not destination.exists():
+            with gzip.open(source, "rb") as inp, destination.open("wb") as out:
+                while True:
+                    chunk = inp.read(1024 * 1024)
+                    if not chunk:
+                        break
+                    out.write(chunk)
+    rows = []
+    start_load = time.perf_counter()
+    with TinyASRPack(library, model_path, vad_path, threads=2) as pack:
+        load_seconds = time.perf_counter() - start_load
+        available = {language.lower() for language in pack.languages}
+        if not set(LANGUAGES).issubset(available):
+            raise RuntimeError(f"SOVEREIGN pack missing target languages: {available}")
+        for language in LANGUAGES:
+            for item in samples[language]:
+                audio = read_audio(item["audio_path"])
+                start = time.perf_counter()
+                hypothesis = pack.transcribe(audio, language, beam=4, chunk_samples=80000)
+                latency = time.perf_counter() - start
+                rows.append({
+                    "language": language,
+                    "reference": item["text"],
+                    "hypothesis": hypothesis,
+                    "duration": item["duration"],
+                    "latency_seconds": latency,
+                    "audio_sha256": item["audio_sha256"],
+                })
+    return rows, {"model_id": "SOVEREIGN upstream pretrained INT4", "decode": "native C API, beam=4, threads=2", "model_load_seconds": load_seconds}
+
+
+def run_sravaani(samples: dict, token: str) -> tuple[list[dict], dict]:
+    import torch
+    from transformers import AutoModel
+
+    torch.set_num_threads(2)
+    started = time.perf_counter()
+    model = AutoModel.from_pretrained(
+        "ARTPARK-IISc/SraVaani-1.5",
+        trust_remote_code=True,
+        token=token,
+    ).to("cpu").eval()
+    load_seconds = time.perf_counter() - started
+    rows = []
+    for language in LANGUAGES:
+        language_name = LANGUAGE_NAMES[language]
+        for item in samples[language]:
+            started = time.perf_counter()
+            hypotheses = model.transcribe(
+                [str(item["audio_path"])],
+                languages=[language_name],
+                return_hypotheses=True,
+            )
+            latency = time.perf_counter() - started
+            if not hypotheses:
+                raise RuntimeError("SraVaani returned no hypothesis")
+            hypothesis = getattr(hypotheses[0], "text", None)
+            if hypothesis is None:
+                hypothesis = str(hypotheses[0])
+            rows.append({
+                "language": language,
+                "reference": item["text"],
+                "hypothesis": str(hypothesis),
+                "duration": item["duration"],
+                "latency_seconds": latency,
+                "audio_sha256": item["audio_sha256"],
+            })
+    del model
+    return rows, {
+        "model_id": "ARTPARK-IISc/SraVaani-1.5",
+        "decode": "official model.transcribe; language-restricted ISO language names; no custom vocabulary",
+        "device": "CPU, 2 torch threads",
+        "model_load_seconds": load_seconds,
+        "license": "MIT",
+    }
+
+
+def run_sarvam(samples: dict, api_key: str) -> tuple[list[dict], dict]:
+    import requests
+
+    too_long = [
+        row for language in LANGUAGES for row in samples[language]
+        if row["duration"] > 30.0
+    ]
+    if too_long:
+        raise RuntimeError(f"Saaras REST endpoint is capped at 30 seconds; {len(too_long)} shared clips exceed the limit")
+    rows = []
+    for language in LANGUAGES:
+        for item in samples[language]:
+            started = time.perf_counter()
+            with item["audio_path"].open("rb") as audio:
+                response = requests.post(
+                    "https://api.sarvam.ai/speech-to-text",
+                    headers={"api-subscription-key": api_key},
+                    data={
+                        "model": "saaras:v4",
+                        "mode": "transcribe",
+                        "language_code": SARVAM_CODES[language],
+                    },
+                    files={"file": (item["audio_path"].name, audio, "audio/wav")},
+                    timeout=120,
+                )
+            response.raise_for_status()
+            payload = response.json()
+            hypothesis = payload.get("transcript")
+            if not isinstance(hypothesis, str):
+                raise RuntimeError("Saaras response did not contain a transcript field")
+            rows.append({
+                "language": language,
+                "reference": item["text"],
+                "hypothesis": hypothesis,
+                "duration": item["duration"],
+                "latency_seconds": time.perf_counter() - started,
+                "audio_sha256": item["audio_sha256"],
+            })
+    return rows, {
+        "model_id": "saaras:v4",
+        "decode": "REST transcribe mode; explicit BCP-47 language hint; no keyterms",
+        "max_audio_seconds_per_request": 30,
+        "public_pay_as_you_go_price_inr_per_minute_ex_gst": 0.49,
+    }
+
+
+def run_gemini(samples: dict, project_id: str, location: str = "us") -> tuple[list[dict], dict]:
+    from google import genai
+    from google.genai import types
+
+    client = genai.Client(enterprise=True, project=project_id, location=location)
+    rows = []
+    for language in LANGUAGES:
+        for item in samples[language]:
+            started = time.perf_counter()
+            audio_bytes = item["audio_path"].read_bytes()
+            response = client.models.generate_content(
+                model="gemini-transcribe-1",
+                contents=[types.Part.from_bytes(data=audio_bytes, mime_type="audio/wav")],
+                config=types.GenerateContentConfig(
+                    audio_transcription_config=types.AudioTranscriptionConfig(
+                        mode="VERBATIM",
+                        language_codes=[GEMINI_CODES[language]],
+                    )
+                ),
+            )
+            latency = time.perf_counter() - started
+            pieces = []
+            for part in getattr(response, "parts", []) or []:
+                audio_tx = getattr(part, "audio_transcription", None)
+                if audio_tx is not None and getattr(audio_tx, "text", None):
+                    pieces.append(str(audio_tx.text))
+                elif getattr(part, "text", None):
+                    pieces.append(str(part.text))
+            if not pieces and getattr(response, "text", None):
+                pieces.append(str(response.text))
+            hypothesis = " ".join(pieces).strip()
+            if not hypothesis:
+                raise RuntimeError("Gemini response did not contain transcription text")
+            rows.append({
+                "language": language,
+                "reference": item["text"],
+                "hypothesis": hypothesis,
+                "duration": item["duration"],
+                "latency_seconds": latency,
+                "audio_sha256": item["audio_sha256"],
+            })
+    return rows, {
+        "model_id": "gemini-transcribe-1",
+        "decode": "GenerateContent VERBATIM; explicit BCP-47 language hint; no custom vocabulary",
+        "location": location,
+        "public_estimated_price_usd_per_audio_minute": 0.0032,
+    }
+
+
+def safe_provider_run(name: str, enabled: bool, function, providers: dict, scored_rows: dict):
+    if not enabled:
+        providers[name] = {"status": "skipped", "reason": "not enabled or credentials unavailable"}
+        return
+    try:
+        rows, metadata = function()
+        if len(rows) != 90:
+            raise RuntimeError(f"Provider returned {len(rows)} of the 90 required clips")
+        metrics, scored = score_rows(rows)
+        providers[name] = {"status": "completed", "metadata": metadata, "metrics": metrics}
+        scored_rows[name] = scored
+        print(json.dumps({
+            "provider": name,
+            "status": "completed",
+            "macro_wer_pct": round(100 * metrics["macro_wer"], 3),
+            "macro_cer_pct": round(100 * metrics["macro_cer"], 3),
+            "mean_latency_seconds": round(metrics["mean_latency_seconds"], 3),
+            "real_time_factor": round(metrics["real_time_factor"], 4),
+        }), flush=True)
+    except Exception as exc:
+        providers[name] = {
+            "status": "failed",
+            "error_type": type(exc).__name__,
+            "note": "Error text and provider response bodies are intentionally not saved.",
+        }
+        print(json.dumps({"provider": name, "status": "failed", "error_type": type(exc).__name__}), flush=True)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--native-root", type=Path, required=True)
+    parser.add_argument("--validation-dir", type=Path, required=True)
+    parser.add_argument("--validation-summary", type=Path, required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--run-sravaani", action="store_true")
+    parser.add_argument("--run-sarvam", action="store_true")
+    parser.add_argument("--run-gemini", action="store_true")
+    parser.add_argument("--allow-paid-apis", action="store_true")
+    args = parser.parse_args()
+
+    if (args.run_sarvam or args.run_gemini) and not args.allow_paid_apis:
+        raise SystemExit("Paid API calls are blocked unless --allow-paid-apis is explicitly supplied")
+
+    samples = load_samples(args.validation_dir.resolve(), args.validation_summary.resolve())
+    durations = [row["duration"] for language in LANGUAGES for row in samples[language]]
+    total_audio_seconds = float(sum(durations))
+    manifest_hash = sha256_manifest(samples)
+    print(json.dumps({
+        "dataset": "google/fleurs",
+        "split": "validation",
+        "clips": 90,
+        "per_language": 30,
+        "manifest_sha256": manifest_hash,
+        "total_audio_minutes": round(total_audio_seconds / 60, 3),
+        "estimated_saaras_cost_inr_ex_gst": round(total_audio_seconds / 60 * 0.49, 2),
+        "estimated_gemini_cost_usd": round(total_audio_seconds / 60 * 0.0032, 4),
+        "publisher_test_split_accessed": False,
+    }), flush=True)
+
+    providers = {}
+    scored_rows = {}
+    baseline_rows, baseline_meta = native_sovereign(samples, args.native_root.resolve())
+    baseline_metrics, baseline_scored = score_rows(baseline_rows)
+    providers["sovereign_upstream_int4"] = {
+        "status": "completed",
+        "metadata": baseline_meta,
+        "metrics": baseline_metrics,
+    }
+    scored_rows["sovereign_upstream_int4"] = baseline_scored
+
+    hf_token = os.environ.get("HF_TOKEN", "").strip()
+    safe_provider_run(
+        "sravaani_1_5",
+        args.run_sravaani and bool(hf_token),
+        lambda: run_sravaani(samples, hf_token),
+        providers,
+        scored_rows,
+    )
+
+    sarvam_key = os.environ.get("SARVAM_API_KEY", "").strip()
+    safe_provider_run(
+        "saaras_v4",
+        args.run_sarvam and args.allow_paid_apis and bool(sarvam_key),
+        lambda: run_sarvam(samples, sarvam_key),
+        providers,
+        scored_rows,
+    )
+
+    gcp_project = os.environ.get("GCP_PROJECT_ID", "").strip()
+    gcp_credentials = os.environ.get("GOOGLE_APPLICATION_CREDENTIALS", "").strip()
+    safe_provider_run(
+        "gemini_transcribe_1",
+        args.run_gemini and args.allow_paid_apis and bool(gcp_project and gcp_credentials and Path(gcp_credentials).is_file()),
+        lambda: run_gemini(samples, gcp_project, os.environ.get("GCP_LOCATION", "us")),
+        providers,
+        scored_rows,
+    )
+
+    baseline_scored = scored_rows["sovereign_upstream_int4"]
+    comparisons = {}
+    for name, candidate in scored_rows.items():
+        if name == "sovereign_upstream_int4":
+            continue
+        comparisons[name] = bootstrap_delta(baseline_scored, candidate)
+    report = {
+        "status": "completed",
+        "dataset": "google/fleurs",
+        "split": "validation",
+        "dataset_revision_and_exclusion_ledger": "recorded by validation-summary artifact",
+        "languages": list(LANGUAGES),
+        "clips_per_language": 30,
+        "total_clips": 90,
+        "manifest_sha256": manifest_hash,
+        "audio_sha256s": {
+            language: [row["audio_sha256"] for row in samples[language]]
+            for language in LANGUAGES
+        },
+        "publisher_test_split_accessed": False,
+        "normalization": NORMALIZATION,
+        "scoring": "macro WER/CER is the unweighted mean of Assamese, Bengali and Odia rates; micro scores pool references. Lower is better.",
+        "decode_policy": "Each system uses its documented default transcription decoder with an explicit language hint where supported. No custom vocabulary, prompts, or transcript correction.",
+        "providers": providers,
+        "paired_bootstrap_vs_sovereign_upstream_int4": comparisons,
+        "api_cost_estimate": {
+            "total_audio_minutes": total_audio_seconds / 60,
+            "saaras_v4_inr_ex_gst": total_audio_seconds / 60 * 0.49 if args.run_sarvam else 0.0,
+            "gemini_transcribe_1_usd": total_audio_seconds / 60 * 0.0032 if args.run_gemini else 0.0,
+            "note": "Estimates only; actual provider billing and any minimums/taxes may differ. Paid calls require explicit workflow opt-in.",
+        },
+        "limitations": [
+            "FLEURS is read speech, not spontaneous or code-switched conversation.",
+            "Gemini Transcribe 1 lists Assamese, Bengali, Gujarati and Oriya as Experimental language readiness in current Google documentation.",
+            "Provider-native decoding differs; this compares complete transcription systems, not identical decoder implementations.",
+            "90 clips is a useful controlled diagnostic, not a statistically definitive benchmark.",
+        ],
+        "promotion_eligible": False,
+        "raw_transcripts_or_per_utterance_hypotheses_saved": False,
+    }
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    args.output.write_text(json.dumps(report, indent=2, ensure_ascii=False, sort_keys=True) + "\n", encoding="utf-8")
+    print(json.dumps({
+        "status": report["status"],
+        "provider_status": {name: value["status"] for name, value in providers.items()},
+        "output": str(args.output),
+    }, flush=True))
+    return 0
+
+
+if __name__ == "__main__":
+    import sys
+    raise SystemExit(main())
