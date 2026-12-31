@@ -185,7 +185,7 @@ def _build_model(tinyasr_root: Path, tokenizer_dir: Path, recipe_path: Path, che
         name = key.replace("-", "_")
         # The pinned Zapformer-v10 builder parses query_head_dim as a
         # comma-separated tuple string; JSON numeric values must be normalized.
-        if name == "query_head_dim":
+        if name in {"query_head_dim", "pos_head_dim", "value_head_dim"}:
             value = str(value)
         setattr(params, name, value)
     params.v5_tok_dir = str(tokenizer_dir)
