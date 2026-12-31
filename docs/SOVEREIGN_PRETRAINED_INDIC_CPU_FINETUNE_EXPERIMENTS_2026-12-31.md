@@ -137,7 +137,22 @@ The Python DEV evaluator now takes `--checkpoint-state live|avg` and loads that 
 - The FLEURS exclusion ledger removes previously exposed validation/test audio hashes; publisher TEST remains inaccessible.
 - Success criterion is not merely completing training: both native beam settings must avoid regression overall and must not hide material degradation in a target language. Even a positive small DEV result remains a diagnostic, not release approval.
 
-This workflow is deliberately decision-grade relative to the earlier Python-only smoke: it will not select a checkpoint unless the native evaluation agrees. It still does not cover Hindi, natural conversational speech, or speaker-disjoint four-language qualification.
+This workflow is deliberately decision-grade relative to the earlier Python-only smoke: it does not select a checkpoint based on the small Python diagnostic alone. It still does not cover Hindi, natural conversational speech, or speaker-disjoint four-language qualification.
+
+### Replay-balanced 32-update result — 31 Dec 2026
+
+The corrected replay workflow [#52998382475](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52998382475) completed successfully. The checkpoint reached `batch_idx_train=1032`, both `model` and `model_avg` were present and finite, the corrected evaluator explicitly selected EMA, and both native beam settings completed on the same 90 FLEURS validation clips.
+
+| Decoder | Pretrained INT4 macro WER / CER | Replay EMA INT4 macro WER / CER | Candidate delta |
+|---|---:|---:|---:|
+| Beam 4 | 18.826% / 4.640% | 18.882% / 4.658% | +0.056 pp WER / +0.018 pp CER |
+| Beam 1 | 20.190% / 5.362% | 19.666% / 5.237% | -0.523 pp WER / -0.124 pp CER |
+
+Mean latency was 0.6020 s/clip for pretrained INT4 and 0.6020 s/clip for replay EMA INT4 at beam 4; at beam 1 it was 0.5566 s and 0.5541 s respectively. The replay EMA INT4 therefore regresses fractionally at beam 4 but improves at beam 1. The 40-clip, five-language Python DEV smoke happened to produce identical baseline and adapted aggregate results; it is not a promotion metric.
+
+Artifacts: [replay aggregate diagnostics 18345248963](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52998382475/artifacts/18345248963) and [verified checkpoint 18345064269](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52998382475/artifacts/18345064269). Publisher TEST was not accessed.
+
+**Decision: no promotion.** The decoder-dependent result does not establish a robust improvement across operating points or a larger, speaker-disjoint test. The current pretrained INT4 release remains unchanged. See the [controlled Indic ASR competitor benchmark report](SOVEREIGN_INDIC_ASR_COMPETITIVE_BENCHMARK_2026-12-31.md) for the separate SOVEREIGN baseline and the remaining gated/API comparison work.
 
 ## Release boundary
 
