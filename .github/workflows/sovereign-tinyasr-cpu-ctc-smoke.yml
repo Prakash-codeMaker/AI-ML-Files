@@ -217,7 +217,7 @@ jobs:
               "tdt-durations": "",
               "tdt-prune-range": 0,
               "tdt-simple-scale": 0.0,
-              "num-workers": 0,
+              "num-workers": 1,
           })
           assert recipe["args"]["num-encoder-layers"] == "2,3,8,3"
           assert recipe["args"]["encoder-dim"] == "192,256,320,256"
