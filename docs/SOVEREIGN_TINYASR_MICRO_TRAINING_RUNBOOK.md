@@ -501,3 +501,29 @@ The PR18 Kaggle notebook contract workflow [#52909098963](https://github.com/Pra
 The PR20 adapter's synthetic CI [#52908363720](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52908363720) also passed its five adapter-specific tests with the existing natural-speech tests. The latest verified real bounded sample is [run #52908363768](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52908363768), with 9,982 unique gold clips, 11.3889 TRAIN hours and 3.4174 whole-speaker DEV hours (a fresh ephemeral HMAC key changed the DEV assignment).
 
 **Execution state:** the new IndicVoices TDT notebook has not been run in Kaggle. The account holder must open it while signed in, select the free Kaggle T4 ×2 accelerator, enable Internet and execute all cells. No paid GPU or background run is launched by this workflow.
+
+
+## 1I. Micro-v0 CPU TDT one-update end-to-end verification — 31 Dec 2026
+
+The first end-to-end **TDT transducer** optimizer update has now completed on the free GitHub Actions CPU runner, using a diagnostic pure-PyTorch implementation of the pinned pruned-TDT dynamic program for CPU tensors.
+
+- Workflow: [#52910374628](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52910374628) — completed successfully.
+- Aggregate-only result: [artifact #18307476487](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52910374628/artifacts/18307476487).
+- Training objective: TDT transducer; CTC disabled; FP32 CPU diagnostic.
+- Data: 256 TRAIN and 64 DEV clips from pinned public FLEURS across Assamese, Bengali, Hindi and Odia. Publisher TEST was not accessed.
+- Micro-v0 encoder: dimensions `192,256,384,256`, output width 384; feedforward dimensions `768,1024,1536,1024`.
+- Verified optimizer updates: exactly **1**, read back from the saved checkpoint's `batch_idx_train`.
+- Checkpoint: `epoch-1.pt`, 459,399,924 bytes; SHA-256 `80b7bd1e170e2776c5fd074ef94ea955f88ed78ff7876874b1911e3900b56e00`.
+- The checkpoint remained in the ephemeral runner and was **not uploaded**. The artifact contains aggregate metadata only (`checkpoint_uploaded=false`); the hash is a verification record, not a download link.
+
+The CPU fallback's synthetic path-enumeration test and finite-gradient checks passed. The pinned upstream Numba CUDA path was left unchanged. The real CPU update demonstrates that the pinned source, FLEURS materialization, tokenizers, Lhotse cuts, TDT loss/backpropagation, optimizer and checkpoint serialization can work together for one bounded update.
+
+**Interpretation boundary:** this is training-engineering evidence only. It is not a CUDA/T4 execution, throughput result, WER/CER result, conversational-speech result, deployment test or model-promotion gate. The CPU fallback is intentionally diagnostic and is not a replacement for the upstream CUDA kernel.
+
+### Next actual training/evaluation gates
+
+1. Run the existing [IndicVoices T4 TDT notebook](https://github.com/Prakash-codeMaker/AI-ML-Files/blob/sovereign-tinyasr-student-distill-2026-12-30/experiments/kaggle_indicvoices_micro_v0_t4_tdt_smoke.ipynb) or [FLEURS T4 one-step notebook](https://github.com/Prakash-codeMaker/AI-ML-Files/blob/sovereign-tinyasr-student-distill-2026-12-30/experiments/kaggle_free_gpu_tinyasr_micro_v0_t4_smoke.ipynb) in the account owner's free Kaggle T4 session. The CPU fallback must not be used to claim CUDA-kernel validation.
+2. Verify the original pruned-TDT CUDA kernel, FP16 execution, optimizer-step counter and packaged checkpoint in the actual T4 session.
+3. Build and validate the native TDT decoder and untouched speaker-clustered DEV evaluator; report per-language WER/CER before considering any model-quality or promotion claim.
+
+No paid GPU compute was launched.
