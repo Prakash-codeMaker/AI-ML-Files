@@ -30,7 +30,7 @@ SOVEREIGN_EXPORT uint32_t sovereign_tinyasr_lang_count(void *models) {
     return tinyasr_lang_count((const tinyasr_models *)models);
 }
 
-const char *sovereign_tinyasr_lang(void *models, uint32_t index) {
+SOVEREIGN_EXPORT const char *sovereign_tinyasr_lang(void *models, uint32_t index) {
     return tinyasr_lang((const tinyasr_models *)models, index);
 }
 
@@ -53,7 +53,7 @@ SOVEREIGN_EXPORT void sovereign_tinyasr_file_finish(void *file) {
     tinyasr_file_finish((tinyasr_file *)file);
 }
 
-const char *sovereign_tinyasr_file_next(void *file) {
+SOVEREIGN_EXPORT const char *sovereign_tinyasr_file_next(void *file) {
     return tinyasr_file_next((tinyasr_file *)file);
 }
 

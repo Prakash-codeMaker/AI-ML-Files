@@ -8,6 +8,7 @@ on:
       - "experiments/patch_tinyasr_pruned_tdt_cpu.py"
       - "experiments/configs/sovereign_tinyasr_micro_v0_recipe.json"
       - "experiments/prepare_fleurs_tinyasr_bundle.py"
+      - ".github/workflows/sovereign-tinyasr-cpu-tdt-smoke.yml"
   workflow_dispatch:
 
 permissions:
@@ -178,8 +179,8 @@ jobs:
           if target_steps != 128 or not 0 < cooldown_steps <= target_steps:
               raise SystemExit(f"Unexpected CPU diagnostic schedule: {target_steps=} {cooldown_steps=}")
           with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env_file:
-              env_file.write(f"SOVEREIGN_CPU_TDT_STEPS={target_steps}\\n")
-              env_file.write(f"SOVEREIGN_CPU_TDT_COOLDOWN={cooldown_steps}\\n")
+              env_file.write(f"SOVEREIGN_CPU_TDT_STEPS={target_steps}\n")
+              env_file.write(f"SOVEREIGN_CPU_TDT_COOLDOWN={cooldown_steps}\n")
           recipe["args"].update({
               "average-period": 16,
               "use-transducer": 1,
