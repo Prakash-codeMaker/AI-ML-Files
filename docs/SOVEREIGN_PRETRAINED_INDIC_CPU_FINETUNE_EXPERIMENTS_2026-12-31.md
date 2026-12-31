@@ -62,9 +62,13 @@ The pretrained positive control reproduced the official pack exactly. The fine-t
 
 The seed converter in `.github/workflows/sovereign-tinyasr-indic-cautious-adapt.yml` now writes both `model` and an exact tensor-by-tensor clone in `model_avg`. Before training, a synthetic checkpoint round-trip asserts identical keys and tensor values and preserves the requested batch index. The existing cautious schedule is retained: 64 CPU FP32 TDT updates, start batch 1000, LR scale 0.03, max-duration 30 seconds, and 32-update cooldown.
 
-Corrected rerun: [workflow 52975643991](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52975643991). It passed dependency installation, source fetch, EMA seed verification, data preparation, cuts, strict checkpoint/tokenizer preflight, and pretrained baseline decoding; the 64-update training step is now active.
+Corrected rerun: [workflow 52975643991](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52975643991). It completed successfully with 64 CPU FP32 TDT updates; the seed verification, training, checkpoint verification, held-out DEV smoke, and both artifact uploads succeeded. The final checkpoint reached `batch_idx_train=1064`. Its SHA-256 is `1b381ced9a358f72338cad479952990a639e6352359ca295f78287d63f08871c`.
 
-All prior warm-start results that selected `model_avg` from the old seed path must be treated as invalid for checkpoint selection. They do not establish that the pretrained Zapformer architecture itself is unsuitable. The corrected run still requires native export and same-clip evaluation before it can be considered, and no production promotion or route change is authorized by these diagnostics.
+The run's paired CPU diagnostic used 8 DEV clips per language (24 total; Assamese, Bengali, Odia). It reported macro WER/CER changing from `37.56% / 20.47%` to `25.24% / 6.54%` (micro WER/CER `37.39% / 20.28%` to `25.64% / 6.67%`). This is a small diagnostic only; the report explicitly sets `promotion_eligible=false`. It is not a release-quality or statistically powered result. Publisher TEST was not accessed.
+
+The corrected checkpoint has now been wired into the native export workflow: [workflow 52990898369](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52990898369). That run exports live and EMA states independently to INT8 and INT4, verifies the pretrained positive control, and evaluates both against the same 90 FLEURS validation clips using the native CPU C API. Its result is the decision gate; it is not complete yet.
+
+All prior warm-start results that selected `model_avg` from the old seed path must be treated as invalid for checkpoint selection. They do not establish that the pretrained Zapformer architecture itself is unsuitable. No production promotion or route change is authorized by the small paired diagnostic.
 
 ## Measured pretrained warm-starts
 
