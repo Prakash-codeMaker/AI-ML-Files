@@ -77,6 +77,24 @@ Keep the same optimizer schedule, data mix, seed and training budget for compari
 
 All pseudo-labelling must read TRAIN only. DEV is for model/threshold selection and never enters training manifests. Publisher TEST and previously exposed test hashes remain permanently excluded.
 
+### Preparing a private NeMo fine-tuning bundle
+
+The new `experiments/pack_sravaani_nemo_data.py` converts local gold-only manifests into the exact tar + JSON manifest pair expected by the helper repository. It enforces the four target language codes, immutable dataset revisions, CC/licence provenance, SHA-256 audio integrity, mono 16 kHz PCM16 WAV, and zero speaker/audio-hash overlap between TRAIN and validation. It refuses pseudo-labelled rows in this first bundle. Its summary contains only aggregate counts, hours and provenance; the tarred audio and text manifests remain private.
+
+Create two local JSONL files, one with `split="train"` and one with `split="validation"`. Each row must contain `audio_path` (relative to the audio root), `audio_sha256`, `speaker_hmac` (64-hex HMAC, never a raw speaker ID), `language` (`as`, `bn`, `hi`, `or`), `split`, human-gold `text`, `duration_seconds`, `dataset_id`, immutable `dataset_revision`, `license`, `license_source`, and `label_type="gold"`. Do not reuse the TinyASR training target if it contains TinyASR's appended EOU marker; create a separate SraVaani/NeMo gold text field.
+
+Example local command (the manifests/audio paths are private and must not be committed):
+
+```bash
+python experiments/pack_sravaani_nemo_data.py \
+  --train-manifest /private/asr/train.jsonl \
+  --validation-manifest /private/asr/validation.jsonl \
+  --audio-root /private/asr/audio \
+  --output-dir /private/asr/sravaani-nemo-data
+```
+
+The output has `train/shard_0000.tar`, `train/shard_0000.json`, `validation/shard_0000.tar`, `validation/shard_0000.json` and an aggregate-only `summary.json`. It does not start training or transfer data anywhere. Copy the private folder into the SraVaani helper's `data/` directory only on the machine/session where the gated checkpoint is lawfully available.
+
 ## Competitive benchmark: actual overlap matters
 
 | System | Relevant public specification | Coverage against the four target languages |
