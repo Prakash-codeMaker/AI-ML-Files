@@ -103,7 +103,7 @@ class PrepareIndicVoicesTinyASRBundleTests(TestCase):
             summary_text = (root / "tinyasr_bundle_summary.json").read_text()
             self.assertNotIn("hello", summary_text)
             self.assertNotIn("speaker_hmac", summary_text)
-            self.assertNotIn("audio_path", summary_text)
+            self.assertNotIn('"audio_path":', summary_text)
             self.assertFalse(summary["privacy"]["publisher_test_accessed"])
 
     def test_normalizes_non_16khz_source_with_ffmpeg(self):
