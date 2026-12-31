@@ -51,7 +51,7 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch==2.2.2"
           python -m pip install \
-            "numpy==1.26.4" "sentencepiece==0.2.0" "safetensors==0.4.3" \
+            "numpy==1.26.4" "scipy==1.13.1" "sentencepiece==0.2.0" "safetensors==0.4.3" \
             "soundfile==0.12.1" "datasets==2.19.2" "pyarrow==15.0.2" \
             "pyarrow-hotfix==0.7" "fsspec==2024.3.1" "huggingface_hub==0.24.7"
           python - <<'PY'
