@@ -180,6 +180,32 @@ def _normalize_recipe_param_types(params):
     return params
 
 
+def _load_selected_checkpoint_model(checkpoint_path: Path, model, model_avg, load_checkpoint_fn):
+    """Load a checkpoint and select EMA weights when they are actually present.
+
+    Icefall's pinned load_checkpoint() consumes and removes the "model_avg"
+    entry from the dictionary it returns after loading those tensors into the
+    supplied model_avg module. Therefore its return value cannot be used to
+    detect whether EMA weights existed. Inspect checkpoint metadata first,
+    release that temporary object, then let the pinned loader perform the
+    authoritative state-dict loading.
+    """
+    checkpoint = torch.load(
+        str(checkpoint_path), map_location="cpu", weights_only=False
+    )
+    if not isinstance(checkpoint, dict) or not isinstance(checkpoint.get("model"), dict):
+        raise RuntimeError("Expected a training checkpoint containing a model state dict")
+
+    averaged_state = checkpoint.get("model_avg")
+    has_model_avg = isinstance(averaged_state, dict) and bool(averaged_state)
+    if has_model_avg and checkpoint["model"].keys() != averaged_state.keys():
+        raise RuntimeError("Checkpoint model/model_avg tensor keys do not match")
+    del checkpoint
+
+    load_checkpoint_fn(str(checkpoint_path), model=model, model_avg=model_avg)
+    return model_avg if has_model_avg else model
+
+
 def _build_model(tinyasr_root: Path, tokenizer_dir: Path, recipe_path: Path, checkpoint_path: Path, model_languages: str, tokenizer_size: int, tokenizer_alias: str, own_pieces: str):
     train_root = tinyasr_root / "train"
     recipe_root = train_root / "zapformer_v10"
@@ -222,8 +248,9 @@ def _build_model(tinyasr_root: Path, tokenizer_dir: Path, recipe_path: Path, che
     languages = _attach_v5_model_state(model, params, tokenizer, tokenizer_dir)
     model = model.cpu()
     model_avg = copy.deepcopy(model).cpu()
-    loaded = load_checkpoint(str(checkpoint_path), model=model, model_avg=model_avg)
-    selected = model_avg if loaded and "model_avg" in loaded else model
+    selected = _load_selected_checkpoint_model(
+        checkpoint_path, model, model_avg, load_checkpoint
+    )
     selected.eval()
     return selected, tokenizer, languages, params
 
@@ -399,10 +426,71 @@ def self_test():
         blank_logits, duration_logits, [0, 1, 2], blank_id=0, zero_duration_run=4
     )
     assert (token, duration, run) == (0, 1, 0)
+    # The pinned Icefall loader removes "model_avg" from its returned
+    # checkpoint after loading it into model_avg. Selection must therefore
+    # inspect the serialized checkpoint key, not the loader's return value.
+    class _StateHolder:
+        def __init__(self):
+            self.values = {}
+
+        def load_state_dict(self, values, strict=False):
+            self.values = {key: value.clone() for key, value in values.items()}
+
+    def _fake_icefall_loader(path, model, model_avg):
+        checkpoint = torch.load(path, map_location="cpu", weights_only=False)
+        model.load_state_dict(checkpoint["model"])
+        checkpoint.pop("model")
+        if model_avg is not None and "model_avg" in checkpoint:
+            model_avg.load_state_dict(checkpoint["model_avg"])
+            checkpoint.pop("model_avg")
+        return checkpoint
+
+    import tempfile
+    with tempfile.TemporaryDirectory(prefix="tinyasr-ema-selection-") as temp_dir:
+        averaged_path = Path(temp_dir) / "with-model-avg.pt"
+        torch.save({
+            "model": {"weight": torch.tensor([1.0])},
+            "model_avg": {"weight": torch.tensor([2.0])},
+        }, averaged_path)
+        live = _StateHolder()
+        averaged = _StateHolder()
+        selected = _load_selected_checkpoint_model(
+            averaged_path, live, averaged, _fake_icefall_loader
+        )
+        assert selected is averaged
+        assert float(selected.values["weight"].item()) == 2.0
+
+        live_only_path = Path(temp_dir) / "model-only.pt"
+        torch.save({"model": {"weight": torch.tensor([3.0])}}, live_only_path)
+        live = _StateHolder()
+        averaged = _StateHolder()
+        selected = _load_selected_checkpoint_model(
+            live_only_path, live, averaged, _fake_icefall_loader
+        )
+        assert selected is live
+        assert float(selected.values["weight"].item()) == 3.0
+
+        mismatch_path = Path(temp_dir) / "mismatched-ema.pt"
+        torch.save({
+            "model": {"weight": torch.tensor([1.0])},
+            "model_avg": {"other_weight": torch.tensor([2.0])},
+        }, mismatch_path)
+        try:
+            _load_selected_checkpoint_model(
+                mismatch_path, _StateHolder(), _StateHolder(), _fake_icefall_loader
+            )
+        except RuntimeError as error:
+            assert "keys do not match" in str(error)
+        else:
+            raise AssertionError("Mismatched model/model_avg keys must be rejected")
+
     print({
         "status": "passed",
         "checks": [
             "decoder-projection-applied-before-forward-tdt-project-input-false",
+            "EMA-selection-uses-checkpoint-metadata-before-Icefall-loader-consumes-model_avg",
+            "model-only-checkpoint-falls-back-to-live-weights",
+            "mismatched-model-and-EMA-state-dictionaries-are-rejected",
             "token-and-duration-heads-are-argmaxed-independently",
             "blank-cannot-select-zero-duration",
             "nonblank-may-select-zero-duration",
