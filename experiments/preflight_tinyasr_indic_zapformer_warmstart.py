@@ -8,6 +8,7 @@ checkpoint vocabulary and language order, then requires a strict tensor load.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -45,6 +46,12 @@ def main() -> None:
         if not path.is_file():
             raise FileNotFoundError(path)
 
+    checkpoint_sha256 = hashlib.sha256(checkpoint.read_bytes()).hexdigest()
+    if checkpoint_sha256 != EXPECTED_CHECKPOINT_SHA256:
+        raise RuntimeError(
+            f"Pretrained checkpoint SHA-256 mismatch: {checkpoint_sha256}"
+        )
+
     model_config = json.loads(model_config_path.read_text(encoding="utf-8"))
     runtime = model_config["runtime_config"]
     text_config = model_config["text_config"]
@@ -81,14 +88,14 @@ def main() -> None:
         encoding="utf-8",
     )
 
-    alias = ",".join(f"{lang}:indic_e" for lang in langs)
+    alias = ",".join(f"{lang}:tok_indic_e" for lang in langs)
     os.environ.update({
         "TRAINING_ROOT": str(support_root),
         "V5_LANGS": ",".join(langs),
         "V5_TOK_DIR": str(tokenizer_dir),
         "V5_TOK_SIZE": str(EXPECTED_SP_SIZE),
         "V5_TOK_ALIAS": alias,
-        "V5_OWN_PIECES": "indic_e",
+        "V5_OWN_PIECES": "tok_indic_e",
         "V5_MIXED_SPLIT": "1",
         "OMP_NUM_THREADS": "2",
         "MKL_NUM_THREADS": "2",
@@ -173,7 +180,7 @@ def main() -> None:
     summary = {
         "status": "strict_compatibility_passed",
         "checkpoint": checkpoint.name,
-        "checkpoint_sha256": EXPECTED_CHECKPOINT_SHA256,
+        "checkpoint_sha256": checkpoint_sha256,
         "architecture": model_config["architecture"],
         "format": model_config["format"],
         "model_languages_in_exact_order": list(langs),
