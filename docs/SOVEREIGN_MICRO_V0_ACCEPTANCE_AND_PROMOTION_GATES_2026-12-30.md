@@ -1,7 +1,7 @@
 # SOVEREIGN Micro-v0 — acceptance and promotion gates
 
 **Date:** 30 December 2026  
-**Status:** Research protocol; one bounded eight-update scratch TDT checkpoint now exists, but no checkpoint has passed the ASR-quality or promotion gates.  
+**Status:** Research protocol; an eight-update scratch TDT checkpoint now loads and runs native greedy decoding, but the first eight-clip smoke has extremely poor WER/CER and no checkpoint has passed the ASR-quality or promotion gates.  
 **Scope:** Four-language compact student candidate: Assamese (`as`), Bengali (`bn`), Hindi (`hi`) and Odia (`or`).
 
 This document turns the existing benchmark evidence into explicit decisions for the first genuine Zapformer-v10/TDT student. It is deliberately conservative: code compilation, a dry-run, a falling training loss, a successful checkpoint save, and a synthetic CI test are not ASR-quality evidence.
@@ -15,7 +15,7 @@ This document turns the existing benchmark evidence into explicit decisions for 
 | IndicContextEval, 228 segments / 79 speakers | IndicConformer RNNT 17.06% macro native WER; Pravega 18.30%; TinyASR INT4 20.98%. TinyASR was 2.68 pp worse than Pravega (speaker-cluster 95% CI: 0.98–4.62 pp worse). | This is stronger contextual evidence for Bengali, Hindi and Odia. It contains no Assamese and is not a complete two-speaker/noisy-field benchmark. Hindi is a clear TinyASR regression; Odia remains unresolved. |
 | Initial SOVEREIGN BiGRU/CTC student | 100% WER on TRAIN and VALIDATION; 99.94% blank top-1 frames in the 16-clip gold-only test | Rejected negative control. Do not scale or revive this CTC recipe by adding updates. |
 | IndicConformer-600M partial CTC adaptation | FLEURS DEV macro WER 16.87% → 16.32%; Assamese 18.88% → 19.36% | Useful warm-start signal, but not promotion-eligible; Assamese regressed and the adapter still requires the 2.52 GB base checkpoint. |
-| Zapformer-v10/TDT Micro-v0 | Eight real CPU TDT optimizer updates completed; scratch checkpoint retained as Actions artifact; training loss 1.333 and DEV TDT loss 1.344 | Engineering smoke only. The trainer's sampled-language log reported Hindi-only at its observation point; balanced four-language optimization, native decoding and per-language WER/CER are not established. No promotion eligibility or quality gain is claimed. |
+| Zapformer-v10/TDT Micro-v0 | Eight real CPU TDT optimizer updates completed; checkpoint retained; native greedy TDT decoder loaded it and decoded 8 FLEURS DEV clips (2/language), with 0 blank outputs. Macro WER 332.17%, macro CER 297.40%; micro WER 377.45%, micro CER 285.34%. | Engineering smoke only. Per-language WER was Assamese 100.00%, Bengali 100.00%, Hindi 112.28%, Odia 1,016.39%. Eight clips are not a quality benchmark; recognition is unusable, and no promotion eligibility or quality gain is claimed. Configured sampler sources have equal weights, but realized per-update language balance remains unmeasured. |
 
 Sources and artifacts:
 - [Competitive gap review](SOVEREIGN_COMPETITIVE_GAP_REVIEW_2026-12-30.md)
