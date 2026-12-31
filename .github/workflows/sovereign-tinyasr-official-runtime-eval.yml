@@ -217,8 +217,9 @@ jobs:
         run: |
           set -euo pipefail
           MODEL="$RUNNER_TEMP/TinyASR/checkpoints/float32/gu-bn-pa-si-or-as"
-          CKPT="$RUNNER_TEMP/warmstart-checkpoint/epoch-1.pt"
-          test -s "$CKPT"
+          CKPT="$(find "$RUNNER_TEMP/warmstart-checkpoint" -type f -name epoch-1.pt -print -quit)"
+          test -n "$CKPT" && test -s "$CKPT"
+          echo "Using downloaded fine-tune checkpoint: $CKPT"
           python "$RUNNER_TEMP/TinyASR/train/export_tzf_zapformer.py" \
             "$CKPT" "$MODEL/tokenizer" "$RUNNER_TEMP/sovereign-indic-zapformer-finetuned.tzf" \
             --langs gu,bn,pa,si,or,as --tok-size 3584 \
