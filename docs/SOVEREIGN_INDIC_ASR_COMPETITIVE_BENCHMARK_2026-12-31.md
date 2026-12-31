@@ -2,7 +2,7 @@
 
 ## Executive status
 
-The benchmark harness and the local SOVEREIGN reference evaluation completed successfully in [workflow #53002712933](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53002712933). It ran on 90 FLEURS validation clips (30 Assamese, 30 Bengali, 30 Odia), with a pinned validation manifest and aggregate-only output.
+The benchmark harness and local SOVEREIGN reference evaluation completed successfully in [workflow #53002712933](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53002712933), then passed a clean end-to-end rerun in [workflow #53010646410](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53010646410) after the Gemini price estimate was aligned with Google's current published blended price. The latest artifact is [18347779068](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53010646410/artifacts/18347779068). Both runs used 90 FLEURS validation clips (30 Assamese, 30 Bengali, 30 Odia), a pinned validation manifest and aggregate-only output.
 
 **This is not yet a Saaras/SraVaani/Gemini head-to-head.** SOVEREIGN was evaluated; all three external providers were marked skipped because the GitHub Actions environment had no required provider credentials/access. No paid API calls were made. The paid-provider switches remain off by default.
 
