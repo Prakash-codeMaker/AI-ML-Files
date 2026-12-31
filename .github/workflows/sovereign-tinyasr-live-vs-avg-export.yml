@@ -119,8 +119,8 @@ jobs:
           name: sovereign-indic-zapformer-cautious-lr003-maxdur30-64updates
           repository: Prakash-codeMaker/AI-ML-Files
           run-id: 52953262037
-          github-token: \${{ github.token }}
-          path: \${{ runner.temp }}/checkpoint
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/checkpoint
 
       - name: Validate and export both state dictionaries without mixing them
         run: |
@@ -190,8 +190,8 @@ jobs:
           name: sovereign-cpu-asr-linux-x86_64
           repository: Prakash-codeMaker/AI-ML-Files
           run-id: 52946155143
-          github-token: \${{ github.token }}
-          path: \${{ runner.temp }}/native
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/native
 
       - name: Materialize the same 90 held-out FLEURS DEV clips
         run: |
@@ -251,11 +251,11 @@ jobs:
         with:
           name: sovereign-tinyasr-live-vs-avg-export-diagnostic
           path: |
-            \${{ runner.temp }}/live-comparison.json
-            \${{ runner.temp }}/avg-comparison.json
-            \${{ runner.temp }}/states/state-difference.json
-            \${{ runner.temp }}/tzf7/*.tzf.gz
-            \${{ runner.temp }}/fleurs-summary.json
+            ${{ runner.temp }}/live-comparison.json
+            ${{ runner.temp }}/avg-comparison.json
+            ${{ runner.temp }}/states/state-difference.json
+            ${{ runner.temp }}/tzf7/*.tzf.gz
+            ${{ runner.temp }}/fleurs-summary.json
           if-no-files-found: error
           retention-days: 30
           compression-level: 0
