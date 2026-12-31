@@ -162,7 +162,7 @@ jobs:
           $ErrorActionPreference = "Stop"
           $out = Join-Path $env:GITHUB_WORKSPACE "dist\sovereign-cpu-asr"
           Get-ChildItem $out -Directory -Filter __pycache__ -Recurse | Remove-Item -Recurse -Force
-          Get-ChildItem (Join-Path $out "models") -File -Include *.tzf,*.onnx | Remove-Item -Force
+          Get-ChildItem (Join-Path $out "models") -File | Where-Object { $_.Extension -in @(".tzf", ".onnx") } | Remove-Item -Force
           $zip = Join-Path $env:GITHUB_WORKSPACE "dist\sovereign-cpu-asr-windows-x64.zip"
           New-Item -ItemType Directory -Force -Path (Split-Path $zip) | Out-Null
           Compress-Archive -Path $out -DestinationPath $zip -CompressionLevel Optimal

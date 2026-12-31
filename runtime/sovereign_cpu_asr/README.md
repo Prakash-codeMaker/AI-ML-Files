@@ -1,38 +1,52 @@
 # SOVEREIGN CPU ASR — offline four-language runtime
 
-The validated prebuilt CPU bundle is Linux x86_64. A Windows x64 build is being tested separately and is not yet a release. It recognises Assamese (as), Bengali (bn), Hindi (hi) and Odia (or) on-device. No CUDA, GPU, API key, login or network access is needed after the bundle has been downloaded and extracted.
+Prebuilt native CPU bundles are provided for **Linux x86_64** and **Windows x64**. Both run without CUDA, an NVIDIA GPU, an API key or a hosted inference service. After extraction and dependency installation, recognition runs locally and offline.
 
-## Quick start
+Supported languages (explicitly selected): Assamese (`as`), Bengali (`bn`), Hindi (`hi`) and Odia (`or`).
 
-Requirements: Linux x86_64, Python 3.10+, FFmpeg, and about 200 MB free disk space for extracted files and first-run model expansion.
+## Install and run
 
-\`\`\`bash
+### Windows x64
+
+1. Download and extract `SOVEREIGN-CPU-ASR-windows-x64.zip`.
+2. Install Python 3.10+ and FFmpeg; make sure `python` and `ffmpeg` are on PATH.
+3. Open PowerShell in the extracted `sovereign-cpu-asr` folder:
+
+```powershell
+python -m pip install -r requirements.txt
+python .\run_sov_cpu_asr.py --audio .\sample.wav --language hi
+```
+
+### Linux x86_64
+
+1. Download and extract `SOVEREIGN-CPU-ASR-linux-x86_64.zip`.
+2. Install Python 3.10+, FFmpeg and the normal runtime libraries:
+
+```bash
+sudo apt-get update
+sudo apt-get install -y python3 python3-venv ffmpeg
+python3 -m venv .venv
+source .venv/bin/activate
 python -m pip install -r requirements.txt
 python run_sov_cpu_asr.py --audio sample.wav --language hi
-\`\`\`
+```
 
-Language codes: as = Assamese, bn = Bengali, hi = Hindi, or = Odia. The language is supplied explicitly; automatic spoken-language identification is not enabled. Use --threads 2 on a low-power CPU or --threads 4 on a typical laptop. Beam 4 is the upstream full-context default; beam 1 can reduce CPU work at a possible accuracy cost.
+Replace `hi` with `as`, `bn` or `or` for Assamese, Bengali or Odia. Language selection is explicit: automatic spoken-language identification is not enabled. `--threads 2` is a good starting point for a low-power laptop; the default is up to four CPU threads. `--beam 4` is the upstream quality-oriented default; `--beam 1` can reduce CPU work at a possible accuracy cost.
 
-The first run expands the compressed model pack and VAD file into models/. Later runs reuse those files. Recognition does not call a hosted service.
+The first run expands its selected compressed model pack and VAD asset locally. The Linux and Windows packages are separate native builds; never copy a `.so` between Windows and Linux or use the wrong archive.
 
-## What this is
+## Runtime and weights
 
-The bundle uses pinned upstream TinyASR INT4 model packs and its native Rust/C API CPU runtime. Assamese, Bengali and Odia use the gu-bn-pa-si-or-as pack; Hindi uses the separate hi-mr-ur pack. These are pre-trained upstream weights, not the newly trained SOVEREIGN Micro-v0 student.
+This release wraps the pinned upstream TinyASR INT4 C API CPU runtime. Runtime source commit: `c2e03f26442ab2e4b9e14c3919a85eede2f86d84`. Model snapshot: `0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239`. Assamese/Bengali/Odia use the `gu-bn-pa-si-or-as` pack; Hindi uses the separate `hi-mr-ur` pack. The wrapper is only a small ctypes launcher: decoding is done by the native upstream runtime.
 
-## Measured evidence and limitations
+The model packs and runtime declare Apache License 2.0; retain `licenses/` and `THIRD_PARTY_NOTICES.md` with any copy. The model card attributes training data to YODAS v3 under CC BY 3.0.
 
-On the project's matched 120-clip FLEURS validation comparison (30 clips per language), TinyASR INT4 measured 17.53% macro WER / 5.98% macro CER. The same comparison measured IndicConformer INT8 CTC at 19.91% / 6.93%, and Pravega beam at 20.75% / 6.81%. The paired WER uncertainty interval against IndicConformer included zero, and TinyASR was weaker on the Hindi slice. This is a small read-speech benchmark, not proof of superiority on every dataset, accent, noisy environment or conversational setting.
+## Measured quality and performance — limited benchmark
 
-The SOVEREIGN Micro-v0 scratch TDT student is a separate research track. Its current 8-step CPU checkpoint is an engineering smoke only and has not passed native decoding or WER/CER quality gates. Do not substitute it for this working pretrained CPU recognizer.
+In the project's matched 120-clip FLEURS validation comparison (30 clips per language), TinyASR INT4 measured **17.53% macro WER / 5.98% macro CER** with mean CPU latency **0.534 s per clip** (mean real-time factor 0.044). The same comparison measured IndicConformer INT8 CTC at 19.91% / 6.93% and 1.973 s per clip, and Pravega beam at 20.75% / 6.81% and 2.819 s per clip.
 
-## Files
+This is a small read-speech sample, not evidence of universal superiority. The paired WER confidence interval versus IndicConformer includes zero, and Hindi was a relative weakness (TinyASR 14.67% WER / 9.92% CER versus IndicConformer 13.88% / 6.28%). It does not establish quality on spontaneous conversation, noise, code-switching or every accent. Measure on your target data before deployment.
 
-- lib/libsovereign_tinyasr.so — pinned native CPU runtime and SOVEREIGN C bridge.
-- models/*.tzf.gz, models/silero_vad.onnx.gz — compressed INT4 packs and VAD.
-- sovereign_fast/tinyasr_capi.py — Python binding.
-- run_sov_cpu_asr.py — offline launcher.
-- THIRD_PARTY_NOTICES.md and licenses/ — upstream licences and attribution.
+## Relationship to SOVEREIGN Micro-v0
 
-## Platform scope
-
-The current archive contains an ELF shared library for Linux x86_64. Do not try to load this library on Windows. A Windows DLL will be listed separately only after its native build and load test pass. macOS and ARM binaries are not included.
+The scratch-trained SOVEREIGN Micro-v0 Zapformer/TDT student is a separate research track. Its current tiny decode sample has not passed quality gates and is **not** included as a release model. This CPU package uses the upstream pretrained TinyASR weights for the immediately usable on-device recognizer. No SOVEREIGN student checkpoint is promoted or claimed to outperform other models.
