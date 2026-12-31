@@ -1,0 +1,160 @@
+name: SOVEREIGN CPU ASR runtime bundle
+
+on:
+  push:
+    branches:
+      - sovereign-tinyasr-student-distill-2026-12-30
+    paths:
+      - ".github/workflows/sovereign-cpu-asr-runtime.yml"
+      - "runtime/sovereign_cpu_asr/**"
+      - "sovereign_fast/tinyasr_capi.py"
+      - "third_party/tinyasr/sovereign_tinyasr_bridge.c"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sovereign-cpu-asr-runtime
+  cancel-in-progress: false
+
+env:
+  OMP_NUM_THREADS: "4"
+  MKL_NUM_THREADS: "4"
+  OPENBLAS_NUM_THREADS: "4"
+  TOKENIZERS_PARALLELISM: "false"
+  HF_HUB_DISABLE_TELEMETRY: "1"
+  CUDA_VISIBLE_DEVICES: ""
+
+jobs:
+  build-linux-cpu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: sovereign-tinyasr-student-distill-2026-12-30
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install CPU-only Python dependency
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r runtime/sovereign_cpu_asr/requirements.txt
+
+      - name: Install Rust and native build tools
+        uses: dtolnay/rust-toolchain@nightly
+      - name: Install C compiler and archive tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential curl gzip zip
+
+      - name: Fetch exact TinyASR runtime source
+        env:
+          TINYASR_RUNTIME_COMMIT: c2e03f26442ab2e4b9e14c3919a85eede2f86d84
+        run: |
+          set -euo pipefail
+          git clone https://github.com/dkaraush/tinyasr.git "$RUNNER_TEMP/tinyasr"
+          git -C "$RUNNER_TEMP/tinyasr" checkout "$TINYASR_RUNTIME_COMMIT"
+          test "$(git -C "$RUNNER_TEMP/tinyasr" rev-parse HEAD)" = "$TINYASR_RUNTIME_COMMIT"
+          grep -q 'license = "Apache-2.0"' "$RUNNER_TEMP/tinyasr/Cargo.toml"
+          grep -q 'uint32_t tinyasr_version' "$RUNNER_TEMP/tinyasr/include/tinyasr.h"
+          cp "$RUNNER_TEMP/tinyasr/LICENSE" runtime/sovereign_cpu_asr/licenses/TINYASR_RUNTIME_LICENSE.txt
+
+      - name: Compile native x86_64 CPU C API runtime
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/tinyasr"
+          RUSTFLAGS="-C relocation-model=pic" cargo build --release --features c-api
+          test -s target/release/libtinyasr.a
+          mkdir -p "$GITHUB_WORKSPACE/dist/sovereign-cpu-asr/lib"
+          cc -shared -fPIC \
+            -I "$RUNNER_TEMP/tinyasr/include" \
+            "$GITHUB_WORKSPACE/third_party/tinyasr/sovereign_tinyasr_bridge.c" \
+            "$RUNNER_TEMP/tinyasr/target/release/libtinyasr.a" \
+            -ldl -lpthread -lm \
+            -o "$GITHUB_WORKSPACE/dist/sovereign-cpu-asr/lib/libsovereign_tinyasr.so"
+          ldd "$GITHUB_WORKSPACE/dist/sovereign-cpu-asr/lib/libsovereign_tinyasr.so"
+
+      - name: Download pinned CPU model packs and VAD
+        env:
+          TINYASR_WEIGHTS_REVISION: 0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239
+        run: |
+          set -euo pipefail
+          OUT="$GITHUB_WORKSPACE/dist/sovereign-cpu-asr"
+          mkdir -p "$OUT/models" "$OUT/licenses"
+          BASE="https://huggingface.co/TelegramMessenger/TinyASR/resolve/$TINYASR_WEIGHTS_REVISION"
+          curl --fail --location --retry 4 --retry-delay 3 "$BASE/models/gu-bn-pa-si-or-as.tzf.gz?download=true" -o "$OUT/models/gu-bn-pa-si-or-as.tzf.gz"
+          curl --fail --location --retry 4 --retry-delay 3 "$BASE/models/hi-mr-ur.tzf.gz?download=true" -o "$OUT/models/hi-mr-ur.tzf.gz"
+          curl --fail --location --retry 4 --retry-delay 3 "$BASE/models/silero_vad.onnx.gz?download=true" -o "$OUT/models/silero_vad.onnx.gz"
+          curl --fail --location --retry 4 --retry-delay 3 "$BASE/LICENSE?download=true" -o "$OUT/licenses/TINYASR_WEIGHTS_LICENSE.txt"
+          curl --fail --location --retry 4 --retry-delay 3 "$BASE/README.md?download=true" -o "$OUT/licenses/TINYASR_MODEL_CARD.md"
+          echo "5199fb8981ed019731d7baa1b078043607814b9c10ee76f0ef741a4583d9c83d  $OUT/models/gu-bn-pa-si-or-as.tzf.gz" | sha256sum --check -
+          echo "e3e961db0dfb0fc7508b70015280a1e7aae97d5a458840ca08b7d475e59a94ed  $OUT/models/hi-mr-ur.tzf.gz" | sha256sum --check -
+          gzip -t "$OUT/models/gu-bn-pa-si-or-as.tzf.gz"
+          gzip -t "$OUT/models/hi-mr-ur.tzf.gz"
+          gzip -t "$OUT/models/silero_vad.onnx.gz"
+          sha256sum "$OUT/models/"*.gz > "$OUT/SHA256SUMS"
+
+      - name: Stage launcher, Python binding and notices
+        run: |
+          set -euo pipefail
+          OUT="$GITHUB_WORKSPACE/dist/sovereign-cpu-asr"
+          cp runtime/sovereign_cpu_asr/run_sov_cpu_asr.py "$OUT/"
+          cp runtime/sovereign_cpu_asr/requirements.txt "$OUT/"
+          cp runtime/sovereign_cpu_asr/README.md "$OUT/"
+          cp runtime/sovereign_cpu_asr/THIRD_PARTY_NOTICES.md "$OUT/"
+          mkdir -p "$OUT/sovereign_fast"
+          cp sovereign_fast/tinyasr_capi.py "$OUT/sovereign_fast/"
+          python -m py_compile "$OUT/run_sov_cpu_asr.py" "$OUT/sovereign_fast/tinyasr_capi.py"
+          python "$OUT/run_sov_cpu_asr.py" --help
+
+      - name: Verify both language packs load on CPU
+        run: |
+          set -euo pipefail
+          OUT="$GITHUB_WORKSPACE/dist/sovereign-cpu-asr"
+          python - "$OUT" <<'PY'
+          import gzip, pathlib, shutil, sys
+          import numpy as np
+          root = pathlib.Path(sys.argv[1])
+          models = root / "models"
+          for stem in ("gu-bn-pa-si-or-as", "hi-mr-ur", "silero_vad"):
+              compressed = models / (stem + (".onnx.gz" if stem == "silero_vad" else ".tzf.gz"))
+              target = models / (stem + (".onnx" if stem == "silero_vad" else ".tzf"))
+              with gzip.open(compressed, "rb") as src, target.open("wb") as dst:
+                  shutil.copyfileobj(src, dst)
+          sys.path.insert(0, str(root))
+          from sovereign_fast.tinyasr_capi import TinyASRPack
+          lib = root / "lib" / "libsovereign_tinyasr.so"
+          vad = models / "silero_vad.onnx"
+          for stem, langs in (
+              ("gu-bn-pa-si-or-as", ("as", "bn", "or")),
+              ("hi-mr-ur", ("hi",)),
+          ):
+              with TinyASRPack(lib, models / (stem + ".tzf"), vad, threads=2) as pack:
+                  exposed = {code.lower() for code in pack.languages}
+                  assert set(langs).issubset(exposed), (stem, exposed)
+                  for language in langs:
+                      pack.transcribe(np.zeros(16000, dtype=np.float32), language, beam=1)
+                  print({"pack": stem, "languages_verified": list(langs), "cpu_smoke": "passed"})
+          PY
+
+      - name: Create distributable CPU runtime archive
+        run: |
+          set -euo pipefail
+          OUT="$GITHUB_WORKSPACE/dist/sovereign-cpu-asr"
+          rm -f "$OUT/models/"*.tzf "$OUT/models/"*.onnx
+          cd "$GITHUB_WORKSPACE/dist"
+          zip -9 -r sovereign-cpu-asr-linux-x86_64.zip sovereign-cpu-asr
+          sha256sum sovereign-cpu-asr-linux-x86_64.zip
+
+      - name: Upload offline CPU runtime bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: sovereign-cpu-asr-linux-x86_64
+          path: dist/sovereign-cpu-asr-linux-x86_64.zip
+          if-no-files-found: error
+          retention-days: 30

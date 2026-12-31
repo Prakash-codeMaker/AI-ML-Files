@@ -157,6 +157,14 @@ def _attach_v5_model_state(model, params, tokenizer, tokenizer_dir):
     return LANGS
 
 
+def _normalize_recipe_param_types(params):
+    # These dimensions are declared as strings in upstream argparse and
+    # _to_int_tuple() calls .split(","). JSON config assignment bypasses argparse.
+    for name in ("query_head_dim", "value_head_dim", "pos_head_dim"):
+        setattr(params, name, str(getattr(params, name)))
+    return params
+
+
 def _build_model(tinyasr_root: Path, tokenizer_dir: Path, recipe_path: Path, checkpoint_path: Path):
     train_root = tinyasr_root / "train"
     recipe_root = train_root / "zapformer_v10"
@@ -182,12 +190,8 @@ def _build_model(tinyasr_root: Path, tokenizer_dir: Path, recipe_path: Path, che
 
     params = train_module.get_params()
     for key, value in recipe["args"].items():
-        name = key.replace("-", "_")
-        # The pinned Zapformer-v10 builder parses query_head_dim as a
-        # comma-separated tuple string; JSON numeric values must be normalized.
-        if name in {"query_head_dim", "pos_head_dim", "value_head_dim"}:
-            value = str(value)
-        setattr(params, name, value)
+        setattr(params, key.replace("-", "_"), value)
+    _normalize_recipe_param_types(params)
     params.v5_tok_dir = str(tokenizer_dir)
     params.vocab_size = tokenizer.vocab_size
     params.blank_id = 0
@@ -318,6 +322,13 @@ def run(args):
 
 
 def self_test():
+    class DummyParams:
+        query_head_dim = 48
+        value_head_dim = 64
+        pos_head_dim = 4
+    dummy = _normalize_recipe_param_types(DummyParams())
+    assert (dummy.query_head_dim, dummy.value_head_dim, dummy.pos_head_dim) == ("48", "64", "4")
+
     # TDT must never select blank-duration 0; final blank may land exactly at T;
     # nonblank tokens may not consume the terminal blank frame.
     token_lp = torch.tensor([-0.4, -0.01, -3.0])
