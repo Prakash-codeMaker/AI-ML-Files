@@ -17,12 +17,11 @@ import prepare_indicvoices_tinyasr_bundle as bundle  # noqa: E402
 LANGUAGES = ("assamese", "bengali", "hindi", "odia")
 
 
-def write_wav(path: Path, *, rate: int = 16000, channels: int = 1, seconds: float = 1.0) -> None:
+def write_wav(path: Path, *, rate: int = 16000, channels: int = 1, seconds: float = 1.0, marker: int = 1) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     frames = int(rate * seconds)
-    payload = b"".join(
-        int(0).to_bytes(2, "little", signed=True) * channels for _ in range(frames)
-    )
+    sample = int(marker).to_bytes(2, "little", signed=True)
+    payload = b"".join(sample * channels for _ in range(frames))
     with wave.open(str(path), "wb") as handle:
         handle.setnchannels(channels)
         handle.setsampwidth(2)
@@ -43,7 +42,7 @@ class PrepareIndicVoicesTinyASRBundleTests(TestCase):
             for split in ("train", "dev"):
                 speaker = hashlib.sha256(f"{language}:{split}:speaker".encode()).hexdigest()
                 wav_path = root / "audio" / language / f"{split}.wav"
-                write_wav(wav_path, rate=source_rate)
+                write_wav(wav_path, rate=source_rate, marker=(LANGUAGES.index(language) + 1) * 10 + (1 if split == "train" else 2))
                 audio_hash = hashlib.sha256(wav_path.read_bytes()).hexdigest()
                 rows.append({
                     "clip_id": audio_hash,
@@ -114,10 +113,14 @@ class PrepareIndicVoicesTinyASRBundleTests(TestCase):
 
             def fake_ffmpeg(command, **kwargs):
                 destination = Path(command[-1])
-                write_wav(destination, rate=16000, channels=1, seconds=1.0)
+                source = Path(command[command.index("-i") + 1])
+                marker = int(hashlib.sha256(source.read_bytes()).hexdigest()[:4], 16) % 30000 + 1
+                write_wav(destination, rate=16000, channels=1, seconds=1.0, marker=marker)
                 return None
 
-            with patch.object(bundle.subprocess, "run", side_effect=fake_ffmpeg):
+            with patch.object(bundle.shutil, "which", return_value="/fake/ffmpeg"), patch.object(
+                bundle.subprocess, "run", side_effect=fake_ffmpeg
+            ):
                 summary = bundle.prepare_bundle(root, manifest, audit)
             self.assertEqual(summary["totals"]["resampled_clips"], 8)
             row = json.loads((root / "train_assamese.jsonl").read_text().splitlines()[0])
