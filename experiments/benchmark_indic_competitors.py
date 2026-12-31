@@ -103,8 +103,7 @@ def load_samples(validation_dir: Path, summary_path: Path) -> dict:
             audio = Path(row["audio_filepath"]).resolve()
             if not audio.is_file():
                 raise FileNotFoundError(audio)
-            with sf.info(audio) as info:
-                pass
+            info = sf.info(audio)
             if info.samplerate != 16000 or info.channels != 1:
                 raise ValueError(f"Expected mono 16 kHz WAV: {audio}")
             duration = float(row["duration"])
