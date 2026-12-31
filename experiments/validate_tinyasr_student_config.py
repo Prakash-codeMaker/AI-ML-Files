@@ -137,6 +137,20 @@ def validate(path: Path) -> dict:
             )
     if values["unmasked_dims"] != values["encoder_dims"]:
         raise ValueError("micro-v0 requires unmasked_dims to match encoder_dims")
+
+    # Pinned Zapformer-v10 applies output_downsampling_factor=2 after the
+    # multistack encoder. That final downsample concatenates pairs of feature
+    # frames, so the model output width is 2 * first-stage encoder width.
+    # The CTC/TDT heads are constructed with max(encoder_dims); require both
+    # widths to agree before any training begins.
+    zapformer_output_dim = 2 * values["encoder_dims"][0]
+    if max(values["encoder_dims"]) != zapformer_output_dim:
+        raise ValueError(
+            "encoder_dims must include the Zapformer output width "
+            f"2 * first_stage_dim = {zapformer_output_dim}; "
+            f"got max(encoder_dims)={max(values['encoder_dims'])}"
+        )
+
     if len(student["tokenization"]["languages_in_order"]) != 4:
         raise ValueError("one tokenizer block is required for each target language")
     if student["tokenization"]["tokens_per_language"] != 1024:
@@ -160,6 +174,7 @@ def validate(path: Path) -> dict:
     params = {
         "encoder_blocks": values["blocks"],
         "encoder_dims": values["encoder_dims"],
+        "output_dim": zapformer_output_dim,
         "feedforward_dims": values["feedforward_dims"],
         "attention_heads": values["attention_heads"],
         "downsampling_factors": values["downsampling_factors"],
