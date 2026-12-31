@@ -50,3 +50,11 @@ This is a small read-speech sample, not evidence of universal superiority. The p
 ## Relationship to SOVEREIGN Micro-v0
 
 The scratch-trained SOVEREIGN Micro-v0 Zapformer/TDT student is a separate research track. Its current tiny decode sample has not passed quality gates and is **not** included as a release model. This CPU package uses the upstream pretrained TinyASR weights for the immediately usable on-device recognizer. No SOVEREIGN student checkpoint is promoted or claimed to outperform other models.
+
+## Latest matched native-runtime check — 31 December 2026
+
+A separate 90-clip FLEURS validation run (30 each Assamese, Bengali and Odia) evaluated the pinned upstream INT4 pack with the native TinyASR CPU C API, beam 4 and two CPU threads. It measured 18.83% macro WER, 4.64% macro CER and 0.610 seconds mean latency per clip (real-time factor 0.050). On this exact audio, an exported pretrained INT4 reproduction matched those metrics; pretrained INT8 measured 19.44% macro WER / 4.76% macro CER. These measurements are distinct from the earlier 120-clip four-language result above and should not be combined.
+
+The experimental 64-update SOVEREIGN adaptation is deliberately not packaged here. A paired clip-bootstrap in the Python TDT evaluator was favourable on 90 FLEURS DEV clips for Assamese, Bengali and Odia, but its INT8 and mixed-INT4 exports failed the corresponding native C API check (macro WER approximately 348% and 349%). This unresolved decoder/export/checkpoint mismatch blocks release. The original upstream INT4 pack remains the only validated package in this bundle.
+
+No matched Saaras v4 or Gnani Prisma v3.0 evaluation has been run. This package makes no claim to outperform those systems. FLEURS read-speech results cannot establish conversational, code-switch, telephony or noisy-audio performance.
