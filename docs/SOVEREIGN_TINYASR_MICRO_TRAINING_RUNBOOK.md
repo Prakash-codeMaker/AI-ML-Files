@@ -345,9 +345,9 @@ The verified Micro-v0 upstream recipe overlay is:
 
 It uses the exact pinned C6 `zapformer_v10` recipe entrypoint and preserves tokenizer size (1024), the TDT durations `0,1,2,3,4`, chunk sizes `16,32,64,-1`, left contexts `64,128,256,-1`, C6 environment (`V5_MAX_CUTS=320`, `V5_MIXED_SPLIT=1`) and all other C6 arguments except five intended encoder fields:
 - `num-encoder-layers=2,3,8,3`
-- `encoder-dim=192,256,320,256`
-- `encoder-unmasked-dim=192,256,320,256`
-- `feedforward-dim=768,1024,1280,1024`
+- `encoder-dim=192,256,384,256`
+- `encoder-unmasked-dim=192,256,384,256`
+- `feedforward-dim=768,1024,1536,1024`
 - `zap-feedforward-multiple=4,4,4,4`
 
 The CPU preflight [#52756111679](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52756111679) validated the Micro overlay against the pinned C6 template: exactly those five args changed; 42 other arguments, TDT settings, tokenizer size and C6 environment were preserved.
