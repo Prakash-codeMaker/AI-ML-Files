@@ -1,6 +1,8 @@
 {
   "recipe": "zapformer_v10",
   "tokenizer_size": 1024,
+  "cpu_diagnostic_updates": 128,
+  "cpu_diagnostic_cooldown": 16,
   "env": {
     "V5_MAX_CUTS": "320",
     "V5_MIXED_SPLIT": "1"
