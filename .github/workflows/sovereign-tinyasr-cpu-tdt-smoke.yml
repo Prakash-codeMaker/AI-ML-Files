@@ -1,0 +1,262 @@
+name: SOVEREIGN Micro-v0 CPU TDT feasibility smoke
+
+on:
+  push:
+    branches:
+      - sovereign-tinyasr-student-distill-2026-12-30
+    paths:
+      - ".github/workflows/sovereign-tinyasr-cpu-tdt-smoke.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sovereign-tinyasr-cpu-tdt-smoke
+  cancel-in-progress: false
+
+env:
+  OMP_NUM_THREADS: "2"
+  MKL_NUM_THREADS: "2"
+  OPENBLAS_NUM_THREADS: "2"
+  TOKENIZERS_PARALLELISM: "false"
+  HF_HUB_DISABLE_TELEMETRY: "1"
+  HF_HUB_DISABLE_PROGRESS_BARS: "1"
+  CUDA_VISIBLE_DEVICES: ""
+
+jobs:
+  cpu-tdt-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: sovereign-tinyasr-student-distill-2026-12-30
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+          cache: pip
+
+      - name: Install pinned CPU PyTorch, k2 and audio dependencies
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch==2.2.2" "torchaudio==2.2.2"
+          python -m pip install --no-deps --find-links https://k2-fsa.github.io/k2/cpu.html "k2==1.24.4.dev20250714+cpu.torch2.2.2"
+          python -m pip install \
+            "numpy==1.26.4" "scipy==1.13.1" \
+            "soundfile==0.12.1" "librosa==0.10.2.post1" "datasets==2.19.2" \
+            "pyarrow==15.0.2" "pyarrow-hotfix==0.7" "fsspec==2024.3.1" \
+            "huggingface_hub==0.24.7" "safetensors==0.4.3" \
+            "sentencepiece==0.2.0" "lhotse==1.26.0" \
+            "tensorboard==2.17.1" "typeguard==2.13.3" \
+            "dill==0.3.8" "packaging==24.1" "tqdm==4.66.5" \
+            "kaldialign" "pypinyin==0.50.0" "numba==0.59.1"
+          python -m pip install --no-deps --find-links https://csukuangfj.github.io/kaldifeat/cpu.html "kaldifeat==1.25.5.dev20260626+cpu.torch2.2.2"
+          python - <<'PY'
+          import torch, torchaudio, k2, kaldifeat, lhotse, sentencepiece, numba
+          assert not torch.cuda.is_available()
+          assert torch.__version__.startswith("2.2.2")
+          print({
+              "torch": torch.__version__,
+              "torchaudio": torchaudio.__version__,
+              "k2": k2.__version__,
+              "kaldifeat": kaldifeat.__version__,
+              "lhotse": lhotse.__version__,
+              "sentencepiece": sentencepiece.__version__,
+              "numba": numba.__version__,
+              "cuda_available": False,
+          })
+          PY
+
+      - name: Install native audio tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg libsndfile1 sox libsox-fmt-all
+
+      - name: Fetch pinned TinyASR source and stock icefall
+        env:
+          TINYASR_REVISION: 0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import os
+          from huggingface_hub import snapshot_download
+          snapshot_download(
+              repo_id="TelegramMessenger/TinyASR",
+              repo_type="model",
+              revision=os.environ["TINYASR_REVISION"],
+              allow_patterns=["train/*", "LICENSE", "NOTICE"],
+              ignore_patterns=["*.safetensors", "*.pt", "*.pth", "*.onnx", "*.tzf", "*.tzf.gz", "*.bin", "*.wav", "*.flac"],
+              local_dir=os.path.join(os.environ["RUNNER_TEMP"], "TinyASR"),
+          )
+          PY
+          git clone https://github.com/k2-fsa/icefall.git "$RUNNER_TEMP/icefall"
+          git -C "$RUNNER_TEMP/icefall" checkout b7d623af542d6100cbe0e982bf69ca36dbc5fe83
+          python -m pip install --no-deps -e "$RUNNER_TEMP/icefall"
+          test -s "$RUNNER_TEMP/TinyASR/train/run.py"
+          test -s "$RUNNER_TEMP/TinyASR/train/support/tdt/tdt_loss.py"
+          test -s "$RUNNER_TEMP/TinyASR/train/support/tdt/nemo_tdt/utils/cpu_utils/cpu_rnnt.py"
+
+      - name: Prepare isolated public FLEURS TRAIN and DEV sample
+        run: |
+          python experiments/prepare_fleurs_tinyasr_bundle.py \
+            --output-dir "$RUNNER_TEMP/fleurs-tinyasr-bundle" \
+            --train-per-language 64 \
+            --dev-per-language 16
+          python - "$RUNNER_TEMP/fleurs-tinyasr-bundle/bundle_summary.json" <<'PY'
+          import json, sys
+          summary = json.load(open(sys.argv[1], encoding="utf-8"))
+          assert summary["train_examples"] == 256
+          assert summary["dev_examples"] == 64
+          assert summary["publisher_test_split_accessed"] is False
+          print({"train_examples": 256, "dev_examples": 64, "publisher_test_accessed": False})
+          PY
+
+      - name: Create language tokenizers and Lhotse cuts
+        run: |
+          set -euo pipefail
+          DATA="$RUNNER_TEMP/fleurs-tinyasr-bundle"
+          TINYASR="$RUNNER_TEMP/TinyASR"
+          TOK="$RUNNER_TEMP/tinyasr-cpu-tokenizers"
+          CUTS="$DATA/cuts"
+          mkdir -p "$TOK" "$CUTS"
+          for spec in "assamese:as" "bengali:bn" "hindi:hi" "odia:or"; do
+            language="${spec%%:*}"
+            code="${spec##*:}"
+            python "$TINYASR/train/train_tokenizer.py" --text "$DATA/tokenizer_text/$language.txt" --output-dir "$TOK/$code" --size 128
+            python "$TINYASR/train/prepare_cuts.py" --input "$DATA/tinyasr/train_$language.jsonl" --lang "$code" --min-duration 1.0 --max-duration 30.0 --out-cuts "$CUTS/train_$language.jsonl.gz" --out-mix "$CUTS/mix_$language.json"
+            python "$TINYASR/train/prepare_cuts.py" --input "$DATA/tinyasr/dev_$language.jsonl" --lang "$code" --min-duration 1.0 --max-duration 30.0 --out-cuts "$CUTS/dev_$language.jsonl.gz"
+          done
+          python - "$CUTS" <<'PY'
+          import gzip, json, pathlib, sys
+          root = pathlib.Path(sys.argv[1])
+          mix = {}
+          with gzip.open(root / "dev_all.jsonl.gz", "wt", encoding="utf-8") as out:
+              for language in ("assamese", "bengali", "hindi", "odia"):
+                  mix.update(json.loads((root / f"mix_{language}.json").read_text()))
+                  with gzip.open(root / f"dev_{language}.jsonl.gz", "rt", encoding="utf-8") as inp:
+                      for line in inp:
+                          if line.strip():
+                              out.write(line)
+          (root / "mix.json").write_text(json.dumps(mix, sort_keys=True) + "\\n")
+          print({"train_cutsets": len(mix), "dev_manifest": str(root / "dev_all.jsonl.gz")})
+          PY
+
+      - name: Build a one-update CPU TDT recipe from the corrected Micro-v0 encoder
+        run: |
+          python - "$RUNNER_TEMP/TinyASR" "$RUNNER_TEMP/cpu-tdt-recipe.json" <<'PY'
+          import json, pathlib, sys
+          root = pathlib.Path(sys.argv[1])
+          destination = pathlib.Path(sys.argv[2])
+          base = json.loads((root / "train/recipes/zapformer_c6.json").read_text())
+          micro = json.loads(pathlib.Path("experiments/configs/sovereign_tinyasr_micro_v0_recipe.json").read_text())
+          recipe = {
+              "recipe": "zapformer_v10",
+              "tokenizer_size": 128,
+              "env": dict(micro["env"]),
+              "args": dict(base["args"]),
+          }
+          recipe["args"].update(micro["args"])
+          recipe["args"].update({
+              "use-transducer": 1,
+              "use-ctc": 0,
+              "use-attention-decoder": 0,
+              "use-bf16": 0,
+              "use-fp16": 0,
+              "num-workers": 1,
+          })
+          assert recipe["args"]["num-encoder-layers"] == "2,3,8,3"
+          assert recipe["args"]["encoder-dim"] == "192,256,384,256"
+          assert recipe["args"]["feedforward-dim"] == "768,1024,1536,1024"
+          assert recipe["args"]["tdt-durations"] == "0,1,2,3,4"
+          assert recipe["args"]["use-transducer"] == 1 and recipe["args"]["use-ctc"] == 0
+          assert recipe["args"]["use-bf16"] == 0 and recipe["args"]["use-fp16"] == 0
+          destination.write_text(json.dumps(recipe, indent=2, sort_keys=True) + "\\n")
+          print({
+              "status": "cpu_tdt_diagnostic_recipe_ready",
+              "encoder_dims": recipe["args"]["encoder-dim"],
+              "output_dim": 384,
+              "objective": "TDT transducer plus upstream simple RNN-T regularizer",
+              "tokenizer_size": 128,
+              "precision": "FP32",
+              "requested_updates": 1,
+          })
+          PY
+
+      - name: Execute one real upstream CPU TDT optimizer update
+        timeout-minutes: 70
+        run: |
+          set -euo pipefail
+          DATA="$RUNNER_TEMP/fleurs-tinyasr-bundle"
+          TINYASR="$RUNNER_TEMP/TinyASR"
+          python "$TINYASR/train/run.py" \
+            --icefall-root "$RUNNER_TEMP/icefall" \
+            --training-root "$TINYASR/train/support" \
+            --config "$RUNNER_TEMP/cpu-tdt-recipe.json" \
+            --exp-dir "$RUNNER_TEMP/sovereign-micro-cpu-tdt-smoke" \
+            --tok-dir "$RUNNER_TEMP/tinyasr-cpu-tokenizers" \
+            --mix "$DATA/cuts/mix.json" \
+            --dev "$DATA/cuts/dev_all.jsonl.gz" \
+            --langs as,bn,hi,or \
+            --gpus 0 \
+            --start-step 0 \
+            --end-step 1 \
+            --cooldown 1 \
+            --lr-scale 0.01 \
+            --max-duration 6 \
+            --save-every 1
+
+      - name: Verify one-step TDT checkpoint and upload aggregate summary only
+        if: always()
+        run: |
+          python - "$RUNNER_TEMP/sovereign-micro-cpu-tdt-smoke/epoch-1.pt" "$RUNNER_TEMP/fleurs-tinyasr-bundle/bundle_summary.json" "$RUNNER_TEMP/sovereign-micro-cpu-tdt-summary.json" <<'PY'
+          import hashlib, json, pathlib, sys, torch
+          checkpoint = pathlib.Path(sys.argv[1])
+          bundle_path = pathlib.Path(sys.argv[2])
+          output = pathlib.Path(sys.argv[3])
+          bundle = json.loads(bundle_path.read_text()) if bundle_path.exists() else {}
+          summary = {
+              "status": "failed_before_checkpoint",
+              "experiment": "SOVEREIGN Micro-v0 upstream CPU TDT diagnostic",
+              "training_device": "cpu",
+              "objective": "upstream TDT transducer; no CTC",
+              "encoder_dims": [192, 256, 384, 256],
+              "encoder_output_dim": 384,
+              "feedforward_dims": [768, 1024, 1536, 1024],
+              "languages": ["as", "bn", "hi", "or"],
+              "train_examples": bundle.get("train_examples"),
+              "dev_examples": bundle.get("dev_examples"),
+              "publisher_test_split_accessed": bundle.get("publisher_test_split_accessed", False),
+              "optimizer_updates_completed": 0,
+              "checkpoint_uploaded": False,
+              "promotion_eligible": False,
+              "interpretation": "No model-quality or deployment claim.",
+          }
+          if checkpoint.is_file() and checkpoint.stat().st_size:
+              state = torch.load(checkpoint, map_location="cpu", weights_only=False)
+              steps = int(state.get("batch_idx_train", -1))
+              summary.update({
+                  "status": "completed" if steps == 1 else "checkpoint_step_mismatch",
+                  "optimizer_updates_completed": steps,
+                  "checkpoint_bytes": checkpoint.stat().st_size,
+                  "checkpoint_sha256": hashlib.sha256(checkpoint.read_bytes()).hexdigest(),
+              })
+              if steps != 1:
+                  raise SystemExit(f"Expected one optimizer update, checkpoint has {steps}")
+          output.write_text(json.dumps(summary, indent=2, sort_keys=True) + "\\n")
+          print(json.dumps(summary, indent=2))
+          PY
+          if [ -s "$RUNNER_TEMP/sovereign-micro-cpu-tdt-summary.json" ]; then
+            echo "Aggregate diagnostic summary written."
+          fi
+
+      - name: Upload aggregate diagnostic summary only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sovereign-micro-v0-cpu-tdt-diagnostic-summary
+          path: ${{ runner.temp }}/sovereign-micro-cpu-tdt-summary.json
+          if-no-files-found: ignore
+          retention-days: 30
