@@ -647,6 +647,7 @@ A second adaptation was restarted from the untouched upstream six-language C6 Za
 - Model checkpoint file SHA-256: `21222a44b3b41719bf25dc64b48f4b74f655e23bd6f37957f98667d31d193a82`.
 - Strict preflight: passed; original C6 architecture, 69,681,249 parameters, six-language order `gu,bn,pa,si,or,as`, and shared 3,584-piece SentencePiece / 3,616 global-token layout retained.
 - Training: exactly 64 optimizer updates, batch index 1000 → 1064; CPU FP32; TDT transducer; CTC disabled; pure-PyTorch diagnostic TDT DP fallback; `lr-scale=0.03`; `max-duration=30` seconds; 32-update cooldown; checkpoint save every 16 updates. The training subset remained 64 FLEURS examples each for Assamese, Bengali and Odia (192 total). Gujarati and Punjabi were not added to this target-only adaptation.
+- Training-log spot checks at batch indices 0 and 50 still reported `batch size: 1` (learning rates `7.48e-4` and `3.09e-4`, respectively), despite the 30-second max-duration target. Therefore this run must not be characterized as demonstrated multi-example batching; the logs show the configured duration cap did not translate into batches larger than one at those checkpoints.
 - Evaluation: same 24 clips as the corrected 32-update paired comparison; 8/language; zero blank outputs for both baseline and adapted checkpoint; publisher TEST untouched.
 
 | Metric | Untouched pretrained baseline | 64-update cautious adaptation |
@@ -673,7 +674,8 @@ The native runtime INT8/INT4 export comparison hit a second pinned-tooling misma
 ### Next engineering priorities
 
 1. Preserve the 64-update cautious checkpoint as the best current adapted candidate, while keeping the untouched pretrained C6 weights as the immutable rollback baseline. Do not continue the degraded 32-update checkpoint.
-2. Complete the replay-balanced five-language experiment and compare on its 40 fixed DEV clips, checking whether Gujarati/Punjabi replay preserves shared-model behavior while Assamese/Bengali/Odia improve.
-3. Complete the native C API INT8/INT4 export comparison on 30 FLEURS validation clips per target language; this tests deployment quantization separately from training quality.
-4. Only after these checks, expand evaluation with a larger, speaker-disjoint and conversational gold set. Do not start a multi-thousand-step CPU adaptation on 192 read-speech examples alone.
-5. Retain publisher TEST isolation, strict tokenizer/architecture checks, realized language-mix evidence, speaker-disjoint evaluation, and every existing promotion gate. Hindi remains a separate Zipformer expert.
+2. Before adding many more updates, make the CPU trainer form and log genuinely multi-example batches (the current 30-second target still logged batch size 1 at indices 0 and 50); compare a measured larger-batch restart from the untouched pretrained weights or the 64-update candidate against the same fixed DEV clips.
+3. Keep the completed replay-balanced five-language experiment as a retention control; it did not improve macro WER on its 40 fixed DEV clips. Do not select that checkpoint.
+4. Complete the native C API INT8/INT4 export comparison on 30 FLEURS validation clips per target language; this tests deployment quantization separately from training quality.
+5. Only after these checks, expand evaluation with a larger, speaker-disjoint and conversational gold set. Do not start a multi-thousand-step CPU adaptation on 192 read-speech examples alone.
+6. Retain publisher TEST isolation, strict tokenizer/architecture checks, realized language-mix evidence, speaker-disjoint evaluation, and every existing promotion gate. Hindi remains a separate Zipformer expert.
