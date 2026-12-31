@@ -164,11 +164,11 @@ jobs:
           import hashlib,json,pathlib,sys,torch
           exp=pathlib.Path(sys.argv[1]); pre=pathlib.Path(sys.argv[2]); out=pathlib.Path(sys.argv[3])
           pf=json.loads(pre.read_text()) if pre.exists() else {}; ckpt=exp/"epoch-1.pt"
-          s={"status":"failed_before_checkpoint","experiment":"SOVEREIGN Indic Zapformer CPU warm-start diagnostic","model_language_order":["gu","bn","pa","si","or","as"],"fine_tune_languages":["as","bn","or"],"training_device":"cpu","precision":"FP32","objective":"TDT transducer; CTC disabled","cpu_tdt_fallback":True,"target_new_updates":64,"start_batch_idx_train":1000,"expected_final_batch_idx_train":1064,"publisher_test_split_accessed":False,"checkpoint_uploaded":False,"promotion_eligible":False,"strict_preflight":pf.get("status"),"interpretation":"Bounded compatibility and warm-start engineering diagnostic only; not an ASR quality or promotion claim."}
+          s={"status":"failed_before_checkpoint","experiment":"SOVEREIGN Indic Zapformer cautious low-rate CPU adaptation diagnostic","model_language_order":["gu","bn","pa","si","or","as"],"fine_tune_languages":["as","bn","or"],"training_device":"cpu","precision":"FP32","objective":"TDT transducer; CTC disabled","cpu_tdt_fallback":True,"target_new_updates":64,"start_batch_idx_train":1000,"expected_final_batch_idx_train":1064,"publisher_test_split_accessed":False,"checkpoint_uploaded":False,"promotion_eligible":False,"strict_preflight":pf.get("status"),"interpretation":"Bounded compatibility and warm-start engineering diagnostic only; not an ASR quality or promotion claim."}
           if ckpt.is_file():
               state=torch.load(ckpt,map_location="cpu",weights_only=False); step=int(state.get("batch_idx_train",-1))
               s.update({"status":"completed" if step==1064 else "checkpoint_step_mismatch","optimizer_batch_idx_train":step,"new_updates":step-1000 if step>=1000 else None,"checkpoint_file":ckpt.name,"checkpoint_bytes":ckpt.stat().st_size,"checkpoint_sha256":hashlib.sha256(ckpt.read_bytes()).hexdigest()})
-              if step!=1032: raise SystemExit(f"Expected batch_idx_train=1064, got {step}")
+              if step!=1064: raise SystemExit(f"Expected batch_idx_train=1064, got {step}")
           out.write_text(json.dumps(s,indent=2,sort_keys=True)+"\n"); print(json.dumps(s,indent=2,sort_keys=True))
           PY
       - name: Upload warm-start checkpoint
