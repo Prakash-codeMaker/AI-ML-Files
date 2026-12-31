@@ -73,6 +73,11 @@ jobs:
           python-version: "3.10"
           cache: pip
 
+      - name: Validate benchmark harness syntax
+        run: |
+          python -m py_compile experiments/benchmark_indic_competitors.py
+          python experiments/benchmark_indic_competitors.py --help >/dev/null
+
       - name: Install pinned CPU inference and benchmark dependencies
         run: |
           set -euo pipefail
@@ -105,7 +110,7 @@ jobs:
           repository: Prakash-codeMaker/AI-ML-Files
           run-id: 52946155143
           github-token: ${{ github.token }}
-          path: ${{ runner.temp }}}/native-artifact
+          path: ${{ runner.temp }}/native-artifact
 
       - name: Extract SOVEREIGN native CPU baseline
         run: |
@@ -175,7 +180,7 @@ jobs:
         with:
           name: sovereign-indic-competitive-benchmark-results
           path: |
-            ${{ runner.temp }}}/indic-asr-competitive-results.json
-            ${{ runner.temp }}}/indic-asr-validation-summary.json
+            ${{ runner.temp }}/indic-asr-competitive-results.json
+            ${{ runner.temp }}/indic-asr-validation-summary.json
           if-no-files-found: ignore
           retention-days: 30
