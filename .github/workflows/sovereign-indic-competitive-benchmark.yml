@@ -17,6 +17,11 @@ on:
         required: false
         type: boolean
         default: true
+      run_hima:
+        description: "Run public Hima-ASR q4 ONNX CPU comparator on the same 90 clips"
+        required: false
+        type: boolean
+        default: true
       allow_paid_apis:
         description: "Explicitly authorize paid Saaras v4 and/or Gemini Transcribe 1 API calls"
         required: false
@@ -55,6 +60,7 @@ env:
   GCP_PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
   GCP_LOCATION: "us"
   RUN_SRAVAANI: ${{ github.event_name != 'workflow_dispatch' || inputs.run_sravaani == true }}
+  RUN_HIMA: ${{ github.event_name != 'workflow_dispatch' || inputs.run_hima == true }}
   RUN_SARVAM: ${{ github.event_name == 'workflow_dispatch' && inputs.run_sarvam == true }}
   RUN_GEMINI: ${{ github.event_name == 'workflow_dispatch' && inputs.run_gemini == true }}
   ALLOW_PAID_APIS: ${{ github.event_name == 'workflow_dispatch' && inputs.allow_paid_apis == true }}
@@ -86,7 +92,7 @@ jobs:
             "numpy==1.26.4" "scipy==1.13.1" "soundfile==0.12.1" "librosa==0.10.2.post1" \
             "datasets==2.19.2" "pyarrow==15.0.2" "pyarrow-hotfix==0.7" "fsspec==2024.3.1" \
             "huggingface_hub==0.36.0" "transformers==4.57.3" "sentencepiece==0.2.1" \
-            "requests==2.32.5" "google-genai==1.56.0" "google-auth==2.45.0"
+            "requests==2.32.5" "google-genai==1.56.0" "google-auth==2.45.0" "onnxruntime==1.23.2"
           python - <<'PY'
           import torch, numpy, scipy, soundfile, datasets, transformers, sentencepiece
           print({
@@ -193,6 +199,7 @@ jobs:
             --validation-summary "$RUNNER_TEMP/indic-asr-validation-summary.json" \
             --output "$RUNNER_TEMP/indic-asr-competitive-results.json"
           if [[ "$RUN_SRAVAANI" == "true" ]]; then set -- "$@" --run-sravaani; fi
+          if [[ "$RUN_HIMA" == "true" ]]; then set -- "$@" --run-hima; fi
           if [[ "$RUN_SARVAM" == "true" ]]; then set -- "$@" --run-sarvam; fi
           if [[ "$RUN_GEMINI" == "true" ]]; then set -- "$@" --run-gemini; fi
           if [[ "$ALLOW_PAID_APIS" == "true" ]]; then set -- "$@" --allow-paid-apis; fi
