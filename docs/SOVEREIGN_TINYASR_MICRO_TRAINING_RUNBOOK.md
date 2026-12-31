@@ -635,11 +635,43 @@ The 32-update adaptation is substantially worse on this paired sample (macro WER
 
 **Training diagnostic:** workflow [#52949692987](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52949692987) did complete 32 optimizer updates from `batch_idx_train=1000` to 1032, but its fine-tune invocation used `--max-duration 6`; the trainer logged a batch size of 1 and a learning rate of `7.43e-03`. The pinned upstream `train/README.md` recommends starting with `--max-duration 600` and general-domain speech replay when adapting a narrow domain. Its `finetune.sh` defaults are 5,000 total steps and 1,500 cooldown steps. Therefore the 32-step / 6-second-batch run was only a bounded engineering smoke and does not establish that the pretrained foundation is unsuitable. The small data volume, extreme under-batching, and high effective update magnitude are plausible contributors; the logs do not isolate a single cause.
 
-**Decision:** retain the untouched pretrained baseline as the stronger current candidate; do not promote or continue from the degraded 32-update checkpoint. Next test should start again from the untouched upstream weights, use materially larger batches and a conservative learning-rate scale, and compare on the same fixed DEV clips with this corrected evaluator. Do not scale to thousands of updates without a positive, repeatable validation signal and suitable general-domain replay data.
+**Decision after 32-update run:** that checkpoint remains rejected for quality selection. The 64-update cautious experiment below is a materially better direction and becomes the current SOVEREIGN adaptation candidate on this small DEV sample, but it is not promotion-eligible. Keep the untouched upstream pretrained checkpoint as the rollback/reference model; do not overwrite it or continue the degraded 32-update checkpoint.
+
+## 1O. 64-update cautious low-rate CPU adaptation — 31 Dec 2026
+
+A second adaptation was restarted from the untouched upstream six-language C6 Zapformer checkpoint, using the corrected native TDT evaluator. It completed 64 actual CPU optimizer updates and evaluated the same 24 DEV clips (8 each for Assamese, Bengali and Odia) as the 32-update comparison.
+
+- Workflow: [#52953262037](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52953262037) — training, checkpoint verification, upload and DEV decode succeeded.
+- Checkpoint artifact: [#18326120775](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52953262037/artifacts/18326120775), \`sovereign-indic-zapformer-cautious-lr003-maxdur30-64updates\`; 1,115,441,306 bytes; artifact digest SHA-256 \`52f87ee578f79f995bec5806aa55b4a610d1a35dbd111b309367ba31f43565a1\`.
+- Aggregate diagnostics: [#18325731820](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52953262037/artifacts/18325731820).
+- Model checkpoint file SHA-256: \`21222a44b3b41719bf25dc64b48f4b74f655e23bd6f37957f98667d31d193a82\`.
+- Strict preflight: passed; original C6 architecture, 69,681,249 parameters, six-language order \`gu,bn,pa,si,or,as\`, and shared 3,584-piece SentencePiece / 3,616 global-token layout retained.
+- Training: exactly 64 optimizer updates, batch index 1000 → 1064; CPU FP32; TDT transducer; CTC disabled; pure-PyTorch diagnostic TDT DP fallback; \`lr-scale=0.03\`; \`max-duration=30\` seconds; 32-update cooldown; checkpoint save every 16 updates. The training subset remained 64 FLEURS examples each for Assamese, Bengali and Odia (192 total). Gujarati and Punjabi were not added to this target-only adaptation.
+- Evaluation: same 24 clips as the corrected 32-update paired comparison; 8/language; zero blank outputs for both baseline and adapted checkpoint; publisher TEST untouched.
+
+| Metric | Untouched pretrained baseline | 64-update cautious adaptation |
+|---|---:|---:|
+| Macro WER | 37.56% | **25.24%** |
+| Macro CER | 20.47% | **6.54%** |
+| Micro WER | 37.39% | **25.64%** |
+| Micro CER | 20.28% | **6.67%** |
+| Blank outputs | 0 / 24 | 0 / 24 |
+
+Per-language WER / CER:
+- Assamese: 36.11% / 19.34% → 26.11% / 7.00%.
+- Bengali: 39.23% / 22.73% → 19.23% / 4.87%.
+- Odia: 37.34% / 19.34% → 30.38% / 7.76%.
+
+On this paired sample, macro WER improved by 12.32 percentage points and macro CER by 13.93 points. Micro WER improved by 11.75 points and micro CER by 13.60 points. All three languages improved on both WER and CER; output lengths were close to reference lengths (aggregate hypothesis/reference word ratio 1.004; character ratio 0.991).
+
+**Interpretation:** this is the best SOVEREIGN fine-tuning signal so far and justifies a larger, independent validation. It is still only a 24-clip read-speech diagnostic with a tiny 192-example training subset. It does not establish speaker-disjoint generalization, conversational robustness, Hindi performance, or competitive ASR quality. No promotion claim is supported. Preserve both this checkpoint and the untouched pretrained baseline as separate artifacts.
+
+**Parallel follow-ups at this snapshot:** replay-balanced five-language adaptation [#52953425452](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52953425452) was still training; it uses Assamese/Bengali/Odia target data with Gujarati/Punjabi replay and evaluates 40 DEV clips. The native runtime INT8/INT4 export comparison [#52955413395](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52955413395) was queued after fixing the missing pinned icefall install in its workflow. Results must be evaluated independently before changing the selected candidate.
 
 ### Next engineering priorities
 
-1. Keep the untouched pretrained C6 baseline as the current reference: on the corrected 24-clip DEV comparison it substantially outperformed the 32-update / max-duration-6 adaptation. Keep Hindi separate on its own Zipformer architecture.
-2. Run a cautious adaptation diagnostic from the untouched baseline with materially larger batches and a lower learning-rate scale; verify realized language mix and record per-step loss, validation loss, and learning rate. Compare on the same corrected DEV clips.
-3. Do not attempt a long 5,000-step fine-tune on the tiny 64-per-language sample. First add lawful general-domain replay data for retention and enough human-gold target speech to support adaptation.
-4. Retain publisher TEST isolation, strict tokenizer/architecture checks, balanced-sampling evidence, speaker-disjoint evaluation, and all promotion gates.
+1. Preserve the 64-update cautious checkpoint as the best current adapted candidate, while keeping the untouched pretrained C6 weights as the immutable rollback baseline. Do not continue the degraded 32-update checkpoint.
+2. Complete the replay-balanced five-language experiment and compare on its 40 fixed DEV clips, checking whether Gujarati/Punjabi replay preserves shared-model behavior while Assamese/Bengali/Odia improve.
+3. Complete the native C API INT8/INT4 export comparison on 30 FLEURS validation clips per target language; this tests deployment quantization separately from training quality.
+4. Only after these checks, expand evaluation with a larger, speaker-disjoint and conversational gold set. Do not start a multi-thousand-step CPU adaptation on 192 read-speech examples alone.
+5. Retain publisher TEST isolation, strict tokenizer/architecture checks, realized language-mix evidence, speaker-disjoint evaluation, and every existing promotion gate. Hindi remains a separate Zipformer expert.
