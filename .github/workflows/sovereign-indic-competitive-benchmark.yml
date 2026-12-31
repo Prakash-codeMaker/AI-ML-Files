@@ -49,15 +49,15 @@ env:
   HF_HUB_DISABLE_TELEMETRY: "1"
   HF_HUB_DISABLE_PROGRESS_BARS: "1"
   CUDA_VISIBLE_DEVICES: ""
-  HF_TOKEN: ${ secrets.HF_TOKEN }
-  SARVAM_API_KEY: ${ secrets.SARVAM_API_KEY }
-  GCP_SA_KEY: ${ secrets.GCP_SA_KEY }
-  GCP_PROJECT_ID: ${ secrets.GCP_PROJECT_ID }
+  HF_TOKEN: ${{ secrets.HF_TOKEN }}
+  SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
+  GCP_SA_KEY: ${{ secrets.GCP_SA_KEY }}
+  GCP_PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
   GCP_LOCATION: "us"
-  RUN_SRAVAANI: ${ github.event_name != 'workflow_dispatch' || inputs.run_sravaani == true }
-  RUN_SARVAM: ${ github.event_name == 'workflow_dispatch' && inputs.run_sarvam == true }
-  RUN_GEMINI: ${ github.event_name == 'workflow_dispatch' && inputs.run_gemini == true }
-  ALLOW_PAID_APIS: ${ github.event_name == 'workflow_dispatch' && inputs.allow_paid_apis == true }
+  RUN_SRAVAANI: ${{ github.event_name != 'workflow_dispatch' || inputs.run_sravaani == true }}
+  RUN_SARVAM: ${{ github.event_name == 'workflow_dispatch' && inputs.run_sarvam == true }}
+  RUN_GEMINI: ${{ github.event_name == 'workflow_dispatch' && inputs.run_gemini == true }}
+  ALLOW_PAID_APIS: ${{ github.event_name == 'workflow_dispatch' && inputs.allow_paid_apis == true }}
 
 jobs:
   benchmark:
@@ -104,8 +104,8 @@ jobs:
           name: sovereign-cpu-asr-linux-x86_64
           repository: Prakash-codeMaker/AI-ML-Files
           run-id: 52946155143
-          github-token: ${ github.token }
-          path: ${ runner.temp }}/native-artifact
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}}/native-artifact
 
       - name: Extract SOVEREIGN native CPU baseline
         run: |
@@ -144,10 +144,10 @@ jobs:
 
       - name: Run SOVEREIGN, SraVaani, Saaras and Gemini with shared normalization
         env:
-          HF_TOKEN: ${ secrets.HF_TOKEN }
-          SARVAM_API_KEY: ${ secrets.SARVAM_API_KEY }
-          GCP_SA_KEY: ${ secrets.GCP_SA_KEY }
-          GCP_PROJECT_ID: ${ secrets.GCP_PROJECT_ID }
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
+          GCP_SA_KEY: ${{ secrets.GCP_SA_KEY }}
+          GCP_PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
           GCP_LOCATION: "us"
         run: |
           set -euo pipefail
@@ -175,7 +175,7 @@ jobs:
         with:
           name: sovereign-indic-competitive-benchmark-results
           path: |
-            ${ runner.temp }}/indic-asr-competitive-results.json
-            ${ runner.temp }}/indic-asr-validation-summary.json
+            ${{ runner.temp }}}/indic-asr-competitive-results.json
+            ${{ runner.temp }}}/indic-asr-validation-summary.json
           if-no-files-found: ignore
           retention-days: 30
