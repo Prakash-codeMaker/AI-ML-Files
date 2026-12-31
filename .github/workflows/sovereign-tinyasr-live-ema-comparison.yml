@@ -100,6 +100,19 @@ jobs:
           print({"pretrained_sha256":d,"bytes":p.stat().st_size})
           PY
 
+      - name: Prepare shared tokenizer alias and strict TinyASR preflight
+        run: |
+          set -euo pipefail
+          MODEL="$RUNNER_TEMP/TinyASR/checkpoints/float32/gu-bn-pa-si-or-as"
+          python experiments/patch_tinyasr_pruned_tdt_cpu.py --self-test
+          python experiments/patch_tinyasr_pruned_tdt_cpu.py --source "$RUNNER_TEMP/TinyASR/train/support/tdt/pruned_tdt.py"
+          python experiments/preflight_tinyasr_indic_zapformer_warmstart.py \
+            --tinyasr-root "$RUNNER_TEMP/TinyASR" \
+            --checkpoint "$MODEL/model.safetensors" \
+            --model-config "$MODEL/config.json" \
+            --tokenizer-dir "$MODEL/tokenizer" \
+            --output "$RUNNER_TEMP/live-vs-ema/preflight.json"
+
       - name: Download the exact completed 64-update checkpoint artifact
         uses: actions/download-artifact@v4
         with:
