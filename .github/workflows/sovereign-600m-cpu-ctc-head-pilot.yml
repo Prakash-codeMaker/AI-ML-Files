@@ -1,0 +1,137 @@
+name: SOVEREIGN 600M IndicConformer CTC-head CPU training pilot
+
+on:
+  push:
+    branches:
+      - sovereign-600m-cpu-ctc-head-2026-12-29
+    paths:
+      - "experiments/train_indicconformer_600m_ctc_head_cpu.py"
+      - "experiments/fleurs14_manifest_contract.py"
+      - "experiments/prepare_fleurs14_manifest.py"
+      - "experiments/fleurs14_exclusion_ledger_2026-12-29.json"
+      - ".github/workflows/sovereign-600m-cpu-ctc-head-pilot.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sovereign-600m-cpu-ctc-head-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  OMP_NUM_THREADS: "2"
+  MKL_NUM_THREADS: "2"
+  TOKENIZERS_PARALLELISM: "false"
+  HF_HUB_DISABLE_TELEMETRY: "1"
+  HF_HUB_DISABLE_PROGRESS_BARS: "1"
+
+jobs:
+  train-600m-ctc-head:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout isolated CPU experiment branch
+        uses: actions/checkout@v4
+      - name: Set up Python 3.10 (pinned NeMo compatibility)
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - name: Install pinned CPU PyTorch
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch==2.2.2" "torchaudio==2.2.2"
+          python -m pip install "numpy==1.26.4" "neptune>=1.8,<2"
+      - name: Install native audio libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg libsndfile1 sox libsox-fmt-all
+      - name: Checkout pinned AI4Bharat NeMo fork
+        run: |
+          git clone https://github.com/AI4Bharat/NeMo.git "$RUNNER_TEMP/NeMo"
+          git -C "$RUNNER_TEMP/NeMo" checkout 8dce88cf8e94963e2033c3137f7b9993b51db88a
+      - name: Install pinned NeMo ASR and data dependencies
+        run: |
+          cd "$RUNNER_TEMP/NeMo"
+          python -m pip install -e ".[asr]"
+          python -m pip install --no-deps --force-reinstall \
+            "numpy==1.26.4" "ml_dtypes==0.3.2" "onnx==1.16.2" \
+            "protobuf==4.25.3" "pytorch-lightning==2.2.2" \
+            "torchmetrics==1.3.2" "datasets==2.19.2" \
+            "pyarrow==15.0.2" "pyarrow-hotfix==0.7" "fsspec==2024.3.1"
+          python -m pip install --no-deps --force-reinstall pyarrow-hotfix==0.7
+          python - <<'PY'
+          import importlib.metadata
+          import numpy, ml_dtypes, onnx, torch, pytorch_lightning, google.protobuf, datasets, pyarrow, pyarrow_hotfix
+          assert importlib.metadata.version("pyarrow-hotfix") == "0.7"
+          assert numpy.__version__ == "1.26.4", numpy.__version__
+          assert ml_dtypes.__version__ == "0.3.2", ml_dtypes.__version__
+          assert onnx.__version__ == "1.16.2", onnx.__version__
+          assert google.protobuf.__version__ == "4.25.3", google.protobuf.__version__
+          assert pytorch_lightning.__version__ == "2.2.2", pytorch_lightning.__version__
+          assert datasets.__version__ == "2.19.2", datasets.__version__
+          assert pyarrow.__version__ == "15.0.2", pyarrow.__version__
+          assert hasattr(pyarrow, "PyExtensionType")
+          from nemo.collections.asr.models import EncDecHybridRNNTCTCBPEModel
+          print({"torch": torch.__version__, "datasets": datasets.__version__, "model_class": EncDecHybridRNNTCTCBPEModel.__name__})
+          PY
+      - name: Compile the CPU trainer and FLEURS safeguards
+        run: |
+          python -m py_compile experiments/fleurs14_manifest_contract.py
+          python -m py_compile experiments/prepare_fleurs14_manifest.py
+          python -m py_compile experiments/train_indicconformer_600m_ctc_head_cpu.py
+      - name: Materialize bounded FLEURS14 publisher TRAIN
+        run: |
+          python experiments/prepare_fleurs14_manifest.py \
+            --split train \
+            --max-examples-per-language 64 \
+            --output-root "$RUNNER_TEMP/fleurs14" \
+            --summary-json "$RUNNER_TEMP/fleurs14/train_summary.json" \
+            --exclusion-ledger experiments/fleurs14_exclusion_ledger_2026-12-29.json
+      - name: Materialize bounded FLEURS14 publisher DEV
+        run: |
+          python experiments/prepare_fleurs14_manifest.py \
+            --split validation \
+            --max-examples-per-language 32 \
+            --output-root "$RUNNER_TEMP/fleurs14" \
+            --summary-json "$RUNNER_TEMP/fleurs14/dev_summary.json" \
+            --exclusion-ledger experiments/fleurs14_exclusion_ledger_2026-12-29.json
+      - name: Combine per-language manifests without touching publisher TEST
+        run: |
+          cat "$RUNNER_TEMP"/fleurs14/manifests/train/*.jsonl > "$RUNNER_TEMP/fleurs14/train.jsonl"
+          cat "$RUNNER_TEMP"/fleurs14/manifests/validation/*.jsonl > "$RUNNER_TEMP/fleurs14/dev.jsonl"
+          test "$(wc -l < "$RUNNER_TEMP/fleurs14/train.jsonl")" -ge 800
+          test "$(wc -l < "$RUNNER_TEMP/fleurs14/dev.jsonl")" -ge 400
+      - name: Download and verify the official 600M checkpoint
+        env:
+          CHECKPOINT_URL: https://objectstore.e2enetworks.net/indicconformer/models/indicconformer_stt_multi_hybrid_rnnt_600m.nemo
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 --retry-delay 2 \
+            --max-filesize 8589934592 \
+            "$CHECKPOINT_URL" --output "$RUNNER_TEMP/indicconformer_600m.nemo"
+          echo "5d33cd4c21b5ec60c51e292b9d8af065b67ad1e80135266a0546ec5c60148426  $RUNNER_TEMP/indicconformer_600m.nemo" | sha256sum --check -
+      - name: Train only the frozen-encoder 600M CTC head on CPU
+        run: |
+          python experiments/train_indicconformer_600m_ctc_head_cpu.py \
+            --checkpoint "$RUNNER_TEMP/indicconformer_600m.nemo" \
+            --train-manifest "$RUNNER_TEMP/fleurs14/train.jsonl" \
+            --dev-manifest "$RUNNER_TEMP/fleurs14/dev.jsonl" \
+            --audio-root "$RUNNER_TEMP/fleurs14/audio" \
+            --exclusion-ledger experiments/fleurs14_exclusion_ledger_2026-12-29.json \
+            --output-dir "$RUNNER_TEMP/sovereign-600m-cpu-ctc-head" \
+            --steps 500 \
+            --learning-rate 1e-5 \
+            --seed 20261229
+      - name: Upload only adapter, metrics and data counts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sovereign-600m-ctc-head-cpu-pilot-v2
+          path: |
+            ${{ runner.temp }}/sovereign-600m-cpu-ctc-head/training_summary.json
+            ${{ runner.temp }}/sovereign-600m-cpu-ctc-head/sovereign_indicconformer_600m_ctc_head_cpu_adapter.pt
+            ${{ runner.temp }}/fleurs14/train_summary.json
+            ${{ runner.temp }}/fleurs14/dev_summary.json
+          if-no-files-found: ignore
+          retention-days: 14
