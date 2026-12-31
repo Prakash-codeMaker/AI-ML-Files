@@ -229,53 +229,9 @@ jobs:
               "promotion_eligible": False,
               "interpretation": "CPU source/data/recipe preflight only. No optimizer update was attempted because this upstream TDT path requires the Numba CUDA kernel.",
           }
-          output.write_text(json.dumps(summary, indent=2, sort_keys=True) + "\\n")
-          print(json.dumps(summary, indent=2))
-          PY
-
-      - name: Verify one-step TDT checkpoint and upload aggregate summary only
-        if: always()
-        run: |
-          python - "$RUNNER_TEMP/sovereign-micro-cpu-tdt-smoke/epoch-1.pt" "$RUNNER_TEMP/fleurs-tinyasr-bundle/bundle_summary.json" "$RUNNER_TEMP/sovereign-micro-cpu-tdt-summary.json" <<'PY'
-          import hashlib, json, pathlib, sys, torch
-          checkpoint = pathlib.Path(sys.argv[1])
-          bundle_path = pathlib.Path(sys.argv[2])
-          output = pathlib.Path(sys.argv[3])
-          bundle = json.loads(bundle_path.read_text()) if bundle_path.exists() else {}
-          summary = {
-              "status": "failed_before_checkpoint",
-              "experiment": "SOVEREIGN Micro-v0 upstream CPU TDT diagnostic",
-              "training_device": "cpu",
-              "objective": "upstream TDT transducer; no CTC",
-              "encoder_dims": [192, 256, 384, 256],
-              "encoder_output_dim": 384,
-              "feedforward_dims": [768, 1024, 1536, 1024],
-              "languages": ["as", "bn", "hi", "or"],
-              "train_examples": bundle.get("train_examples"),
-              "dev_examples": bundle.get("dev_examples"),
-              "publisher_test_split_accessed": bundle.get("publisher_test_split_accessed", False),
-              "optimizer_updates_completed": 0,
-              "checkpoint_uploaded": False,
-              "promotion_eligible": False,
-              "interpretation": "No model-quality or deployment claim.",
-          }
-          if checkpoint.is_file() and checkpoint.stat().st_size:
-              state = torch.load(checkpoint, map_location="cpu", weights_only=False)
-              steps = int(state.get("batch_idx_train", -1))
-              summary.update({
-                  "status": "completed" if steps == 1 else "checkpoint_step_mismatch",
-                  "optimizer_updates_completed": steps,
-                  "checkpoint_bytes": checkpoint.stat().st_size,
-                  "checkpoint_sha256": hashlib.sha256(checkpoint.read_bytes()).hexdigest(),
-              })
-              if steps != 1:
-                  raise SystemExit(f"Expected one optimizer update, checkpoint has {steps}")
           output.write_text(json.dumps(summary, indent=2, sort_keys=True) + "\n")
           print(json.dumps(summary, indent=2))
           PY
-          if [ -s "$RUNNER_TEMP/sovereign-micro-cpu-tdt-summary.json" ]; then
-            echo "Aggregate diagnostic summary written."
-          fi
 
       - name: Upload aggregate diagnostic summary only
         if: always()
