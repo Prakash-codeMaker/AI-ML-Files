@@ -102,7 +102,7 @@ python experiments/compare_asr_systems.py \
   --replicates 10000
 ```
 
-Use a separate Hindi/Bengali report for Gnani and a four-language report for Sarvam. Do not compare scores from different clip subsets as if they were paired. Do not include provider outputs collected on a different audio revision or different segmentation.
+Use a separate Hindi/Bengali report for Gnani and a four-language report for Sarvam. Do not compare scores from different clip subsets as if they were paired. Do not include provider outputs collected on a different audio revision or different segmentation. The evaluator reports paired speaker-cluster 95% confidence intervals both overall (macro/micro WER/CER) and separately for each language (WER/CER). Review the per-language intervals alongside the point estimates; do not promote a system solely because its aggregate interval improves.
 
 ## Official API references
 
