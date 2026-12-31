@@ -350,6 +350,8 @@ It uses the exact pinned C6 `zapformer_v10` recipe entrypoint and preserves toke
 - `feedforward-dim=768,1024,1536,1024`
 - `zap-feedforward-multiple=4,4,4,4`
 
+**Encoder/head width invariant:** the pinned Zapformer-v10 implementation applies a final output downsampling factor of 2; this groups pairs of feature frames, making the output feature width (2 \times) the first-stage width. With first-stage width 192, the model emits 384 features. The CTC projection and TDT joiner are both built with `max(encoder-dim)`, so Micro-v0 must include a stage of width 384. The previous 320 maximum was incompatible and has been corrected to `192,256,384,256`; the third-stage feed-forward width is correspondingly 1536. The config validator now rejects a mismatch before training.
+
 The CPU preflight [#52756111679](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52756111679) validated the Micro overlay against the pinned C6 template: exactly those five args changed; 42 other arguments, TDT settings, tokenizer size and C6 environment were preserved.
 
 **Scratch-training path:** the pinned upstream `train/run.py` supports starting from scratch by omitting `--init` and setting `--start-step 0`. This is different from `train/finetune.sh`, which makes `INIT_CKPT` mandatory and defaults to a positive start step; do not use that wrapper for the scratch Micro student.
