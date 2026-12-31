@@ -187,7 +187,7 @@ jobs:
           name: sovereign-indic-zapformer-cautious-lr003-maxdur30-64updates
           repository: Prakash-codeMaker/AI-ML-Files
           run-id: 52953262037
-          github-token: \${{ github.token }}
+          github-token: ${{ github.token }}
           path: checkpoint
       - name: Validate the candidate update count and checksum
         run: |
@@ -233,10 +233,10 @@ jobs:
             --own-pieces "gu"
             --eval-languages "as,bn,or"
           )
-          python experiments/tinyasr_tdt_greedy_decode_paired.py "\${COMMON[@]}" \
+          python experiments/tinyasr_tdt_greedy_decode_paired.py "${COMMON[@]}" \
             --checkpoint "$RUNNER_TEMP/pretrained-base.pt" \
             --output "$RUNNER_TEMP/paired-baseline.json"
-          python experiments/tinyasr_tdt_greedy_decode_paired.py "\${COMMON[@]}" \
+          python experiments/tinyasr_tdt_greedy_decode_paired.py "${COMMON[@]}" \
             --checkpoint checkpoint/epoch-1.pt \
             --output "$RUNNER_TEMP/paired-candidate.json"
 
@@ -254,9 +254,9 @@ jobs:
         with:
           name: sovereign-indic-zapformer-64updates-90clip-paired-dev-evaluation
           path: |
-            \${{ runner.temp }}/preflight.json
-            \${{ runner.temp }}/paired-baseline.json
-            \${{ runner.temp }}/paired-candidate.json
-            \${{ runner.temp }}/paired-extended-comparison.json
+            ${{ runner.temp }}/preflight.json
+            ${{ runner.temp }}/paired-baseline.json
+            ${{ runner.temp }}/paired-candidate.json
+            ${{ runner.temp }}/paired-extended-comparison.json
           if-no-files-found: ignore
           retention-days: 30
