@@ -86,21 +86,21 @@ jobs:
           path = Path(sys.argv[1])
           source = path.read_text(encoding="utf-8")
           pattern = re.compile(
-              r"(?m)^(?P<indent>[ \\t]*)torch\\.save\\(dict\\(model=state, batch_idx_train=args\\.step, cur_epoch=1,\\r?\\n"
-              r"(?P=indent)[ \\t]+best_train_epoch=1, best_valid_epoch=1,\\r?\\n"
-              r"(?P=indent)[ \\t]+best_train_loss=float\\('inf'\\), best_valid_loss=float\\('inf'\\)\\), args\\.output\\)$"
+              r"(?m)^(?P<indent>[ \t]*)torch\.save\(dict\(model=state, batch_idx_train=args\.step, cur_epoch=1,\r?\n"
+              r"(?P=indent)[ \t]+best_train_epoch=1, best_valid_epoch=1,\r?\n"
+              r"(?P=indent)[ \t]+best_train_loss=float\('inf'\), best_valid_loss=float\('inf'\)\), args\.output\)$"
           )
           match = pattern.search(source)
           if match is None or len(pattern.findall(source)) != 1:
               raise SystemExit("Pinned checkpoint serializer changed; refusing an unverified patch")
           indent = match.group("indent")
-          patched = (
-              f"{indent}torch.save(dict(model=state,\\n"
-              f"{indent}    model_avg={{k: v.clone() for k, v in state.items()}},\\n"
-              f"{indent}    batch_idx_train=args.step, cur_epoch=1,\\n"
-              f"{indent}    best_train_epoch=1, best_valid_epoch=1,\\n"
-              f"{indent}    best_train_loss=float('inf'), best_valid_loss=float('inf')), args.output)"
-          )
+          patched = "\n".join([
+              "{indent}torch.save(dict(model=state,".format(indent=indent),
+              "{indent}    model_avg={{k: v.clone() for k, v in state.items()}},".format(indent=indent),
+              "{indent}    batch_idx_train=args.step, cur_epoch=1,".format(indent=indent),
+              "{indent}    best_train_epoch=1, best_valid_epoch=1,".format(indent=indent),
+              "{indent}    best_train_loss=float('inf'), best_valid_loss=float('inf')), args.output)".format(indent=indent),
+          ])
           path.write_text(pattern.sub(lambda _: patched, source, count=1), encoding="utf-8")
           compile(path.read_text(encoding="utf-8"), str(path), "exec")
           print({"status": "patched", "seed_model_avg": "clone_of_pretrained_model"})
