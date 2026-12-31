@@ -170,14 +170,15 @@ def _aggregate(rows: list[dict[str, Any]], systems: list[str]) -> dict[str, Any]
         raise ContractError("cannot aggregate an empty subset")
     languages = sorted({row["language"] for row in rows})
     per_language: dict[str, Any] = {}
-    totals: dict[str, dict[str, float]] = {
+    totals: dict[str, dict[str, Any]] = {
         system: {
             "word_errors": 0, "reference_words": 0,
             "char_errors": 0, "reference_characters": 0,
-            "latency_sum": 0.0, "latency_count": 0,
         }
         for system in systems
     }
+    latency_by_system: dict[str, list[float]] = {system: [] for system in systems}
+    latency_audio_by_system: dict[str, float] = {system: 0.0 for system in systems}
     for language in languages:
         subset = [row for row in rows if row["language"] == language]
         per_language[language] = {
@@ -207,12 +208,22 @@ def _aggregate(rows: list[dict[str, Any]], systems: list[str]) -> dict[str, Any]
             }
             if latencies:
                 metric["mean_latency_seconds"] = statistics.fmean(latencies)
+                metric["p50_latency_seconds"] = _quantile(latencies, 0.50)
+                metric["p95_latency_seconds"] = _quantile(latencies, 0.95)
+                metric["real_time_factor"] = (
+                    sum(latencies)
+                    / sum(row["duration_seconds"] for row in subset
+                          if row["model_counts"][system]["latency_seconds"] is not None)
+                )
                 metric["latency_samples"] = len(latencies)
             per_language[language]["systems"][system] = metric
             for key in sums:
                 totals[system][key] += sums[key]
-            totals[system]["latency_sum"] += sum(latencies)
-            totals[system]["latency_count"] += len(latencies)
+            latency_by_system[system].extend(latencies)
+            latency_audio_by_system[system] += sum(
+                row["duration_seconds"] for row in subset
+                if row["model_counts"][system]["latency_seconds"] is not None
+            )
 
     per_system: dict[str, Any] = {}
     for system in systems:
@@ -227,11 +238,13 @@ def _aggregate(rows: list[dict[str, Any]], systems: list[str]) -> dict[str, Any]
             "char_errors": int(totals[system]["char_errors"]),
             "reference_characters": int(totals[system]["reference_characters"]),
         }
-        if totals[system]["latency_count"]:
-            result["mean_latency_seconds"] = (
-                totals[system]["latency_sum"] / totals[system]["latency_count"]
-            )
-            result["latency_samples"] = int(totals[system]["latency_count"])
+        if latency_by_system[system]:
+            latencies = latency_by_system[system]
+            result["mean_latency_seconds"] = statistics.fmean(latencies)
+            result["p50_latency_seconds"] = _quantile(latencies, 0.50)
+            result["p95_latency_seconds"] = _quantile(latencies, 0.95)
+            result["real_time_factor"] = sum(latencies) / latency_audio_by_system[system]
+            result["latency_samples"] = len(latencies)
         per_system[system] = result
 
     return {
