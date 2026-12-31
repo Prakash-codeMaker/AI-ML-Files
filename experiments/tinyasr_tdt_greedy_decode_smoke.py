@@ -87,8 +87,13 @@ def greedy_tdt_decode(model, encoder_out, encoder_len, lang_id, max_symbols_per_
             decoder_out = model.decoder(decoder_input, need_pad=False)
             if getattr(model, "lang_dec", None) is not None:
                 decoder_out = decoder_out + model.lang_dec(language_id).unsqueeze(1).to(decoder_out.dtype)
+            # project_input=False means the caller must project BOTH sides.
+            # The encoder is projected once above; project the predictor output
+            # after adding the language embedding, exactly as the upstream
+            # Joiner.forward_tdt(project_input=True) path does.
+            decoder_projected = model.joiner.decoder_proj(decoder_out)
             token_logits, duration_logits = model.joiner.forward_tdt(
-                encoder_projected[:, t:t + 1], decoder_out, project_input=False
+                encoder_projected[:, t:t + 1], decoder_projected, project_input=False
             )
             token_log_probs = F.log_softmax(token_logits.reshape(-1).float() + model._v5_mask[0], dim=-1)
             duration_log_probs = F.log_softmax(duration_logits.reshape(-1).float(), dim=-1)
