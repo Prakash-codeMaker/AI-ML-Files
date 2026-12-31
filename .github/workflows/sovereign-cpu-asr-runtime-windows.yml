@@ -122,6 +122,7 @@ jobs:
           Copy-Item runtime/sovereign_cpu_asr/run_sov_cpu_asr.py $out
           Copy-Item runtime/sovereign_cpu_asr/requirements.txt $out
           Copy-Item runtime/sovereign_cpu_asr/README.md $out
+          Copy-Item runtime/sovereign_cpu_asr/START_HERE.bat $out
           Copy-Item runtime/sovereign_cpu_asr/THIRD_PARTY_NOTICES.md $out
           New-Item -ItemType Directory -Force -Path (Join-Path $out "sovereign_fast") | Out-Null
           Copy-Item sovereign_fast/tinyasr_capi.py (Join-Path $out "sovereign_fast")

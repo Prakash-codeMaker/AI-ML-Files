@@ -107,6 +107,8 @@ jobs:
           cp runtime/sovereign_cpu_asr/run_sov_cpu_asr.py "$OUT/"
           cp runtime/sovereign_cpu_asr/requirements.txt "$OUT/"
           cp runtime/sovereign_cpu_asr/README.md "$OUT/"
+          cp runtime/sovereign_cpu_asr/START_HERE.sh "$OUT/"
+          chmod +x "$OUT/START_HERE.sh"
           cp runtime/sovereign_cpu_asr/THIRD_PARTY_NOTICES.md "$OUT/"
           mkdir -p "$OUT/licenses" "$OUT/sovereign_fast"
           cp runtime/sovereign_cpu_asr/licenses/TINYASR_RUNTIME_LICENSE.txt "$OUT/licenses/"
