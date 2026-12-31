@@ -420,7 +420,7 @@ jobs:
           path=pathlib.Path(sys.argv[1])
           source=path.read_text(encoding="utf-8")
           anchor = '        "first_block_all": 0,\n    }\n\n    for s in range(ns):\n'
-          replacement = '        "first_block_all": 0,\n    }\n\n    # All model languages share one tokenizer block.\n    alias_map = dict(x.split(":") for x in tok_alias.split(",") if x)\n    if len({alias_map.get(lang, lang) for lang in langs}) == 1:\n        cfg["shared"] = len(pieces)\n        cfg["lang_size"] = 0\n        cfg["first_block_all"] = 1\n\n    for s in range(ns):\n'
+          replacement = '        "first_block_all": 0,\n    }\n\n    # All six model languages share one tokenizer block, so the native runtime\n    # must interpret the entire 3,616-ID vocabulary as shared with no per-lang block.\n    alias_map = dict(x.split(":") for x in tok_alias.split(",") if x)\n    if len({alias_map.get(lang, lang) for lang in langs}) == 1:\n        cfg["shared"] = len(pieces)\n        cfg["lang_size"] = 0\n        cfg["first_block_all"] = 1\n\n    for s in range(ns):\n'
           if anchor not in source:
               raise SystemExit("Pinned exporter header anchor changed; refusing a blind patch")
           source=source.replace(anchor,replacement,1)
@@ -496,11 +496,7 @@ jobs:
       - name: Materialize 90 FLEURS DEV clips for native evaluation
         run: |
           set -euo pipefail
-          python experiments/prepare_fleurs14_manifest.py \\
-            --split validation --max-examples-per-language 30 --languages "as,bn,or" \\
-            --output-root "$RUNNER_TEMP/replay-native-eval" \\
-            --summary-json "$RUNNER_TEMP/replay-native-eval-summary.json" \\
-            --exclusion-ledger experiments/fleurs14_exclusion_ledger_2026-12-29.json
+          python experiments/prepare_fleurs14_manifest.py --split validation --max-examples-per-language 30 --languages "as,bn,or" --output-root "$RUNNER_TEMP/replay-native-eval" --summary-json "$RUNNER_TEMP/replay-native-eval-summary.json" --exclusion-ledger experiments/fleurs14_exclusion_ledger_2026-12-29.json
           python - "$RUNNER_TEMP/replay-native-eval-summary.json" <<'PY'
           import json,sys
           s=json.load(open(sys.argv[1],encoding="utf-8"))
