@@ -79,7 +79,7 @@ class KaggleIndicVoicesMicroV0T4NotebookTests(unittest.TestCase):
         self.assertIn('"mix.json"', self.code)
         self.assertIn('"dev_all.jsonl.gz"', self.code)
         self.assertIn("processor.get_piece_size() == 1024", self.code)
-        self.assertIn("processor.piece_to_id(chr(34)) > 0", self.code)
+        self.assertIn("""processor.piece_to_id('"') > 0""", self.code)
 
     def test_training_is_scratch_fp16_tdt_and_bounded(self):
         self.assertIn('"--start-step","0"', self.code)
@@ -105,7 +105,7 @@ class KaggleIndicVoicesMicroV0T4NotebookTests(unittest.TestCase):
         self.assertNotIn('shutil.copytree(DATA', self.code)
         self.assertNotIn('shutil.copytree(CUTS', self.code)
         self.assertNotIn('shutil.copytree(WORK', self.code)
-        self.assertIn("no audio or transcripts are included", self.markdown)
+        self.assertIn("package deliberately excludes all audio, transcripts", self.markdown)
         self.assertIn("does not prove recognition quality", self.markdown)
 
     def test_t4_recipe_preserves_transducer_and_fp16(self):
