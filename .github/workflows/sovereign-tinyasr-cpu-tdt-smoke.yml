@@ -140,7 +140,7 @@ jobs:
                       for line in inp:
                           if line.strip():
                               out.write(line)
-          (root / "mix.json").write_text(json.dumps(mix, sort_keys=True) + "\\n")
+          (root / "mix.json").write_text(json.dumps(mix, sort_keys=True) + "\n")
           print({"train_cutsets": len(mix), "dev_manifest": str(root / "dev_all.jsonl.gz")})
           PY
 
@@ -173,7 +173,7 @@ jobs:
           assert recipe["args"]["tdt-durations"] == "0,1,2,3,4"
           assert recipe["args"]["use-transducer"] == 1 and recipe["args"]["use-ctc"] == 0
           assert recipe["args"]["use-bf16"] == 0 and recipe["args"]["use-fp16"] == 0
-          destination.write_text(json.dumps(recipe, indent=2, sort_keys=True) + "\\n")
+          destination.write_text(json.dumps(recipe, indent=2, sort_keys=True) + "\n")
           print({
               "status": "cpu_tdt_diagnostic_recipe_ready",
               "encoder_dims": recipe["args"]["encoder-dim"],
@@ -245,7 +245,7 @@ jobs:
               })
               if steps != 1:
                   raise SystemExit(f"Expected one optimizer update, checkpoint has {steps}")
-          output.write_text(json.dumps(summary, indent=2, sort_keys=True) + "\\n")
+          output.write_text(json.dumps(summary, indent=2, sort_keys=True) + "\n")
           print(json.dumps(summary, indent=2))
           PY
           if [ -s "$RUNNER_TEMP/sovereign-micro-cpu-tdt-summary.json" ]; then
