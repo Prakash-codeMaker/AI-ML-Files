@@ -76,6 +76,51 @@ jobs:
           test -s "$MODEL/tokenizer/tok_indic_e/tokenizer.model"
           test -s "$RUNNER_TEMP/TinyASR/train/zapformer_v10/train.py"
           sha256sum "$MODEL/model.safetensors"
+      - name: Seed model_avg from the pretrained checkpoint (EMA warm-start fix)
+        run: |
+          set -euo pipefail
+          python - "$RUNNER_TEMP/TinyASR/train/checkpoint.py" <<'PY'
+          from pathlib import Path
+          import sys
+          path = Path(sys.argv[1])
+          source = path.read_text(encoding="utf-8")
+          anchor = """torch.save(dict(model=state, batch_idx_train=args.step, cur_epoch=1,
+              best_train_epoch=1, best_valid_epoch=1,
+              best_train_loss=float('inf'), best_valid_loss=float('inf')), args.output)"""
+          replacement = """torch.save(dict(model=state,
+              model_avg={k: v.clone() for k, v in state.items()},
+              batch_idx_train=args.step, cur_epoch=1,
+              best_train_epoch=1, best_valid_epoch=1,
+              best_train_loss=float('inf'), best_valid_loss=float('inf')), args.output)"""
+          if source.count(anchor) != 1:
+              raise SystemExit("Pinned checkpoint serializer changed; refusing an unverified patch")
+          path.write_text(source.replace(anchor, replacement, 1), encoding="utf-8")
+          compile(path.read_text(encoding="utf-8"), str(path), "exec")
+          print({"status": "patched", "seed_model_avg": "clone_of_pretrained_model"})
+          PY
+          python - "$RUNNER_TEMP/TinyASR/train/checkpoint.py" "$RUNNER_TEMP/ema-seed-test" <<'PY'
+          import pathlib, subprocess, sys, tempfile
+          import torch
+          from safetensors.torch import save_file
+          script = pathlib.Path(sys.argv[1])
+          output_dir = pathlib.Path(sys.argv[2])
+          output_dir.mkdir(parents=True, exist_ok=True)
+          source = output_dir / "synthetic-init.safetensors"
+          target = output_dir / "synthetic-seed.pt"
+          fixture = {
+              "weight": torch.arange(12, dtype=torch.float32).reshape(3, 4),
+              "bias": torch.tensor([0.25, -0.5], dtype=torch.float32),
+          }
+          save_file(fixture, str(source))
+          subprocess.run([sys.executable, str(script), str(source), "--output", str(target), "--step", "1000"], check=True)
+          checkpoint = torch.load(target, map_location="cpu", weights_only=False)
+          assert checkpoint["batch_idx_train"] == 1000
+          assert checkpoint["model"].keys() == checkpoint["model_avg"].keys()
+          for key, tensor in checkpoint["model"].items():
+              assert torch.equal(tensor, checkpoint["model_avg"][key]), f"EMA seed mismatch: {key}"
+          print({"status": "passed", "model_avg_present": True, "all_seed_tensors_identical": True, "batch_idx_train": 1000})
+          PY
+
       - name: Patch TDT DP for CPU diagnostic
         run: |
           set -euo pipefail
