@@ -152,6 +152,29 @@ class PrepareIndicVoicesTrainSampleTests(unittest.TestCase):
                 {"assamese": 64, "bengali": 64, "hindi": 64, "odia": 321},
             )
 
+    def test_large_odia_weighted_prefix_fits_expanded_bounded_ceiling(self):
+        budgets, total = sample.resolve_prefix_budgets(
+            ["assamese", "bengali", "hindi", "odia"],
+            128,
+            6144,
+            {"assamese": 256, "bengali": 256, "hindi": 256, "odia": 5120},
+        )
+        self.assertEqual(total, 5888)
+        self.assertEqual(budgets["odia"], 5120)
+
+    def test_large_per_language_budget_is_rejected_above_expanded_limit(self):
+        with self.assertRaisesRegex(sample.SampleError, "between 8 and 6144"):
+            sample.resolve_prefix_budgets(
+                ["odia"], 128, 6144, {"odia": 6145}
+            )
+
+    def test_large_total_budget_cannot_exceed_6144_mib(self):
+        with self.assertRaisesRegex(sample.SampleError, "between 8 and 6144"):
+            sample.resolve_prefix_budgets(
+                ["assamese", "odia"], 128, 6145,
+                {"assamese": 256, "odia": 5120},
+            )
+
     def test_archive_member_path_traversal_is_rejected(self):
         with self.assertRaises(sample.SampleError):
             sample.safe_member_name("../../private.wav")
