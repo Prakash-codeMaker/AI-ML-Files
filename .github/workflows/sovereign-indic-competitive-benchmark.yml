@@ -1,0 +1,181 @@
+name: SOVEREIGN Indic ASR competitive benchmark
+
+on:
+  push:
+    branches:
+      - sovereign-tinyasr-student-distill-2026-12-30
+    paths:
+      - ".github/workflows/sovereign-indic-competitive-benchmark.yml"
+      - "experiments/benchmark_indic_competitors.py"
+      - "experiments/prepare_fleurs14_manifest.py"
+      - "experiments/fleurs14_manifest_contract.py"
+      - "experiments/fleurs14_exclusion_ledger_2026-12-29.json"
+  workflow_dispatch:
+    inputs:
+      run_sravaani:
+        description: "Run gated SraVaani 1.5 locally when HF_TOKEN has accepted model access"
+        required: false
+        type: boolean
+        default: true
+      allow_paid_apis:
+        description: "Explicitly authorize paid Saaras v4 and/or Gemini Transcribe 1 API calls"
+        required: false
+        type: boolean
+        default: false
+      run_sarvam:
+        description: "Run Sarvam Saaras v4 (requires SARVAM_API_KEY and allow_paid_apis=true)"
+        required: false
+        type: boolean
+        default: false
+      run_gemini:
+        description: "Run Gemini Transcribe 1 (requires GCP_SA_KEY, GCP_PROJECT_ID and allow_paid_apis=true)"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: sovereign-indic-competitive-benchmark
+  cancel-in-progress: false
+
+env:
+  OMP_NUM_THREADS: "2"
+  MKL_NUM_THREADS: "2"
+  OPENBLAS_NUM_THREADS: "2"
+  TOKENIZERS_PARALLELISM: "false"
+  HF_HUB_DISABLE_TELEMETRY: "1"
+  HF_HUB_DISABLE_PROGRESS_BARS: "1"
+  CUDA_VISIBLE_DEVICES: ""
+  HF_TOKEN: ${ secrets.HF_TOKEN }
+  SARVAM_API_KEY: ${ secrets.SARVAM_API_KEY }
+  GCP_SA_KEY: ${ secrets.GCP_SA_KEY }
+  GCP_PROJECT_ID: ${ secrets.GCP_PROJECT_ID }
+  GCP_LOCATION: "us"
+  RUN_SRAVAANI: ${ github.event_name != 'workflow_dispatch' || inputs.run_sravaani == true }
+  RUN_SARVAM: ${ github.event_name == 'workflow_dispatch' && inputs.run_sarvam == true }
+  RUN_GEMINI: ${ github.event_name == 'workflow_dispatch' && inputs.run_gemini == true }
+  ALLOW_PAID_APIS: ${ github.event_name == 'workflow_dispatch' && inputs.allow_paid_apis == true }
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: sovereign-tinyasr-student-distill-2026-12-30
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+          cache: pip
+
+      - name: Install pinned CPU inference and benchmark dependencies
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch==2.6.0"
+          python -m pip install \
+            "numpy==1.26.4" "scipy==1.13.1" "soundfile==0.12.1" \
+            "datasets==2.19.2" "pyarrow==15.0.2" "pyarrow-hotfix==0.7" "fsspec==2024.3.1" \
+            "huggingface_hub==0.36.0" "transformers==4.57.3" "sentencepiece==0.2.1" \
+            "requests==2.32.5" "google-genai==1.56.0" "google-auth==2.45.0"
+          python - <<'PY'
+          import torch, numpy, scipy, soundfile, datasets, transformers, sentencepiece
+          print({
+            "torch": torch.__version__,
+            "cuda_available": torch.cuda.is_available(),
+            "numpy": numpy.__version__,
+            "scipy": scipy.__version__,
+            "soundfile": soundfile.__version__,
+            "datasets": datasets.__version__,
+            "transformers": transformers.__version__,
+            "sentencepiece": sentencepiece.__version__,
+          })
+          assert not torch.cuda.is_available()
+          PY
+
+      - name: Download verified SOVEREIGN native Linux CPU baseline
+        uses: actions/download-artifact@v4
+        with:
+          name: sovereign-cpu-asr-linux-x86_64
+          repository: Prakash-codeMaker/AI-ML-Files
+          run-id: 52946155143
+          github-token: ${ github.token }
+          path: ${ runner.temp }}/native-artifact
+
+      - name: Extract SOVEREIGN native CPU baseline
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/native-bundle"
+          unzip -oq "$RUNNER_TEMP/native-artifact/sovereign-cpu-asr-linux-x86_64.zip" -d "$RUNNER_TEMP/native-bundle"
+          test -s "$RUNNER_TEMP/native-bundle/sovereign-cpu-asr/lib/libsovereign_tinyasr.so"
+          test -s "$RUNNER_TEMP/native-bundle/sovereign-cpu-asr/models/gu-bn-pa-si-or-as.tzf.gz"
+          test -s "$RUNNER_TEMP/native-bundle/sovereign-cpu-asr/models/silero_vad.onnx.gz"
+
+      - name: Materialize the shared 90-clip FLEURS validation benchmark
+        run: |
+          set -euo pipefail
+          python experiments/prepare_fleurs14_manifest.py \
+            --split validation \
+            --max-examples-per-language 30 \
+            --languages "as,bn,or" \
+            --output-root "$RUNNER_TEMP/indic-asr-benchmark" \
+            --summary-json "$RUNNER_TEMP/indic-asr-validation-summary.json" \
+            --exclusion-ledger experiments/fleurs14_exclusion_ledger_2026-12-29.json
+          python - "$RUNNER_TEMP/indic-asr-validation-summary.json" <<'PY'
+          import json,sys
+          report=json.load(open(sys.argv[1],encoding="utf-8"))
+          assert report["publisher_test_split_accessed"] is False
+          assert report["total_examples"] == 90
+          assert all(report["languages"][code]["examples"] == 30 for code in ("as","bn","or"))
+          print({
+            "dataset": report["dataset"],
+            "revision": report["revision"],
+            "clips": report["total_examples"],
+            "languages": ["as","bn","or"],
+            "publisher_test_split_accessed": False,
+            "exclusion_ledger_sha256": report["exclusion_ledger_sha256"],
+          })
+          PY
+
+      - name: Run SOVEREIGN, SraVaani, Saaras and Gemini with shared normalization
+        env:
+          HF_TOKEN: ${ secrets.HF_TOKEN }
+          SARVAM_API_KEY: ${ secrets.SARVAM_API_KEY }
+          GCP_SA_KEY: ${ secrets.GCP_SA_KEY }
+          GCP_PROJECT_ID: ${ secrets.GCP_PROJECT_ID }
+          GCP_LOCATION: "us"
+        run: |
+          set -euo pipefail
+          set -- \
+            --native-root "$RUNNER_TEMP/native-bundle/sovereign-cpu-asr" \
+            --validation-dir "$RUNNER_TEMP/indic-asr-benchmark" \
+            --validation-summary "$RUNNER_TEMP/indic-asr-validation-summary.json" \
+            --output "$RUNNER_TEMP/indic-asr-competitive-results.json"
+          if [[ "$RUN_SRAVAANI" == "true" ]]; then set -- "$@" --run-sravaani; fi
+          if [[ "$RUN_SARVAM" == "true" ]]; then set -- "$@" --run-sarvam; fi
+          if [[ "$RUN_GEMINI" == "true" ]]; then set -- "$@" --run-gemini; fi
+          if [[ "$ALLOW_PAID_APIS" == "true" ]]; then set -- "$@" --allow-paid-apis; fi
+
+          if [[ -n "$GCP_SA_KEY" && -n "$GCP_PROJECT_ID" ]]; then
+            printf '%s' "$GCP_SA_KEY" > "$RUNNER_TEMP/gcp-service-account.json"
+            chmod 600 "$RUNNER_TEMP/gcp-service-account.json"
+            export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/gcp-service-account.json"
+          fi
+
+          python experiments/benchmark_indic_competitors.py "$@"
+
+      - name: Upload aggregate competitor benchmark results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sovereign-indic-competitive-benchmark-results
+          path: |
+            ${ runner.temp }}/indic-asr-competitive-results.json
+            ${ runner.temp }}/indic-asr-validation-summary.json
+          if-no-files-found: ignore
+          retention-days: 30
