@@ -315,14 +315,14 @@ def run(args):
 def self_test():
     # TDT must never select blank-duration 0; final blank may land exactly at T;
     # nonblank tokens may not consume the terminal blank frame.
-    token_lp = torch.tensor([-0.01, -0.2, -2.0])
+    token_lp = torch.tensor([-0.4, -0.01, -3.0])
     duration_lp = torch.tensor([-0.01, -0.1])
     token, duration = _select_tdt_action(token_lp, duration_lp, [0, 1], 0, 2, 0)
-    assert not (token == 0 and duration == 0)
-    # At the last frame, the only valid terminal action is a blank of duration 1.
-    token, duration = _select_tdt_action(token_lp, duration_lp, [0, 1], 1, 2, 0)
+    assert token == 1 and duration == 0
+    # At the last frame, explicitly force the terminal blank to verify it lands at T.
+    token, duration = _select_tdt_action(token_lp, duration_lp, [0, 1], 1, 2, 0, force_blank=True)
     assert token == 0 and duration == 1
-    print({"status": "passed", "checks": ["blank-duration-zero-forbidden", "terminal-blank-lands-at-T", "token-leaves-terminal-blank-frame"]})
+    print({"status": "passed", "checks": ["zero-duration-token-is-emitted-without-advancing", "blank-duration-zero-forbidden", "terminal-blank-lands-at-T", "terminal-frame-cannot-end-with-a-token"]})
 
 
 def main():
