@@ -182,7 +182,12 @@ def _build_model(tinyasr_root: Path, tokenizer_dir: Path, recipe_path: Path, che
 
     params = train_module.get_params()
     for key, value in recipe["args"].items():
-        setattr(params, key.replace("-", "_"), value)
+        name = key.replace("-", "_")
+        # The pinned Zapformer-v10 builder parses query_head_dim as a
+        # comma-separated tuple string; JSON numeric values must be normalized.
+        if name == "query_head_dim":
+            value = str(value)
+        setattr(params, name, value)
     params.v5_tok_dir = str(tokenizer_dir)
     params.vocab_size = tokenizer.vocab_size
     params.blank_id = 0
