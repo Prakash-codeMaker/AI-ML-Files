@@ -183,7 +183,7 @@ jobs:
               "tokenizer_size": 128,
               "precision": "FP32",
               "cpu_optimizer_updates": 0,
-  "cuda_t4_optimizer_updates_target": 1,
+              "cuda_t4_optimizer_updates_target": 1,
           })
           PY
 
