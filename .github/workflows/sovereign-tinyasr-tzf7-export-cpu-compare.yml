@@ -1,0 +1,173 @@
+name: SOVEREIGN pretrained TinyASR TZF7 INT8 vs INT4 CPU comparison
+
+on:
+  push:
+    branches:
+      - sovereign-tinyasr-student-distill-2026-12-30
+    paths:
+      - ".github/workflows/sovereign-tinyasr-tzf7-export-cpu-compare.yml"
+      - "experiments/benchmark_tinyasr_tzf_export_capi.py"
+      - "experiments/prepare_fleurs14_manifest.py"
+      - "experiments/fleurs14_manifest_contract.py"
+      - "experiments/fleurs14_exclusion_ledger_2026-12-29.json"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: sovereign-tinyasr-tzf7-export-cpu-compare
+  cancel-in-progress: false
+
+env:
+  OMP_NUM_THREADS: "2"
+  MKL_NUM_THREADS: "2"
+  OPENBLAS_NUM_THREADS: "2"
+  TOKENIZERS_PARALLELISM: "false"
+  HF_HUB_DISABLE_TELEMETRY: "1"
+  HF_HUB_DISABLE_PROGRESS_BARS: "1"
+  CUDA_VISIBLE_DEVICES: ""
+
+jobs:
+  export-and-benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: sovereign-tinyasr-student-distill-2026-12-30
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+          cache: pip
+
+      - name: Install pinned CPU model/export dependencies
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch==2.2.2" "torchaudio==2.2.2"
+          python -m pip install \
+            "numpy==1.26.4" "scipy==1.13.1" "soundfile==0.12.1" \
+            "datasets==2.19.2" "pyarrow==15.0.2" "pyarrow-hotfix==0.7" "fsspec==2024.3.1" \
+            "huggingface_hub==0.24.7" "safetensors==0.4.3" "sentencepiece==0.2.0"
+          python - <<'PY'
+          import torch, numpy, sentencepiece, soundfile
+          assert torch.__version__.startswith("2.2.2")
+          assert not torch.cuda.is_available()
+          print({"torch":torch.__version__,"numpy":numpy.__version__,"sentencepiece":sentencepiece.__version__,"soundfile":soundfile.__version__,"cuda_available":False})
+          PY
+
+      - name: Download exact pretrained float32 Zapformer and exporter
+        env:
+          TINYASR_REVISION: 0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import os
+          from huggingface_hub import snapshot_download
+          snapshot_download(
+              repo_id="TelegramMessenger/TinyASR",
+              repo_type="model",
+              revision=os.environ["TINYASR_REVISION"],
+              allow_patterns=[
+                  "train/*",
+                  "checkpoints/float32/gu-bn-pa-si-or-as/model.safetensors",
+                  "checkpoints/float32/gu-bn-pa-si-or-as/config.json",
+                  "checkpoints/float32/gu-bn-pa-si-or-as/tokenizer/tok_indic_e/*",
+                  "LICENSE",
+              ],
+              ignore_patterns=["*.tzf","*.tzf.gz","*.wav","*.flac","*.pt","*.pth"],
+              local_dir=os.path.join(os.environ["RUNNER_TEMP"],"TinyASR"),
+          )
+          PY
+          MODEL="$RUNNER_TEMP/TinyASR/checkpoints/float32/gu-bn-pa-si-or-as"
+          python experiments/preflight_tinyasr_indic_zapformer_warmstart.py \
+            --tinyasr-root "$RUNNER_TEMP/TinyASR" \
+            --checkpoint "$MODEL/model.safetensors" \
+            --model-config "$MODEL/config.json" \
+            --tokenizer-dir "$MODEL/tokenizer" \
+            --output "$RUNNER_TEMP/preflight.json"
+
+      - name: Export same pretrained weights as native INT8 and mixed INT4 TZF7
+        run: |
+          set -euo pipefail
+          MODEL="$RUNNER_TEMP/TinyASR/checkpoints/float32/gu-bn-pa-si-or-as"
+          EXPORT="$RUNNER_TEMP/tzf7-export"
+          mkdir -p "$EXPORT"
+          LANGS="gu,bn,pa,si,or,as"
+          ALIAS="bn:gu,pa:gu,si:gu,or:gu,as:gu"
+          python "$RUNNER_TEMP/TinyASR/train/export_tzf_zapformer.py" \
+            "$MODEL/model.safetensors" "$MODEL/tokenizer" "$EXPORT/float32-base-int8.tzf" \
+            --langs "$LANGS" --tok-size 3584 --own-pieces gu --tok-alias "$ALIAS" \
+            --int8 1 --int4 0
+          python "$RUNNER_TEMP/TinyASR/train/export_tzf_zapformer.py" \
+            "$MODEL/model.safetensors" "$MODEL/tokenizer" "$EXPORT/float32-base-int4.tzf" \
+            --langs "$LANGS" --tok-size 3584 --own-pieces gu --tok-alias "$ALIAS" \
+            --int8 1 --int4 1
+          gzip -9 -k "$EXPORT/float32-base-int8.tzf"
+          gzip -9 -k "$EXPORT/float32-base-int4.tzf"
+          sha256sum "$EXPORT/"*.tzf "$EXPORT/"*.gz
+          ls -lh "$EXPORT"
+
+      - name: Download verified Linux TinyASR native CPU runtime
+        uses: actions/download-artifact@v4
+        with:
+          name: sovereign-cpu-asr-linux-x86_64
+          repository: Prakash-codeMaker/AI-ML-Files
+          run-id: 52946155143
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/native-artifact
+
+      - name: Extract runtime and upstream INT4 baseline pack
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/native-bundle"
+          unzip -oq "$RUNNER_TEMP/native-artifact/sovereign-cpu-asr-linux-x86_64.zip" -d "$RUNNER_TEMP/native-bundle"
+          test -s "$RUNNER_TEMP/native-bundle/sovereign-cpu-asr/lib/libsovereign_tinyasr.so"
+          test -s "$RUNNER_TEMP/native-bundle/sovereign-cpu-asr/models/gu-bn-pa-si-or-as.tzf.gz"
+          test -s "$RUNNER_TEMP/native-bundle/sovereign-cpu-asr/models/silero_vad.onnx.gz"
+          ldd "$RUNNER_TEMP/native-bundle/sovereign-cpu-asr/lib/libsovereign_tinyasr.so"
+
+      - name: Materialize 30 held-out FLEURS DEV clips per target language
+        run: |
+          python experiments/prepare_fleurs14_manifest.py \
+            --split validation --max-examples-per-language 30 \
+            --languages "as,bn,or" \
+            --output-root "$RUNNER_TEMP/fleurs-export-eval" \
+            --summary-json "$RUNNER_TEMP/fleurs-export-eval-summary.json" \
+            --exclusion-ledger experiments/fleurs14_exclusion_ledger_2026-12-29.json
+          python - "$RUNNER_TEMP/fleurs-export-eval-summary.json" <<'PY'
+          import json,sys
+          s=json.load(open(sys.argv[1],encoding="utf-8"))
+          assert s["publisher_test_split_accessed"] is False
+          assert s["total_examples"]==90
+          assert all(s["languages"][k]["examples"]==30 for k in ("as","bn","or"))
+          print({"examples":s["total_examples"],"publisher_test_split_accessed":False,"ledger":s["exclusion_ledger_sha256"]})
+          PY
+
+      - name: Benchmark native C API across upstream INT4 and exported INT8/INT4 packs
+        run: |
+          set -euo pipefail
+          python experiments/benchmark_tinyasr_tzf_export_capi.py \
+            --native-root "$RUNNER_TEMP/native-bundle/sovereign-cpu-asr" \
+            --validation-dir "$RUNNER_TEMP/fleurs-export-eval" \
+            --int8-model "$RUNNER_TEMP/tzf7-export/float32-base-int8.tzf" \
+            --int4-model "$RUNNER_TEMP/tzf7-export/float32-base-int4.tzf" \
+            --clips-per-language 30 --threads 2 --beam 4 \
+            --output "$RUNNER_TEMP/tzf7-export-comparison.json"
+
+      - name: Upload aggregate benchmark and candidate TZF7 models
+        uses: actions/upload-artifact@v4
+        with:
+          name: sovereign-tinyasr-tzf7-cpu-int8-int4-comparison
+          path: |
+            ${{ runner.temp }}/tzf7-export-comparison.json
+            ${{ runner.temp }}/tzf7-export/float32-base-int8.tzf.gz
+            ${{ runner.temp }}/tzf7-export/float32-base-int4.tzf.gz
+            ${{ runner.temp }}/preflight.json
+            ${{ runner.temp }}/fleurs-export-eval-summary.json
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 0
