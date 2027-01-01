@@ -52,6 +52,15 @@ class IndicDiarBenchTests(unittest.TestCase):
             self.assertEqual(len(items), 2)
             self.assertEqual(len({x["speaker"] for x in items}), 2)
 
+    def test_small_public_subset_is_selectable_as_descriptive_pilot(self):
+        selected, summary = bench.select_recording_balanced(
+            self._rows()[:2], language="as", secret=SECRET,
+            recordings_per_language=20, clips_per_recording=2, min_recordings=2,
+        )
+        self.assertEqual(len(selected), 4)
+        self.assertEqual(summary["selected_recordings"], 2)
+        self.assertEqual(summary["clips_per_recording"], 2)
+
     def test_overlap_turns_are_excluded(self):
         rows = self._rows()[:11]
         # Introduce a second-speaker overlapping interval for one turn.
@@ -108,10 +117,44 @@ class IndicDiarBenchTests(unittest.TestCase):
             baseline, candidate, replicates=100, seed=7
         )
         self.assertEqual(result["recording_clusters_by_language"], {
-            "bn": 10, "or": 10
+            language: 10 for language in bench.LANGUAGES
         })
         self.assertEqual(result["improvement_vs_sovereign_macro_wer_pp"]["lower_95"], 10.0)
         self.assertEqual(result["improvement_vs_sovereign_macro_wer_pp"]["upper_95"], 10.0)
+
+    def test_inferential_bootstrap_is_suppressed_below_eight_clusters(self):
+        baseline, candidate = [], []
+        for language in bench.LANGUAGES:
+            for recording in range(2):
+                group = (f"low-{language}-{recording}").encode().hex().ljust(64, "a")[:64]
+                for clip in range(2):
+                    audio_hash = (
+                        f"low-{language}-{recording}-{clip}"
+                    ).encode().hex().ljust(64, "b")[:64]
+                    row = {
+                        "language": language,
+                        "recording_hmac": group,
+                        "audio_sha256": audio_hash,
+                        "word_errors": 1,
+                        "reference_words": 10,
+                        "char_errors": 1,
+                        "reference_characters": 10,
+                    }
+                    baseline.append(row)
+                    candidate.append({**row, "word_errors": 0, "char_errors": 0})
+        result = bench.paired_recording_bootstrap(
+            baseline, candidate, replicates=100, seed=9
+        )
+        self.assertEqual(result["status"], "not_computed")
+        self.assertEqual(
+            result["recording_clusters_by_language"],
+            {language: 2 for language in bench.LANGUAGES},
+        )
+        self.assertEqual(
+            result["low_cluster_languages"],
+            {language: 2 for language in bench.LANGUAGES},
+        )
+        self.assertNotIn("improvement_vs_sovereign_macro_wer_pp", result)
 
     def test_bootstrap_rejects_nonpaired_audio_hashes(self):
         one = {
