@@ -4,6 +4,7 @@
 Providers:
 - SOVEREIGN upstream INT4 native Linux CPU C API (local reference)
 - ARTPARK-IISc/SraVaani-1.5 (gated Hugging Face weights, local CPU)
+- IndicConformer-120M per-language CTC ONNX (pinned community export, local CPU)
 - Sarvam Saaras v4 (paid API, explicit opt-in)
 - Google Gemini Transcribe 1 (paid Vertex API, explicit opt-in)
 
@@ -393,6 +394,50 @@ def run_hima(samples: dict) -> tuple[list[dict], dict]:
     }
 
 
+
+def run_indicconformer_120m(samples: dict) -> tuple[list[dict], dict]:
+    """Run the pinned per-language IndicConformer-120M CTC ONNX exports on CPU."""
+    import gc
+    from sovereign_fast.indicconformer_120m_onnx import IndicConformer120MCPU
+
+    model = IndicConformer120MCPU(threads=2, offline=False)
+    rows = []
+    try:
+        for language in LANGUAGES:
+            language_name = LANGUAGE_NAMES[language]
+            # The backend releases the old ONNX session before loading the next
+            # language, so peak resident model memory is one ~470 MB checkpoint.
+            model.load_language(language_name)
+            for item in samples[language]:
+                audio = read_audio(item["audio_path"])
+                started = time.perf_counter()
+                hypothesis = model.transcribe(audio, language_name)
+                latency = time.perf_counter() - started
+                if not isinstance(hypothesis, str) or not hypothesis.strip():
+                    raise RuntimeError(f"IndicConformer-120M returned an empty transcript for {language}")
+                rows.append({
+                    "language": language,
+                    "reference": item["text"],
+                    "hypothesis": hypothesis,
+                    "duration": item["duration"],
+                    "latency_seconds": latency,
+                    "audio_sha256": item["audio_sha256"],
+                })
+        return rows, {
+            "model_id": "sulabhkatiyar/indicconformer-120m-onnx",
+            "model_revision": "16f1697d0631c9bb88e371fca24577efe0aa8617",
+            "architecture": "per-language 120M-class IndicConformer encoder with CTC head",
+            "decoder": "greedy CTC, native-script BPE vocabulary, blank_id=len(vocab)",
+            "device": "ONNX Runtime CPUExecutionProvider only, 2 intra-op threads",
+            "model_load_seconds_by_language": dict(model.model_load_seconds),
+            "model_file_bytes_by_language": dict(model.model_file_bytes),
+            "license": "CC-BY-4.0 community ONNX export; attribution required",
+        }
+    finally:
+        model.close()
+        del model
+        gc.collect()
+
 def run_sarvam(samples: dict, api_key: str) -> tuple[list[dict], dict]:
     import requests
 
@@ -524,6 +569,7 @@ def main() -> int:
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--run-sravaani", action="store_true")
     parser.add_argument("--run-hima", action="store_true")
+    parser.add_argument("--run-indicconformer-120m", action="store_true")
     parser.add_argument("--run-sarvam", action="store_true")
     parser.add_argument("--run-gemini", action="store_true")
     parser.add_argument("--allow-paid-apis", action="store_true")
@@ -572,6 +618,14 @@ def main() -> int:
         "hima_asr_onnx_q4",
         args.run_hima,
         lambda: run_hima(samples),
+        providers,
+        scored_rows,
+    )
+
+    safe_provider_run(
+        "indicconformer_120m_ctc_onnx",
+        args.run_indicconformer_120m,
+        lambda: run_indicconformer_120m(samples),
         providers,
         scored_rows,
     )
