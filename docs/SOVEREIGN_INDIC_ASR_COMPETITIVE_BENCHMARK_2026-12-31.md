@@ -339,3 +339,36 @@ Hima's measured mean latency is about **3.8× SOVEREIGN's** on this runner. Both
 A separate workflow [#53089387349](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53089387349) now selects beam sizes from `{1,2,4,6,8}` using a disjoint 90-clip tuning slice (30/language). It then applies the chosen beam independently to Assamese, Bengali and Odia and measures it on the original 90-clip manifest. The materializer requests 60 clips/language in one pinned pass, verifies that the first 30 recreate the historical test-manifest hash, and confirms the following 30 are disjoint tuning clips. The held-out set is not used to choose the configuration.
 
 The decision criterion is the paired held-out WER/CER and per-language deltas, with latency measured in the same run. Even a positive decoder result remains research-only until it survives a larger speaker-disjoint natural-speech evaluation.
+
+
+### Completed per-language decoder beam sweep — 1 Jan 2027
+
+The beam sweep completed successfully in [workflow #53089387349](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53089387349), with aggregate-only [artifact 18381721741](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53089387349/artifacts/18381721741). The run materialized 60 FLEURS validation clips per language (Assamese, Bengali, Odia): 30 clips/language for tuning and 30 disjoint clips/language for held-out evaluation. The original evaluation manifest was reproduced exactly (SHA-256 `f2dc284a634cb3be5a6dcbebb13ce3fc384050f6201f6566f6313409975f6c1d`); the tuning manifest SHA-256 is `6454556202af5820123e8f4c612bf75b8ddfdc682b251b53004882dc383947ce`. The workflow verifies zero hash overlap between the two slices. Publisher TEST audio was not accessed.
+
+The selection rule chose the lowest WER on the tuning slice independently per language, among beams {1, 2, 4, 6, 8}. It selected Assamese 6, Bengali 6 and Odia 2. The held-out comparison is:
+
+| Held-out setting | Macro WER | Macro CER | Mean latency/clip |
+|---|---:|---:|---:|
+| Fixed beam 4 baseline | 18.826% | 4.640% | 0.3840 s |
+| Selected per-language beams (as=6, bn=6, or=2) | 19.010% | 4.929% | 0.4024 s |
+| Candidate minus baseline | +0.189 pp | +0.286 pp | +4.8% |
+
+Paired utterance bootstrap, stratified within language and paired by audio SHA-256 (2,000 iterations, seed 20261231), gives candidate-minus-baseline macro WER delta **+0.189 pp**, 95% CI **[-0.331, +0.781] pp**; macro CER delta **+0.286 pp**, 95% CI **[-0.027, +0.758] pp**. Both intervals cross zero. This does not establish a statistically reliable regression or improvement, but the point estimates and latency both favor retaining fixed beam 4.
+
+| Language | Selected beam | Baseline WER | Candidate WER | WER delta | CER delta |
+|---|---:|---:|---:|---:|---:|
+| Assamese | 4 → 6 | 18.75% | 19.09% | +0.338 pp | +0.054 pp |
+| Bengali | 4 → 6 | 15.66% | 16.23% | +0.566 pp | +0.679 pp |
+| Odia | 4 → 2 | 22.07% | 21.72% | -0.350 pp | +0.132 pp |
+
+The Odia WER improvement is small and is accompanied by slightly worse CER; the Assamese/Bengali candidate settings regress on both WER and CER. The selected candidate is also 4.8% slower overall; only Odia is faster (0.353 s vs 0.378 s/clip). The aggregate runtime remains comfortably faster than real time, but there is no accuracy/latency trade-off that justifies adopting per-language beams.
+
+**Decision: not promotion-eligible.** Keep fixed beam 4 and the upstream pretrained INT4 pack as the release baseline. Do not treat the tuning-slice beam selections as model improvements. The workflow records `promotion_eligible=false`, persists aggregate metrics and audio hashes only, and uses no raw audio/hypothesis persistence.
+
+### Next technical direction
+
+Stop spending experiments on decoder beam width alone. The next useful evidence should come from a larger speaker-disjoint, natural-speech validation set and targeted language error analysis. In particular:
+- **Odia:** investigate whether the remaining errors are lexical/orthographic, accent/domain mismatch, or acoustic confusions before selecting a training intervention. Hima-ASR's pinned same-audio result still shows a stronger Odia signal than its Assamese/Bengali result, but its paired confidence intervals cross zero and its mean latency is about 3.8× SOVEREIGN's.
+- **Assamese:** do not increase beam width; beam 6 did not generalize from the tuning slice. Prioritize representative speech coverage and error categorization.
+- **Training:** retain the upstream model as the production baseline. Any future language-balanced adaptation should be a new isolated experiment, use a clean warm-start, retain cooldown-tail checkpoints for a fine-tune-only uniform model soup, and pass native-runtime evaluation on speaker-disjoint audio before considering promotion.
+
