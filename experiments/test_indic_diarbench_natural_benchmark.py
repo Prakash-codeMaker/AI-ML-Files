@@ -185,13 +185,13 @@ class IndicDiarBenchTests(unittest.TestCase):
         result = bench.paired_recording_bootstrap(
             baseline, candidate, replicates=100, seed=11
         )
-        self.assertEqual(result["status"], "computed_partial")
-        self.assertEqual(result["included_languages"], ["bn", "or"])
-        self.assertEqual(result["excluded_languages"], ["as"])
         self.assertEqual(
             result["recording_clusters_by_language"],
             {"as": 2, "bn": 10, "or": 10},
         )
+        self.assertEqual(result["status"], "computed_partial", msg=str(result))
+        self.assertEqual(result["included_languages"], ["bn", "or"])
+        self.assertEqual(result["excluded_languages"], ["as"])
         self.assertEqual(
             result["improvement_vs_sovereign_macro_wer_pp"]["lower_95"],
             10.0,
