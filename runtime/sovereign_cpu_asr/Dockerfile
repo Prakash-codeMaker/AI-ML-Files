@@ -1,6 +1,6 @@
 # Build from the repository root:
 # docker build -f runtime/sovereign_cpu_asr/Dockerfile -t sovereign-asr:preview .
-FROM rust:nightly AS native-builder
+FROM rust:1.101.0-bookworm AS native-builder
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential git ca-certificates pkg-config libssl-dev \
