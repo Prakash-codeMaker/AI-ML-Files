@@ -1,6 +1,6 @@
 # SOVEREIGN — IndicConformer 120M per-language ONNX CPU candidate
 
-**Status (updated 2027-01-01):** CPU runtime integrated; synthetic decoder, pinned-language, lazy-load and CPU-provider checks added. No valid 120M WER/CER result yet.  
+**Status (updated 2027-01-01):** CPU runtime integrated; six synthetic decoder, pinned-language, lazy-load and CPU-provider checks pass in [CI run #53093316525](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53093316525). No valid 120M WER/CER result yet.  
 **Earlier comparison attempt:** [run 52553847185](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52553847185) — the IndicConformer job failed before model inference when the Pravega baseline could not import `sentencepiece`. The model assets were fetched, but this is not a model failure and no accuracy metric can be reported.  
 **Current benchmark integration:** `experiments/benchmark_indic_competitors.py --run-indicconformer-120m` now compares the pinned ONNX runtime against the SOVEREIGN baseline on the same fixed 90-clip Assamese/Bengali/Odia FLEURS validation manifest. It is an explicit manual workflow option and is off by default.  
 **Model:** `sulabhkatiyar/indicconformer-120m-onnx`  
