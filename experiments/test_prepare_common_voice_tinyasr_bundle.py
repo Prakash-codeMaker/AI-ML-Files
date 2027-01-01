@@ -35,10 +35,12 @@ class CommonVoiceTinyASRBundleTests(unittest.TestCase):
         for split in ("train", "dev"):
             rows = []
             for lang in ("as", "or"):
-                speakers = [f"{lang}-{split}-speaker-{i}".encode().hex().ljust(64, "a")[:64] for i in range(4)]
-                for i, speaker in enumerate(speakers):
+                row_count = 10 if split == "train" else 4
+                speakers = [f"{lang}-{split}-speaker-{i}" for i in range(row_count)]
+                for i, speaker_id in enumerate(speakers):
+                    speaker = speaker_id.encode().hex().ljust(64, "a")[:64]
                     payload = f"{lang}-{split}-{i}".encode()
-                    audio = self.cv / "audio" / lang / f"{i}.wav"
+                    audio = self.cv / "audio" / lang / f"{split}-{i}.wav"
                     audio.parent.mkdir(parents=True, exist_ok=True)
                     audio.write_bytes(payload)
                     rows.append({
@@ -102,24 +104,25 @@ class CommonVoiceTinyASRBundleTests(unittest.TestCase):
             common_voice_root=self.cv,
             fleurs_bundle=self.fleurs,
             output_dir=self.out,
-            cv_train_per_language=3,
+            cv_train_per_language=8,
             cv_dev_per_language=2,
         )
 
     def test_builds_train_dev_only_bundle_and_applies_odia_2x_weight(self):
         summary = self.run_prepare()
         self.assertEqual(summary["examples_by_language"], {
-            "as": {"train": 3, "dev": 2},
+            "as": {"train": 8, "dev": 2},
             "bn": {"train": 3, "dev": 2},
-            "or": {"train": 3, "dev": 2},
+            "or": {"train": 8, "dev": 2},
         })
         self.assertEqual(summary["training_mix_relative_weights"], {"as": 1.0, "bn": 1.0, "or": 2.0})
         self.assertFalse(summary["common_voice_source_dev_test_read"])
         self.assertFalse(summary["fleurs_publisher_test_accessed"])
+        expected_train = {"assamese": 8, "bengali": 3, "odia": 8}
         for name in ("assamese", "bengali", "odia"):
             train = (self.out / "tinyasr" / f"train_{name}.jsonl").read_text(encoding="utf-8").splitlines()
             dev = (self.out / "tinyasr" / f"dev_{name}.jsonl").read_text(encoding="utf-8").splitlines()
-            self.assertEqual(len(train), 3)
+            self.assertEqual(len(train), expected_train[name])
             self.assertEqual(len(dev), 2)
             self.assertTrue(all(json.loads(row)["text"].endswith('"') for row in train + dev))
             self.assertTrue(all(Path(self.out / "tinyasr" / json.loads(row)["audio"]).is_file() for row in train + dev))
@@ -143,7 +146,7 @@ class CommonVoiceTinyASRBundleTests(unittest.TestCase):
             self.run_prepare()
 
     def test_rejects_corrupted_audio(self):
-        path = self.cv / "audio" / "as" / "0.wav"
+        path = self.cv / "audio" / "as" / "train-0.wav"
         path.write_bytes(b"tampered")
         with self.assertRaisesRegex(ValueError, "audio SHA-256 mismatch"):
             self.run_prepare()
