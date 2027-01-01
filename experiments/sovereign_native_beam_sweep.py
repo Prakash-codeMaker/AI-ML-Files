@@ -22,7 +22,6 @@ from benchmark_indic_competitors import (
     score_rows,
     sha256_manifest,
 )
-from sovereign_fast.tinyasr_capi import TinyASRPack
 
 EXPECTED_TEST_MANIFEST = (
     "f2dc284a634cb3be5a6dcbebb13ce3fc384050f6201f6566f6313409975f6c1d"
