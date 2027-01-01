@@ -265,8 +265,7 @@ class IndicDiarBenchTests(unittest.TestCase):
                 "duration": 1.3, "audio_sha256": "o" * 64,
             }],
         }
-        with patch("huggingface_hub.snapshot_download", return_value="/tmp/hima-model"), \\
-             patch.dict(sys.modules, {"hima_onnx": module}):
+        with patch("huggingface_hub.snapshot_download", return_value="/tmp/hima-model"), patch.dict(sys.modules, {"hima_onnx": module}):
             rows, metadata = competitors.run_hima(samples)
         self.assertEqual([row["language"] for row in rows], ["bn", "or"])
         self.assertEqual(len(rows), 2)
