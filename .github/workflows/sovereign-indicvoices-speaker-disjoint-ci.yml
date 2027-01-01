@@ -34,8 +34,13 @@ jobs:
           python -m pip install "numpy==1.26.4" "scipy==1.13.1" "soundfile==0.12.1" "requests==2.32.5"
       - name: Compile changed benchmark modules
         run: |
-          python -m py_compile             experiments/prepare_indicvoices_speaker_disjoint_eval.py             experiments/run_indicvoices_speaker_disjoint_benchmark.py             experiments/benchmark_indic_competitors.py             experiments/test_indicvoices_speaker_disjoint_benchmark.py             experiments/test_saaras_auto_language_contract.py
-            experiments/run_indic_diarbench_natural_benchmark.py \\
+          python -m py_compile \
+            experiments/prepare_indicvoices_speaker_disjoint_eval.py \
+            experiments/run_indicvoices_speaker_disjoint_benchmark.py \
+            experiments/benchmark_indic_competitors.py \
+            experiments/test_indicvoices_speaker_disjoint_benchmark.py \
+            experiments/test_saaras_auto_language_contract.py \
+            experiments/run_indic_diarbench_natural_benchmark.py \
             experiments/test_indic_diarbench_natural_benchmark.py
       - name: Test HMAC split isolation and paired speaker bootstrap
         run: python experiments/test_indicvoices_speaker_disjoint_benchmark.py
