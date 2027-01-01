@@ -269,10 +269,11 @@ def native_sovereign(samples: dict, native_root: Path) -> tuple[list[dict], dict
     start_load = time.perf_counter()
     with TinyASRPack(library, model_path, vad_path, threads=2) as pack:
         load_seconds = time.perf_counter() - start_load
+        languages = tuple(samples.keys())
         available = {language.lower() for language in pack.languages}
-        if not set(LANGUAGES).issubset(available):
+        if not set(languages).issubset(available):
             raise RuntimeError(f"SOVEREIGN pack missing target languages: {available}")
-        for language in LANGUAGES:
+        for language in languages:
             for item in samples[language]:
                 audio = read_audio(item["audio_path"])
                 start = time.perf_counter()
@@ -466,7 +467,8 @@ def run_sarvam(
     if too_long:
         raise RuntimeError(f"Saaras REST endpoint is capped at 30 seconds; {len(too_long)} shared clips exceed the limit")
     rows = []
-    for language in LANGUAGES:
+    languages = tuple(samples.keys())
+    for language in languages:
         for item in samples[language]:
             started = time.perf_counter()
             form_data = {
