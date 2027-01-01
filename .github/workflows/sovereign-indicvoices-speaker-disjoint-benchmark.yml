@@ -52,6 +52,7 @@ jobs:
       ALLOW_PAID_APIS: ${{ (github.event_name == 'workflow_dispatch' && inputs.allow_paid_apis == true) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[allow-paid-apis]')) }}
       SPEAKERS_PER_LANGUAGE: ${{ inputs.speakers_per_language || '32' }}
       CLIPS_PER_SPEAKER: ${{ inputs.clips_per_speaker || '2' }}
+      MAX_SAARAS_COST_INR: "50"
       OMP_NUM_THREADS: "2"
       MKL_NUM_THREADS: "2"
       OPENBLAS_NUM_THREADS: "2"
@@ -187,7 +188,7 @@ jobs:
           NATIVE_ROOT: ${{ runner.temp }}/native-bundle/sovereign-cpu-asr
         run: |
           set -euo pipefail
-          python experiments/run_indicvoices_speaker_disjoint_benchmark.py             --manifest "$PRIVATE_DIR/dev_manifest.jsonl"             --train-speaker-manifest "$PRIVATE_DIR/train_speaker_manifest.jsonl"             --audio-root "$PRIVATE_DIR"             --native-root "$NATIVE_ROOT"             --output "$RUNNER_TEMP/indicvoices-speaker-disjoint-results.json"             --allow-paid-apis             --speakers-per-language "$SPEAKERS_PER_LANGUAGE"             --clips-per-speaker "$CLIPS_PER_SPEAKER"             --bootstrap-replicates 5000
+          python experiments/run_indicvoices_speaker_disjoint_benchmark.py             --manifest "$PRIVATE_DIR/dev_manifest.jsonl"             --train-speaker-manifest "$PRIVATE_DIR/train_speaker_manifest.jsonl"             --audio-root "$PRIVATE_DIR"             --native-root "$NATIVE_ROOT"             --output "$RUNNER_TEMP/indicvoices-speaker-disjoint-results.json"             --allow-paid-apis             --max-saaras-cost-inr "$MAX_SAARAS_COST_INR"             --speakers-per-language "$SPEAKERS_PER_LANGUAGE"             --clips-per-speaker "$CLIPS_PER_SPEAKER"             --bootstrap-replicates 5000
 
       - name: Upload aggregate metrics only
         if: always()
