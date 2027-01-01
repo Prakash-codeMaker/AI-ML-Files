@@ -16,3 +16,7 @@
 - Model-card training-data attribution: YODAS v3, CC BY 3.0, as declared by the upstream model card. See licenses/TINYASR_MODEL_CARD.md.
 
 Keep these notices with the runtime and weight files when copying or redistributing this bundle. Review the complete included licence texts before downstream redistribution.
+
+## SOVEREIGN language wrapper
+
+The seven exposed language routes map to the upstream model packs as documented in `README.md`. The SOVEREIGN wrapper does not own or claim authorship of upstream model weights. Preserve the complete upstream license and model-card attribution files in every redistribution.
