@@ -377,3 +377,26 @@ Stop spending experiments on decoder beam width alone. The next useful evidence 
 ### Follow-up error-profile diagnostic started — 1 Jan 2027
 
 To avoid choosing another training intervention by guesswork, an aggregate-only error-profile diagnostic has been added in [workflow #53090497711](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53090497711). It compares SOVEREIGN's native beam-4 predictions and the exact pinned Hima-ASR revision on the same 90-clip FLEURS manifest. The script performs word-token and Unicode-codepoint Levenshtein alignment in memory, then persists only per-language operation counts, grouped word-substitution edit-distance buckets, top codepoint-confusion counts (with Unicode names), clip-duration aggregates and paired model-level metrics. No reference transcript, hypothesis text, word token or per-utterance row is written to the artifact. This diagnostic is not a model-selection or promotion run; it is intended to inform the next Odia/Assamese data and training experiment.
+
+
+### Completed paired ASR error-profile analysis — 1 Jan 2027
+
+The aggregate-only [error-profile workflow #53090497711](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53090497711) succeeded and uploaded [artifact 18382830161](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53090497711/artifacts/18382830161). It decoded the exact 90-clip manifest with SOVEREIGN beam 4 and pinned Hima revision `18fa854f8ecaf2f48fe7416035643f86da3834d8`. Word/codepoint alignment was performed in memory. The artifact contains per-language edit-operation counts, duration buckets and codepoint confusion counts only—not references, hypotheses, words or per-utterance rows.
+
+| Language | SOV WER | Hima WER | Clips where Hima has fewer word errors | Clips where SOV has fewer | Ties |
+|---|---:|---:|---:|---:|---:|
+| Assamese | 18.75% | 19.93% | 8/30 | 10/30 | 12/30 |
+| Bengali | 15.66% | 15.47% | 10/30 | 10/30 | 10/30 |
+| Odia | 22.07% | 18.74% | 13/30 | 2/30 | 15/30 |
+
+Odia shows the clearest relative Hima signal, but only 30 validation clips are available in this slice and this is descriptive rather than a language-level significance test. Hima has fewer character errors on 16 Odia clips versus 6 for SOV (8 ties). Both models share a frequent confusion `U+0B35 ORIYA LETTER VA → U+0B71 ORIYA LETTER WA` (six occurrences each). On the same Odia sample, Hima reduces word-level edit operations from 91 substitutions / 21 deletions / 14 insertions to 77 / 20 / 10. This supports targeted Odia data collection and native-speaker adjudication, not replacement of SOVEREIGN by Hima.
+
+Assamese shows high word substitutions for both systems and recurrent vowel-sign confusions. Bengali shows many codepoint deletions in SOVEREIGN and more insertions in Hima; common confusions include Bengali vowel signs `U+09C0` and `U+09BF`. These are hypothesis-generation signals only; the gold transcripts and acoustic clips must be reviewed on a larger speaker-disjoint set before changing normalization or model training.
+
+### Teacher/student and small-model research plan
+
+A new research note, [SOVEREIGN Indic ASR teacher–student roadmap](SOVEREIGN_INDIC_ASR_TEACHER_STUDENT_ROADMAP_2027-01-01.md), compares the 34M Moonshine option, the currently downloadable 600M IndicConformer, SraVaani, Indic-Transcribe Core, Hima and Whisper Tiny; records the dataset access/licensing path; and specifies sequence-level distillation, quality filtering and release gates.
+
+A license-aware consensus pseudo-label builder is now committed at [`experiments/build_indic_consensus_pseudolabels.py`](../experiments/build_indic_consensus_pseudolabels.py). It requires at least two distinct teachers, explicit teacher-license allowlisting, same-audio hashes, language/script checks, agreement filtering, training-only rows and optional HMAC speaker grouping. Its fast synthetic CI [#53091310358](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53091310358) passed. The thresholds are calibration parameters and must be tuned on a separate gold speaker-disjoint development set.
+
+**No large-scale teacher extraction or student distillation is claimed complete.** The SraVaani, Vaani, IndicConformer, Kathbath, Shrutilipi and Indic-Transcribe gated access has not been configured in Actions, and no pseudo-label corpus or new student checkpoint was generated. Do not paste secrets into chat; use the repository's `HF_TOKEN` secret after accepting each provider's access terms. SOVEREIGN upstream INT4/beam 4 remains the only release baseline.
