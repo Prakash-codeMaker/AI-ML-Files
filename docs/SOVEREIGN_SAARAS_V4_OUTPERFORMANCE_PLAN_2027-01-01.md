@@ -99,7 +99,7 @@ No audio upload or API call is implied by this plan. The benchmark collector's m
 
 ### Priority A — fix the measured Odia gap
 
-The pinned error profile shows Odia is the clearest near-term weakness: Hima had fewer word-error clips on 13, SOVEREIGN on 2, and 15 tied. The aggregate profile shows recurring Odia letter/vowel confusions, including `ORIYA LETTER WA` versus `ORIYA LETTER VA` and vowel-sign confusions. This is a clue for an investigation, not proof that one spelling rule or model component causes the whole gap.
+The pinned error profile shows Odia is the clearest near-term weakness: Hima had fewer word-error clips on 13, SOVEREIGN on 2, and 15 tied. SOVEREIGN's Odia word substitutions total 91 (51 with a character edit distance of at least 3), versus Hima's 77 (36 distant); both models show the same six occurrences of `ORIYA LETTER VA` → `ORIYA LETTER WA`. That shared confusion is unlikely to be solved by a SOVEREIGN-only spelling patch. The larger difference is SOVEREIGN's additional distant word substitutions, so first investigate acoustic coverage, lexical coverage and human adjudication on the exact Odia errors. In Assamese, SOVEREIGN has the better WER point estimate (18.75% vs 19.93%); Bengali is effectively tied (15.66% vs 15.47%). These are diagnostic counts from 30 clips per language, not stable population estimates.
 
 Actions:
 - Expand Odia natural-speech gold data with speaker diversity, accents, age and regional coverage, and varied recording conditions.
