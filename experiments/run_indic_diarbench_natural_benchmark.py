@@ -26,6 +26,7 @@ import soundfile as sf
 from benchmark_indic_competitors import (
     LANGUAGE_NAMES,
     native_sovereign,
+    run_hima,
     run_sarvam,
     score_rows,
 )
@@ -515,37 +516,59 @@ def run_benchmark(
     *,
     samples: dict[str, list[dict[str, Any]]],
     native_root: Path,
-    api_key: str,
-    paid_opt_in: bool,
-    max_total_cost_inr: float,
+    api_key: str = "",
+    paid_opt_in: bool = False,
+    max_total_cost_inr: float = 50.0,
     bootstrap_replicates: int = 5000,
+    run_hima_comparator: bool = True,
 ) -> dict[str, Any]:
-    if not paid_opt_in:
-        raise DiarBenchError("paid Saaras API calls require explicit opt-in")
-    if not api_key.strip():
-        raise DiarBenchError("SARVAM_API_KEY missing; no provider audio sent")
+    """Compare local SOVEREIGN with Hima by default; Saaras is paid and opt-in only."""
     total_seconds = sum(x["duration"] for lang in LANGUAGES for x in samples[lang])
-    # Two paid Saaras conditions: one automatic LID, one explicit language hint.
-    cost = total_seconds / 60.0 * 0.49 * 2
-    if max_total_cost_inr <= 0 or cost > max_total_cost_inr:
-        raise DiarBenchError(
-            f"two-condition Saaras estimate ₹{cost:.2f} exceeds ceiling ₹{max_total_cost_inr:.2f}; no API request sent"
-        )
+    cost = 0.0
+    if paid_opt_in:
+        if not api_key.strip():
+            raise DiarBenchError("SARVAM_API_KEY missing; no provider audio sent")
+        # Two paid Saaras conditions: automatic LID and explicit language hints.
+        cost = total_seconds / 60.0 * 0.49 * 2
+        if max_total_cost_inr <= 0 or cost > max_total_cost_inr:
+            raise DiarBenchError(
+                f"two-condition Saaras estimate ₹{cost:.2f} exceeds ceiling ₹{max_total_cost_inr:.2f}; no API request sent"
+            )
+
     sovereign_rows, sovereign_meta = native_sovereign(samples, native_root)
-    auto_rows, auto_meta = run_sarvam(samples, api_key, language_hint=False)
-    hinted_rows, hinted_meta = run_sarvam(samples, api_key, language_hint=True)
     sovereign_metrics, sovereign_scored = _score_and_attach(sovereign_rows, samples)
-    auto_metrics, auto_scored = _score_and_attach(auto_rows, samples)
-    hinted_metrics, hinted_scored = _score_and_attach(hinted_rows, samples)
-    auto_bootstrap = paired_recording_bootstrap(
-        sovereign_scored, auto_scored, replicates=bootstrap_replicates
-    )
-    hinted_bootstrap = paired_recording_bootstrap(
-        sovereign_scored, hinted_scored, replicates=bootstrap_replicates
-    )
+
+    metrics = {"sovereign_upstream_int4": sovereign_metrics}
+    provider_metadata = {"sovereign_upstream_int4": sovereign_meta}
+    paired_bootstrap = {}
+    if run_hima_comparator:
+        hima_rows, hima_meta = run_hima(samples)
+        hima_metrics, hima_scored = _score_and_attach(hima_rows, samples)
+        metrics["hima_asr_q4_onnx"] = hima_metrics
+        provider_metadata["hima_asr_q4_onnx"] = hima_meta
+        paired_bootstrap["hima_asr_q4_onnx"] = paired_recording_bootstrap(
+            sovereign_scored, hima_scored, replicates=bootstrap_replicates
+        )
+
+    if paid_opt_in:
+        auto_rows, auto_meta = run_sarvam(samples, api_key, language_hint=False)
+        hinted_rows, hinted_meta = run_sarvam(samples, api_key, language_hint=True)
+        auto_metrics, auto_scored = _score_and_attach(auto_rows, samples)
+        hinted_metrics, hinted_scored = _score_and_attach(hinted_rows, samples)
+        metrics["saaras_v4_auto_language"] = auto_metrics
+        metrics["saaras_v4_explicit_language"] = hinted_metrics
+        provider_metadata["saaras_v4_auto_language"] = auto_meta
+        provider_metadata["saaras_v4_explicit_language"] = hinted_meta
+        paired_bootstrap["saaras_v4_auto_language"] = paired_recording_bootstrap(
+            sovereign_scored, auto_scored, replicates=bootstrap_replicates
+        )
+        paired_bootstrap["saaras_v4_explicit_language"] = paired_recording_bootstrap(
+            sovereign_scored, hinted_scored, replicates=bootstrap_replicates
+        )
+
     return {
         "status": "completed",
-        "protocol": "SOVEREIGN vs Saaras v4 on public Indic DiarBench natural multi-speaker turns",
+        "protocol": "SOVEREIGN upstream INT4 vs local Hima-ASR Q4 on public Indic DiarBench; Saaras v4 only with explicit paid opt-in",
         "dataset": {
             "id": DATASET_ID,
             "revision": DATASET_REVISION,
@@ -559,34 +582,26 @@ def run_benchmark(
             },
             "publisher_test_accessed": True,
         },
-        "metrics": {
-            "sovereign_upstream_int4": sovereign_metrics,
-            "saaras_v4_auto_language": auto_metrics,
-            "saaras_v4_explicit_language": hinted_metrics,
-        },
-        "provider_metadata": {
-            "sovereign_upstream_int4": sovereign_meta,
-            "saaras_v4_auto_language": auto_meta,
-            "saaras_v4_explicit_language": hinted_meta,
-        },
-        "paired_recording_bootstrap": {
-            "saaras_v4_auto_language": auto_bootstrap,
-            "saaras_v4_explicit_language": hinted_bootstrap,
-        },
+        "metrics": metrics,
+        "provider_metadata": provider_metadata,
+        "paired_recording_bootstrap": paired_bootstrap,
         "audio_minutes": round(total_seconds / 60.0, 3),
         "estimated_saaras_total_cost_inr_ex_gst": round(cost, 2),
-        "max_total_cost_ceiling_inr_ex_gst": round(max_total_cost_inr, 2),
+        "max_total_cost_ceiling_inr_ex_gst": round(max_total_cost_inr, 2) if paid_opt_in else 0.0,
+        "paid_api_calls_authorized": bool(paid_opt_in),
         "decode_policy": {
             "sovereign": "upstream INT4 native CPU C API, beam 4; supplied evaluation language",
-            "saaras_auto": "saaras:v4 transcribe; language_code omitted entirely",
-            "saaras_hinted": "saaras:v4 transcribe; explicit BCP-47 language_code",
+            "hima": "pinned Hima-ASR ONNX Q4 encoder + INT8 decoder; explicit language code; CPU",
+            "saaras_auto": "saaras:v4 transcribe; language_code omitted entirely; only present with paid opt-in",
+            "saaras_hinted": "saaras:v4 transcribe; explicit BCP-47 language_code; only present with paid opt-in",
         },
         "limitations": [
-            "Indic DiarBench is published by Sarvam, the Saaras provider; disclose possible provider familiarity or benchmark overlap and treat Saaras results as exploratory, not an independent vendor-neutral ranking.",
-            "The dataset contains only a publisher TEST split and no publisher train/dev partitions; no rows from this dataset are used for SOVEREIGN training in this workflow.",
+            "Indic DiarBench is published by Sarvam, the Saaras provider; disclose possible provider familiarity or benchmark overlap and treat Saaras results as exploratory, not a vendor-neutral ranking.",
+            "The dataset release used here exposes a test split; no rows from this dataset are used for SOVEREIGN training.",
             "Only non-overlapping speaker turns up to 20 seconds are selected; this is a single-turn ASR test and does not measure diarization or overlapping-speech attribution.",
-            "SOVEREIGN is given the known evaluation language; Saaras automatic mode is not. The explicit-hint Saaras condition is the routing-controlled comparison.",
+            "SOVEREIGN and Hima receive the known evaluation language; this run does not measure automatic language identification.",
             "Recording-cluster bootstrap intervals estimate this selected subset's uncertainty and do not establish population-level generalisation.",
+            "Hima-ASR includes a Gemma-derived text decoder and is subject to the Gemma Terms of Use; this benchmark is an inference-only research comparison, not permission to redistribute its weights or integrate it into the commercial product.",
             "No checkpoint is trained, promoted, or routed from this benchmark.",
         ],
         "privacy": {
@@ -601,7 +616,6 @@ def run_benchmark(
         "promotion_eligible": False,
     }
 
-
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out-dir", type=Path, required=True)
@@ -612,11 +626,15 @@ def main() -> int:
     parser.add_argument("--bootstrap-replicates", type=int, default=5000)
     parser.add_argument("--api-key-env", default="SARVAM_API_KEY")
     parser.add_argument("--hmac-key-env", default="SOVEREIGN_SPEAKER_HMAC_KEY")
-    parser.add_argument("--allow-paid-apis", action="store_true")
+    parser.add_argument("--allow-paid-apis", action="store_true",
+                        help="Explicitly enable two paid Saaras v4 conditions; off by default.")
+    parser.add_argument("--skip-hima", action="store_true",
+                        help="Skip the local Hima-ASR Q4 comparator.")
     args = parser.parse_args()
-    if not args.allow_paid_apis:
-        raise SystemExit("--allow-paid-apis is required before using Saaras")
-    api_key = os.environ.get(args.api_key_env, "")
+
+    api_key = os.environ.get(args.api_key_env, "") if args.allow_paid_apis else ""
+    if args.allow_paid_apis and not api_key.strip():
+        raise SystemExit("SARVAM_API_KEY missing; refusing to stage audio for a paid run.")
     hmac_key = os.environ.get(args.hmac_key_env, "")
     samples, pack_summary = build_pack(
         output_dir=args.out_dir / "private",
@@ -631,6 +649,7 @@ def main() -> int:
         paid_opt_in=args.allow_paid_apis,
         max_total_cost_inr=args.max_total_cost_inr,
         bootstrap_replicates=args.bootstrap_replicates,
+        run_hima_comparator=not args.skip_hima,
     )
     result["pack_summary"] = {
         key: value for key, value in pack_summary.items()
@@ -641,7 +660,7 @@ def main() -> int:
     output = args.out_dir / "summary.json"
     with output.open("x", encoding="utf-8") as handle:
         json.dump(result, handle, ensure_ascii=False, indent=2, sort_keys=True)
-        handle.write("\n")
+        handle.write("\\n")
     print(json.dumps({
         "status": result["status"],
         "clips": result["dataset"]["clips"],
@@ -649,11 +668,11 @@ def main() -> int:
         "recording_clusters_by_language": result["dataset"]["recording_clusters_by_language"],
         "audio_minutes": result["audio_minutes"],
         "estimated_saaras_total_cost_inr_ex_gst": result["estimated_saaras_total_cost_inr_ex_gst"],
-        "macro_wer": {
+        "paid_api_calls_authorized": result["paid_api_calls_authorized"],
+        "macro_wer_pct": {
             key: round(value["macro_wer"] * 100.0, 3)
             for key, value in result["metrics"].items()
         },
-        "publisher_test_accessed": True,
         "promotion_eligible": False,
         "output": str(output),
     }, ensure_ascii=False, indent=2))
