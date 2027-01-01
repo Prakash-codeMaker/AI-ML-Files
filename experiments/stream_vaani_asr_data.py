@@ -22,6 +22,7 @@ import unicodedata
 CONFIGS = {"as": "audio/Assamese", "bn": "audio/Bengali", "or": "audio/Odia"}
 DATASET_ID = "ARTPARK-IISc/Vaani"
 DATASET_LICENSE = "CC-BY-4.0"
+REQUIRED_ROW_FIELDS = ("audio", "isTranscriptionAvailable", "transcript", "speakerID", "UtteranceSequenceID")
 
 
 def transcription_available(value) -> bool:
@@ -52,6 +53,69 @@ def select_pool(row: dict) -> tuple[str, str]:
     if available and transcript:
         return "labelled", transcript
     return "unlabelled", ""
+
+
+
+def inspect_row_schema(row: dict) -> dict:
+    """Validate required Vaani keys and report structure only, never row values."""
+    missing = [key for key in REQUIRED_ROW_FIELDS if key not in row]
+    if missing:
+        raise ValueError(f"Vaani schema is missing required fields: {missing}")
+    audio = row.get("audio")
+    if not isinstance(audio, dict):
+        raise ValueError("Vaani audio field is not a decoded audio mapping")
+    audio_fields = sorted(str(key) for key in audio.keys())
+    if not {"array", "sampling_rate"}.issubset(audio):
+        raise ValueError(
+            "Vaani audio is not decoded to array/sampling_rate; "
+            f"observed audio fields: {audio_fields}"
+        )
+    waveform = audio.get("array")
+    shape = getattr(waveform, "shape", None)
+    if shape is None:
+        try:
+            shape = (len(waveform),)
+        except Exception:
+            shape = ()
+    return {
+        "required_fields_present": True,
+        "required_row_fields": list(REQUIRED_ROW_FIELDS),
+        "audio_fields": audio_fields,
+        "audio_sample_rate": int(audio["sampling_rate"]),
+        "waveform_shape": [int(x) for x in shape],
+        "field_names_only": True,
+        "row_values_logged": False,
+    }
+
+
+def inspect_dataset_schemas() -> dict:
+    """Read one streamed TRAIN row per target config; save/transcribe no audio."""
+    try:
+        from datasets import load_dataset
+    except ImportError as exc:
+        raise RuntimeError("Install datasets and huggingface_hub before inspecting Vaani") from exc
+    schemas = {}
+    for language, config in CONFIGS.items():
+        dataset = load_dataset(
+            DATASET_ID, config, split="train", streaming=True, token=True
+        )
+        first_row = next(iter(dataset), None)
+        if first_row is None:
+            raise RuntimeError(f"Vaani TRAIN config {config!r} returned no rows")
+        schemas[language] = {
+            "config": config,
+            **inspect_row_schema(first_row),
+        }
+    return {
+        "status": "schema_preflight_completed",
+        "dataset": DATASET_ID,
+        "source_split": "train",
+        "languages": schemas,
+        "audio_downloaded_to_disk": False,
+        "transcripts_persisted": False,
+        "speaker_ids_persisted": False,
+        "row_values_logged": False,
+    }
 
 
 def validate_audio_record(row: dict) -> tuple[list, int]:
@@ -126,6 +190,8 @@ def extract(
         "speaker_group_hash": "HMAC-SHA256(project secret; source dataset + speakerID)",
     }
     labelled_counts, unlabelled_counts = {}, {}
+    schema_reports = {}
+    seen_audio_hashes_global = set()
 
     with manifests["labelled"].open("w", encoding="utf-8") as labelled_out, \
          manifests["unlabelled"].open("w", encoding="utf-8") as unlabelled_out:
@@ -134,8 +200,11 @@ def extract(
                 DATASET_ID, config, split="train", streaming=True, token=True
             )
             labelled_count = unlabelled_count = excluded = 0
-            seen = set()
+            schema_checked = False
             for row in dataset:
+                if not schema_checked:
+                    schema_reports[language] = inspect_row_schema(row)
+                    schema_checked = True
                 pool, transcript = select_pool(row)
                 if pool == "labelled" and labelled_count >= max_labelled:
                     if unlabelled_count >= max_unlabelled:
@@ -161,11 +230,11 @@ def extract(
                 ).hexdigest()
                 audio_path = audio_root / language / f"{temp_name}.wav"
                 digest, duration = write_audio(samples, source_rate, audio_path)
-                if digest in seen:
+                if digest in seen_audio_hashes_global:
                     audio_path.unlink(missing_ok=True)
                     excluded += 1
                     continue
-                seen.add(digest)
+                seen_audio_hashes_global.add(digest)
                 if not 0.2 <= duration <= 30.0:
                     audio_path.unlink(missing_ok=True)
                     excluded += 1
@@ -202,7 +271,8 @@ def extract(
                 "labelled_examples": labelled_count,
                 "unlabelled_examples": unlabelled_count,
                 "excluded_invalid_or_duplicate": excluded,
-                "unique_audio_hashes": len(seen),
+                "unique_audio_hashes": len(seen_audio_hashes_global),
+                "schema_preflight": schema_reports.get(language, {}),
                 "labelled_manifest": str(manifests["labelled"]),
                 "unlabelled_manifest": str(manifests["unlabelled"]),
             }
@@ -236,6 +306,14 @@ def self_test() -> None:
     h2 = speaker_hmac("dataset","speaker-1","secret")
     h3 = speaker_hmac("dataset","speaker-1","other")
     assert h1 == h2 and h1 != h3
+    schema = inspect_row_schema({
+        "audio": {"array": [0.0, 0.1], "sampling_rate": 16000},
+        "isTranscriptionAvailable": True,
+        "transcript": "test",
+        "speakerID": "synthetic-speaker",
+        "UtteranceSequenceID": "synthetic-row",
+    })
+    assert schema["required_fields_present"] and schema["row_values_logged"] is False
     print({"self_test":"passed","target_configs":list(CONFIGS),"raw_speaker_ids_persisted":False})
 
 
@@ -245,9 +323,13 @@ def main() -> None:
     parser.add_argument("--max-labelled-per-language", type=int, default=1000)
     parser.add_argument("--max-unlabelled-per-language", type=int, default=10000)
     parser.add_argument("--self-test", action="store_true")
+    parser.add_argument("--schema-only", action="store_true", help="Inspect one streamed TRAIN row per target config; write no audio or transcripts.")
     args = parser.parse_args()
     if args.self_test:
         self_test()
+        return
+    if args.schema_only:
+        print(json.dumps(inspect_dataset_schemas(), ensure_ascii=False, sort_keys=True))
         return
     if args.output_root is None:
         parser.error("--output-root is required unless --self-test is used")
