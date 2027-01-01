@@ -48,7 +48,6 @@ jobs:
     timeout-minutes: 240
     env:
       HF_TOKEN: ${{ secrets.HF_TOKEN }}
-      SOVEREIGN_SPEAKER_HMAC_KEY: ${{ secrets.SOVEREIGN_SPEAKER_HMAC_KEY }}
       SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
       ALLOW_PAID_APIS: ${{ (github.event_name == 'workflow_dispatch' && inputs.allow_paid_apis == true) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[allow-paid-apis]')) }}
       SPEAKERS_PER_LANGUAGE: ${{ inputs.speakers_per_language || '32' }}
@@ -73,10 +72,6 @@ jobs:
           set -euo pipefail
           if [[ -z "${HF_TOKEN:-}" ]]; then
             echo "::error::HF_TOKEN is missing. No IndicVoices metadata or audio was accessed."
-            exit 1
-          fi
-          if [[ -z "${SOVEREIGN_SPEAKER_HMAC_KEY:-}" || ${#SOVEREIGN_SPEAKER_HMAC_KEY} -lt 32 ]]; then
-            echo "::error::SOVEREIGN_SPEAKER_HMAC_KEY is missing or shorter than 32 bytes. No dataset was accessed."
             exit 1
           fi
           if [[ "${ALLOW_PAID_APIS:-false}" != "true" ]]; then
@@ -157,6 +152,15 @@ jobs:
           gzip -t "$NATIVE_ROOT/models/silero_vad.onnx.gz"
           gzip -dc "$NATIVE_ROOT/models/gu-bn-pa-si-or-as.tzf.gz" > "$NATIVE_ROOT/models/gu-bn-pa-si-or-as-benchmark.tzf"
           gzip -dc "$NATIVE_ROOT/models/silero_vad.onnx.gz" > "$NATIVE_ROOT/models/silero_vad-benchmark.onnx"
+
+      - name: Generate ephemeral corpus-global speaker HMAC key
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY' >> "$GITHUB_ENV"
+          import secrets
+          print("SOVEREIGN_SPEAKER_HMAC_KEY=" + secrets.token_hex(32))
+          PY
 
       - name: Build speaker-disjoint IndicVoices VALID pack (private files only)
         env:
