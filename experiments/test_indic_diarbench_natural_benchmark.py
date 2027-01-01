@@ -64,6 +64,17 @@ class IndicDiarBenchTests(unittest.TestCase):
         self.assertEqual(summary["selected_recordings"], 2)
         self.assertEqual(summary["clips_per_recording"], 2)
 
+    def test_subsecond_turns_are_excluded_for_hima_minimum(self):
+        rows = self._rows()
+        for row in rows:
+            for segment in row["annotated_transcript"]:
+                segment["end_time"] = segment["start_time"] + 0.9
+        with self.assertRaisesRegex(bench.DiarBenchError, "eligible recording clusters"):
+            bench.select_recording_balanced(
+                rows, language="as", secret=SECRET,
+                recordings_per_language=2, clips_per_recording=2, min_recordings=2,
+            )
+
     def test_overlap_turns_are_excluded(self):
         rows = self._rows()[:11]
         # Introduce a second-speaker overlapping interval for one turn.
