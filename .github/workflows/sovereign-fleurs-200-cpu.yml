@@ -51,8 +51,8 @@ jobs:
           from pathlib import Path
           test_file = Path("sovereign-benchmark-patch/tests/test_sovereign_benchmark.py")
           source = test_file.read_text(encoding="utf-8")
-          old = '"id": index,\\n                "raw_transcription"'
-          new = '"id": index,\\n                "path": f"synthetic-{index:04d}.wav",\\n                "raw_transcription"'
+          old = '"id": index,\n                "raw_transcription"'
+          new = '"id": index,\n                "path": f"synthetic-{index:04d}.wav",\n                "raw_transcription"'
           if old in source:
               source = source.replace(old, new, 1)
           elif new not in source:
