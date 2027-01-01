@@ -17,6 +17,7 @@ import hmac
 import json
 from pathlib import Path
 import re
+import tempfile
 import unicodedata
 
 LANGUAGES = ("as", "bn", "or")
@@ -104,8 +105,12 @@ def read_jsonl(path: Path) -> list[dict]:
 
 def load_teacher_predictions(paths: list[Path], allowed_licenses: set[str]) -> dict:
     predictions = defaultdict(list)
+    # A teacher contributes at most one hypothesis per clip across *all* files.
+    # Per-file duplicate checks are insufficient: splitting one teacher across
+    # multiple JSONL files must not give it extra voting weight.
+    seen_predictions = set()
+    teacher_metadata: dict[str, tuple[str, str]] = {}
     for path in paths:
-        seen = set()
         for row in read_jsonl(path):
             digest = str(row.get("audio_sha256", "")).lower()
             lang = str(row.get("lang", "")).lower()
@@ -120,9 +125,16 @@ def load_teacher_predictions(paths: list[Path], allowed_licenses: set[str]) -> d
             if license_id not in allowed_licenses:
                 raise ValueError(f"Teacher license {license_id!r} is not allowlisted; review it first.")
             key = (digest, teacher)
-            if key in seen:
-                raise ValueError(f"{path}: duplicate prediction for {teacher}/{digest}")
-            seen.add(key)
+            if key in seen_predictions:
+                raise ValueError(f"duplicate prediction across teacher files for {teacher}/{digest}")
+            seen_predictions.add(key)
+            metadata = (revision, license_id)
+            if teacher in teacher_metadata and teacher_metadata[teacher] != metadata:
+                raise ValueError(
+                    f"teacher {teacher!r} mixes model revisions or licenses: "
+                    f"{teacher_metadata[teacher]} vs {metadata}"
+                )
+            teacher_metadata[teacher] = metadata
             predictions[digest].append({
                 "lang": lang,
                 "hypothesis": text,
@@ -148,6 +160,8 @@ def create_pseudo_labels(
     by_language = {lang: Counter() for lang in LANGUAGES}
     seen_audio = set()
     seen_speakers = set()
+    if not speaker_hash_salt or not speaker_hash_salt.strip():
+        raise ValueError("SOVEREIGN_SPEAKER_HASH_SALT is required for speaker-safe pseudo-labelling")
 
     for row in manifest_rows:
         digest = str(row.get("audio_sha256", "")).lower()
@@ -190,6 +204,11 @@ def create_pseudo_labels(
             rejected["script_mismatch"] += 1
             by_language[lang]["script_mismatch"] += 1
             continue
+        speaker = str(row.get("speaker_id", "")).strip()
+        if not speaker:
+            rejected["missing_speaker_id"] += 1
+            by_language[lang]["missing_speaker_id"] += 1
+            continue
         source_dataset = str(row.get("source_dataset", "unknown"))
         source_license = str(row.get("source_license", "")).strip()
         if not source_license:
@@ -214,13 +233,11 @@ def create_pseudo_labels(
             "char_agreement": round(char_agreement, 6),
             "word_agreement": round(word_agreement, 6),
         }
-        speaker = str(row.get("speaker_id", "")).strip()
-        if speaker and speaker_hash_salt:
-            message = f"{source_dataset}:{speaker}".encode("utf-8")
-            output["speaker_group_hmac"] = hmac.new(
-                speaker_hash_salt.encode("utf-8"), message, hashlib.sha256
-            ).hexdigest()
-            seen_speakers.add(output["speaker_group_hmac"])
+        message = f"{source_dataset}:{speaker}".encode("utf-8")
+        output["speaker_group_hmac"] = hmac.new(
+            speaker_hash_salt.encode("utf-8"), message, hashlib.sha256
+        ).hexdigest()
+        seen_speakers.add(output["speaker_group_hmac"])
         accepted.append(output)
         by_language[lang]["accepted"] += 1
 
@@ -243,6 +260,38 @@ def create_pseudo_labels(
 
 
 def self_test() -> None:
+    # Cross-file duplicates from the same teacher must never count as
+    # independent votes, and a teacher must use one pinned revision/license.
+    with tempfile.TemporaryDirectory(prefix="sovereign-pseudolabel-test-") as temp_name:
+        root = Path(temp_name)
+        first = root / "teacher-a-part-1.jsonl"
+        second = root / "teacher-a-part-2.jsonl"
+        row = {
+            "audio_sha256": "b" * 64,
+            "lang": "or",
+            "hypothesis": "ଓଡ଼ିଆ ଭାଷା",
+            "teacher_name": "teacher-a",
+            "model_revision": "rev-a",
+            "teacher_license": "MIT",
+        }
+        first.write_text(json.dumps(row) + "\\n", encoding="utf-8")
+        second.write_text(json.dumps(row) + "\\n", encoding="utf-8")
+        try:
+            load_teacher_predictions([first, second], {"MIT", "Apache-2.0"})
+        except ValueError as exc:
+            assert "duplicate prediction across teacher files" in str(exc)
+        else:
+            raise AssertionError("same teacher was counted twice across input files")
+
+        second_row = dict(row, audio_sha256="c" * 64, model_revision="rev-b")
+        second.write_text(json.dumps(second_row) + "\\n", encoding="utf-8")
+        try:
+            load_teacher_predictions([first, second], {"MIT", "Apache-2.0"})
+        except ValueError as exc:
+            assert "mixes model revisions or licenses" in str(exc)
+        else:
+            raise AssertionError("mixed revisions from one teacher were accepted")
+
     manifest = [{
         "audio_filepath": "/tmp/example.wav",
         "duration": 3.0,
@@ -269,7 +318,18 @@ def self_test() -> None:
     assert "speaker_id" not in accepted[0] and "speaker_group_hmac" in accepted[0]
     assert report["individual_teacher_hypotheses_persisted"] is False
     assert agreement_scores(["same text", "same text"])[0] == 1.0
-    print({"self_test":"passed","accepted_examples":1,"speaker_hash":"hmac-sha256"})
+    try:
+        create_pseudo_labels(
+            manifest, predictions, min_teachers=2, min_char_agreement=0.90,
+            min_word_agreement=0.90, min_script_ratio=0.60,
+            speaker_hash_salt=None,
+        )
+    except ValueError as exc:
+        assert "SOVEREIGN_SPEAKER_HASH_SALT is required" in str(exc)
+    else:
+        raise AssertionError("speaker HMAC salt is optional")
+    print({"self_test":"passed","accepted_examples":1,"speaker_hash":"hmac-sha256",
+           "cross_file_duplicate_teacher_rejected":True,"teacher_revision_pinned":True})
 
 
 def main() -> None:
