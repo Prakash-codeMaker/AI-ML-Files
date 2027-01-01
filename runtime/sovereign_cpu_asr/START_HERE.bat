@@ -4,7 +4,7 @@ cd /d "%~dp0"
 
 echo.
 echo SOVEREIGN CPU ASR - Windows x64
-echo Offline speech recognition: Assamese, Bengali, Hindi and Odia
+echo Offline speech recognition: seven Scheduled Indian languages
 echo.
 
 where ffmpeg >nul 2>nul
@@ -55,7 +55,7 @@ echo Installing the pinned Python dependency...
 if errorlevel 1 goto :failed
 
 echo.
-echo Language codes: as=Assamese, bn=Bengali, hi=Hindi, or=Odia
+echo Language codes: as=Assamese, bn=Bengali, gu=Gujarati, hi=Hindi, mr=Marathi, or=Odia, pa=Punjabi
 set /p AUDIO=Enter full audio file path (without surrounding quotes): 
 if not defined AUDIO (
   echo ERROR: No audio path was entered.
@@ -65,8 +65,8 @@ if not exist "%AUDIO%" (
   echo ERROR: Audio file not found: %AUDIO%
   goto :failed
 )
-set /p LANG=Enter language code (as/bn/hi/or): 
-if /i not "%LANG%"=="as" if /i not "%LANG%"=="bn" if /i not "%LANG%"=="hi" if /i not "%LANG%"=="or" (
+set /p LANG=Enter language code (as/bn/gu/hi/mr/or/pa): 
+if /i not "%LANG%"=="as" if /i not "%LANG%"=="bn" if /i not "%LANG%"=="gu" if /i not "%LANG%"=="hi" if /i not "%LANG%"=="mr" if /i not "%LANG%"=="or" if /i not "%LANG%"=="pa" (
   echo ERROR: Unsupported language code.
   goto :failed
 )
