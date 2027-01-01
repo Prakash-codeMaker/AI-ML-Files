@@ -1,0 +1,201 @@
+name: SOVEREIGN speaker-disjoint IndicVoices natural-speech benchmark
+
+on:
+  push:
+    branches:
+      - sovereign-tinyasr-student-distill-2026-12-30
+    paths:
+      - ".github/workflows/sovereign-indicvoices-speaker-disjoint-benchmark.yml"
+      - "experiments/prepare_indicvoices_speaker_disjoint_eval.py"
+      - "experiments/run_indicvoices_speaker_disjoint_benchmark.py"
+      - "experiments/test_indicvoices_speaker_disjoint_benchmark.py"
+      - "experiments/benchmark_indic_competitors.py"
+  workflow_dispatch:
+    inputs:
+      run_benchmark:
+        description: "Run the private speaker-disjoint IndicVoices evaluation"
+        required: false
+        type: boolean
+        default: false
+      allow_paid_apis:
+        description: "Authorize Saaras v4 transcription API calls (estimated cost calculated from selected audio)"
+        required: false
+        type: boolean
+        default: false
+      speakers_per_language:
+        description: "Number of non-overlapping validation speakers per language (minimum 20)"
+        required: false
+        default: "32"
+        type: string
+      clips_per_speaker:
+        description: "Selected validation clips per speaker"
+        required: false
+        default: "2"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sovereign-indicvoices-speaker-disjoint
+  cancel-in-progress: false
+
+jobs:
+  natural-benchmark:
+    if: ${{ (github.event_name == 'push' && contains(github.event.head_commit.message, '[run-indicvoices-speaker-disjoint]')) || (github.event_name == 'workflow_dispatch' && inputs.run_benchmark == true) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    env:
+      HF_TOKEN: ${{ secrets.HF_TOKEN }}
+      SOVEREIGN_SPEAKER_HMAC_KEY: ${{ secrets.SOVEREIGN_SPEAKER_HMAC_KEY }}
+      SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
+      ALLOW_PAID_APIS: ${{ (github.event_name == 'workflow_dispatch' && inputs.allow_paid_apis == true) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[allow-paid-apis]')) }}
+      SPEAKERS_PER_LANGUAGE: ${{ inputs.speakers_per_language || '32' }}
+      CLIPS_PER_SPEAKER: ${{ inputs.clips_per_speaker || '2' }}
+      OMP_NUM_THREADS: "2"
+      MKL_NUM_THREADS: "2"
+      OPENBLAS_NUM_THREADS: "2"
+      TOKENIZERS_PARALLELISM: "false"
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      HF_HUB_DISABLE_PROGRESS_BARS: "1"
+      CUDA_VISIBLE_DEVICES: ""
+    steps:
+      - name: Checkout isolated research branch
+        uses: actions/checkout@v4
+        with:
+          ref: sovereign-tinyasr-student-distill-2026-12-30
+
+      - name: Preflight dataset access, HMAC privacy key and explicit paid API opt-in
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "${HF_TOKEN:-}" ]]; then
+            echo "::error::HF_TOKEN is missing. No IndicVoices metadata or audio was accessed."
+            exit 1
+          fi
+          if [[ -z "${SOVEREIGN_SPEAKER_HMAC_KEY:-}" || ${#SOVEREIGN_SPEAKER_HMAC_KEY} -lt 32 ]]; then
+            echo "::error::SOVEREIGN_SPEAKER_HMAC_KEY is missing or shorter than 32 bytes. No dataset was accessed."
+            exit 1
+          fi
+          if [[ "${ALLOW_PAID_APIS:-false}" != "true" ]]; then
+            echo "::error::Paid Saaras API opt-in is absent. No dataset audio was prepared or sent."
+            exit 1
+          fi
+          if [[ -z "${SARVAM_API_KEY:-}" ]]; then
+            echo "::error::SARVAM_API_KEY is missing. No dataset audio was prepared or sent."
+            exit 1
+          fi
+          echo "All required secret-presence checks passed; secret values were not displayed."
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+          cache: pip
+
+      - name: Install pinned CPU benchmark and dataset dependencies
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip
+          python -m pip install             "numpy==1.26.4"             "scipy==1.13.1"             "soundfile==0.12.1"             "datasets==2.19.2"             "pyarrow==15.0.2"             "pyarrow-hotfix==0.7"             "fsspec==2024.3.1"             "huggingface_hub==0.36.0"             "requests==2.32.5"
+
+      - name: Validate Python syntax and speaker-cluster contracts
+        run: |
+          set -euo pipefail
+          python -m py_compile             experiments/prepare_indicvoices_speaker_disjoint_eval.py             experiments/run_indicvoices_speaker_disjoint_benchmark.py             experiments/benchmark_indic_competitors.py             experiments/test_indicvoices_speaker_disjoint_benchmark.py
+          python experiments/test_indicvoices_speaker_disjoint_benchmark.py
+
+      - name: Validate bounded natural-speech sample size
+        run: |
+          python - <<'PY'
+          import os
+          speakers = int(os.environ["SPEAKERS_PER_LANGUAGE"])
+          clips = int(os.environ["CLIPS_PER_SPEAKER"])
+          if speakers < 20 or speakers > 100:
+              raise SystemExit("speakers_per_language must be between 20 and 100")
+          if clips != 2:
+              raise SystemExit("clips_per_speaker is fixed at 2 for this protocol")
+          print({"speakers_per_language": speakers, "clips_per_speaker": clips})
+          PY
+
+      - name: Install Rust and native build tools
+        uses: dtolnay/rust-toolchain@nightly
+
+      - name: Install C compiler and archive utilities
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential curl gzip
+
+      - name: Build pinned SOVEREIGN native CPU runtime
+        env:
+          TINYASR_RUNTIME_COMMIT: c2e03f26442ab2e4b9e14c3919a85eede2f86d84
+          NATIVE_ROOT: ${{ runner.temp }}/native-bundle/sovereign-cpu-asr
+        run: |
+          set -euo pipefail
+          git clone https://github.com/dkaraush/tinyasr.git "$RUNNER_TEMP/tinyasr"
+          git -C "$RUNNER_TEMP/tinyasr" checkout "$TINYASR_RUNTIME_COMMIT"
+          test "$(git -C "$RUNNER_TEMP/tinyasr" rev-parse HEAD)" = "$TINYASR_RUNTIME_COMMIT"
+          mkdir -p "$NATIVE_ROOT/lib" "$NATIVE_ROOT/sovereign_fast" "$NATIVE_ROOT/models"
+          cd "$RUNNER_TEMP/tinyasr"
+          RUSTFLAGS="-C relocation-model=pic" cargo build --release --features c-api
+          cc -shared -fPIC             -I "$RUNNER_TEMP/tinyasr/include"             "$GITHUB_WORKSPACE/third_party/tinyasr/sovereign_tinyasr_bridge.c"             "$RUNNER_TEMP/tinyasr/target/release/libtinyasr.a"             -ldl -lpthread -lm             -o "$NATIVE_ROOT/lib/libsovereign_tinyasr.so"
+          cp "$GITHUB_WORKSPACE/sovereign_fast/tinyasr_capi.py" "$NATIVE_ROOT/sovereign_fast/"
+
+      - name: Download and verify pinned SOVEREIGN INT4 model and VAD
+        env:
+          TINYASR_WEIGHTS_REVISION: 0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239
+          NATIVE_ROOT: ${{ runner.temp }}/native-bundle/sovereign-cpu-asr
+        run: |
+          set -euo pipefail
+          BASE="https://huggingface.co/TelegramMessenger/TinyASR/resolve/$TINYASR_WEIGHTS_REVISION"
+          curl --fail --location --retry 4 --retry-delay 3 "$BASE/models/gu-bn-pa-si-or-as.tzf.gz?download=true" -o "$NATIVE_ROOT/models/gu-bn-pa-si-or-as.tzf.gz"
+          curl --fail --location --retry 4 --retry-delay 3 "$BASE/models/silero_vad.onnx.gz?download=true" -o "$NATIVE_ROOT/models/silero_vad.onnx.gz"
+          echo "5199fb8981ed019731d7baa1b078043607814b9c10ee76f0ef741a4583d9c83d  $NATIVE_ROOT/models/gu-bn-pa-si-or-as.tzf.gz" | sha256sum --check -
+          gzip -t "$NATIVE_ROOT/models/gu-bn-pa-si-or-as.tzf.gz"
+          gzip -t "$NATIVE_ROOT/models/silero_vad.onnx.gz"
+          gzip -dc "$NATIVE_ROOT/models/gu-bn-pa-si-or-as.tzf.gz" > "$NATIVE_ROOT/models/gu-bn-pa-si-or-as-benchmark.tzf"
+          gzip -dc "$NATIVE_ROOT/models/silero_vad.onnx.gz" > "$NATIVE_ROOT/models/silero_vad-benchmark.onnx"
+
+      - name: Build speaker-disjoint IndicVoices VALID pack (private files only)
+        env:
+          PRIVATE_DIR: ${{ runner.temp }}/indicvoices-private
+        run: |
+          set -euo pipefail
+          python experiments/prepare_indicvoices_speaker_disjoint_eval.py             --output-dir "$PRIVATE_DIR"             --speakers-per-language "$SPEAKERS_PER_LANGUAGE"             --clips-per-speaker "$CLIPS_PER_SPEAKER"
+          python - "$PRIVATE_DIR/summary.json" <<'PY'
+          import json,sys
+          x=json.load(open(sys.argv[1],encoding="utf-8"))
+          assert x["speaker_disjoint_from_full_train_scan"] is True
+          assert x["publisher_test_accessed"] is False
+          assert x["audio_exported_to_artifact"] is False
+          assert x["transcripts_exported_to_artifact"] is False
+          assert x["raw_speaker_ids_exported"] is False
+          print({
+            "status":x["status"],
+            "clips":x["total_clips"],
+            "audio_minutes":round(x["total_audio_seconds"]/60,3),
+            "manifest_sha256":x["manifest_sha256"],
+            "selected_speakers":x["selected_nonoverlap_counts"],
+            "train_valid_overlap_rows_excluded":x["train_valid_overlap_rows_excluded"],
+            "estimated_saaras_cost_inr_ex_gst":round(x["total_audio_seconds"]/60*0.49,2),
+          })
+          PY
+
+      - name: Run SOVEREIGN vs Saaras v4 on identical speaker-disjoint clips
+        env:
+          PRIVATE_DIR: ${{ runner.temp }}/indicvoices-private
+          NATIVE_ROOT: ${{ runner.temp }}/native-bundle/sovereign-cpu-asr
+        run: |
+          set -euo pipefail
+          python experiments/run_indicvoices_speaker_disjoint_benchmark.py             --manifest "$PRIVATE_DIR/dev_manifest.jsonl"             --train-speaker-manifest "$PRIVATE_DIR/train_speaker_manifest.jsonl"             --audio-root "$PRIVATE_DIR"             --native-root "$NATIVE_ROOT"             --output "$RUNNER_TEMP/indicvoices-speaker-disjoint-results.json"             --allow-paid-apis             --speakers-per-language "$SPEAKERS_PER_LANGUAGE"             --clips-per-speaker "$CLIPS_PER_SPEAKER"             --bootstrap-replicates 5000
+
+      - name: Upload aggregate metrics only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sovereign-indicvoices-speaker-disjoint-results
+          path: |
+            ${{ runner.temp }}/indicvoices-private/summary.json
+            ${{ runner.temp }}/indicvoices-speaker-disjoint-results.json
+          if-no-files-found: ignore
+          retention-days: 30
