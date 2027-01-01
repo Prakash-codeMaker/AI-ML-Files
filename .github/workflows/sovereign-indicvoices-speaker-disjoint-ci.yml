@@ -10,6 +10,8 @@ on:
       - "experiments/test_indicvoices_speaker_disjoint_benchmark.py"
       - "experiments/benchmark_indic_competitors.py"
       - "experiments/test_saaras_auto_language_contract.py"
+      - "experiments/run_indic_diarbench_natural_benchmark.py"
+      - "experiments/test_indic_diarbench_natural_benchmark.py"
       - ".github/workflows/sovereign-indicvoices-speaker-disjoint-ci.yml"
 
 permissions:
@@ -33,7 +35,12 @@ jobs:
       - name: Compile changed benchmark modules
         run: |
           python -m py_compile             experiments/prepare_indicvoices_speaker_disjoint_eval.py             experiments/run_indicvoices_speaker_disjoint_benchmark.py             experiments/benchmark_indic_competitors.py             experiments/test_indicvoices_speaker_disjoint_benchmark.py             experiments/test_saaras_auto_language_contract.py
+            experiments/run_indic_diarbench_natural_benchmark.py \\
+            experiments/test_indic_diarbench_natural_benchmark.py
       - name: Test HMAC split isolation and paired speaker bootstrap
         run: python experiments/test_indicvoices_speaker_disjoint_benchmark.py
       - name: Test Saaras automatic-language request contract
         run: python experiments/test_saaras_auto_language_contract.py
+
+      - name: Test public Indic DiarBench selection and recording bootstrap
+        run: python experiments/test_indic_diarbench_natural_benchmark.py
