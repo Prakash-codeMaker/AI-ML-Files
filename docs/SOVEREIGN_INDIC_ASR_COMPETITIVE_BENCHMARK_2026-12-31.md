@@ -372,3 +372,8 @@ Stop spending experiments on decoder beam width alone. The next useful evidence 
 - **Assamese:** do not increase beam width; beam 6 did not generalize from the tuning slice. Prioritize representative speech coverage and error categorization.
 - **Training:** retain the upstream model as the production baseline. Any future language-balanced adaptation should be a new isolated experiment, use a clean warm-start, retain cooldown-tail checkpoints for a fine-tune-only uniform model soup, and pass native-runtime evaluation on speaker-disjoint audio before considering promotion.
 
+
+
+### Follow-up error-profile diagnostic started — 1 Jan 2027
+
+To avoid choosing another training intervention by guesswork, an aggregate-only error-profile diagnostic has been added in [workflow #53090497711](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53090497711). It compares SOVEREIGN's native beam-4 predictions and the exact pinned Hima-ASR revision on the same 90-clip FLEURS manifest. The script performs word-token and Unicode-codepoint Levenshtein alignment in memory, then persists only per-language operation counts, grouped word-substitution edit-distance buckets, top codepoint-confusion counts (with Unicode names), clip-duration aggregates and paired model-level metrics. No reference transcript, hypothesis text, word token or per-utterance row is written to the artifact. This diagnostic is not a model-selection or promotion run; it is intended to inform the next Odia/Assamese data and training experiment.
