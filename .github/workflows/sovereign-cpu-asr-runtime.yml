@@ -168,3 +168,19 @@ jobs:
           path: dist/sovereign-cpu-asr-linux-x86_64.zip
           if-no-files-found: error
           retention-days: 30
+
+      - name: Build and smoke-test the Docker HTTP server
+        run: |
+          set -euo pipefail
+          docker build -f runtime/sovereign_cpu_asr/Dockerfile -t sovereign-asr:ci .
+          docker run -d --name sovereign-asr-api-ci -p 127.0.0.1:18000:8000 sovereign-asr:ci
+          cleanup() { docker rm -f sovereign-asr-api-ci >/dev/null 2>&1 || true; }
+          trap cleanup EXIT
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:18000/healthz >/dev/null; then
+              break
+            fi
+            sleep 2
+          done
+          curl --fail --silent http://127.0.0.1:18000/healthz
+          curl --fail --silent http://127.0.0.1:18000/v1/languages | python -c 'import json,sys; d=json.load(sys.stdin); assert len(d["languages"]) == 7; assert not d["automatic_language_detection"]; print({"api":"ready","languages":[x["code"] for x in d["languages"]]})'
