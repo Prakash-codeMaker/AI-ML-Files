@@ -68,3 +68,7 @@ A recording cluster is not required to contain two different speaker IDs: the ne
 ## Sampling correction — 1 January 2027
 
 The source-recording cluster is the bootstrap unit. A near-field microphone stream can represent one speaker, so the sampler does not require two distinct speakers within a recording. It selects up to two non-overlapping turns per recording cluster, prefers distinct speakers when present, and requires at least ten independent recording clusters per language before scoring. The clip-count cap is two per recording. Assamese fails the minimum by design (two independent recording clusters); the natural-speech runner therefore evaluates Bengali and Odia only.
+
+## Execution scope — final protocol
+
+The natural-speech run is limited to Bengali and Odia. The metadata-only diagnostic of the pinned test split measured 74 Bengali and 20 Odia source-recording clusters, meeting the ten-cluster threshold; Assamese has only 2 and is excluded from this inferential run. The existing 30-clip-per-language FLEURS comparison remains the Assamese read-speech reference. The natural-speech macro score must be labelled Bengali/Odia only.
