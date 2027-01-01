@@ -191,47 +191,74 @@ Mozilla Data Collective's API documentation says a caller must create an API key
 
 ### Integration status
 
-This is a verified source discovery and documented data contract only. No Common Voice archive was downloaded, no data was extracted, and no training run is claimed. A source-specific private extractor should be added only after the project has accepted the three dataset terms and obtained an MDC API key; it must produce local-only audio/manifests and aggregate-only CI diagnostics.
+This began as a verified source discovery and data contract; a private source-specific extractor has since been added. No Common Voice archive has been downloaded, no data has been extracted, and no training run is claimed because project access credentials and accepted dataset terms are not available in this environment.
 
 
 ## Common Voice 28.0 private extractor implementation
 
-A source-specific extractor is now implemented at [`experiments/extract_common_voice_mdc.py`](../experiments/extract_common_voice_mdc.py), commit `b8ded449aa100b4bb08a41101aea011e95501051`; the early-size-guard correction is `ac829fb5599c0a03a2cadb0b146eae5f7e255efc`. The unit workflow is updated in commit `28cd8002f8e1969aa18bb9ad676c656d044e462d`.
+A source-specific extractor is implemented at [`experiments/extract_common_voice_mdc.py`](../experiments/extract_common_voice_mdc.py). Its initial implementation was `b8ded449aa100b4bb08a41101aea011e95501051`; subsequent fixes added the pre-download size guard, corrected streaming TSV parsing, improved missing/duplicate accounting, and added a staged-download mode. The latest extractor change is `ff7a1f722260e8172566232df73e1328668af010`. The private-data ignore rule is `d60d7ac55b5481096d414e74ba22b032a37ef20a`.
 
-The extractor supports two authorized input routes:
-- `--download`: calls only the documented Mozilla Data Collective `POST /datasets/{datasetId}/download` API with `MDC_API_KEY`, then downloads the returned time-limited HTTPS URL and verifies the expected size and SHA-256.
-- `--archive LANG=PATH`: processes an archive that the project owner has already downloaded through MDC. It does not accept scraped mirrors or undocumented sources.
+The extractor supports three execution modes:
+- `--download`: calls the documented Mozilla Data Collective `POST /datasets/{datasetId}/download` API with `MDC_API_KEY`, downloads the returned time-limited HTTPS URL, and verifies the expected size and SHA-256 before extraction.
+- `--download-only`: stages authorized locale archives in the private cache without extraction. This allows smaller archives to be fetched first and the 24.86 GB Bengali archive to be deferred or downloaded in a separate approved session.
+- `--archive LANG=PATH`: processes a local tar archive. This mode validates archive structure and selected audio, but it cannot independently authenticate the archive's origin; use only archives obtained from the official MDC API after accepting the relevant dataset terms. The extractor itself does not scrape mirrors or fetch from undocumented endpoints.
 
 It reads only the locale-specific `train.tsv` plus the selected audio files in `clips/`. Common Voice's modelling split docs say train/dev/test are speaker-disjoint subsets of the validated clip bucket; the extractor further divides selected source-TRAIN speakers into project-private train and dev groups using a keyed HMAC split. It does not open source `dev.tsv`, `test.tsv`, `validated.tsv`, `other.tsv` or `invalidated.tsv`.
 
 ### Default bounded start
 
-Install Python `requests` and the `ffmpeg` executable. Set the two values only in the private shell/session, not in chat, code or workflow logs:
+Install Python `requests` and the `ffmpeg` executable. Create an MDC API key in your Mozilla Data Collective profile and accept the relevant locale dataset terms in the web UI. Enter secrets interactively so they do not appear in shell history:
 
 ```bash
-export MDC_API_KEY="<your Mozilla Data Collective API key>"
-export COMMON_VOICE_SPEAKER_HMAC_SALT="<random project secret, at least 24 characters>"
+read -rsp "MDC API key: " MDC_API_KEY
+export MDC_API_KEY
+printf '\\n'
+read -rsp "Project speaker HMAC salt (24+ chars): " COMMON_VOICE_SPEAKER_HMAC_SALT
+export COMMON_VOICE_SPEAKER_HMAC_SALT
+printf '\\n'
+```
 
+Recommended staged workflow for the first pass:
+
+```bash
+# Small Assamese and Odia archives (combined size under the 2 GiB default cap).
 python experiments/extract_common_voice_mdc.py \
-  --download \
+  --download-only \
   --languages as,or \
-  --max-clips-per-language 1000 \
-  --max-download-gb 2.0 \
-  --output-root ./private_data/common_voice_28
+  --max-download-gb 2.0
+
+# Optional: Bengali is about 24.86 GB. This explicit higher cap is required.
+# Run only after accepting the Bengali dataset terms and checking local disk/bandwidth.
+python experiments/extract_common_voice_mdc.py \
+  --download-only \
+  --languages bn \
+  --max-download-gb 30.0
 ```
 
-The default language selection is Assamese and Odia to avoid silently downloading the large Bengali archive. For Bengali, request it separately and explicitly acknowledge the size:
+Then process all staged archives together so audio deduplication is global across Assamese, Bengali and Odia. For the first Assamese/Odia-only run:
 
 ```bash
 python experiments/extract_common_voice_mdc.py \
-  --download \
-  --languages bn \
+  --languages as,or \
+  --archive as=private_data/common_voice_28_archives/common-voice-28-as-cmxnuhwcn006w07o0jhw371t0.tar.gz \
+  --archive or=private_data/common_voice_28_archives/common-voice-28-or-cmxnvg4oh00a707o0x782atby.tar.gz \
   --max-clips-per-language 1000 \
-  --max-download-gb 30.0 \
   --output-root ./private_data/common_voice_28
 ```
 
-The current MDC page lists approximately 161.98 MB for Assamese, 794.50 MB for Odia and 24.86 GB for Bengali. The code checks the published archive size before requesting an MDC download URL; Bengali is refused under the default 2 GiB cap. These archive sizes include clips outside the validated TRAIN split, so the extractor still has to download the full locale archive before it can select the small TRAIN subset. The Bengali 24.86 GB transfer is therefore deliberately deferred unless the operator explicitly raises the limit.
+When Bengali has also been staged, start with a fresh output directory and process all three archives in a single extraction invocation:
+
+```bash
+python experiments/extract_common_voice_mdc.py \
+  --languages as,bn,or \
+  --archive as=private_data/common_voice_28_archives/common-voice-28-as-cmxnuhwcn006w07o0jhw371t0.tar.gz \
+  --archive bn=private_data/common_voice_28_archives/common-voice-28-bn-cmxnx10l300fv07o00x3agpve.tar.gz \
+  --archive or=private_data/common_voice_28_archives/common-voice-28-or-cmxnvg4oh00a707o0x782atby.tar.gz \
+  --max-clips-per-language 1000 \
+  --output-root ./private_data/common_voice_28
+```
+
+The default language selection is Assamese and Odia; Bengali must be explicitly named and its 24.86 GB archive size acknowledged via `--max-download-gb 30.0`. The downloader checks the published archive size before requesting an MDC download URL. These archive sizes include clips outside the validated TRAIN split, so even a 1,000-clip extraction must first fetch the full locale archive. The output root refuses to overwrite existing manifests; use a new output directory for a fresh extraction rather than mixing datasets implicitly.
 
 ### Output and safeguards
 
@@ -254,4 +281,4 @@ python experiments/extract_common_voice_mdc.py --self-test
 
 The code and CI checks are prepared, but the live extraction has **not** been executed because no MDC API key or accepted account terms are available in this environment. The owner must create a key in the MDC profile, accept the Assamese and Odia dataset terms in the web UI (and Bengali terms before any Bengali download), then run the private command above. The API returns HTTP 403 when profile/terms/access requirements are incomplete. No access requirement is bypassed by the extractor.
 
-The workflow update adds `--self-test` to the existing synthetic privacy/data-contract CI. It tests path traversal rejection, deterministic speaker HMACs, speaker-consistent internal splits, demographic-field removal, selected-clip extraction and cross-language audio deduplication; it uses a synthetic tar archive and monkeypatched audio decoder, with no real Common Voice data or network call.
+The workflow update adds `--self-test` to the existing synthetic privacy/data-contract CI. [Run #53114658180](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53114658180) passed. The four Common Voice tests cover path traversal rejection, deterministic speaker HMACs, speaker-consistent internal splits, demographic-field removal, selected-clip extraction and audio deduplication; they use synthetic tar archives and a monkeypatched decoder, with no real Common Voice data or network call. The same run also passed the existing pseudo-label, Vaani and IndicConformer-120M runtime checks.
