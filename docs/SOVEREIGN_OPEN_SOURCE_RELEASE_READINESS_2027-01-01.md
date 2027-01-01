@@ -36,7 +36,8 @@ Not in 0.1: macOS, ARM64, Android/iOS, first-party WASM/browser package, PyPI wh
 - Current real-audio benchmark evidence covers Assamese, Bengali, Hindi and Odia on small FLEURS validation samples. Gujarati, Marathi and Punjabi are exposed based on upstream pack mappings and native runtime smoke tests; they have not received project-specific language-level accuracy benchmarks.
 - The 120-clip four-language comparison measured 17.53% macro WER / 5.98% macro CER and 0.534 seconds mean CPU latency per clip. This is limited read-speech evidence, not a universal quality guarantee.
 - A separate 90-clip Assamese/Bengali/Odia native-runtime run measured 18.83% macro WER / 4.64% macro CER; do not combine its manifest or metrics with the 120-clip comparison.
-- Natural conversation, accents, noise, telephony, code-switching, streaming, diarization and population representativeness remain unproven.
+- A separate 80-clip natural-speech pilot (Bengali/Odia) measured 45.467% macro WER / 34.088% macro CER for the SOVEREIGN INT4 baseline. This is exploratory and provider-split-specific, but it is a warning that read-speech FLEURS results must not be presented as call-centre or conversational readiness.
+- Accents, noise, telephony, code-switching, streaming, diarization and population representativeness remain unproven.
 - Experimental adapted checkpoints are excluded. Include upstream license texts and model-card attribution in every distribution.
 
 ## Code licensing gate
