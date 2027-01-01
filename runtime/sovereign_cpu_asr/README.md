@@ -1,60 +1,88 @@
-# SOVEREIGN CPU ASR — offline four-language runtime
+# SOVEREIGN CPU ASR — offline seven-language runtime
 
-Prebuilt native CPU bundles are provided for **Linux x86_64** and **Windows x64**. Both run without CUDA, an NVIDIA GPU, an API key or a hosted inference service. After extraction and dependency installation, recognition runs locally and offline.
+Run local CPU speech recognition without CUDA, a GPU, an API key or hosted inference. This bundle wraps the pinned upstream TinyASR INT4 runtime with a SOVEREIGN CLI, Python function and optional local HTTP API.
 
-Supported languages (explicitly selected): Assamese (`as`), Bengali (`bn`), Hindi (`hi`) and Odia (`or`).
+## Enabled Scheduled Indian languages
 
-## Install and run
+| Code | Language | Model pack | Current evidence |
+|---|---|---|---|
+| `as` | Assamese | `gu-bn-pa-si-or-as` | Accuracy benchmark available |
+| `bn` | Bengali | `gu-bn-pa-si-or-as` | Accuracy benchmark available |
+| `gu` | Gujarati | `gu-bn-pa-si-or-as` | Runtime smoke only; accuracy not benchmarked |
+| `hi` | Hindi | `hi-mr-ur` | Accuracy benchmark available |
+| `mr` | Marathi | `hi-mr-ur` | Runtime smoke only; accuracy not benchmarked |
+| `or` | Odia | `gu-bn-pa-si-or-as` | Accuracy benchmark available |
+| `pa` | Punjabi | `gu-bn-pa-si-or-as` | Runtime smoke only; accuracy not benchmarked |
 
-### Windows x64
+This is **7 of India's 22 Scheduled Languages, not all 22**. Language selection is explicit; automatic language identification is not enabled.
+
+## Interfaces
+
+- **CLI:** `python run_sov_cpu_asr.py --audio sample.wav --language bn`
+- **Python:** `from run_sov_cpu_asr import transcribe_file` after extracting the bundle.
+- **HTTP API:** `python -m pip install -r requirements-api.txt && python serve_sov_cpu_asr.py`. Localhost is the default bind.
+- **Docker:** `docker build -f runtime/sovereign_cpu_asr/Dockerfile -t sovereign-asr:preview .` from the repository root.
+
+## Install — Windows x64
 
 1. Download and extract `SOVEREIGN-CPU-ASR-windows-x64.zip`.
-2. Install Python 3.10+ and FFmpeg; make sure `python` and `ffmpeg` are on PATH.
-3. Open PowerShell in the extracted `sovereign-cpu-asr` folder:
+2. Install Python 3.10+ and FFmpeg; ensure `python` and `ffmpeg` are on PATH.
+3. In PowerShell, run:
 
 ```powershell
 python -m pip install -r requirements.txt
+python .\run_sov_cpu_asr.py --list-languages
 python .\run_sov_cpu_asr.py --audio .\sample.wav --language hi
 ```
 
-### Linux x86_64
+## Install — Linux x86_64
 
 1. Download and extract `SOVEREIGN-CPU-ASR-linux-x86_64.zip`.
-2. Install Python 3.10+, FFmpeg and the normal runtime libraries:
+2. Install Python 3.10+, FFmpeg and native runtime dependencies:
 
 ```bash
-sudo apt-get update
-sudo apt-get install -y python3 python3-venv ffmpeg
-python3 -m venv .venv
-source .venv/bin/activate
+sudo apt-get update && sudo apt-get install -y python3 python3-venv ffmpeg
+python3 -m venv .venv && source .venv/bin/activate
 python -m pip install -r requirements.txt
+python run_sov_cpu_asr.py --list-languages
 python run_sov_cpu_asr.py --audio sample.wav --language hi
 ```
 
-Replace `hi` with `as`, `bn` or `or` for Assamese, Bengali or Odia. Language selection is explicit: automatic spoken-language identification is not enabled. `--threads 2` is a good starting point for a low-power laptop; the default is up to four CPU threads. `--beam 4` is the upstream quality-oriented default; `--beam 1` can reduce CPU work at a possible accuracy cost.
+Use `--threads 2` on low-power laptops. `--beam 4` is the upstream quality-oriented default; `--beam 1` may reduce CPU work at a possible accuracy cost. The first run expands compressed model/VAD assets locally. Recognition is offline.
 
-The first run expands its selected compressed model pack and VAD asset locally. The Linux and Windows packages are separate native builds; never copy a `.so` between Windows and Linux or use the wrong archive.
+## Python interface
 
-## Runtime and weights
+```python
+from run_sov_cpu_asr import transcribe_file
+text = transcribe_file("sample.wav", language="bn", threads=2, beam=4)
+```
 
-This release wraps the pinned upstream TinyASR INT4 C API CPU runtime. Runtime source commit: `c2e03f26442ab2e4b9e14c3919a85eede2f86d84`. Model snapshot: `0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239`. Assamese/Bengali/Odia use the `gu-bn-pa-si-or-as` pack; Hindi uses the separate `hi-mr-ur` pack. The wrapper is only a small ctypes launcher: decoding is done by the native upstream runtime.
+## Local HTTP API
 
-The model packs and runtime declare Apache License 2.0; retain `licenses/` and `THIRD_PARTY_NOTICES.md` with any copy. The model card attributes training data to YODAS v3 under CC BY 3.0.
+Install `requirements-api.txt` and run `python serve_sov_cpu_asr.py`. The server defaults to `127.0.0.1:8000`; see `/docs`, `/healthz`, `/v1/languages` and POST multipart audio to `/v1/transcribe`. Uploads are capped at 25 MiB and temporary files are deleted after inference. Requests are serialized conservatively. Do not expose this API publicly without authentication, TLS, rate limits and deployment monitoring.
 
-## Measured quality and performance — limited benchmark
+## Docker
 
-In the project's matched 120-clip FLEURS validation comparison (30 clips per language), TinyASR INT4 measured **17.53% macro WER / 5.98% macro CER** with mean CPU latency **0.534 s per clip** (mean real-time factor 0.044). The same comparison measured IndicConformer INT8 CTC at 19.91% / 6.93% and 1.973 s per clip, and Pravega beam at 20.75% / 6.81% and 2.819 s per clip.
+```bash
+docker build -f runtime/sovereign_cpu_asr/Dockerfile -t sovereign-asr:preview .
+docker run --rm -p 127.0.0.1:8000:8000 sovereign-asr:preview
+```
 
-This is a small read-speech sample, not evidence of universal superiority. The paired WER confidence interval versus IndicConformer includes zero, and Hindi was a relative weakness (TinyASR 14.67% WER / 9.92% CER versus IndicConformer 13.88% / 6.28%). It does not establish quality on spontaneous conversation, noise, code-switching or every accent. Measure on your target data before deployment.
+Then open `http://127.0.0.1:8000/docs`. Model assets are pinned and checksummed at image build; inference does not call a hosted model API.
 
-## Relationship to SOVEREIGN Micro-v0
+## Model and licenses
 
-The scratch-trained SOVEREIGN Micro-v0 Zapformer/TDT student is a separate research track. Its current tiny decode sample has not passed quality gates and is **not** included as a release model. This CPU package uses the upstream pretrained TinyASR weights for the immediately usable on-device recognizer. No SOVEREIGN student checkpoint is promoted or claimed to outperform other models.
+- Runtime: `dkaraush/tinyasr`, commit `c2e03f26442ab2e4b9e14c3919a85eede2f86d84`.
+- Weights: `TelegramMessenger/TinyASR`, revision `0b8ad96c026b7e960aa89f1c648e09c59f894dd`.
+- Assamese/Bengali/Gujarati/Odia/Punjabi use `gu-bn-pa-si-or-as`; Hindi/Marathi use the distinct `hi-mr-ur` pack.
+- Runtime and weights declare Apache-2.0. The model card attributes training data to YODAS v3 under CC BY 3.0. Retain all license/attribution files and `THIRD_PARTY_NOTICES.md`.
 
-## Latest matched native-runtime check — 31 December 2026
+These are upstream pretrained weights, not a newly trained SOVEREIGN model. The SOVEREIGN Micro student is separate and is not included.
 
-A separate 90-clip FLEURS validation run (30 each Assamese, Bengali and Odia) evaluated the pinned upstream INT4 pack with the native TinyASR CPU C API, beam 4 and two CPU threads. It measured 18.83% macro WER, 4.64% macro CER and 0.610 seconds mean latency per clip (real-time factor 0.050). On this exact audio, an exported pretrained INT4 reproduction matched those metrics; pretrained INT8 measured 19.44% macro WER / 4.76% macro CER. These measurements are distinct from the earlier 120-clip four-language result above and should not be combined.
+## Accuracy boundary
 
-The experimental 64-update SOVEREIGN adaptation is deliberately not packaged here. A paired clip-bootstrap in the Python TDT evaluator was favourable on 90 FLEURS DEV clips for Assamese, Bengali and Odia, but its INT8 and mixed-INT4 exports failed the corresponding native C API check (macro WER approximately 348% and 349%). This unresolved decoder/export/checkpoint mismatch blocks release. The original upstream INT4 pack remains the only validated package in this bundle.
+The matched 120-clip FLEURS comparison (30 each Assamese, Bengali, Hindi and Odia) measured **17.53% macro WER / 5.98% macro CER** and 0.534 s mean CPU latency per clip. It is small read-speech evidence; the paired WER interval versus a competing model crossed zero and Hindi was a relative weakness. Gujarati, Marathi and Punjabi do not yet have project-specific accuracy benchmarks.
 
-No matched Saaras v4 or Gnani Prisma v3.0 evaluation has been run. This package makes no claim to outperform those systems. FLEURS read-speech results cannot establish conversational, code-switch, telephony or noisy-audio performance.
+A separate 90-clip Assamese/Bengali/Odia native-runtime check measured 18.83% macro WER / 4.64% macro CER; do not combine that result with the 120-clip comparison. Conversation, code-switching, noise, accents, streaming and diarization are not comprehensively validated.
+
+Prebuilt CI bundles target Linux x86_64 and Windows x64. macOS, ARM64, mobile, browser/WASM and a PyPI wheel are not yet first-party SOVEREIGN distributions.
