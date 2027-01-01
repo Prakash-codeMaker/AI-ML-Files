@@ -10,6 +10,7 @@ on:
       - "experiments/stream_vaani_asr_data.py"
       - "sovereign_fast/indicconformer_120m_onnx.py"
       - "tests/test_indicconformer_120m_runtime.py"
+      - "experiments/extract_common_voice_mdc.py"
   workflow_dispatch:
 
 permissions:
@@ -29,7 +30,9 @@ jobs:
       - name: Compile and run synthetic agreement, script and privacy tests
         run: |
           set -euo pipefail
-          python -m py_compile experiments/build_indic_consensus_pseudolabels.py experiments/stream_vaani_asr_data.py sovereign_fast/indicconformer_120m_onnx.py tests/test_indicconformer_120m_runtime.py
+          python -m pip install "requests==2.32.5"
+          python -m py_compile experiments/build_indic_consensus_pseudolabels.py experiments/stream_vaani_asr_data.py experiments/extract_common_voice_mdc.py sovereign_fast/indicconformer_120m_onnx.py tests/test_indicconformer_120m_runtime.py
           python experiments/build_indic_consensus_pseudolabels.py --self-test
           python experiments/stream_vaani_asr_data.py --self-test
+          python experiments/extract_common_voice_mdc.py --self-test
           python -m unittest discover -s tests -p "test_indicconformer_120m_runtime.py" -v
