@@ -11,7 +11,7 @@ The gated IndicVoices dataset could not be accessed from the connected execution
 - Dataset: `sarvamai/indic-diarbench`
 - Immutable revision: `dc576310b20db241c7e76f95ed9eb0d23f1d8b3d`
 - License: CC BY 4.0
-- Configs: Assamese, Bengali and Odia
+- Natural-speech evaluation languages: Bengali and Odia. Assamese is excluded from inferential comparison because the pinned test release contains only two independent Assamese source-recording clusters.
 - Source split: publisher `test`
 - Published corpus: 1,164 samples, about 108 hours, 590 anonymised source recordings across 22 Indic languages.
 - Speech includes near-field, far-field and in-the-wild conditions; annotations are human-corrected and speaker-attributed.
@@ -20,13 +20,14 @@ The dataset is published by **Sarvam**, which also provides Saaras. That creates
 
 ## Dataset loader note
 
-For the pinned data revision used by the workflow, Hugging Face exposes a single `default` BuilderConfig rather than separate language BuilderConfigs. The loader streams that default test split once per pass and filters `language` values to Assamese, Bengali and Odia. It does not request nonexistent `Assamese`, `Bengali` or `Odia` configurations.
+For the pinned data revision used by the workflow, Hugging Face exposes a single `default` BuilderConfig rather than separate language BuilderConfigs. The loader streams that default test split once per pass and filters `language` values to Bengali and Odia for the inferential natural-speech comparison. It does not request nonexistent `Assamese`, `Bengali` or `Odia` configurations.
 
 ## Sampling contract
 
 - Scan metadata first; do not decode or materialize unselected audio.
-- Select up to 20 source-recording clusters per language.
-- Select four turns per selected recording, balanced across at least two local speakers.
+- Bengali metadata contains 104 rows / 74 source-recording clusters; Odia contains 48 rows / 20 source-recording clusters; Assamese contains 27 rows / only 2 source-recording clusters.
+- Select up to 20 source-recording clusters per eligible language.
+- Select two turns per selected recording; prefer different speakers when available, but do not require multiple speaker IDs inside a recording cluster.
 - Retain turns between 0.8 and 20 seconds so the same clips fit Saaras synchronous REST limits.
 - Exclude segments whose interval overlaps another speaker's turn by more than 10% of that segment's duration. This avoids scoring one speaker's reference against audio dominated by competing speech.
 - Use deterministic HMAC-ranked recording and turn selection.
@@ -38,9 +39,9 @@ The publisher exposes a single `test` split; the workflow does not query or inve
 
 1. **SOVEREIGN upstream INT4:** native C API, CPU, beam 4, supplied known evaluation language.
 2. **Saaras v4 automatic language identification:** REST transcribe mode with `language_code` omitted entirely.
-3. **Saaras v4 explicit language hint:** REST transcribe mode with `as-IN`, `bn-IN` or `od-IN` as appropriate.
+3. **Saaras v4 explicit language hint:** REST transcribe mode with `bn-IN` or `od-IN` as appropriate.
 
-The explicit-hint condition isolates the recognition comparison when the language is known; the no-hint condition includes Saaras language identification and recognition together. Report both separately.
+The explicit-hint condition isolates the recognition comparison when the language is known; the no-hint condition includes Saaras language identification and recognition together. Report both separately. The natural-speech macro averages are over Bengali and Odia only; Assamese remains in the separate FLEURS read-speech benchmark.
 
 All systems receive the same saved crop files. The same NFC/casefold Unicode normalizer and WER/CER scoring path are applied. Paired confidence intervals are computed against the SOVEREIGN baseline by resampling recording clusters within language.
 
@@ -56,7 +57,7 @@ Only an aggregate `summary.json` is uploaded. The artifact excludes raw audio, r
 
 ## Interpretation limits
 
-A recording cluster is not required to contain two different speaker IDs: the near-field source may be a separate microphone track for one participant. The sampling unit is the anonymised source recording, not a forced multi-speaker mix.
+A recording cluster is not required to contain two different speaker IDs: the near-field source may be a separate microphone track for one participant. The sampling unit is the anonymised source recording, not a forced multi-speaker mix. The metadata-only diagnostic found only two Assamese source-recording clusters; that is inadequate for the ten-cluster minimum and no Assamese natural-speech score or confidence interval will be claimed.
 
 - Sarvam is the dataset publisher and Saaras vendor; disclose this relationship prominently.
 - The result is a single-corpus test-split evaluation and does not prove generalisation to all Indian conversational speech.
@@ -66,4 +67,4 @@ A recording cluster is not required to contain two different speaker IDs: the ne
 
 ## Sampling correction — 1 January 2027
 
-The source-recording cluster is the bootstrap unit. A near-field microphone stream can represent one speaker, so the sampler does not require two distinct speakers within a recording. It selects up to two non-overlapping turns per recording cluster, prefers distinct speakers when present, and requires at least ten independent recording clusters per language before scoring. The clip-count cap is two per recording.
+The source-recording cluster is the bootstrap unit. A near-field microphone stream can represent one speaker, so the sampler does not require two distinct speakers within a recording. It selects up to two non-overlapping turns per recording cluster, prefers distinct speakers when present, and requires at least ten independent recording clusters per language before scoring. The clip-count cap is two per recording. Assamese fails the minimum by design (two independent recording clusters); the natural-speech runner therefore evaluates Bengali and Odia only.
