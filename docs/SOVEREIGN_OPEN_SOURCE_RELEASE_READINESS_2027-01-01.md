@@ -39,6 +39,10 @@ Not in 0.1: macOS, ARM64, Android/iOS, first-party WASM/browser package, PyPI wh
 - Natural conversation, accents, noise, telephony, code-switching, streaming, diarization and population representativeness remain unproven.
 - Experimental adapted checkpoints are excluded. Include upstream license texts and model-card attribution in every distribution.
 
+## Code licensing gate
+
+This repository branch currently has no root `LICENSE` file. The upstream TinyASR runtime and weights declare Apache-2.0, but that does **not** automatically license the SOVEREIGN wrapper, API server, scripts or documentation. Before calling the wrapper open source or inviting redistribution, the maintainer must choose and add a license for the original SOVEREIGN code. Apache-2.0 is a reasonable permissive option to review because it is compatible in spirit with the upstream distribution, but this document does not apply that license on the maintainer's behalf.
+
 ## Release gates
 
 - Linux and Windows workflows pass on the exact release commit, including native loader/inference smoke checks for every exposed language.
