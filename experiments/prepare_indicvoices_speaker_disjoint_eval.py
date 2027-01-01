@@ -236,7 +236,8 @@ def build_pack(
             raise EvaluationPackError(f"{language}: full TRAIN scan found no speaker IDs")
         train_speaker_sets[language] = train_set
         train_speaker_rows.extend(
-            {"language": language, "speaker_hmac": digest, "split": "train"}
+            {"language": LANGUAGES[language], "language_name": language,
+             "speaker_hmac": digest, "split": "train"}
             for digest in sorted(train_set)
         )
 
@@ -280,7 +281,8 @@ def build_pack(
             digest = _sha256(audio_path)
             manifest_rows.append({
                 "audio_sha256": digest,
-                "language": language,
+                "language": LANGUAGES[language],
+                "language_name": language,
                 "audio_path": str(audio_path.relative_to(output_dir)),
                 "speaker_hmac": selected["speaker_hmac"],
                 "transcript": selected["transcript"],
