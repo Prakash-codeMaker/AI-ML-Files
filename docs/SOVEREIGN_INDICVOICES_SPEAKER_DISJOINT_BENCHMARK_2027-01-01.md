@@ -46,7 +46,7 @@ Saaras is priced at a published rate of ₹0.49/audio minute before GST. The wor
 
 The workflow requires:
 - `HF_TOKEN` with approved IndicVoices dataset access;
-- `SOVEREIGN_SPEAKER_HMAC_KEY` of at least 32 bytes;
+- A fresh 256-bit HMAC key generated inside the ephemeral GitHub runner for this run only (not a repository secret);
 - `SARVAM_API_KEY`;
 - explicit paid-API opt-in.
 
