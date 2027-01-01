@@ -242,6 +242,15 @@ def paired_speaker_bootstrap(
     }
 
 
+def estimate_saaras_cost_inr(samples: dict[str, list[dict[str, Any]]]) -> float:
+    total_seconds = sum(
+        float(row["duration"])
+        for language in LANGUAGES
+        for row in samples[language]
+    )
+    return total_seconds / 60.0 * 0.49
+
+
 def run(
     *,
     manifest_path: Path,
@@ -251,6 +260,7 @@ def run(
     output_path: Path,
     api_key: str,
     allow_paid_apis: bool,
+    max_saaras_cost_inr: float,
     expected_speakers_per_language: int,
     expected_clips_per_speaker: int,
     bootstrap_replicates: int,
@@ -268,6 +278,11 @@ def run(
         expected_speakers_per_language=expected_speakers_per_language,
         expected_clips_per_speaker=expected_clips_per_speaker,
     )
+    estimated_cost = estimate_saaras_cost_inr(samples)
+    if max_saaras_cost_inr <= 0 or estimated_cost > max_saaras_cost_inr:
+        raise NaturalBenchmarkError(
+            f"estimated Saaras cost INR {estimated_cost:.2f} exceeds configured ceiling INR {max_saaras_cost_inr:.2f}; no provider audio was sent"
+        )
     baseline_rows, baseline_meta = native_sovereign(samples, native_root)
     candidate_rows, candidate_meta = run_sarvam(samples, api_key, language_hint=False)
     baseline_metrics, baseline_scored = score_rows(baseline_rows)
@@ -296,7 +311,8 @@ def run(
         },
         "paired_speaker_bootstrap": bootstrap,
         "audio_minutes": round(total_audio_seconds / 60.0, 3),
-        "estimated_saaras_cost_inr_ex_gst": round(total_audio_seconds / 60.0 * 0.49, 2),
+        "estimated_saaras_cost_inr_ex_gst": round(estimated_cost, 2),
+        "max_saaras_cost_ceiling_inr_ex_gst": round(max_saaras_cost_inr, 2),
         "decode_policy": {
             "sovereign": "native C API, beam 4, two CPU threads, supplied gold language label",
             "saaras": "saaras:v4 REST transcribe; language_code omitted for automatic language identification; no keyterms",
@@ -346,6 +362,7 @@ def main() -> int:
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--api-key-env", default="SARVAM_API_KEY")
     parser.add_argument("--allow-paid-apis", action="store_true")
+    parser.add_argument("--max-saaras-cost-inr", type=float, default=50.0)
     parser.add_argument("--speakers-per-language", type=int, default=32)
     parser.add_argument("--clips-per-speaker", type=int, default=2)
     parser.add_argument("--bootstrap-replicates", type=int, default=5000)
@@ -359,6 +376,7 @@ def main() -> int:
         output_path=args.output,
         api_key=key,
         allow_paid_apis=args.allow_paid_apis,
+        max_saaras_cost_inr=args.max_saaras_cost_inr,
         expected_speakers_per_language=args.speakers_per_language,
         expected_clips_per_speaker=args.clips_per_speaker,
         bootstrap_replicates=args.bootstrap_replicates,
