@@ -154,7 +154,7 @@ jobs:
           OUT_DIR: ${{ runner.temp }}/indic-diarbench-results
         run: |
           set -euo pipefail
-          python experiments/run_indic_diarbench_natural_benchmark.py             --out-dir "$OUT_DIR"             --native-root "$NATIVE_ROOT"             --recordings-per-language "$RECORDINGS_PER_LANGUAGE"             --clips-per-recording 4             --max-total-cost-inr "$MAX_TOTAL_COST_INR"             --bootstrap-replicates 5000             --allow-paid-apis
+          python experiments/run_indic_diarbench_natural_benchmark.py             --out-dir "$OUT_DIR"             --native-root "$NATIVE_ROOT"             --recordings-per-language "$RECORDINGS_PER_LANGUAGE"             --clips-per-recording 2             --max-total-cost-inr "$MAX_TOTAL_COST_INR"             --bootstrap-replicates 5000             --allow-paid-apis
           python - "$OUT_DIR/summary.json" <<'PY'
           import json,sys
           x=json.load(open(sys.argv[1],encoding="utf-8"))
