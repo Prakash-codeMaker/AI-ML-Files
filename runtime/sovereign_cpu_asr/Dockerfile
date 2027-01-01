@@ -1,9 +1,9 @@
 # Build from the repository root:
 # docker build -f runtime/sovereign_cpu_asr/Dockerfile -t sovereign-asr:preview .
-FROM rust:nightly-bookworm AS native-builder
+FROM rust:nightly AS native-builder
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    build-essential git ca-certificates \
+    build-essential git ca-certificates pkg-config libssl-dev \
     && rm -rf /var/lib/apt/lists/*
 RUN git clone https://github.com/dkaraush/tinyasr.git /src/tinyasr \
     && git -C /src/tinyasr checkout c2e03f26442ab2e4b9e14c3919a85eede2f86d84 \
