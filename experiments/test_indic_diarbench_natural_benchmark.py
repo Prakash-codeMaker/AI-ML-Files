@@ -295,9 +295,9 @@ class IndicDiarBenchTests(unittest.TestCase):
             with patch.object(bench, "run_hima", return_value=(hima_rows, {"model_id": "test-hima"})):
                 with patch.object(bench, "run_sarvam", side_effect=AssertionError("paid Saaras must not be called")):
                     result = bench.run_benchmark(
-                samples=samples, native_root=Path("/tmp/native"),
-                api_key="", paid_opt_in=False, bootstrap_replicates=100,
-            )
+                        samples=samples, native_root=Path("/tmp/native"),
+                        api_key="", paid_opt_in=False, bootstrap_replicates=100,
+                    )
         self.assertFalse(result["paid_api_calls_authorized"])
         self.assertEqual(result["estimated_saaras_total_cost_inr_ex_gst"], 0.0)
         self.assertIn("hima_asr_q4_onnx", result["metrics"])
