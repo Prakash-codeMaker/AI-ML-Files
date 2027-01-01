@@ -66,7 +66,7 @@ env:
   GCP_LOCATION: "us"
   RUN_SRAVAANI: ${{ github.event_name != 'workflow_dispatch' || inputs.run_sravaani == true }}
   RUN_HIMA: ${{ github.event_name != 'workflow_dispatch' || inputs.run_hima == true }}
-  RUN_INDICCONFORMER_120M: ${{ github.event_name == 'workflow_dispatch' && inputs.run_indicconformer_120m == true }}
+  RUN_INDICCONFORMER_120M: ${{ (github.event_name == 'workflow_dispatch' && inputs.run_indicconformer_120m == true) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[run-indicconformer-120m]')) }}
   RUN_SARVAM: ${{ github.event_name == 'workflow_dispatch' && inputs.run_sarvam == true }}
   RUN_GEMINI: ${{ github.event_name == 'workflow_dispatch' && inputs.run_gemini == true }}
   ALLOW_PAID_APIS: ${{ github.event_name == 'workflow_dispatch' && inputs.allow_paid_apis == true }}
