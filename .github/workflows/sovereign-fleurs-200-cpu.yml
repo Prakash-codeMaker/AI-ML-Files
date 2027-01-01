@@ -4,6 +4,8 @@ on:
   push:
     branches:
       - sovereign-fleurs-200-cpu-2027-01-02
+    paths:
+      - ".github/workflows/sovereign-runner-enable.txt"
   workflow_dispatch:
 
 permissions:
