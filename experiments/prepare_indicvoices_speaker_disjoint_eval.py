@@ -2,7 +2,7 @@
 """Build a private speaker-disjoint IndicVoices VALID evaluation pack.
 
 Only the selected audio is materialized. Raw speaker IDs never leave process
-memory; manifests contain language-scoped HMACs and references stay outside CI
+memory; manifests contain corpus-global HMACs and references stay outside CI
 artifacts. The publisher's `valid` split is used for evaluation only.
 """
 from __future__ import annotations
