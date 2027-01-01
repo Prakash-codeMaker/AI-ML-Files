@@ -284,7 +284,7 @@ def self_test() -> None:
             raise AssertionError("same teacher was counted twice across input files")
 
         second_row = dict(row, audio_sha256="c" * 64, model_revision="rev-b")
-        second.write_text(json.dumps(second_row) + "\\n", encoding="utf-8")
+        second.write_text(json.dumps(second_row) + "\n", encoding="utf-8")
         try:
             load_teacher_predictions([first, second], {"MIT", "Apache-2.0"})
         except ValueError as exc:
