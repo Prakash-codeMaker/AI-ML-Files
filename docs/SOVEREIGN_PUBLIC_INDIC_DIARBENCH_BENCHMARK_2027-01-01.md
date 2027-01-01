@@ -63,3 +63,7 @@ A recording cluster is not required to contain two different speaker IDs: the ne
 - The overlap filter deliberately removes some difficult overlapping turns; it does not measure diarization quality.
 - The benchmark compares known-language SOVEREIGN routing with both hinted and automatic Saaras modes; only the explicit-hint condition is language-routing matched.
 - No model is trained, promoted or added to production routing from this experiment.
+
+## Sampling correction — 1 January 2027
+
+The source-recording cluster is the bootstrap unit. A near-field microphone stream can represent one speaker, so the sampler does not require two distinct speakers within a recording. It selects up to two non-overlapping turns per recording cluster, prefers distinct speakers when present, and requires at least ten independent recording clusters per language before scoring. The clip-count cap is two per recording.
