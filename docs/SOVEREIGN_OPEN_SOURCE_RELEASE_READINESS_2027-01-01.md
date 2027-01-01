@@ -1,0 +1,57 @@
+# SOVEREIGN open-source release readiness — 1 January 2027
+
+## Release decision
+
+Prepare a transparent 0.1 preview around the pinned upstream TinyASR INT4 runtime. The scratch-trained SOVEREIGN Micro student has not passed native-runtime quality gates and must not be presented as the released model.
+
+## Language scope
+
+Seven Scheduled Indian Languages are exposed from two pinned upstream packs:
+
+| Language | Code | Pack |
+|---|---|---|
+| Assamese | as | gu-bn-pa-si-or-as |
+| Bengali | bn | gu-bn-pa-si-or-as |
+| Gujarati | gu | gu-bn-pa-si-or-as |
+| Hindi | hi | hi-mr-ur |
+| Marathi | mr | hi-mr-ur |
+| Odia | or | gu-bn-pa-si-or-as |
+| Punjabi | pa | gu-bn-pa-si-or-as |
+
+The Eighth Schedule has 22 languages; this preview is 7/22, not all Indian languages. Kannada, Kashmiri, Konkani, Malayalam, Manipuri, Nepali, Sanskrit, Sindhi, Tamil, Telugu, Urdu, Bodo, Dogri, Maithili and Santhali are not included in this pinned SOVEREIGN bundle.
+
+## Distribution interfaces
+
+1. **Linux x86_64 ZIP:** offline CLI, native shared library, model packs, VAD, checksums and notices.
+2. **Windows x64 ZIP:** same interface with a separately built native DLL.
+3. **Python function:** `transcribe_file(...)` for in-process use after extracting the platform bundle.
+4. **HTTP API:** FastAPI health, language-list and multipart transcription endpoints; localhost is the default bind and uploads have a bounded size.
+5. **Docker:** Linux API container; native source and model revisions are pinned, and model hashes are checked during image build.
+
+Not in 0.1: macOS, ARM64, Android/iOS, first-party WASM/browser package, PyPI wheel, WebSocket streaming, automatic language identification, diarization or speaker embeddings.
+
+## Claims and evidence
+
+- The deployable baseline is upstream TinyASR INT4, not a SOVEREIGN-trained model.
+- Current real-audio benchmark evidence covers Assamese, Bengali, Hindi and Odia on small FLEURS validation samples. Gujarati, Marathi and Punjabi are exposed based on upstream pack mappings and native runtime smoke tests; they have not received project-specific language-level accuracy benchmarks.
+- The 120-clip four-language comparison measured 17.53% macro WER / 5.98% macro CER and 0.534 seconds mean CPU latency per clip. This is limited read-speech evidence, not a universal quality guarantee.
+- A separate 90-clip Assamese/Bengali/Odia native-runtime run measured 18.83% macro WER / 4.64% macro CER; do not combine its manifest or metrics with the 120-clip comparison.
+- Natural conversation, accents, noise, telephony, code-switching, streaming, diarization and population representativeness remain unproven.
+- Experimental adapted checkpoints are excluded. Include upstream license texts and model-card attribution in every distribution.
+
+## Release gates
+
+- Linux and Windows workflows pass on the exact release commit, including native loader/inference smoke checks for every exposed language.
+- Re-run the four-language quality benchmark and publish aggregate-only metrics with language-level breakdown.
+- Add a separate Gujarati/Marathi/Punjabi benchmark using authorized, speaker-disjoint data before describing their accuracy as validated.
+- Build and smoke-test Docker in CI; test clean installation on fresh Linux and Windows machines.
+- Publish SHA-256 checksums, container digest, provenance, security policy and a support path.
+- Create a durable GitHub Release only after review/authorized landing and exact-tag CI. Existing GitHub Actions artifacts are temporary 30-day build outputs, not durable public release assets.
+
+## Sequence
+
+**0.1 preview:** CLI, Python function, localhost HTTP API, Docker, seven explicit language codes and honest limitations.
+
+**0.2:** language-specific benchmarks for Gujarati/Marathi/Punjabi; add macOS/ARM64 only after native CI; build and test a formal SDK wheel.
+
+**0.3+:** investigate remaining Scheduled Languages with authorized data and compatible model families. Evaluate automatic language ID as a separate measured component. Keep protected production routing unchanged until native decoder, quality, latency and license gates pass.
