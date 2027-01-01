@@ -32,8 +32,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: sovereign-indic-diarbench-natural-bengali-odia-fixed
-  cancel-in-progress: false
+  group: sovereign-indic-diarbench-natural
+  cancel-in-progress: true
 
 jobs:
   natural-benchmark:
