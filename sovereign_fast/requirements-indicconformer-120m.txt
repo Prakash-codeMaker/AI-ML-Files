@@ -1,6 +1,7 @@
 # Optional dependencies for the per-language IndicConformer-120M CTC ONNX CPU backend.
-# Model and vocab files are pulled lazily per language from the pinned Hub revision.
-numpy>=2
+# Compatible with the shared benchmark environment (NumPy 1.26 / HF Hub 0.36)
+# as well as current newer releases; model/vocab files are fetched at a pinned revision.
+numpy>=1.26,<3
 librosa>=0.10.2,<1
 onnxruntime>=1.20,<2
-huggingface_hub>=2.4,<3
+huggingface_hub>=0.36,<3
