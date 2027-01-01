@@ -231,7 +231,7 @@ def extract_archive(
     # Second bounded streaming pass extracts only the selected TRAIN clips.
     with tarfile.open(archive_path, mode="r|gz") as archive:
         for member in archive:
-            row = wanted.get(member.name)
+            row = wanted.pop(member.name, None)
             if row is None:
                 continue
             if not member.isfile():
@@ -273,11 +273,12 @@ def extract_archive(
                 "split": split,
             })
             counts[split] += 1
-            wanted.pop(member.name, None)
             if not wanted:
                 break
 
     excluded["missing_audio"] += len(wanted)
+    if counts["train"] + counts["dev"] == 0:
+        raise RuntimeError(f"no usable clips were extracted for language {language}")
     return {
         "language": language,
         "dataset_id": DATASETS[language]["dataset_id"],
@@ -308,7 +309,7 @@ def request_download_url(dataset_id: str, api_key: str) -> dict:
             timeout=(10, 60),
         )
     except requests.RequestException as exc:
-        raise RuntimeError("Mozilla Data Collective download request failed before a response") from exc
+        raise RuntimeError("Mozilla Data Collective download request failed before a response") from None
 
     if response.status_code == 401:
         raise RuntimeError("MDC rejected the API key (HTTP 401)")
@@ -379,7 +380,7 @@ def download_archive(
                         raise RuntimeError("download exceeded the size announced by MDC")
                     out.write(chunk)
     except requests.RequestException as exc:
-        raise RuntimeError("archive transfer failed; remove the partial file before retrying") from exc
+        raise RuntimeError("archive transfer failed; remove the partial file before retrying") from None
     except Exception:
         # Keep no incomplete or unverified archive that could be mistaken for a source.
         partial.unlink(missing_ok=True)
