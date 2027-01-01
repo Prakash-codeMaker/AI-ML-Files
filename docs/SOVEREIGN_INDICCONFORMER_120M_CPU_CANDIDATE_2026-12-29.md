@@ -1,7 +1,8 @@
 # SOVEREIGN — IndicConformer 120M per-language ONNX CPU candidate
 
-**Status:** Runtime integrated and unit-tested; matched FLEURS evaluation launched, metrics pending.  
-**Comparison workflow:** [run 52553847185](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52553847185).  
+**Status (updated 2027-01-01):** CPU runtime integrated; synthetic decoder, pinned-language, lazy-load and CPU-provider checks added. No valid 120M WER/CER result yet.  
+**Earlier comparison attempt:** [run 52553847185](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52553847185) — the IndicConformer job failed before model inference when the Pravega baseline could not import `sentencepiece`. The model assets were fetched, but this is not a model failure and no accuracy metric can be reported.  
+**Current benchmark integration:** `experiments/benchmark_indic_competitors.py --run-indicconformer-120m` now compares the pinned ONNX runtime against the SOVEREIGN baseline on the same fixed 90-clip Assamese/Bengali/Odia FLEURS validation manifest. It is an explicit manual workflow option and is off by default.  
 **Model:** `sulabhkatiyar/indicconformer-120m-onnx`  
 **Pinned revision:** `16f1697d0631c9bb88e371fca24577efe0aa8617`  
 **License:** CC BY 4.0; retain attribution to the publisher and AI4Bharat.
@@ -54,7 +55,7 @@ The 120M runtime has unit coverage for:
 - CTC repeat/blank collapse and BPE word-boundary reconstruction;
 - output-frame truncation to the actual feature length.
 
-The matched FLEURS comparison is running in [workflow 52553847185](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52553847185) with the existing Pravega beam+LM baseline, on the same deterministic validation clips (30 per language, 120 total) and 5,000 paired sentence-group bootstrap replicates. It compares Assamese, Bengali, Hindi and Odia. At this time **no WER/CER result is claimed** for the 120M model.
+The previous matched FLEURS attempt in [workflow 52553847185](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52553847185) did not reach IndicConformer inference because a baseline dependency was missing. The current shared benchmark path is prepared to compare 30 clips each in Assamese, Bengali and Odia against the SOVEREIGN upstream INT4 baseline. This is a 90-clip diagnostic, not a statistical promotion benchmark. **No WER/CER result is claimed** for the 120M model until a successful inference run completes.
 
 The comparison is a read-speech validation screen, not conversational or speaker-disjoint evidence. The full-language release decision still requires:
 - matched 120M vs 600M CTC/RNNT and Pravega accuracy;
