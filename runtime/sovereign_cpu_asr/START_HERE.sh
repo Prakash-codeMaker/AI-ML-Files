@@ -3,7 +3,7 @@ set -euo pipefail
 cd -- "$(dirname -- "$0")"
 
 echo "SOVEREIGN CPU ASR - Linux x86_64"
-echo "Offline speech recognition: Assamese, Bengali, Hindi and Odia"
+echo "Offline speech recognition: seven Scheduled Indian languages"
 echo
 
 if ! command -v python3 >/dev/null 2>&1; then
@@ -23,13 +23,13 @@ fi
 .venv/bin/python -m pip install -r requirements.txt
 
 echo
-echo "Language codes: as=Assamese, bn=Bengali, hi=Hindi, or=Odia"
+echo "Language codes: as=Assamese, bn=Bengali, gu=Gujarati, hi=Hindi, mr=Marathi, or=Odia, pa=Punjabi"
 read -r -p "Audio file path: " audio
-read -r -p "Language code (as/bn/hi/or): " language
+read -r -p "Language code (as/bn/gu/hi/mr/or/pa): " language
 if [[ ! -f "$audio" ]]; then
   echo "ERROR: audio file not found: $audio"
   exit 1
 fi
-case "$language" in as|bn|hi|or) ;; *) echo "ERROR: unsupported language code"; exit 1;; esac
+case "$language" in as|bn|gu|hi|mr|or|pa) ;; *) echo "ERROR: unsupported language code"; exit 1;; esac
 
 exec .venv/bin/python run_sov_cpu_asr.py --audio "$audio" --language "$language" --threads 2 --beam 4
