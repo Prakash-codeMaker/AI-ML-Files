@@ -56,6 +56,8 @@ Only an aggregate `summary.json` is uploaded. The artifact excludes raw audio, r
 
 ## Interpretation limits
 
+A recording cluster is not required to contain two different speaker IDs: the near-field source may be a separate microphone track for one participant. The sampling unit is the anonymised source recording, not a forced multi-speaker mix.
+
 - Sarvam is the dataset publisher and Saaras vendor; disclose this relationship prominently.
 - The result is a single-corpus test-split evaluation and does not prove generalisation to all Indian conversational speech.
 - The overlap filter deliberately removes some difficult overlapping turns; it does not measure diarization quality.
