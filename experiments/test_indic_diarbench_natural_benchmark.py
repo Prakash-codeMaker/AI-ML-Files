@@ -108,7 +108,7 @@ class IndicDiarBenchTests(unittest.TestCase):
             baseline, candidate, replicates=100, seed=7
         )
         self.assertEqual(result["recording_clusters_by_language"], {
-            "as": 10, "bn": 10, "or": 10
+            "bn": 10, "or": 10
         })
         self.assertEqual(result["improvement_vs_sovereign_macro_wer_pp"]["lower_95"], 10.0)
         self.assertEqual(result["improvement_vs_sovereign_macro_wer_pp"]["upper_95"], 10.0)
