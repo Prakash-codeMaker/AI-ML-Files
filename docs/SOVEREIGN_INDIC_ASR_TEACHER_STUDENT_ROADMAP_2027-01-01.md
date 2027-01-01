@@ -125,3 +125,21 @@ The model card grants access under the **Indic Open Model License v1.0**, not MI
 - Store the approved Hugging Face read token as GitHub Actions secret `HF_TOKEN`; never paste tokens into chat or commit them.
 
 **No claim of completed large-scale distillation is made.** No new teacher corpus was downloaded, no new pseudo-label corpus has been generated, and no new student checkpoint has been trained in this run. The next decisive experiment is an authorized parallel teacher pass on a speaker-disjoint Vaani train subset, followed by consensus filtering and a baseline student run. The current release model remains unchanged.
+
+
+## 7. Bounded Vaani data extractor added
+
+A streaming extractor is now available at [`experiments/stream_vaani_asr_data.py`](../experiments/stream_vaani_asr_data.py). It requests only the three target-language TRAIN configurations, keeps separate labelled and unlabelled pools, converts audio to mono 16 kHz WAV, deduplicates by audio hash, and preserves only source/license/row provenance, duration, language and an HMAC speaker-group key. It explicitly drops Vaani geography, demographics, images and raw speaker IDs. It uses bounded per-language labelled/unlabelled quotas rather than downloading every language config.
+
+Example after accepted Vaani dataset access and setting a private project salt:
+```bash
+export HF_TOKEN=<your-approved-read-token>
+export SOVEREIGN_SPEAKER_HASH_SALT=<random-secret-of-at-least-24-characters>
+python experiments/stream_vaani_asr_data.py \
+  --output-root ./private_data/vaani-indic \
+  --max-labelled-per-language 1000 \
+  --max-unlabelled-per-language 10000
+```
+Keep the output directory private; it contains licensed audio and (for the labelled pool) transcripts. Do not upload raw manifests/audio to public GitHub artifacts. The extractor's script/metadata privacy checks and the pseudo-label builder's synthetic agreement checks both passed in [fast CI workflow #53091524988](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53091524988).
+
+The extractor was not run against the gated dataset in this task: access must first be accepted under the dataset card and a valid HF credential placed in the private environment. The requested quotas are caps; if a Vaani config has fewer labelled examples than requested, the report records the partial count rather than pretending it reached the target.
