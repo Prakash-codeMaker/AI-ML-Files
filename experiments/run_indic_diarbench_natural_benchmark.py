@@ -582,7 +582,7 @@ def main() -> int:
     parser.add_argument("--out-dir", type=Path, required=True)
     parser.add_argument("--native-root", type=Path, required=True)
     parser.add_argument("--recordings-per-language", type=int, default=20)
-    parser.add_argument("--clips-per-recording", type=int, default=4)
+    parser.add_argument("--clips-per-recording", type=int, default=2)
     parser.add_argument("--max-total-cost-inr", type=float, default=50.0)
     parser.add_argument("--bootstrap-replicates", type=int, default=5000)
     parser.add_argument("--api-key-env", default="SARVAM_API_KEY")
