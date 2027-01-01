@@ -5,7 +5,7 @@ on:
     branches:
       - sovereign-fleurs-200-cpu-2027-01-02
     paths:
-      - ".github/workflows/sovereign-runner-enable.txt"
+      - ".github/workflows/sovereign-fleurs-200-cpu.yml"
   workflow_dispatch:
 
 permissions:
@@ -45,6 +45,20 @@ jobs:
           echo "77de668727f4d5ebb4e6abea7fd2204fdd769385b896c09ab006449c552c1a10  $RUNNER_TEMP/source.zip" | sha256sum --check -
           unzip -tq "$RUNNER_TEMP/source.zip"
           unzip -q "$RUNNER_TEMP/source.zip" -d "$GITHUB_WORKSPACE"
+          cp experiments/sovereign_fleurs_200_source_parts/patched_prepare_fleurs.py \
+            sovereign-benchmark-patch/scripts/prepare_fleurs.py
+          python - <<'PY'
+          from pathlib import Path
+          test_file = Path("sovereign-benchmark-patch/tests/test_sovereign_benchmark.py")
+          source = test_file.read_text(encoding="utf-8")
+          old = '"id": index,\\n                "raw_transcription"'
+          new = '"id": index,\\n                "path": f"synthetic-{index:04d}.wav",\\n                "raw_transcription"'
+          if old in source:
+              source = source.replace(old, new, 1)
+          elif new not in source:
+              raise SystemExit("Could not patch the synthetic FLEURS test fixture with a path")
+          test_file.write_text(source, encoding="utf-8")
+          PY
       - name: Install CPU-only ASR and dataset dependencies
         shell: bash
         run: |
