@@ -67,6 +67,14 @@ The base checkpoint and adapted checkpoint are decoded on the identical small in
 
 A short update run only proves that the data path and optimizer can execute. It does not establish improvement. No model is promotion-eligible unless a later, separately preregistered independent speaker-disjoint holdout shows a paired speaker-cluster WER improvement with a 95% confidence interval below zero, no material CER or per-language regression, and acceptable native CPU latency/memory. Keep upstream SOVEREIGN INT4 / beam 4 as the release baseline until all criteria and model/data licensing are independently checked.
 
+
+
+## GitHub Actions dispatch availability — important branch constraint
+
+The training workflow is committed on this draft PR branch, not on the repository default branch (`main`). GitHub documents that a `workflow_dispatch` event is accepted only when the workflow file exists on the default branch. Therefore this workflow is **not launchable from the Actions tab yet**, even though its manual-only YAML and secrets contract are committed and CI-tested. To launch it later, the workflow file must first be present on `main` (for example, after an authorized merge or a separately reviewed landing of the workflow and required code). Once it is on the default branch, select this research branch in the workflow's branch selector. Do not merge this large draft research PR automatically merely to expose the dispatch button.
+
+The offline CI test asserts the workflow remains dispatch-only, requires both private secrets, restricts updates to 8/16/32, and leaves checkpoint upload off by default. This prevents accidentally converting the gated training path into an automatic push/PR job.
+
 ## Offline contract checks
 
 No MDC credentials or real data are needed to run:
