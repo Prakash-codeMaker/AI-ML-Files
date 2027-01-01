@@ -37,19 +37,19 @@ class IndicDiarBenchTests(unittest.TestCase):
             })
         return rows
 
-    def test_balanced_selection_uses_two_speakers_and_four_turns_per_recording(self):
+    def test_balanced_selection_prefers_distinct_speakers_but_needs_only_two_turns(self):
         selected, summary = bench.select_recording_balanced(
             self._rows(), language="as", secret=SECRET,
-            recordings_per_language=10, clips_per_recording=4, min_recordings=10,
+            recordings_per_language=10, clips_per_recording=2, min_recordings=10,
         )
-        self.assertEqual(len(selected), 40)
+        self.assertEqual(len(selected), 20)
         self.assertEqual(summary["selected_recordings"], 10)
         by_recording = {}
         for row in selected:
             by_recording.setdefault(row["recording_id"], []).append(row)
         self.assertEqual(len(by_recording), 10)
         for items in by_recording.values():
-            self.assertEqual(len(items), 4)
+            self.assertEqual(len(items), 2)
             self.assertEqual(len({x["speaker"] for x in items}), 2)
 
     def test_overlap_turns_are_excluded(self):
@@ -61,10 +61,29 @@ class IndicDiarBenchTests(unittest.TestCase):
         })
         selected, summary = bench.select_recording_balanced(
             rows, language="as", secret=SECRET,
-            recordings_per_language=10, clips_per_recording=4, min_recordings=10,
+            recordings_per_language=10, clips_per_recording=2, min_recordings=10,
         )
-        self.assertEqual(len(selected), 40)
+        self.assertEqual(len(selected), 20)
         self.assertGreater(summary["segments_excluded_for_cross_speaker_overlap"], 0)
+
+    def test_single_speaker_near_field_recordings_are_eligible(self):
+        rows = self._rows()
+        for row in rows:
+            row["annotated_transcript"] = [
+                item for item in row["annotated_transcript"]
+                if item["speaker_id"] == "SPEAKER_01"
+            ]
+        selected, summary = bench.select_recording_balanced(
+            rows, language="as", secret=SECRET,
+            recordings_per_language=10, clips_per_recording=2, min_recordings=10,
+        )
+        self.assertEqual(len(selected), 20)
+        by_recording = {}
+        for row in selected:
+            by_recording.setdefault(row["recording_id"], []).append(row)
+        self.assertEqual(len(by_recording), 10)
+        self.assertTrue(all(len(items) == 2 for items in by_recording.values()))
+        self.assertTrue(all(len({x["speaker"] for x in items}) == 1 for items in by_recording.values()))
 
     def test_cluster_bootstrap_is_paired_by_audio_and_recording(self):
         baseline, candidate = [], []
