@@ -4,9 +4,6 @@ on:
   push:
     branches:
       - sovereign-fleurs-200-cpu-2027-01-02
-    paths:
-      - "experiments/sovereign_fleurs_200_source_parts/*.b64"
-      - ".github/workflows/sovereign-fleurs-200-cpu.yml"
   workflow_dispatch:
 
 permissions:
