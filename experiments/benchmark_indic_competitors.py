@@ -369,7 +369,7 @@ def run_hima(samples: dict) -> tuple[list[dict], dict]:
     model = HimaONNX(local, precision="q4", threads=2)
     load_seconds = time.perf_counter() - started
     rows = []
-    for language in LANGUAGES:
+    for language in languages:
         for item in samples[language]:
             started = time.perf_counter()
             hypothesis = model.transcribe(str(item["audio_path"]), language=language)
