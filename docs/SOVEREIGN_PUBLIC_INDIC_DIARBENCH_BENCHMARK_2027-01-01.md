@@ -67,3 +67,13 @@ Only one aggregate `summary.json` is uploaded. The artifact must not contain raw
 - The comparison supplies known language to SOVEREIGN; Saaras automatic LID has a different information condition. The explicit-hint Saaras condition is the routing-controlled comparison.
 - The result is a single-corpus test-split evaluation; it does not establish performance across all spontaneous Indian speech.
 - No checkpoint is trained, promoted or added to production routing from this experiment.
+
+## Current default execution mode — 1 Jan 2027
+
+The default public natural-speech run compares the frozen upstream SOVEREIGN INT4 CPU runtime with the pinned Hima-ASR ONNX Q4/INT8 package on the same recording-balanced Bengali and Odia turns. The selected utterances are 1.0–20.0 seconds, with two clips per independent source recording and up to 20 recordings per language.
+
+Saaras v4 is excluded from the default run. Its two conditions (automatic language detection and explicit language hint) run only when both paid-API opt-in and a repository SARVAM_API_KEY are present. The current workflow invocation has neither; its expected Saaras spend is ₹0.00.
+
+Hima-ASR is an inference-only comparator. Its text decoder is derived from Gemma 3 270M and remains subject to the Gemma Terms of Use. This evaluation does not grant permission to redistribute Hima weights or include Hima in a commercial SOVEREIGN release.
+
+The run uploads aggregate metrics only. It does not train a checkpoint, promote a candidate, or change production routing.
