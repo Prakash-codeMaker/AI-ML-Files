@@ -443,7 +443,7 @@ def run_indicconformer_120m(samples: dict) -> tuple[list[dict], dict]:
             "device": "ONNX Runtime CPUExecutionProvider only, 2 intra-op threads",
             "model_load_seconds_by_language": dict(model.model_load_seconds),
             "model_file_bytes_by_language": dict(model.model_file_bytes),
-            "license": "CC-BY-4.0 community ONNX export; attribution required",
+            "license": "Unresolved provenance: current Hugging Face metadata reports MIT, while earlier provenance notes report CC-BY-4.0; inference-only pending verification",
         }
     finally:
         model.close()
