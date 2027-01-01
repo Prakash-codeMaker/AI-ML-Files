@@ -19,8 +19,6 @@ from pathlib import Path
 import re
 import unicodedata
 
-from benchmark_indic_competitors import edit_distance, normalize
-
 LANGUAGES = ("as", "bn", "or")
 DEFAULT_ALLOWED_TEACHER_LICENSES = ("MIT", "Apache-2.0", "BSD-3-Clause")
 SCRIPT_RANGES = {
@@ -28,6 +26,28 @@ SCRIPT_RANGES = {
     "bn": ((0x0980, 0x09FF),),
     "or": ((0x0B00, 0x0B7F),),
 }
+
+
+def normalize(text: str) -> str:
+    value = unicodedata.normalize("NFC", str(text or "")).casefold()
+    chars = []
+    for char in value:
+        category = unicodedata.category(char)
+        chars.append(char if category[0] in {"L", "N", "M"} or char.isspace() else " ")
+    return " ".join("".join(chars).split())
+
+
+def edit_distance(a, b) -> int:
+    if len(a) < len(b):
+        a, b = b, a
+    previous = list(range(len(b) + 1))
+    for i, x in enumerate(a, 1):
+        current = [i]
+        for j, y in enumerate(b, 1):
+            current.append(min(current[-1] + 1, previous[j] + 1,
+                               previous[j - 1] + (x != y)))
+        previous = current
+    return previous[-1]
 
 
 def script_letter_ratio(text: str, language: str) -> float:
