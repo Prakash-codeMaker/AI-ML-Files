@@ -9,6 +9,7 @@ on:
       - "experiments/run_indic_diarbench_natural_benchmark.py"
       - "experiments/test_indic_diarbench_natural_benchmark.py"
       - "experiments/benchmark_indic_competitors.py"
+      - "docs/SOVEREIGN_PUBLIC_INDIC_DIARBENCH_BENCHMARK_2027-01-01.md"
   workflow_dispatch:
     inputs:
       run_benchmark:
