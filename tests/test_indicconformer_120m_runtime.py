@@ -51,6 +51,9 @@ class FakeSession:
 
 
 class FakeORT:
+    def get_available_providers(self):
+        return ["CPUExecutionProvider"]
+
     class SessionOptions:
         pass
 
