@@ -118,7 +118,7 @@ The model card grants access under the **Indic Open Model License v1.0**, not MI
 - Beam experiment completed and rejected for promotion.
 - Aggregate error-profile workflow completed.
 - Consensus pseudo-label builder committed and synthetic self-tests passed.
-- The pinned IndicConformer-120M CTC ONNX runtime is integrated and has unit coverage; a new opt-in run flag now adds it to the same 90-clip SOVEREIGN benchmark. Metrics are pending.
+- The pinned IndicConformer-120M CTC ONNX runtime is integrated and its six synthetic runtime tests pass in [CI run #53093316525](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53093316525); a new opt-in run flag adds it to the same 90-clip SOVEREIGN benchmark. Real WER/CER metrics are pending.
 - Vaani extraction now supports a schema-only preflight (`--schema-only`) and reports structural fields only; it also deduplicates audio hashes across all three target-language configs.
 
 **Needs accepted access / secret configuration**
