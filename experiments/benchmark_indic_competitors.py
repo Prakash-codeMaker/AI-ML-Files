@@ -461,14 +461,17 @@ def run_sarvam(
     """Run Saaras v4 on shared clips, optionally omitting language_code for auto-LID."""
     import requests
 
+    # Natural-speech experiments can intentionally use a strict subset of
+    # the FLEURS language list. Derive validation and inference loops from the
+    # supplied pack rather than indexing every global language.
+    languages = tuple(samples.keys())
     too_long = [
-        row for language in LANGUAGES for row in samples[language]
+        row for language in languages for row in samples[language]
         if row["duration"] > 30.0
     ]
     if too_long:
         raise RuntimeError(f"Saaras REST endpoint is capped at 30 seconds; {len(too_long)} shared clips exceed the limit")
     rows = []
-    languages = tuple(samples.keys())
     for language in languages:
         for item in samples[language]:
             started = time.perf_counter()
