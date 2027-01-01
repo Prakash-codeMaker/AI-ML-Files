@@ -139,14 +139,14 @@ jobs:
           gzip -dc "$NATIVE_ROOT/models/gu-bn-pa-si-or-as.tzf.gz" > "$NATIVE_ROOT/models/gu-bn-pa-si-or-as-benchmark.tzf"
           gzip -dc "$NATIVE_ROOT/models/silero_vad.onnx.gz" > "$NATIVE_ROOT/models/silero_vad-benchmark.onnx"
 
-      - name: Generate ephemeral HMAC key for recording-cluster bootstrap
+      - name: Generate and mask ephemeral HMAC key for recording-cluster bootstrap
         shell: bash
         run: |
           set -euo pipefail
-          python - <<'PY' >> "$GITHUB_ENV"
-          import secrets
-          print("SOVEREIGN_SPEAKER_HMAC_KEY=" + secrets.token_hex(32))
-          PY
+          KEY="$(python -c 'import secrets; print(secrets.token_hex(32))')"
+          echo "::add-mask::$KEY"
+          printf 'SOVEREIGN_SPEAKER_HMAC_KEY=%s\n' "$KEY" >> "$GITHUB_ENV"
+          unset KEY
 
       - name: Run SOVEREIGN and two Saaras modes on public Indic DiarBench
         env:
