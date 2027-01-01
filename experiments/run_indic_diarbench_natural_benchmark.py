@@ -444,15 +444,19 @@ def paired_recording_bootstrap(
         if set(base_groups[lang]) != set(cand_groups[lang]):
             raise DiarBenchError(f"{lang}: recording cluster mismatch between systems")
         cluster_counts[lang] = len(base_groups[lang])
-        if cluster_counts[lang] < 8:
-            return {
-                "status": "not_computed",
-                "reason": "At least eight independent recording clusters per language are required for inferential cluster-bootstrap intervals.",
-                "replicates": 0,
-                "seed": seed,
-                "recording_clusters_by_language": cluster_counts,
-                "minimum_clusters_required": 8,
-            }
+    low_cluster_languages = {
+        language: count for language, count in cluster_counts.items() if count < 8
+    }
+    if low_cluster_languages:
+        return {
+            "status": "not_computed",
+            "reason": "At least eight independent recording clusters per language are required for inferential cluster-bootstrap intervals.",
+            "replicates": 0,
+            "seed": seed,
+            "recording_clusters_by_language": cluster_counts,
+            "low_cluster_languages": low_cluster_languages,
+            "minimum_clusters_required": 8,
+        }
     for _ in range(replicates):
         language_wer, language_cer = [], []
         for lang in LANGUAGES:
