@@ -46,6 +46,12 @@ class IndicVoicesSpeakerDisjointTests(unittest.TestCase):
         self.assertEqual(summary["valid_rows_excluded_for_train_speaker_overlap"], 2)
         self.assertTrue(all(row["speaker_hmac"] not in train for row in first))
 
+    def test_speaker_hmac_is_corpus_global_across_language_configs(self):
+        self.assertEqual(
+            prep.speaker_hmac("assamese", "same-source-speaker", SECRET),
+            prep.speaker_hmac("odia", "same-source-speaker", SECRET),
+        )
+
     def test_selector_fails_closed_when_too_few_nonoverlap_speakers(self):
         train = set()
         rows = []
@@ -88,6 +94,13 @@ class IndicVoicesSpeakerDisjointTests(unittest.TestCase):
         self.assertEqual(interval["upper_95"], 10.0)
         self.assertEqual(interval["mean"], 10.0)
         self.assertIn("speaker HMAC cluster", result["bootstrap_unit"])
+
+    def test_saaras_cost_estimate_uses_actual_selected_duration(self):
+        samples = {
+            language: [{"duration": 60.0}]
+            for language in bench.LANGUAGES
+        }
+        self.assertAlmostEqual(bench.estimate_saaras_cost_inr(samples), 1.47)
 
     def test_bootstrap_rejects_unpaired_audio_sets(self):
         with self.assertRaisesRegex(bench.NaturalBenchmarkError, "identical audio hashes"):
