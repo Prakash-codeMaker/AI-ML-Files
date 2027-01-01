@@ -170,5 +170,27 @@ class CommonVoiceTinyASRBundleTests(unittest.TestCase):
             self.run_prepare()
 
 
+    def test_manual_training_workflow_is_secret_gated_and_dispatch_only(self):
+        workflow = (
+            Path(__file__).resolve().parents[1]
+            / ".github"
+            / "workflows"
+            / "sovereign-tinyasr-cv28-odia-micro-adaptation.yml"
+        ).read_text(encoding="utf-8")
+        event_block = workflow.split("permissions:", 1)[0]
+        self.assertIn("on:\\n  workflow_dispatch:", event_block)
+        self.assertNotIn("\\n  push:", event_block)
+        self.assertNotIn("\\n  pull_request:", event_block)
+        self.assertIn("MDC_API_KEY: ${{ secrets.MDC_API_KEY }}", workflow)
+        self.assertIn(
+            "COMMON_VOICE_SPEAKER_HMAC_SALT: ${{ secrets.COMMON_VOICE_SPEAKER_HMAC_SALT }}",
+            workflow,
+        )
+        self.assertIn("default: false", workflow)
+        self.assertIn("if: ${{ success() && inputs.upload_checkpoint }}", workflow)
+        for allowed_updates in ('"8"', '"16"', '"32"'):
+            self.assertIn(allowed_updates, workflow)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
