@@ -52,7 +52,7 @@ class IndicDiarBenchTests(unittest.TestCase):
             self.assertEqual(len({x["speaker"] for x in items}), 2)
 
     def test_overlap_turns_are_excluded(self):
-        rows = self._rows()[:10]
+        rows = self._rows()[:11]
         # Introduce a second-speaker overlapping interval for one turn.
         rows[0]["annotated_transcript"].append({
             "speaker_id": "SPEAKER_03", "transcript": "overlapping words",
