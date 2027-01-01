@@ -28,7 +28,7 @@ The public viewer exposes **27 Assamese rows and only two distinct `recording_id
 - Metadata is scanned before any audio is decoded or materialized.
 - Deterministic HMAC-ranked recording selection, capped at 20 source-recording clusters per language.
 - Two transcript turns are selected per recording cluster; distinct speakers are preferred when available but are not required because near-field tracks can represent one participant.
-- Turn duration is restricted to 0.8–20 seconds for compatibility with the synchronous Saaras REST path.
+- Turn duration is restricted to 1.0–20 seconds so shared clips meet Hima-ASR's minimum input duration and remain below Saaras's synchronous REST limit.
 - Turns with more than 10% overlap from another speaker are excluded from this single-reference ASR scoring protocol.
 - Complete recording clusters, not individual turns, are the statistical resampling unit.
 - At least eight independent recording clusters per language are required for inferential intervals; the sampler fails closed below two eligible clusters.
