@@ -22,6 +22,11 @@ on:
         required: false
         type: boolean
         default: true
+      run_indicconformer_120m:
+        description: "Run pinned IndicConformer-120M CTC ONNX CPU comparator on the same 90 clips"
+        required: false
+        type: boolean
+        default: false
       allow_paid_apis:
         description: "Explicitly authorize paid Saaras v4 and/or Gemini Transcribe 1 API calls"
         required: false
@@ -61,6 +66,7 @@ env:
   GCP_LOCATION: "us"
   RUN_SRAVAANI: ${{ github.event_name != 'workflow_dispatch' || inputs.run_sravaani == true }}
   RUN_HIMA: ${{ github.event_name != 'workflow_dispatch' || inputs.run_hima == true }}
+  RUN_INDICCONFORMER_120M: ${{ github.event_name == 'workflow_dispatch' && inputs.run_indicconformer_120m == true }}
   RUN_SARVAM: ${{ github.event_name == 'workflow_dispatch' && inputs.run_sarvam == true }}
   RUN_GEMINI: ${{ github.event_name == 'workflow_dispatch' && inputs.run_gemini == true }}
   ALLOW_PAID_APIS: ${{ github.event_name == 'workflow_dispatch' && inputs.allow_paid_apis == true }}
@@ -200,6 +206,7 @@ jobs:
             --output "$RUNNER_TEMP/indic-asr-competitive-results.json"
           if [[ "$RUN_SRAVAANI" == "true" ]]; then set -- "$@" --run-sravaani; fi
           if [[ "$RUN_HIMA" == "true" ]]; then set -- "$@" --run-hima; fi
+          if [[ "$RUN_INDICCONFORMER_120M" == "true" ]]; then set -- "$@" --run-indicconformer-120m; fi
           if [[ "$RUN_SARVAM" == "true" ]]; then set -- "$@" --run-sarvam; fi
           if [[ "$RUN_GEMINI" == "true" ]]; then set -- "$@" --run-gemini; fi
           if [[ "$ALLOW_PAID_APIS" == "true" ]]; then set -- "$@" --allow-paid-apis; fi
