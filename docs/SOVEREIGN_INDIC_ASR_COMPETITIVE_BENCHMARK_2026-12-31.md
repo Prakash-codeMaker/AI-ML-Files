@@ -406,3 +406,65 @@ A license-aware consensus pseudo-label builder is now committed at [`experiments
 A dedicated evidence-based roadmap now lives in [SOVEREIGN vs Saaras v4 — outperformance plan](SOVEREIGN_SAARAS_V4_OUTPERFORMANCE_PLAN_2027-01-01.md). The central conclusion is unchanged: there is no same-audio Saaras v4 measurement yet, so no Sarvam superiority claim is supported. The current 90-clip FLEURS comparison shows SOVEREIGN faster than pinned Hima-ASR on the GitHub CPU runner but with a slightly higher WER point estimate; paired confidence intervals cross zero. Keep the upstream INT4 runtime as the release baseline.
 
 The multi-teacher pseudo-label builder was hardened against duplicate votes from one teacher across multiple files and mixed model revisions/licenses, and now requires speaker-HMAC protection. Its synthetic CI passed on the current code commit [run #53091888380](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53091888380). This validates data-contract safeguards only; no real pseudo-label corpus or student training was produced.
+
+
+## IndicConformer-120M — completed pinned CPU comparison (1 Jan 2027)
+
+The patched benchmark completed successfully in [workflow #53102478994](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53102478994), aggregate artifact [18386169077](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53102478994/artifacts/18386169077). The workflow now smoke-tests the actual import order (native C-API namespace first, repository adapter second); that step passed. The provider ran successfully on the **same 90 audio files** as SOVEREIGN and Hima (30 each Assamese, Bengali and Odia), with manifest SHA-256 `f2dc284a634cb3be5a6dcbebb13ce3fc384050f6201f6566f6313409975f6c1d`. Publisher TEST was not accessed.
+
+| System | Macro WER | Macro CER | Mean latency / clip | RTF |
+|---|---:|---:|---:|---:|
+| SOVEREIGN upstream INT4 | 18.826% | **4.640%** | **0.3981 s** | **0.0327** |
+| IndicConformer-120M CTC ONNX | **18.714%** | 4.815% | 0.6495 s | 0.0534 |
+| Hima-ASR q4 ONNX | 18.048% | 4.514% | 1.4022 s | 0.1153 |
+
+### Paired confidence intervals
+
+The benchmark uses 2,000 language-stratified utterance-bootstrap replicates, paired by exact audio SHA-256.
+
+- IndicConformer-120M minus SOVEREIGN macro WER: **-0.096 pp**, 95% CI **[-1.868, +1.732] pp**.
+- IndicConformer-120M minus SOVEREIGN macro CER: **+0.183 pp**, 95% CI **[-0.656, +1.134] pp**.
+- Hima minus SOVEREIGN macro WER: **-0.800 pp**, 95% CI **[-2.548, +0.958] pp**.
+- Hima minus SOVEREIGN macro CER: **-0.127 pp**, 95% CI **[-0.958, +0.658] pp**.
+
+Every interval crosses zero. The 120M point estimate is effectively tied on WER and worse on CER; this does not establish an accuracy improvement. On this runner it is about **1.63× slower** than SOVEREIGN, while Hima is about **3.52× slower**.
+
+### Language-level results
+
+| Language | SOVEREIGN WER | IndicConformer-120M WER | 120M minus SOV |
+|---|---:|---:|---:|
+| Assamese | 18.750% | 19.088% | +0.338 pp |
+| Bengali | 15.660% | 16.038% | +0.377 pp |
+| Odia | 22.067% | 21.016% | -1.051 pp |
+
+The 120M model is slightly better on Odia but worse on Assamese and Bengali. Its per-language CER is 4.902% Assamese, 4.074% Bengali and 5.469% Odia. SOVEREIGN's corresponding CER is 4.471%, 4.193% and 5.258%. There is no consistent three-language win.
+
+### Runtime and artifact facts
+
+- Pinned model: `sulabhkatiyar/indicconformer-120m-onnx`, revision `16f1697d0631c9bb88e371fca24577efe0aa8617`.
+- Architecture: per-language ~120M Conformer encoder with CTC head; greedy CTC decoding and native-script BPE vocabulary.
+- Separate model file per target language: 493,060,285 bytes each (~470 MiB); only one language session is resident at a time.
+- Per-language model load: Assamese 4.91 s, Bengali 4.29 s, Odia 4.14 s.
+- Per-clip latency: Assamese 0.729 s, Bengali 0.613 s, Odia 0.607 s.
+- ONNX Runtime CPUExecutionProvider only, two intra-op threads.
+- The pinned README front matter declares CC-BY-4.0, while the current repository header displays MIT. The pinned README and current repository metadata therefore conflict; preserve this as a license/provenance hold, retain the source attribution, and do not put this model or its generated labels into a distributable student corpus until the publisher confirms the governing terms. See [pinned revision README](https://huggingface.co/sulabhkatiyar/indicconformer-120m-onnx/blob/16f1697d0631c9bb88e371fca24577efe0aa8617/README.md).
+
+**Decision: not promotion-eligible.** Keep SOVEREIGN upstream INT4 / beam 4 as the release baseline. The 120M implementation is now a valid inference-only research comparator, but does not improve quality enough to replace the production pack. No student training or route change occurred.
+
+## Repeated error-profile and beam diagnostics — 1 Jan 2027
+
+Two further aggregate-only runs completed on the same fixed FLEURS validation manifest:
+
+- [Error profile workflow #53102478925](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53102478925), artifact [18386368114](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53102478925/artifacts/18386368114).
+- [Beam sweep workflow #53102478920](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53102478920), artifact [18386168803](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53102478920/artifacts/18386168803).
+
+The repeated beam sweep selected Assamese 6, Bengali 6 and Odia 2 on its disjoint tuning slice, but the held-out score remained worse than fixed beam 4: 19.010% vs 18.826% macro WER and 4.929% vs 4.640% macro CER, with 4.8% more mean latency. Keep beam 4.
+
+The repeated Hima/SOV error profile again shows Odia as the clearest Hima-favorable area: Hima had fewer word errors on 14/30 clips, SOVEREIGN on 2/30, and 14 ties. The paired macro WER delta is -0.920 pp, 95% CI [-2.664, +0.936] pp; the CER delta is -0.114 pp, 95% CI [-0.944, +0.662] pp. Both intervals cross zero. A recurring Odia confusion in both models is `U+0B35 ORIYA LETTER VA → U+0B71 ORIYA LETTER WA` (six aligned occurrences each). Use this only to prioritize native-speaker review and targeted data collection; do not add a blind orthographic rewrite.
+
+### Updated next-step priorities
+
+1. Collect and label a larger speaker-disjoint natural-speech set, prioritizing Odia diversity and Assamese robustness; include conversational, noisy and code-switched recordings rather than relying solely on FLEURS read speech.
+2. Obtain native-speaker adjudication for recurring Odia and Assamese confusions before modifying text normalization.
+3. Keep Hima and IndicConformer-120M as comparators, not production fallbacks. Hima's Gemma-derived decoder remains subject to Gemma Terms; IndicConformer-120M has unresolved pinned-vs-current license metadata.
+4. Resume sequence-level student distillation only after clean teacher access, dataset rights and speaker-isolated data are available. No gated Vaani/SraVaani data were extracted in these runs.
