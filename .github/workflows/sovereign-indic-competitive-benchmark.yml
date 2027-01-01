@@ -10,6 +10,8 @@ on:
       - "experiments/prepare_fleurs14_manifest.py"
       - "experiments/fleurs14_manifest_contract.py"
       - "experiments/fleurs14_exclusion_ledger_2026-12-29.json"
+      - "sovereign_fast/indicconformer_120m_onnx.py"
+      - "sovereign_fast/requirements-indicconformer-120m.txt"
   workflow_dispatch:
     inputs:
       run_sravaani:
@@ -99,6 +101,9 @@ jobs:
             "datasets==2.19.2" "pyarrow==15.0.2" "pyarrow-hotfix==0.7" "fsspec==2024.3.1" \
             "huggingface_hub==0.36.0" "transformers==4.57.3" "sentencepiece==0.2.1" \
             "requests==2.32.5" "google-genai==1.56.0" "google-auth==2.45.0" "onnxruntime==1.23.2"
+          # Keep the optional CPU adapter's declared requirements in sync with
+          # the benchmark environment; compatible pins above remain unchanged.
+          python -m pip install -r sovereign_fast/requirements-indicconformer-120m.txt
           python - <<'PY'
           import torch, numpy, scipy, soundfile, datasets, transformers, sentencepiece
           print({
@@ -146,6 +151,50 @@ jobs:
           ldd "$RUNNER_TEMP/native-bundle/sovereign-cpu-asr/lib/libsovereign_tinyasr.so"
           mkdir -p "$RUNNER_TEMP/native-bundle/sovereign-cpu-asr/sovereign_fast"
           cp "$GITHUB_WORKSPACE/sovereign_fast/tinyasr_capi.py" "$RUNNER_TEMP/native-bundle/sovereign-cpu-asr/sovereign_fast/"
+
+      - name: Smoke-test IndicConformer import beside native C-API namespace
+        env:
+          NATIVE_ROOT: ${{ runner.temp }}/native-bundle/sovereign-cpu-asr
+        run: |
+          python - <<'PY'
+          import os
+          import sys
+          from pathlib import Path
+
+          repo_root = Path.cwd().resolve()
+          native_root = Path(os.environ["NATIVE_ROOT"]).resolve()
+          experiments_dir = str(repo_root / "experiments")
+          # Match "python experiments/benchmark_indic_competitors.py": the
+          # repository root itself is not an implicit import search path.
+          sys.path[:] = [str(native_root), experiments_dir] + [
+              entry for entry in sys.path
+              if entry not in ("", str(repo_root), str(native_root), experiments_dir)
+          ]
+          from sovereign_fast.tinyasr_capi import TinyASRPack
+          import sovereign_fast
+
+          repo_package = str(repo_root / "sovereign_fast")
+          package_paths = getattr(sovereign_fast, "__path__", None)
+          assert package_paths is not None
+          if repo_package not in package_paths:
+              package_paths.append(repo_package)
+          from sovereign_fast.indicconformer_120m_onnx import IndicConformer120MCPU
+
+          import librosa
+          import numpy
+          import onnxruntime
+          from huggingface_hub import hf_hub_download
+          assert "CPUExecutionProvider" in onnxruntime.get_available_providers()
+          print({
+              "native_c_api_imported": TinyASRPack.__name__ == "TinyASRPack",
+              "indicconformer_backend_imported": IndicConformer120MCPU.__name__,
+              "numpy": numpy.__version__,
+              "librosa": librosa.__version__,
+              "onnxruntime": onnxruntime.__version__,
+              "hf_hub_download_available": callable(hf_hub_download),
+              "cpu_provider_available": True,
+          })
+          PY
 
       - name: Download and verify pinned pretrained INT4 model and VAD
         env:
