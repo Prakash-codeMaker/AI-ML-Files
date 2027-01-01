@@ -18,10 +18,16 @@ def overlap_ratio(a, b):
 
 
 def main():
-    ds = load_dataset(DATASET, split="test", revision=REVISION)
+    ds = load_dataset(DATASET, split="test", revision=REVISION, streaming=True)
+    metadata_columns = [
+        "recording_id", "language", "annotated_transcript",
+        "dataset_type", "sample_id", "num_speakers", "num_segments",
+        "duration_seconds",
+    ]
+    ds = ds.select_columns(metadata_columns)
     print("DATASET_SCHEMA", json.dumps({
         "features": {k: str(v) for k, v in ds.features.items()},
-        "rows": len(ds),
+        "mode": "streaming_metadata_columns_only",
         "revision": REVISION,
     }, sort_keys=True))
     stats = {code: {
@@ -35,7 +41,9 @@ def main():
         "example_segment_keys": None, "segment_value_types": None,
         "duration_min": None, "duration_max": None,
     } for code in TARGETS}
+    total_rows_scanned = 0
     for row in ds:
+        total_rows_scanned += 1
         language = str(row.get("language") or "").strip().casefold()
         code = next((c for c, aliases in TARGETS.items() if language in aliases), None)
         if code is None:
@@ -119,7 +127,10 @@ def main():
             "example_segment_keys_only": s["example_segment_keys"],
             "example_segment_value_types_only": s["segment_value_types"],
         }
-    print("AGGREGATE_SCHEMA_DIAGNOSTICS", json.dumps(output, sort_keys=True))
+    print("AGGREGATE_SCHEMA_DIAGNOSTICS", json.dumps({
+        "total_rows_scanned": total_rows_scanned,
+        "per_language": output,
+    }, sort_keys=True))
 
 
 if __name__ == "__main__":
