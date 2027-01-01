@@ -118,15 +118,15 @@ def select_recording_balanced(
     language: str,
     secret: str,
     recordings_per_language: int = 20,
-    clips_per_recording: int = 4,
+    clips_per_recording: int = 2,
     min_recordings: int = 10,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     if language not in CONFIGS:
         raise ValueError(f"unsupported DiarBench language code: {language}")
     if recordings_per_language < min_recordings:
         raise ValueError(f"recordings_per_language must be at least {min_recordings}")
-    if clips_per_recording != 4:
-        raise ValueError("this protocol fixes clips_per_recording at four")
+    if clips_per_recording != 2:
+        raise ValueError("this protocol fixes clips_per_recording at two")
     grouped: dict[str, dict[str, list[dict[str, Any]]]] = defaultdict(lambda: defaultdict(list))
     sample_ids: set[str] = set()
     source_types = Counter()
@@ -172,13 +172,29 @@ def select_recording_balanced(
         speaker_candidates.sort(
             key=lambda item: (_digest(secret, "speaker", f"{recording_id}|{item[0]}"), item[0])
         )
-        # Balance across at least two local speakers; select two turns per speaker.
+        # A source recording may be a near-field single-speaker microphone.
+        # Prefer one turn from each speaker when possible, then fill remaining
+        # slots from the same recording without requiring multiple speakers.
         picked = []
         for speaker, candidates in speaker_candidates:
-            picked.extend(candidates[:2])
-            if len(picked) >= clips_per_recording:
-                break
-        if len(picked) >= clips_per_recording and len({x["speaker"] for x in picked}) >= 2:
+            if candidates and len(picked) < clips_per_recording:
+                picked.append(candidates[0])
+        if len(picked) < clips_per_recording:
+            already = {
+                (item["sample_id"], item["segment_index"]) for item in picked
+            }
+            for speaker, candidates in speaker_candidates:
+                for item in candidates:
+                    key = (item["sample_id"], item["segment_index"])
+                    if key in already:
+                        continue
+                    picked.append(item)
+                    already.add(key)
+                    if len(picked) >= clips_per_recording:
+                        break
+                if len(picked) >= clips_per_recording:
+                    break
+        if picked:
             eligible[recording_id] = picked[:clips_per_recording]
 
     chosen_recordings = sorted(
