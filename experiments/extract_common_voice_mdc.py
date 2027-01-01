@@ -102,7 +102,11 @@ def _find_train_tsv_and_rows(
             tsv_stream = archive.extractfile(member)
             if tsv_stream is None:
                 raise ValueError("could not read Common Voice train.tsv")
-            with io.TextIOWrapper(tsv_stream, encoding="utf-8-sig", newline="") as text_stream:
+            # TarFile's streaming ExFileObject wraps a non-seekable _Stream.
+            # Read only the small TRAIN TSV member into memory, then parse via
+            # StringIO; the archive audio remains streamed and is never bulk-extracted.
+            tsv_bytes = tsv_stream.read()
+            with io.StringIO(tsv_bytes.decode("utf-8-sig")) as text_stream:
                 reader = csv.DictReader(text_stream, delimiter="\t")
                 headers = set(reader.fieldnames or [])
                 missing = [key for key in REQUIRED_COLUMNS if key not in headers]
