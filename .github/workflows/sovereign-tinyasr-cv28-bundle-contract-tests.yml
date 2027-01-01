@@ -1,0 +1,52 @@
+name: SOVEREIGN Common Voice 28 TinyASR bundle contract tests
+
+on:
+  push:
+    branches:
+      - sovereign-tinyasr-student-distill-2026-12-30
+    paths:
+      - "experiments/prepare_common_voice_tinyasr_bundle.py"
+      - "experiments/test_prepare_common_voice_tinyasr_bundle.py"
+      - "experiments/extract_common_voice_mdc.py"
+      - ".github/workflows/sovereign-tinyasr-cv28-bundle-contract-tests.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sovereign-tinyasr-cv28-bundle-contract-tests
+  cancel-in-progress: false
+
+jobs:
+  contracts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: sovereign-tinyasr-student-distill-2026-12-30
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: Install extractor dependency
+        run: python -m pip install "requests==2.32.3"
+
+      - name: Compile the data-preparation scripts
+        run: |
+          python -m py_compile \
+            experiments/extract_common_voice_mdc.py \
+            experiments/prepare_common_voice_tinyasr_bundle.py \
+            experiments/test_prepare_common_voice_tinyasr_bundle.py
+
+      - name: Run Common Voice extractor synthetic privacy tests
+        run: python experiments/extract_common_voice_mdc.py --self-test
+
+      - name: Run Common Voice to TinyASR synthetic contract tests
+        run: python experiments/test_prepare_common_voice_tinyasr_bundle.py
+
+      - name: Verify CLI help without credentials or network access
+        run: |
+          python experiments/prepare_common_voice_tinyasr_bundle.py --help
