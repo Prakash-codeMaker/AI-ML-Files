@@ -398,6 +398,18 @@ def run_hima(samples: dict) -> tuple[list[dict], dict]:
 def run_indicconformer_120m(samples: dict) -> tuple[list[dict], dict]:
     """Run the pinned per-language IndicConformer-120M CTC ONNX exports on CPU."""
     import gc
+    import sovereign_fast
+
+    # The native C-API benchmark bundle is inserted at the front of sys.path
+    # and contains a partial sovereign_fast namespace (tinyasr_capi only).
+    # Extend that namespace with the checked-out repository package directory
+    # before importing the optional IndicConformer backend.
+    repo_package = str(Path(__file__).resolve().parents[1] / "sovereign_fast")
+    package_paths = getattr(sovereign_fast, "__path__", None)
+    if package_paths is None:
+        raise ImportError("sovereign_fast is not an importable package")
+    if repo_package not in package_paths:
+        package_paths.append(repo_package)
     from sovereign_fast.indicconformer_120m_onnx import IndicConformer120MCPU
 
     model = IndicConformer120MCPU(threads=2, offline=False)
@@ -553,12 +565,20 @@ def safe_provider_run(name: str, enabled: bool, function, providers: dict, score
             "real_time_factor": round(metrics["real_time_factor"], 4),
         }), flush=True)
     except Exception as exc:
-        providers[name] = {
+        failure = {
             "status": "failed",
             "error_type": type(exc).__name__,
             "note": "Error text and provider response bodies are intentionally not saved.",
         }
-        print(json.dumps({"provider": name, "status": "failed", "error_type": type(exc).__name__}), flush=True)
+        # A missing import name is safe, actionable diagnostic metadata; do not
+        # persist exception messages, local paths, credentials, or provider bodies.
+        if isinstance(exc, ModuleNotFoundError) and getattr(exc, "name", None):
+            failure["missing_module"] = str(exc.name)
+        providers[name] = failure
+        event = {"provider": name, "status": "failed", "error_type": type(exc).__name__}
+        if isinstance(exc, ModuleNotFoundError) and getattr(exc, "name", None):
+            event["missing_module"] = str(exc.name)
+        print(json.dumps(event), flush=True)
 
 
 def main() -> int:
