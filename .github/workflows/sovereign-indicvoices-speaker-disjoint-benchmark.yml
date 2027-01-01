@@ -10,6 +10,7 @@ on:
       - "experiments/run_indicvoices_speaker_disjoint_benchmark.py"
       - "experiments/test_indicvoices_speaker_disjoint_benchmark.py"
       - "experiments/benchmark_indic_competitors.py"
+      - "docs/SOVEREIGN_INDICVOICES_SPEAKER_DISJOINT_BENCHMARK_2027-01-01.md"
   workflow_dispatch:
     inputs:
       run_benchmark:
