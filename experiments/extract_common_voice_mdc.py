@@ -554,7 +554,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--languages", default="as,or", help="comma-separated locales; default avoids the 24.86 GB Bengali archive")
     parser.add_argument("--archive", action="append", default=[], metavar="LANG=PATH", help="use a previously downloaded MDC archive; repeat per locale")
-    parser.add_argument("--download", action="store_true", help="request archives from the authenticated Mozilla Data Collective API")
+    parser.add_argument("--download", action="store_true", help="request and immediately extract archives from the authenticated Mozilla Data Collective API")
+    parser.add_argument("--download-only", action="store_true", help="download authorized archives to the private cache without extracting; combine them in one later --archive run")
     parser.add_argument("--cache-root", type=Path, default=Path("./private_data/common_voice_28_archives"))
     parser.add_argument("--output-root", type=Path, default=Path("./private_data/common_voice_28_extracted"))
     parser.add_argument("--max-clips-per-language", type=int, default=1000)
@@ -600,6 +601,12 @@ def main() -> None:
         parser.error("supply --archive LANG=PATH or --download")
 
     output_root = args.output_root.expanduser().resolve()
+    existing_manifests = [
+        output_root / "manifests" / "common_voice_28_train.jsonl",
+        output_root / "manifests" / "common_voice_28_dev.jsonl",
+    ]
+    if any(path.exists() for path in existing_manifests):
+        parser.error("output root already has Common Voice manifests; choose a fresh output-root rather than overwrite or merge corpora implicitly")
     _private_dir(output_root)
     seen_audio_hashes: set[str] = set()
     results = []
