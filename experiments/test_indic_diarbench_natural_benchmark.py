@@ -29,6 +29,7 @@ class IndicDiarBenchTests(unittest.TestCase):
                     })
             rows.append({
                 "sample_id": f"as_{rec:03d}",
+                "language": "Assamese",
                 "recording_id": f"assamese_nf_{rec:03d}",
                 "dataset_type": "Near field",
                 "duration_seconds": 30.0,
