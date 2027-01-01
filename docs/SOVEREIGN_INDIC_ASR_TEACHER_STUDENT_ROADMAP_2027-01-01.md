@@ -149,3 +149,46 @@ Keep the output directory private; it contains licensed audio and (for the label
 The extractor was not run against the gated dataset in this task: access must first be accepted under the dataset card and a valid HF credential placed in the private environment. The requested quotas are caps; if a Vaani config has fewer labelled examples than requested, the report records the partial count rather than pretending it reached the target.
 
 Before bulk extraction, run `python experiments/stream_vaani_asr_data.py --schema-only` with accepted Vaani access. It reads one streamed TRAIN row from each target config, checks the required fields (`audio`, `isTranscriptionAvailable`, `transcript`, `speakerID`, `UtteranceSequenceID`) and decoded audio mapping, and prints field names/shape only. It does not save audio, transcripts or speaker identifiers. This is a runtime schema check, not a substitute for accepted gated access.
+
+
+## Mozilla Common Voice 28.0 — newly verified CC0 source data (1 Jan 2027)
+
+A newly released supervised-data source is available through Mozilla Data Collective: **Common Voice Scripted Speech 28.0**, published 14 December 2026. Its three target-language dataset pages declare CC0-1.0 and state the intended use includes ASR training/evaluation. Dataset pages:
+- Assamese (as), ID cmxnuhwcn006w07o0jhw371t0: [dataset and datasheet](https://mozilladatacollective.com/datasets/cmxnuhwcn006w07o0jhw371t0).
+- Bengali (bn), ID cmxnx10l300fv07o00x3agpve: [dataset and datasheet](https://mozilladatacollective.com/datasets/cmxnx10l300fv07o00x3agpve).
+- Odia (or), ID cmxnvg4oh00a707o0x782atby: [dataset and datasheet](https://mozilladatacollective.com/datasets/cmxnvg4oh00a707o0x782atby).
+
+### Do not confuse total recordings with validated training data
+
+| Language | All clips | All recorded duration | Validated clips | Source TRAIN split | Source DEV | Source TEST |
+|---|---:|---:|---:|---:|---:|---:|
+| Assamese | 4,775 | 7.76 h | 1,766 | 860 | 485 | 421 |
+| Bengali | 1,052,649 | 1,278.32 h | 40,607 (49.31 h) | 18,927 | 8,855 | 8,855 |
+| Odia | 24,248 | 37.31 h | 1,838 (2.82 h) | 782 | 205 | 350 |
+
+The data pages explicitly report these clip totals, validation counts, average durations and modelling splits. In Bengali, the total duration is not a clean 1,278-hour labelled corpus: only 40,607 clips (49.31 hours) are marked validated, while over one million clips are in the "Other" bucket. Odia similarly has 22,070 clips in "Other"; only 1,838 are validated and only 1,337 are covered by the source train/dev/test splits. Assamese contains 2,796 "Other" recordings outside the validated bucket. Treat all "Other", pending, unvalidated or unresolved recordings as **unlabelled**, never as gold transcription targets.
+
+### Safe first use
+
+1. Start with only the source train.tsv / TRAIN split for each locale. Do not merge source DEV or TEST into training. Make a further speaker-group-disjoint train/dev partition inside source TRAIN using HMAC of the provided hashed client_id; retain source DEV/TEST as separate held-out resources if they are ever used.
+2. Preserve supplied transcripts only for validated training rows. Record source dataset ID, version, source split, row/clip path hash, duration, language, and waveform SHA-256. Normalize text to Unicode NFC, but do not transliterate Assamese/Bengali/Odia or collapse language distinctions.
+3. Convert audio to mono 16 kHz PCM using a pinned decoder, validate non-empty finite audio and duration bounds, and deduplicate by canonical audio SHA-256 globally across languages.
+4. Convert supplied client_id into a project-secret HMAC speaker group. Never persist client_id, age, gender, accent/demographic fields, raw archive paths or other unnecessary profile metadata. Do not attempt speaker identification.
+5. Keep raw audio, manifests and transcripts in a private local/object store. Do not upload the Common Voice dataset or extracted audio to public GitHub artifacts or re-host/share the corpus.
+
+### Dataset terms and access boundary
+
+The dataset pages label the corpora CC0-1.0, but also specify dataset-specific restrictions: **do not identify speakers; do not clone or imitate any speaker's voice; do not re-host or re-share the dataset**. Preserve these restrictions in the data processing contract and downstream usage review.
+
+Mozilla Data Collective's API documentation says a caller must create an API key, put it in an Authorization Bearer header, and accept dataset terms in the web UI before the authenticated POST /datasets/{datasetId}/download endpoint returns a presigned URL. Access requirements are not waived by CC0 status. See [API authentication and download requirements](https://mozilladatacollective.com/api-reference/docs). No API key was created, no terms were accepted on the project's behalf, and no Common Voice files were downloaded in this run.
+
+### Recommended data priority
+
+- **Assamese:** start with all eligible 860 source TRAIN clips. It is small and has only 2.87 hours across all validated clips, so treat it as a coverage seed, not enough data to close the language gap alone.
+- **Odia:** start with 782 source TRAIN clips. This is a useful clean baseline, but only 2.82 hours are validated overall. The large "Other" pool is not labelled; use it only for teacher inference/pseudo-labeling after licensing, confidence and speaker-disjoint filters have been approved.
+- **Bengali:** do not download/retain the 24.86 GB archive blindly. The validated source TRAIN split is 18,927 clips, while more than 95% of all recordings are marked "Other". The extraction process should select only validated TRAIN audio if archive tooling permits selective access; otherwise use a bounded download plan and confirm storage/bandwidth first.
+- Common Voice is scripted/read speech. It complements the FLEURS read-speech benchmark but does not replace a speaker-diverse spontaneous/conversational evaluation. Keep Vaani and other spontaneous-source access as a separate priority.
+
+### Integration status
+
+This is a verified source discovery and documented data contract only. No Common Voice archive was downloaded, no data was extracted, and no training run is claimed. A source-specific private extractor should be added only after the project has accepted the three dataset terms and obtained an MDC API key; it must produce local-only audio/manifests and aggregate-only CI diagnostics.
