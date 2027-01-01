@@ -38,7 +38,9 @@ def speaker_hmac(language: str, speaker_id: str, secret: str) -> str:
         raise ValueError("language and speaker_id must be non-empty")
     if len(secret.encode("utf-8")) < 32:
         raise ValueError("speaker HMAC key must contain at least 32 UTF-8 bytes")
-    payload = f"{DATASET_ID}|{language.strip().lower()}|{speaker_id.strip()}".encode()
+    # Use a corpus-global HMAC (not a language-scoped HMAC) so a source
+    # speaker identifier reused across language configs is excluded globally.
+    payload = f"{DATASET_ID}|{speaker_id.strip()}".encode()
     return hmac.new(secret.encode("utf-8"), payload, hashlib.sha256).hexdigest()
 
 
