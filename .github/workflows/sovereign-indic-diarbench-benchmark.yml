@@ -59,6 +59,7 @@ jobs:
           ref: sovereign-tinyasr-student-distill-2026-12-30
 
       - name: Preflight explicit paid API opt-in and Sarvam key
+        if: env.ALLOW_PAID_APIS == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -82,7 +83,7 @@ jobs:
         run: |
           set -euo pipefail
           python -m pip install --upgrade pip
-          python -m pip install             "numpy==1.26.4"             "soundfile==0.12.1"             "datasets==2.19.2"             "pyarrow==15.0.2"             "pyarrow-hotfix==0.7"             "fsspec==2024.3.1"             "huggingface_hub==0.36.0"             "requests==2.32.5"
+          python -m pip install             "numpy==1.26.4"             "soundfile==0.12.1"             "datasets==2.19.2"             "pyarrow==15.0.2"             "pyarrow-hotfix==0.7"             "fsspec==2024.3.1"             "huggingface_hub==0.36.0"             "requests==2.32.5"             "onnxruntime==1.23.2"             "tokenizers==0.22.1"
 
       - name: Compile and test public natural-speech benchmark contracts
         run: |
@@ -97,8 +98,9 @@ jobs:
           count = int(os.environ["RECORDINGS_PER_LANGUAGE"])
           if not 2 <= count <= 20:
               raise SystemExit("recordings_per_language must be between 2 and 20")
-          print({"recordings_per_language": count, "clips_per_recording": 4,
-                 "languages": ["as", "bn", "or"], "Saaras_conditions": 2})
+          print({"recordings_per_language": count, "clips_per_recording": 2,
+                 "languages": ["bn", "or"], "Hima_local": True,
+                 "Saaras_conditions": 2 if os.environ.get("ALLOW_PAID_APIS") == "true" else 0})
           PY
 
       - name: Install Rust and native build tools
@@ -148,13 +150,17 @@ jobs:
           printf 'SOVEREIGN_SPEAKER_HMAC_KEY=%s\n' "$KEY" >> "$GITHUB_ENV"
           unset KEY
 
-      - name: Run SOVEREIGN and two Saaras modes on public Indic DiarBench
+      - name: Run SOVEREIGN and local Hima-ASR Q4 on public Indic DiarBench (Saaras remains opt-in)
         env:
           NATIVE_ROOT: ${{ runner.temp }}/native-bundle/sovereign-cpu-asr
           OUT_DIR: ${{ runner.temp }}/indic-diarbench-results
         run: |
           set -euo pipefail
-          python experiments/run_indic_diarbench_natural_benchmark.py             --out-dir "$OUT_DIR"             --native-root "$NATIVE_ROOT"             --recordings-per-language "$RECORDINGS_PER_LANGUAGE"             --clips-per-recording 2             --max-total-cost-inr "$MAX_TOTAL_COST_INR"             --bootstrap-replicates 5000             --allow-paid-apis
+          PAID_ARGS=()
+          if [[ "${ALLOW_PAID_APIS:-false}" == "true" ]]; then
+            PAID_ARGS+=(--allow-paid-apis)
+          fi
+          python experiments/run_indic_diarbench_natural_benchmark.py             --out-dir "$OUT_DIR"             --native-root "$NATIVE_ROOT"             --recordings-per-language "$RECORDINGS_PER_LANGUAGE"             --clips-per-recording 2             --max-total-cost-inr "$MAX_TOTAL_COST_INR"             --bootstrap-replicates 5000             "${PAID_ARGS[@]}"
           python - "$OUT_DIR/summary.json" <<'PY'
           import json,sys
           x=json.load(open(sys.argv[1],encoding="utf-8"))
@@ -163,7 +169,10 @@ jobs:
           assert x["privacy"]["raw_audio_exported"] is False
           assert x["privacy"]["transcripts_exported"] is False
           assert x["privacy"]["hypotheses_exported"] is False
-          assert x["estimated_saaras_total_cost_inr_ex_gst"] <= x["max_total_cost_ceiling_inr_ex_gst"]
+          if x["paid_api_calls_authorized"]:
+              assert x["estimated_saaras_total_cost_inr_ex_gst"] <= x["max_total_cost_ceiling_inr_ex_gst"]
+          else:
+              assert x["estimated_saaras_total_cost_inr_ex_gst"] == 0.0
           print({
             "status":x["status"],
             "clips":x["dataset"]["clips"],
