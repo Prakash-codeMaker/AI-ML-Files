@@ -2,11 +2,11 @@
 
 **As of:** 1 January 2027  
 **Branch:** `sovereign-tinyasr-student-distill-2026-12-30`  
-**Status:** Research strategy and acceptance criteria. No Sarvam API audio has been uploaded, no Sarvam credential has been read, and no model is promoted by this document.
+**Status:** Matched Saaras v4 evaluation completed on 1 January 2027 (workflow run [#53138254700, attempt 2](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53138254700)). The workflow verified secret presence without displaying or reading the key value, then sent the selected public FLEURS validation audio to Saaras. No model is promoted by this document.
 
 ## Executive decision
 
-SOVEREIGN is **not currently demonstrated to outperform Sarvam Saaras v4**. We have not run Saaras v4 on the same audio. We have measured a compact upstream TinyASR INT4 runtime against Hima-ASR on a narrow 90-clip FLEURS validation set, and Hima has a slightly lower macro WER point estimate while SOVEREIGN is materially faster on the hosted CPU runner. The paired confidence interval includes zero.
+SOVEREIGN is **not currently demonstrated to outperform Sarvam Saaras v4**. The first matched run is now complete: on the same 90 FLEURS validation clips, Saaras v4 scored 15.223% macro WER / 3.492% macro CER versus SOVEREIGN upstream INT4 at 18.826% / 4.640%. The paired utterance-bootstrap intervals for Saaras-minus-SOVEREIGN WER and CER both exclude zero on this slice. SOVEREIGN was about 4.15× faster per clip in the same hosted CPU run. This is a narrow read-speech diagnostic, not a speaker-disjoint natural-speech qualification or a general product ranking.
 
 The credible strategy is not to promise a universal victory over Saaras. It is to earn one or more clearly scoped wins:
 
@@ -54,7 +54,7 @@ The per-language beam sweep also failed to improve the fixed beam-4 baseline on 
 
 ### What has not been proven
 
-- No same-audio Saaras v4 result exists.
+- The first same-audio Saaras v4 result exists, but only for 90 read-speech FLEURS validation clips with explicit language hints. Automatic language detection, noisy speech, spontaneous conversation, code-switching and telephony have not been evaluated in this matched run.
 - No current SOVEREIGN compact student has qualified as an improvement over the upstream INT4 runtime.
 - No genuine GPU-scale Zapformer/TDT student training run has completed and passed native quality evaluation.
 - No model has been shown to run at the 20 MiB target.
@@ -77,23 +77,22 @@ Official references:
 
 At pay-as-you-go prices currently published by Sarvam, speech-to-text is ₹0.49/minute, billed per second, excluding GST; the published pricing page also says new verified users receive ₹100 in credits. This is inexpensive enough that a small matched evaluation should be done before optimizing an API-cost argument. For the existing 90-clip FLEURS slice (about 18.24 minutes of audio), the nominal STT rate implies roughly ₹8.94 before GST, subject to account credits, billing rules and actual charged duration. A real run still requires an account/API key and explicit authorization to send the selected audio.
 
-## 3. Immediate experiment: measure Saaras v4 on the exact same audio
+## 3. Completed experiment: first matched Saaras v4 run
 
-Use the existing PR #26 provider collector rather than building a new ad-hoc script:
+The live comparison was executed by `experiments/benchmark_indic_competitors.py` through workflow [#53138254700, attempt 2](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53138254700). The full aggregate report and artifact are recorded in [SOVEREIGN vs Saaras v4 — matched benchmark results](SOVEREIGN_SAARAS_V4_MATCHED_BENCHMARK_2027-01-01.md).
 
-- `experiments/collect_asr_provider_hypotheses.py`
-- `experiments/compare_asr_systems.py`
-- `docs/SOVEREIGN_PROVIDER_BENCHMARK_COLLECTOR.md`
+| System | Macro WER | Macro CER | Mean latency / clip | RTF |
+|---|---:|---:|---:|---:|
+| SOVEREIGN upstream INT4 | 18.826% | 4.640% | 0.492 s | 0.04043 |
+| Saaras v4 | **15.223%** | **3.492%** | 2.042 s | 0.16790 |
 
-Protocol:
+Saaras had lower WER and CER in Assamese, Bengali and Odia individually. The paired, language-stratified 2,000-replicate utterance bootstrap (seed 20261231; paired by audio SHA-256) reports Saaras-minus-SOVEREIGN macro WER delta **-3.573 pp**, 95% CI **[-5.116, -1.889] pp**, and macro CER delta **-1.139 pp**, 95% CI **[-1.868, -0.470] pp**. SOVEREIGN's mean latency was approximately 4.15× lower.
 
-1. Use the exact 90 FLEURS validation audio hashes already used for the local baseline. Verify every file against the manifest before upload.
-2. Run the primary comparison with Saaras v4 automatic language detection (omit explicit language code), `mode=transcribe`, and no keyterms. This measures the default out-of-the-box path.
-3. In a separate labelled ablation, run with correct language hints and a capped domain-keyterm list. Do not mix prompted and unprompted outputs in one leaderboard row.
-4. Compare paired WER/CER, micro and macro aggregates, per-language deltas, latency and any returned language-detection metadata. Keep the same text normalization and exact same audio segmentation.
-5. Keep the manifest and outputs private. The provider collector is deliberately opt-in, caps uploads, rejects non-DEV rows and avoids automatic retries. Never store API keys in source code or public CI logs.
+Important protocol detail: this first live run used explicit BCP-47 language hints (`as-IN`, `bn-IN`, `od-IN`), REST `transcribe` mode and no keyterms. It did **not** test Saaras automatic language detection. A no-hint run must be a separately labelled ablation, not silently mixed with these results.
 
-No audio upload or API call is implied by this plan. The benchmark collector's mocked contract tests are not live-provider results.
+The run used the pinned 90-clip FLEURS validation manifest (18.243 minutes, CC-BY-4.0); publisher TEST data was not accessed. The artifact stores aggregate metrics and audio hashes, not raw audio, reference text or per-utterance hypotheses. The recorded API estimate is approximately ₹8.94 before GST; the artifact does not establish the final amount billed or any credits applied.
+
+The artifact sets `promotion_eligible=false`. Keep upstream INT4 as the only validated SOVEREIGN release baseline. Do not claim SOVEREIGN outperforms Saaras on this slice, and do not use these 90 clips for repeated tuning while continuing to call them held out.
 
 ## 4. Research priorities that can create a genuine win
 
@@ -175,7 +174,7 @@ The first legitimate win can be narrower: for example, SOVEREIGN may eventually 
 
 ## 6. Current next-action order
 
-1. Finish the exact-manifest Saaras v4 comparison once an API key is configured securely and upload permission is explicitly approved.
+1. Run a separately labelled Saaras v4 no-language-hint ablation to evaluate automatic language detection; keep it distinct from the completed language-hinted result. Then prioritize a larger hidden speaker-disjoint natural-speech evaluation rather than tuning on the 90-clip validation slice.
 2. Build a larger speaker-disjoint IndicVoices DEV gold set and inspect the Odia error profile with human adjudication.
 3. Secure lawful SraVaani access or a second independent licensed teacher; produce audited TRAIN-only hypotheses.
 4. Run a gold-only TDT control and calibrated pseudo-label ratios on actual GPU training.
