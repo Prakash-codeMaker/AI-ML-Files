@@ -447,19 +447,24 @@ def paired_recording_bootstrap(
     low_cluster_languages = {
         language: count for language, count in cluster_counts.items() if count < 8
     }
-    if low_cluster_languages:
+    inferential_languages = [
+        language for language in LANGUAGES if cluster_counts[language] >= 8
+    ]
+    if not inferential_languages:
         return {
             "status": "not_computed",
-            "reason": "At least eight independent recording clusters per language are required for inferential cluster-bootstrap intervals.",
+            "reason": "No language has eight independent recording clusters; descriptive metrics only.",
             "replicates": 0,
             "seed": seed,
             "recording_clusters_by_language": cluster_counts,
             "low_cluster_languages": low_cluster_languages,
+            "included_languages": [],
+            "excluded_languages": list(LANGUAGES),
             "minimum_clusters_required": 8,
         }
     for _ in range(replicates):
         language_wer, language_cer = [], []
-        for lang in LANGUAGES:
+        for lang in inferential_languages:
             recordings = sorted(base_groups[lang])
             chosen = [rng.choice(recordings) for _ in recordings]
             model_rates = {}
@@ -488,10 +493,14 @@ def paired_recording_bootstrap(
             "mean": statistics.mean(items),
         }
     return {
+        "status": "computed_partial" if low_cluster_languages else "computed",
         "method": "paired bootstrap resampling complete anonymised source-recording clusters within language",
         "replicates": replicates,
         "seed": seed,
         "recording_clusters_by_language": cluster_counts,
+        "included_languages": inferential_languages,
+        "excluded_languages": list(low_cluster_languages),
+        "minimum_clusters_required": 8,
         "improvement_vs_sovereign_macro_wer_pp": ci(wer_delta),
         "improvement_vs_sovereign_macro_cer_pp": ci(cer_delta),
     }
