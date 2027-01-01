@@ -178,9 +178,9 @@ class CommonVoiceTinyASRBundleTests(unittest.TestCase):
             / "sovereign-tinyasr-cv28-odia-micro-adaptation.yml"
         ).read_text(encoding="utf-8")
         event_block = workflow.split("permissions:", 1)[0]
-        self.assertIn("on:\\n  workflow_dispatch:", event_block)
-        self.assertNotIn("\\n  push:", event_block)
-        self.assertNotIn("\\n  pull_request:", event_block)
+        self.assertIn("workflow_dispatch:", event_block)
+        self.assertNotIn("push:", event_block)
+        self.assertNotIn("pull_request:", event_block)
         self.assertIn("MDC_API_KEY: ${{ secrets.MDC_API_KEY }}", workflow)
         self.assertIn(
             "COMMON_VOICE_SPEAKER_HMAC_SALT: ${{ secrets.COMMON_VOICE_SPEAKER_HMAC_SALT }}",
