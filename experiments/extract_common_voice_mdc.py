@@ -37,7 +37,7 @@ DATASETS = {
     "as": {
         "dataset_id": "cmxnuhwcn006w07o0jhw371t0",
         "name": "Assamese",
-        "published_bytes": 161_98_000,
+        "published_bytes": 161_980_000,
     },
     "bn": {
         "dataset_id": "cmxnx10l300fv07o00x3agpve",
@@ -331,12 +331,18 @@ def download_archive(
     language: str, cache_root: Path, *, api_key: str, max_download_gb: float
 ) -> Path:
     meta = DATASETS[language]
+    max_bytes = int(max_download_gb * 1024 ** 3)
+    # Refuse oversized published archives before making an API download request.
+    if int(meta["published_bytes"]) > max_bytes:
+        raise RuntimeError(
+            f"{language} archive is approximately {meta['published_bytes'] / 1024**3:.2f} GiB; "
+            f"configured limit is {max_download_gb:.2f} GiB. Increase --max-download-gb explicitly to proceed."
+        )
     payload = request_download_url(meta["dataset_id"], api_key)
     try:
         expected_bytes = int(payload["sizeBytes"])
     except (TypeError, ValueError) as exc:
         raise RuntimeError("MDC returned an invalid archive size") from exc
-    max_bytes = int(max_download_gb * 1024 ** 3)
     if expected_bytes <= 0 or expected_bytes > max_bytes:
         raise RuntimeError(
             f"{language} archive is {expected_bytes / 1024**3:.2f} GiB; "
