@@ -24,12 +24,17 @@ import numpy as np
 import soundfile as sf
 
 from benchmark_indic_competitors import (
-    LANGUAGES,
     LANGUAGE_NAMES,
     native_sovereign,
     run_sarvam,
     score_rows,
 )
+
+# Assamese has only two independent source-recording clusters in this release,
+# which is insufficient for the preregistered >=10-cluster bootstrap. Keep the
+# natural-speech inference comparison on Bengali and Odia; Assamese remains in
+# the separate FLEURS read-speech evaluation.
+LANGUAGES = ("bn", "or")
 
 DATASET_ID = "sarvamai/indic-diarbench"
 DATASET_REVISION = "dc576310b20db241c7e76f95ed9eb0d23f1d8b3d"
