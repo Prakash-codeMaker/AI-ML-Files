@@ -274,8 +274,8 @@ def self_test() -> None:
             "model_revision": "rev-a",
             "teacher_license": "MIT",
         }
-        first.write_text(json.dumps(row) + "\\n", encoding="utf-8")
-        second.write_text(json.dumps(row) + "\\n", encoding="utf-8")
+        first.write_text(json.dumps(row) + "\n", encoding="utf-8")
+        second.write_text(json.dumps(row) + "\n", encoding="utf-8")
         try:
             load_teacher_predictions([first, second], {"MIT", "Apache-2.0"})
         except ValueError as exc:
