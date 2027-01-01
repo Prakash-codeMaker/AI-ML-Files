@@ -72,6 +72,8 @@ Then open `http://127.0.0.1:8000/docs`. Model assets are pinned and checksummed 
 
 ## Model and licenses
 
+The upstream runtime and model declare Apache-2.0; this is not a license for SOVEREIGN's own wrapper code. The repository currently has no root `LICENSE` file, so maintainers must add an explicit license for the SOVEREIGN code before publishing it as an open-source package or granting redistribution rights.
+
 - Runtime: `dkaraush/tinyasr`, commit `c2e03f26442ab2e4b9e14c3919a85eede2f86d84`.
 - Weights: `TelegramMessenger/TinyASR`, revision `0b8ad96c026b7e960aa89f1c648e09c59f894dd`.
 - Assamese/Bengali/Gujarati/Odia/Punjabi use `gu-bn-pa-si-or-as`; Hindi/Marathi use the distinct `hi-mr-ur` pack.
