@@ -341,8 +341,9 @@ def run_hima(samples: dict) -> tuple[list[dict], dict]:
     from huggingface_hub import snapshot_download
     import sys
 
+    languages = tuple(samples.keys())
     too_long = [
-        row for language in LANGUAGES for row in samples[language]
+        row for language in languages for row in samples[language]
         if row["duration"] > 30.0
     ]
     if too_long:
