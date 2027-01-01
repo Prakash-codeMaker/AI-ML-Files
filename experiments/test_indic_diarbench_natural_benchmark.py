@@ -162,7 +162,7 @@ class IndicDiarBenchTests(unittest.TestCase):
     def test_bootstrap_uses_only_languages_with_eight_clusters(self):
         baseline, candidate = [], []
         for language in bench.LANGUAGES:
-            recording_count = 2 if language == "as" else 10
+            recording_count = 10
             for recording in range(recording_count):
                 group = (
                     f"partial-{language}-{recording}"
@@ -187,14 +187,47 @@ class IndicDiarBenchTests(unittest.TestCase):
         )
         self.assertEqual(
             result["recording_clusters_by_language"],
-            {"as": 2, "bn": 10, "or": 10},
+            {"bn": 10, "or": 10},
         )
-        self.assertEqual(result["status"], "computed_partial", msg=str(result))
-        self.assertEqual(result["included_languages"], ["bn", "or"])
-        self.assertEqual(result["excluded_languages"], ["as"])
+        self.assertEqual(result["status"], "computed", msg=str(result))
+        self.assertEqual(result["included_languages"], list(bench.LANGUAGES))
+        self.assertEqual(result["excluded_languages"], [])
         self.assertEqual(
             result["improvement_vs_sovereign_macro_wer_pp"]["lower_95"],
             10.0,
+        )
+
+    def test_bootstrap_marks_one_sparse_language_as_partial(self):
+        baseline, candidate = [], []
+        for language in bench.LANGUAGES:
+            recording_count = 10 if language == "bn" else 2
+            for recording in range(recording_count):
+                group = (
+                    f"partial-{language}-{recording}"
+                ).encode().hex().ljust(64, "a")[:64]
+                for clip in range(2):
+                    audio_hash = (
+                        f"partial-{language}-{recording}-{clip}"
+                    ).encode().hex().ljust(64, "b")[:64]
+                    row = {
+                        "language": language,
+                        "recording_hmac": group,
+                        "audio_sha256": audio_hash,
+                        "word_errors": 1,
+                        "reference_words": 10,
+                        "char_errors": 1,
+                        "reference_characters": 10,
+                    }
+                    baseline.append(row)
+                    candidate.append({**row, "word_errors": 0, "char_errors": 0})
+        result = bench.paired_recording_bootstrap(
+            baseline, candidate, replicates=100, seed=13
+        )
+        self.assertEqual(result["status"], "computed_partial")
+        self.assertEqual(result["included_languages"], ["bn"])
+        self.assertEqual(result["excluded_languages"], ["or"])
+        self.assertEqual(
+            result["recording_clusters_by_language"], {"bn": 10, "or": 2}
         )
 
     def test_bootstrap_rejects_nonpaired_audio_hashes(self):
