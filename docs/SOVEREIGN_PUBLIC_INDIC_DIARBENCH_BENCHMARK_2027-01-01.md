@@ -45,6 +45,10 @@ The explicit-hint comparison is routing-controlled when the language is known. T
 
 All systems receive identical selected crop files. Scoring uses the same Unicode NFC + casefold normalizer and WER/CER path as the other SOVEREIGN benchmarks. The natural-speech macro average is Bengali/Odia only. Cluster-bootstrap confidence intervals resample complete recording clusters separately within each language. If a future pinned dataset revision has fewer than eight recording clusters for either language, that language is excluded from inferential intervals and explicitly listed in the aggregate report.
 
+## Subset compatibility
+
+The Saaras shared helper now derives its clip-length validation and request loop from the supplied sample-pack keys. This supports the natural-speech Bengali/Odia subset without indexing Assamese entries that are not present in this experiment.
+
 ## Spend and safeguards
 
 Two Saaras conditions are run over the selected clips. The runner estimates spend from the exact selected audio duration and refuses to send audio if the combined estimate exceeds **₹50 before GST**. The estimate uses ₹0.49 per audio minute; actual provider billing, credits, minimums and tax may differ.
