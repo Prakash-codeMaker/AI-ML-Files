@@ -43,7 +43,7 @@ jobs:
       - name: Install CPU-only Python dependency
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -r runtime/sovereign_cpu_asr/requirements.txt
+          python -m pip install -r runtime/sovereign_cpu_asr/requirements-api.txt
 
       - name: Install Rust and native build tools
         uses: dtolnay/rust-toolchain@nightly
@@ -105,18 +105,23 @@ jobs:
           set -euo pipefail
           OUT="$GITHUB_WORKSPACE/dist/sovereign-cpu-asr"
           cp runtime/sovereign_cpu_asr/run_sov_cpu_asr.py "$OUT/"
+          cp runtime/sovereign_cpu_asr/serve_sov_cpu_asr.py "$OUT/"
           cp runtime/sovereign_cpu_asr/requirements.txt "$OUT/"
+          cp runtime/sovereign_cpu_asr/requirements-api.txt "$OUT/"
           cp runtime/sovereign_cpu_asr/README.md "$OUT/"
           cp runtime/sovereign_cpu_asr/START_HERE.sh "$OUT/"
           chmod +x "$OUT/START_HERE.sh"
           cp runtime/sovereign_cpu_asr/THIRD_PARTY_NOTICES.md "$OUT/"
           mkdir -p "$OUT/licenses" "$OUT/sovereign_fast"
           cp runtime/sovereign_cpu_asr/licenses/TINYASR_RUNTIME_LICENSE.txt "$OUT/licenses/"
+          cp runtime/sovereign_cpu_asr/sovereign_fast/__init__.py "$OUT/sovereign_fast/"
           cp sovereign_fast/tinyasr_capi.py "$OUT/sovereign_fast/"
-          python -m py_compile "$OUT/run_sov_cpu_asr.py" "$OUT/sovereign_fast/tinyasr_capi.py"
+          python -m py_compile "$OUT/run_sov_cpu_asr.py" "$OUT/serve_sov_cpu_asr.py" "$OUT/sovereign_fast/tinyasr_capi.py"
           python "$OUT/run_sov_cpu_asr.py" --help
+          python "$OUT/serve_sov_cpu_asr.py" --help
+          python "$OUT/run_sov_cpu_asr.py" --list-languages
 
-      - name: Verify both language packs load on CPU
+      - name: Verify all seven Scheduled Indian languages load on CPU
         run: |
           set -euo pipefail
           OUT="$GITHUB_WORKSPACE/dist/sovereign-cpu-asr"
@@ -135,8 +140,8 @@ jobs:
           lib = root / "lib" / "libsovereign_tinyasr.so"
           vad = models / "silero_vad.onnx"
           for stem, langs in (
-              ("gu-bn-pa-si-or-as", ("as", "bn", "or")),
-              ("hi-mr-ur", ("hi",)),
+              ("gu-bn-pa-si-or-as", ("as", "bn", "gu", "or", "pa")),
+              ("hi-mr-ur", ("hi", "mr")),
           ):
               with TinyASRPack(lib, models / (stem + ".tzf"), vad, threads=2) as pack:
                   exposed = {code.lower() for code in pack.languages}
