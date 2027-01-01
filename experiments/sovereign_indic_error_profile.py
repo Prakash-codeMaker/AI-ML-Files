@@ -19,6 +19,7 @@ from benchmark_indic_competitors import (
     edit_distance,
     load_samples,
     native_sovereign,
+    normalize,
     run_hima,
     score_rows,
     sha256_manifest,
@@ -110,8 +111,8 @@ def profile_system(rows):
             "codepoint_confusions": Counter(),
             "duration_bins": {},
         })
-        ref = row["reference"]
-        hyp = row["hypothesis"]
+        ref = normalize(row["reference"])
+        hyp = normalize(row["hypothesis"])
         ref_words, hyp_words = ref.split(), hyp.split()
         for op, source, target in align_ops(ref_words, hyp_words):
             if op == "match":
