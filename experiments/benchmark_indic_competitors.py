@@ -450,7 +450,13 @@ def run_indicconformer_120m(samples: dict) -> tuple[list[dict], dict]:
         del model
         gc.collect()
 
-def run_sarvam(samples: dict, api_key: str) -> tuple[list[dict], dict]:
+def run_sarvam(
+    samples: dict,
+    api_key: str,
+    *,
+    language_hint: bool = True,
+) -> tuple[list[dict], dict]:
+    """Run Saaras v4 on shared clips, optionally omitting language_code for auto-LID."""
     import requests
 
     too_long = [
@@ -463,15 +469,19 @@ def run_sarvam(samples: dict, api_key: str) -> tuple[list[dict], dict]:
     for language in LANGUAGES:
         for item in samples[language]:
             started = time.perf_counter()
+            form_data = {
+                "model": "saaras:v4",
+                "mode": "transcribe",
+            }
+            # For automatic language identification, omit language_code entirely.
+            # Do not send a blank value: omission is the actual no-hint condition.
+            if language_hint:
+                form_data["language_code"] = SARVAM_CODES[language]
             with item["audio_path"].open("rb") as audio:
                 response = requests.post(
                     "https://api.sarvam.ai/speech-to-text",
                     headers={"api-subscription-key": api_key},
-                    data={
-                        "model": "saaras:v4",
-                        "mode": "transcribe",
-                        "language_code": SARVAM_CODES[language],
-                    },
+                    data=form_data,
                     files={"file": (item["audio_path"].name, audio, "audio/wav")},
                     timeout=120,
                 )
@@ -490,7 +500,12 @@ def run_sarvam(samples: dict, api_key: str) -> tuple[list[dict], dict]:
             })
     return rows, {
         "model_id": "saaras:v4",
-        "decode": "REST transcribe mode; explicit BCP-47 language hint; no keyterms",
+        "decode": (
+            "REST transcribe mode; automatic language identification (language_code omitted); no keyterms"
+            if not language_hint else
+            "REST transcribe mode; explicit BCP-47 language hint; no keyterms"
+        ),
+        "language_hint_mode": "explicit" if language_hint else "automatic",
         "max_audio_seconds_per_request": 30,
         "public_pay_as_you_go_price_inr_per_minute_ex_gst": 0.49,
     }
@@ -591,12 +606,16 @@ def main() -> int:
     parser.add_argument("--run-hima", action="store_true")
     parser.add_argument("--run-indicconformer-120m", action="store_true")
     parser.add_argument("--run-sarvam", action="store_true")
+    parser.add_argument("--saaras-auto-language", action="store_true",
+                        help="Run Saaras without language_code so the service detects language automatically; requires paid opt-in")
     parser.add_argument("--run-gemini", action="store_true")
     parser.add_argument("--allow-paid-apis", action="store_true")
     args = parser.parse_args()
 
     if (args.run_sarvam or args.run_gemini) and not args.allow_paid_apis:
         raise SystemExit("Paid API calls are blocked unless --allow-paid-apis is explicitly supplied")
+    if args.saaras_auto_language and not args.run_sarvam:
+        raise SystemExit("--saaras-auto-language requires --run-sarvam")
 
     samples = load_samples(args.validation_dir.resolve(), args.validation_summary.resolve())
     durations = [row["duration"] for language in LANGUAGES for row in samples[language]]
@@ -651,10 +670,15 @@ def main() -> int:
     )
 
     sarvam_key = os.environ.get("SARVAM_API_KEY", "").strip()
+    sarvam_provider_name = (
+        "saaras_v4_auto_language" if args.saaras_auto_language else "saaras_v4"
+    )
     safe_provider_run(
-        "saaras_v4",
+        sarvam_provider_name,
         args.run_sarvam and args.allow_paid_apis and bool(sarvam_key),
-        lambda: run_sarvam(samples, sarvam_key),
+        lambda: run_sarvam(
+            samples, sarvam_key, language_hint=not args.saaras_auto_language
+        ),
         providers,
         scored_rows,
     )
@@ -691,7 +715,7 @@ def main() -> int:
         "publisher_test_split_accessed": False,
         "normalization": NORMALIZATION,
         "scoring": "macro WER/CER is the unweighted mean of Assamese, Bengali and Odia rates; micro scores pool references. Lower is better.",
-        "decode_policy": "Each system uses its documented default transcription decoder with an explicit language hint where supported. No custom vocabulary, prompts, or transcript correction.",
+        "decode_policy": "Saaras automatic-language mode is a separate no-language_code ablation when selected; all other providers use their documented decoder and explicit language hint where supported. No custom vocabulary, prompts, or transcript correction.",
         "providers": providers,
         "paired_bootstrap_vs_sovereign_upstream_int4": comparisons,
         "api_cost_estimate": {
