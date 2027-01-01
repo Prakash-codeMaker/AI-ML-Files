@@ -82,7 +82,7 @@ def _parse_segments(value: Any) -> list[dict[str, Any]]:
                 start < 0 or end <= start):
             continue
         duration = end - start
-        if not 0.8 <= duration <= 20.0:
+        if not 1.0 <= duration <= 20.0:
             continue
         result.append({
             "start": start, "end": end, "duration": duration,
@@ -337,7 +337,7 @@ def build_pack(
                     raise DiarBenchError("selected transcript timestamps exceed audio bounds")
                 crop = waveform[start:end]
                 duration = len(crop) / SAMPLE_RATE
-                if not 0.8 <= duration <= 20.0:
+                if not 1.0 <= duration <= 20.0:
                     raise DiarBenchError("selected crop duration outside allowed range")
                 safe_id = hashlib.sha256(
                     f"{item['recording_hmac']}|{sample_id}|{item['segment_index']}".encode()
