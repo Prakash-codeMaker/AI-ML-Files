@@ -8,6 +8,7 @@ on:
       - ".github/workflows/sovereign-indic-competitive-benchmark.yml"
       - "experiments/benchmark_indic_competitors.py"
       - "experiments/test_saaras_auto_language_contract.py"
+      - "docs/SOVEREIGN_SAARAS_V4_AUTO_LID_ABLATION_2027-01-01.md"
       - "experiments/prepare_fleurs14_manifest.py"
       - "experiments/fleurs14_manifest_contract.py"
       - "experiments/fleurs14_exclusion_ledger_2026-12-29.json"
