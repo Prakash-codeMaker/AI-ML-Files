@@ -18,6 +18,10 @@ The gated IndicVoices dataset could not be accessed from the connected execution
 
 The dataset is published by **Sarvam**, which also provides Saaras. That creates a possible provider-familiarity or benchmark-overlap risk. It is therefore an exploratory public natural-speech evaluation, not a vendor-neutral independent ranking.
 
+## Dataset loader note
+
+For the pinned data revision used by the workflow, Hugging Face exposes a single `default` BuilderConfig rather than separate language BuilderConfigs. The loader streams that default test split once per pass and filters `language` values to Assamese, Bengali and Odia. It does not request nonexistent `Assamese`, `Bengali` or `Odia` configurations.
+
 ## Sampling contract
 
 - Scan metadata first; do not decode or materialize unselected audio.
