@@ -69,6 +69,24 @@ class SaarasLanguageModeTests(unittest.TestCase):
         self.assertEqual(metadata["language_hint_mode"], "automatic")
         self.assertIn("language_code omitted", metadata["decode"])
 
+    def test_run_accepts_bengali_odia_subset_without_assamese(self):
+        calls = []
+
+        def fake_post(url, **kwargs):
+            calls.append((url, kwargs))
+            return FakeResponse()
+
+        requests = SimpleNamespace(post=fake_post)
+        subset = {"bn": self.samples["bn"], "or": self.samples["or"]}
+        with patch.dict(sys.modules, {"requests": requests}):
+            rows, metadata = bench.run_sarvam(
+                subset, "unit-test-secret", language_hint=False
+            )
+        self.assertEqual(len(rows), 2)
+        self.assertEqual([row["language"] for row in rows], ["bn", "or"])
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(metadata["language_hint_mode"], "automatic")
+
     def test_explicit_language_mode_keeps_correct_bcp47_codes(self):
         calls, metadata = self._run(language_hint=True)
         for (language, (_url, kwargs)) in zip(bench.LANGUAGES, calls):
