@@ -192,6 +192,7 @@ def extract(
     labelled_counts, unlabelled_counts = {}, {}
     schema_reports = {}
     seen_audio_hashes_global = set()
+    seen_audio_hashes_by_language = {language: set() for language in CONFIGS}
 
     with manifests["labelled"].open("w", encoding="utf-8") as labelled_out, \
          manifests["unlabelled"].open("w", encoding="utf-8") as unlabelled_out:
@@ -235,6 +236,7 @@ def extract(
                     excluded += 1
                     continue
                 seen_audio_hashes_global.add(digest)
+                seen_audio_hashes_by_language[language].add(digest)
                 if not 0.2 <= duration <= 30.0:
                     audio_path.unlink(missing_ok=True)
                     excluded += 1
@@ -260,6 +262,8 @@ def extract(
                     unlabelled_count += 1
                 target.write(json.dumps(target_row, ensure_ascii=False, sort_keys=True) + "\n")
 
+            if not schema_checked:
+                raise RuntimeError(f"Vaani TRAIN config {config!r} returned no rows")
             if labelled_count < max_labelled or unlabelled_count < max_unlabelled:
                 # The Vaani config may not contain enough rows in one pool; report partial
                 # counts explicitly rather than claiming the requested quota was met.
@@ -271,7 +275,7 @@ def extract(
                 "labelled_examples": labelled_count,
                 "unlabelled_examples": unlabelled_count,
                 "excluded_invalid_or_duplicate": excluded,
-                "unique_audio_hashes": len(seen_audio_hashes_global),
+                "unique_audio_hashes": len(seen_audio_hashes_by_language[language]),
                 "schema_preflight": schema_reports.get(language, {}),
                 "labelled_manifest": str(manifests["labelled"]),
                 "unlabelled_manifest": str(manifests["unlabelled"]),
