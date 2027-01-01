@@ -8,6 +8,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import run_indic_diarbench_natural_benchmark as bench  # noqa: E402
+import benchmark_indic_competitors as competitors  # noqa: E402
+from unittest.mock import patch
+import types
 
 
 SECRET = "unit-test-only-hmac-secret-32-bytes-minimum"
@@ -240,6 +243,70 @@ class IndicDiarBenchTests(unittest.TestCase):
         other = {**one, "audio_sha256": "c" * 64}
         with self.assertRaisesRegex(bench.DiarBenchError, "identical audio hashes"):
             bench.paired_recording_bootstrap([one], [other], replicates=100)
+
+    def test_hima_runner_respects_bengali_odia_subset(self):
+        class FakeHima:
+            def __init__(self, *args, **kwargs):
+                self.languages = []
+
+            def transcribe(self, audio_path, *, language):
+                self.languages.append(language)
+                return f"transcript {language}"
+
+        module = types.ModuleType("hima_onnx")
+        module.HimaONNX = FakeHima
+        samples = {
+            "bn": [{
+                "audio_path": Path("bengali.wav"), "text": "reference",
+                "duration": 1.2, "audio_sha256": "b" * 64,
+            }],
+            "or": [{
+                "audio_path": Path("odia.wav"), "text": "reference",
+                "duration": 1.3, "audio_sha256": "o" * 64,
+            }],
+        }
+        with patch("huggingface_hub.snapshot_download", return_value="/tmp/hima-model"), \\
+             patch.dict(sys.modules, {"hima_onnx": module}):
+            rows, metadata = competitors.run_hima(samples)
+        self.assertEqual([row["language"] for row in rows], ["bn", "or"])
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(metadata["model_id"], "Prahaladha/hima-asr-ONNX")
+
+    def test_free_benchmark_runs_without_saaras_key_or_paid_calls(self):
+        samples = {language: [] for language in bench.LANGUAGES}
+        sovereign_rows, hima_rows = [], []
+        for language in bench.LANGUAGES:
+            for recording in range(8):
+                recording_hmac = (f"{language}-{recording}").encode().hex().ljust(64, "a")[:64]
+                audio_hash = (f"{language}-{recording}-clip").encode().hex().ljust(64, "b")[:64]
+                samples[language].append({
+                    "audio_sha256": audio_hash, "recording_hmac": recording_hmac,
+                    "duration": 1.0, "text": "namaste duniya",
+                    "audio_path": Path(f"{language}-{recording}.wav"),
+                })
+                common = {
+                    "language": language, "reference": "namaste duniya",
+                    "duration": 1.0, "audio_sha256": audio_hash,
+                    "latency_seconds": 0.2,
+                }
+                sovereign_rows.append({**common, "hypothesis": "namaste duniya"})
+                hima_rows.append({**common, "hypothesis": "namaste duniya"})
+
+        with patch.object(bench, "native_sovereign", return_value=(sovereign_rows, {"model_id": "test"})), \\
+             patch.object(bench, "run_hima", return_value=(hima_rows, {"model_id": "test-hima"})), \\
+             patch.object(bench, "run_sarvam", side_effect=AssertionError("paid Saaras must not be called")):
+            result = bench.run_benchmark(
+                samples=samples, native_root=Path("/tmp/native"),
+                api_key="", paid_opt_in=False, bootstrap_replicates=100,
+            )
+        self.assertFalse(result["paid_api_calls_authorized"])
+        self.assertEqual(result["estimated_saaras_total_cost_inr_ex_gst"], 0.0)
+        self.assertIn("hima_asr_q4_onnx", result["metrics"])
+        self.assertNotIn("saaras_v4_auto_language", result["metrics"])
+        self.assertEqual(
+            result["paired_recording_bootstrap"]["hima_asr_q4_onnx"]["status"],
+            "computed",
+        )
 
 
 if __name__ == "__main__":
