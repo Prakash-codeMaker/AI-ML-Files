@@ -23,7 +23,7 @@ on:
         type: boolean
         default: false
       recordings_per_language:
-        description: "Recording clusters selected per language (10-20)"
+        description: "Maximum recording clusters selected per language (2-20)"
         required: false
         default: "20"
         type: string
@@ -95,8 +95,8 @@ jobs:
           python - <<'PY'
           import os
           count = int(os.environ["RECORDINGS_PER_LANGUAGE"])
-          if not 10 <= count <= 20:
-              raise SystemExit("recordings_per_language must be between 10 and 20")
+          if not 2 <= count <= 20:
+              raise SystemExit("recordings_per_language must be between 2 and 20")
           print({"recordings_per_language": count, "clips_per_recording": 4,
                  "languages": ["as", "bn", "or"], "Saaras_conditions": 2})
           PY
