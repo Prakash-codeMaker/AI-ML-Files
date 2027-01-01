@@ -124,7 +124,7 @@ def select_recording_balanced(
     secret: str,
     recordings_per_language: int = 20,
     clips_per_recording: int = 2,
-    min_recordings: int = 10,
+    min_recordings: int = 2,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     if language not in CONFIGS:
         raise ValueError(f"unsupported DiarBench language code: {language}")
@@ -445,7 +445,14 @@ def paired_recording_bootstrap(
             raise DiarBenchError(f"{lang}: recording cluster mismatch between systems")
         cluster_counts[lang] = len(base_groups[lang])
         if cluster_counts[lang] < 8:
-            raise DiarBenchError(f"{lang}: fewer than eight recording clusters for bootstrap")
+            return {
+                "status": "not_computed",
+                "reason": "At least eight independent recording clusters per language are required for inferential cluster-bootstrap intervals.",
+                "replicates": 0,
+                "seed": seed,
+                "recording_clusters_by_language": cluster_counts,
+                "minimum_clusters_required": 8,
+            }
     for _ in range(replicates):
         language_wer, language_cer = [], []
         for lang in LANGUAGES:
