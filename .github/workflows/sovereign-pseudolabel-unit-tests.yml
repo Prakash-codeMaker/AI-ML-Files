@@ -1,0 +1,30 @@
+name: SOVEREIGN Indic pseudo-label unit checks
+
+on:
+  push:
+    branches:
+      - sovereign-tinyasr-student-distill-2026-12-30
+    paths:
+      - ".github/workflows/sovereign-pseudolabel-unit-tests.yml"
+      - "experiments/build_indic_consensus_pseudolabels.py"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: sovereign-tinyasr-student-distill-2026-12-30
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - name: Compile and run synthetic agreement, script and privacy tests
+        run: |
+          set -euo pipefail
+          python -m py_compile experiments/build_indic_consensus_pseudolabels.py
+          python experiments/build_indic_consensus_pseudolabels.py --self-test
