@@ -116,7 +116,6 @@ jobs:
       - name: Validate benchmark harness syntax
         run: |
           python -m py_compile experiments/benchmark_indic_competitors.py experiments/test_saaras_auto_language_contract.py
-          python experiments/test_saaras_auto_language_contract.py
 
       - name: Install pinned CPU inference and benchmark dependencies
         run: |
@@ -145,6 +144,10 @@ jobs:
           })
           assert not torch.cuda.is_available()
           PY
+
+      - name: Test Saaras automatic-language request contract
+        run: |
+          python experiments/test_saaras_auto_language_contract.py
 
       - name: Smoke-test benchmark CLI after dependency installation
         run: |
