@@ -660,7 +660,7 @@ def main() -> int:
     output = args.out_dir / "summary.json"
     with output.open("x", encoding="utf-8") as handle:
         json.dump(result, handle, ensure_ascii=False, indent=2, sort_keys=True)
-        handle.write("\\n")
+        handle.write("\n")
     print(json.dumps({
         "status": result["status"],
         "clips": result["dataset"]["clips"],
