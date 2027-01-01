@@ -8,6 +8,8 @@ on:
       - ".github/workflows/sovereign-pseudolabel-unit-tests.yml"
       - "experiments/build_indic_consensus_pseudolabels.py"
       - "experiments/stream_vaani_asr_data.py"
+      - "sovereign_fast/indicconformer_120m_onnx.py"
+      - "tests/test_indicconformer_120m_runtime.py"
   workflow_dispatch:
 
 permissions:
@@ -27,6 +29,7 @@ jobs:
       - name: Compile and run synthetic agreement, script and privacy tests
         run: |
           set -euo pipefail
-          python -m py_compile experiments/build_indic_consensus_pseudolabels.py experiments/stream_vaani_asr_data.py
+          python -m py_compile experiments/build_indic_consensus_pseudolabels.py experiments/stream_vaani_asr_data.py sovereign_fast/indicconformer_120m_onnx.py tests/test_indicconformer_120m_runtime.py
           python experiments/build_indic_consensus_pseudolabels.py --self-test
           python experiments/stream_vaani_asr_data.py --self-test
+          python -m unittest discover -s tests -p "test_indicconformer_120m_runtime.py" -v
