@@ -1,0 +1,10 @@
+# Keep Docker context small and limited to the files used by the ASR image.
+**
+!runtime/
+!runtime/sovereign_cpu_asr/
+!runtime/sovereign_cpu_asr/**
+!sovereign_fast/
+!sovereign_fast/tinyasr_capi.py
+!third_party/
+!third_party/tinyasr/
+!third_party/tinyasr/sovereign_tinyasr_bridge.c
