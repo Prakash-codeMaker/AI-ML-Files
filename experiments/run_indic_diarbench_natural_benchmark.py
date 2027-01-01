@@ -132,7 +132,14 @@ def select_recording_balanced(
     source_types = Counter()
     candidates_seen = segments_skipped_overlap = 0
 
+    language_name = CONFIGS[language].casefold()
     for row in rows:
+        # The pinned dataset release currently exposes a single default config;
+        # filter its language column rather than requesting nonexistent per-
+        # language BuilderConfigs. Accept ISO codes only for older row variants.
+        row_language = str(row.get("language") or "").strip().casefold()
+        if row_language not in {language_name, language.casefold()}:
+            continue
         sample_id = str(row.get("sample_id") or "")
         recording_id = str(row.get("recording_id") or "")
         if not sample_id or not recording_id:
@@ -210,9 +217,10 @@ def select_recording_balanced(
 def _load_config(language: str, *, streaming: bool, include_audio: bool):
     from datasets import Audio, load_dataset
 
+    # This immutable release is published with a single default BuilderConfig.
+    # Language-specific subsets are filtered from the explicit language column.
     dataset = load_dataset(
         DATASET_ID,
-        CONFIGS[language],
         split="test",
         revision=DATASET_REVISION,
         streaming=streaming,
