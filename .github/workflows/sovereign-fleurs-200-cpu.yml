@@ -1,0 +1,359 @@
+name: SOVEREIGN FLEURS 200 paired ASR benchmark (free CPU)
+
+on:
+  push:
+    branches:
+      - sovereign-fleurs-200-cpu-2027-01-02
+    paths:
+      - "experiments/sovereign_fleurs_200_source_parts/*.b64"
+      - ".github/workflows/sovereign-fleurs-200-cpu.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sovereign-fleurs-200-cpu-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  OMP_NUM_THREADS: "3"
+  MKL_NUM_THREADS: "3"
+  OPENBLAS_NUM_THREADS: "1"
+  TOKENIZERS_PARALLELISM: "false"
+  HF_HUB_DISABLE_TELEMETRY: "1"
+  HF_HUB_DISABLE_PROGRESS_BARS: "1"
+
+jobs:
+  prepare-cohort:
+    name: Freeze 200 paired FLEURS test utterances
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout isolated experiment branch
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Reconstruct and verify pinned benchmark source
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat experiments/sovereign_fleurs_200_source_parts/*.b64 | tr -d '\r\n ' > "$RUNNER_TEMP/source.zip.b64"
+          test "$(wc -c < "$RUNNER_TEMP/source.zip.b64")" -eq 33172
+          base64 --decode "$RUNNER_TEMP/source.zip.b64" > "$RUNNER_TEMP/source.zip"
+          echo "77de668727f4d5ebb4e6abea7fd2204fdd769385b896c09ab006449c552c1a10  $RUNNER_TEMP/source.zip" | sha256sum --check -
+          unzip -tq "$RUNNER_TEMP/source.zip"
+          mkdir -p "$RUNNER_TEMP/source"
+          unzip -q "$RUNNER_TEMP/source.zip" -d "$RUNNER_TEMP/source"
+      - name: Install frozen-cohort dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip
+          python -m pip install "numpy>=2,<3" "datasets==4.1.1" "soundfile>=0.13,<1" "regex>=2024.11"
+      - name: Select and verify the common 200-utterance cohort
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/source/sovereign-benchmark-patch"
+          python scripts/prepare_fleurs.py \
+            --output-dir "$RUNNER_TEMP/fleurs-200" \
+            --per-language 50 \
+            --seed 20270101
+          python benchmark/sovereign_benchmark.py validate-manifest \
+            --manifest "$RUNNER_TEMP/fleurs-200/manifest.csv" \
+            --split test --expected-per-language 50 --verify-audio
+          cat > "$RUNNER_TEMP/fleurs-200/ATTRIBUTION.md" <<'EOF'
+          Dataset: Google FLEURS (google/fleurs)
+          Dataset snapshot: 70bb2e84b976b7e960aa89f1c648e09c59f894dd
+          Split/configs: test; as_in, bn_in, gu_in, hi_in
+          License: CC-BY-4.0
+          Cohort: 50 parallel sample IDs per language, selected deterministically from Assamese test IDs with seed 20270101 and matched by ID in the other language configs.
+          Audio is materialized only for this benchmark run. The selected IDs and SHA-256 audio hashes are recorded in manifest.csv and selection.json.
+          FLEURS does not expose stable speaker IDs in its public row schema; confidence intervals are utterance-level paired bootstrap, not speaker-cluster bootstrap.
+          EOF
+      - name: Upload frozen cohort for parallel inference
+        uses: actions/upload-artifact@v4
+        with:
+          name: sovereign-fleurs-200-cohort
+          path: |
+            ${{ runner.temp }}/fleurs-200/
+          if-no-files-found: error
+          retention-days: 2
+
+  infer:
+    name: CPU inference — ${{ matrix.model }}
+    needs: prepare-cohort
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      matrix:
+        model:
+          - indicconformer
+          - whisper-small
+          - whisper-base
+    steps:
+      - name: Checkout isolated experiment branch
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Download the frozen 200-utterance cohort
+        uses: actions/download-artifact@v4
+        with:
+          name: sovereign-fleurs-200-cohort
+          path: ${{ runner.temp }}/fleurs-200
+      - name: Reconstruct and verify pinned benchmark source
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat experiments/sovereign_fleurs_200_source_parts/*.b64 | tr -d '\r\n ' > "$RUNNER_TEMP/source.zip.b64"
+          test "$(wc -c < "$RUNNER_TEMP/source.zip.b64")" -eq 33172
+          base64 --decode "$RUNNER_TEMP/source.zip.b64" > "$RUNNER_TEMP/source.zip"
+          echo "77de668727f4d5ebb4e6abea7fd2204fdd769385b896c09ab006449c552c1a10  $RUNNER_TEMP/source.zip" | sha256sum --check -
+          unzip -tq "$RUNNER_TEMP/source.zip"
+          mkdir -p "$RUNNER_TEMP/source"
+          unzip -q "$RUNNER_TEMP/source.zip" -d "$RUNNER_TEMP/source"
+      - name: Install CPU PyTorch
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.6,<2.16"
+      - name: Install pinned ASR inference dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install \
+            "numpy>=2,<3" \
+            "scipy>=1.12,<2" \
+            "soundfile>=0.13,<1" \
+            "regex>=2024.11" \
+            "transformers==5.27.1" \
+            "accelerate>=1.2,<2" \
+            "huggingface_hub>=0.27,<3" \
+            "safetensors>=0.4,<1" \
+            "sentencepiece>=0.2,<1" \
+            "tiktoken>=0.7,<1" \
+            "onnxruntime>=1.20.1,<2" \
+            "pytest>=8,<10"
+      - name: Compile and run benchmark regression tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/source/sovereign-benchmark-patch"
+          python -m compileall -q benchmark scripts tests
+          python -m pytest -q tests
+      - name: Run one model over the identical 200 held-out utterances
+        shell: bash
+        env:
+          MODEL_NAME: ${{ matrix.model }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/source/sovereign-benchmark-patch"
+          mkdir -p "$RUNNER_TEMP/model-output"
+          started="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          start_epoch="$(date +%s)"
+          python scripts/run_asr_inference.py \
+            --manifest "$RUNNER_TEMP/fleurs-200/manifest.csv" \
+            --predictions "$RUNNER_TEMP/model-output/predictions.csv" \
+            --models "$MODEL_NAME" \
+            --split test --expected-per-language 50 --allow-cpu
+          end_epoch="$(date +%s)"
+          ended="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          python - <<'PY'
+          import json, os, pathlib, torch
+          out = pathlib.Path(os.environ["RUNNER_TEMP"]) / "model-output"
+          config = json.loads((out / "decode_config.json").read_text())
+          payload = {
+              "model": os.environ["MODEL_NAME"],
+              "started_utc": os.environ.get("STARTED_UTC"),
+              "finished_utc": os.environ.get("FINISHED_UTC"),
+              "duration_seconds": int(os.environ["END_EPOCH"]) - int(os.environ["START_EPOCH"]),
+              "device": "cpu",
+              "torch_version": torch.__version__,
+              "cuda_available": bool(torch.cuda.is_available()),
+              "models": config.get("models"),
+              "model_revisions": config.get("model_revisions"),
+          }
+          (out / "runtime.json").write_text(json.dumps(payload, indent=2) + "\n")
+          PY
+        env:
+          MODEL_NAME: ${{ matrix.model }}
+          STARTED_UTC: ${{ steps.inference_started.outputs.started_utc }}
+          FINISHED_UTC: ${{ steps.inference_finished.outputs.finished_utc }}
+          START_EPOCH: ${{ steps.inference_started.outputs.start_epoch }}
+          END_EPOCH: ${{ steps.inference_finished.outputs.end_epoch }}
+      - name: Upload this model's paired predictions and runtime
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sovereign-fleurs-200-pred-${{ matrix.model }}
+          path: |
+            ${{ runner.temp }}/model-output/predictions.csv
+            ${{ runner.temp }}/model-output/decode_config.json
+            ${{ runner.temp }}/model-output/runtime.json
+          if-no-files-found: ignore
+          retention-days: 2
+
+  evaluate:
+    name: Verify 600 predictions and compute paired WER/CER
+    needs:
+      - prepare-cohort
+      - infer
+    if: always() && needs.prepare-cohort.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout isolated experiment branch
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Download the frozen cohort
+        uses: actions/download-artifact@v4
+        with:
+          name: sovereign-fleurs-200-cohort
+          path: ${{ runner.temp }}/fleurs-200
+      - name: Download all three model prediction artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: sovereign-fleurs-200-pred-*
+          path: ${{ runner.temp }}/model-predictions
+          merge-multiple: false
+      - name: Reconstruct and verify pinned benchmark source
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat experiments/sovereign_fleurs_200_source_parts/*.b64 | tr -d '\r\n ' > "$RUNNER_TEMP/source.zip.b64"
+          test "$(wc -c < "$RUNNER_TEMP/source.zip.b64")" -eq 33172
+          base64 --decode "$RUNNER_TEMP/source.zip.b64" > "$RUNNER_TEMP/source.zip"
+          echo "77de668727f4d5ebb4e6abea7fd2204fdd769385b896c09ab006449c552c1a10  $RUNNER_TEMP/source.zip" | sha256sum --check -
+          unzip -tq "$RUNNER_TEMP/source.zip"
+          mkdir -p "$RUNNER_TEMP/source"
+          unzip -q "$RUNNER_TEMP/source.zip" -d "$RUNNER_TEMP/source"
+      - name: Install CPU evaluation dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip
+          python -m pip install "numpy>=2,<3" "regex>=2024.11" "pytest>=8,<10"
+      - name: Verify model outputs and assemble paired prediction matrix
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/source/sovereign-benchmark-patch"
+          mkdir -p "$RUNNER_TEMP/final"
+          python - <<'PY'
+          import csv, json, os, pathlib, sys
+          root = pathlib.Path(os.environ["RUNNER_TEMP"])
+          cohort = root / "fleurs-200"
+          preds_root = root / "model-predictions"
+          models = ["indicconformer", "whisper-small", "whisper-base"]
+          expected = {p.stem: p for p in preds_root.glob("*/predictions.csv")}
+          expected_runtime = {p.stem: p for p in preds_root.glob("*/runtime.json")}
+          all_rows = []
+          runtime = {}
+          for model in models:
+              candidates = [p for p in expected.values() if p.parent.name == f"sovereign-fleurs-200-pred-{model}"]
+              if len(candidates) != 1:
+                  raise SystemExit(f"Missing or duplicate prediction artifact for {model}: {candidates}")
+              with candidates[0].open(encoding="utf-8-sig", newline="") as f:
+                  rows = list(csv.DictReader(f))
+              if len(rows) != 200:
+                  raise SystemExit(f"{model}: expected 200 predictions, found {len(rows)}")
+              ids = [r["sample_id"] for r in rows]
+              if len(set(ids)) != 200 or any(r["model"] != model for r in rows):
+                  raise SystemExit(f"{model}: prediction IDs/model labels are invalid")
+              all_rows.extend(rows)
+              rp = candidates[0].with_name("runtime.json")
+              if not rp.is_file():
+                  raise SystemExit(f"{model}: runtime.json missing")
+              runtime[model] = json.loads(rp.read_text())
+          with (cohort / "manifest.csv").open(encoding="utf-8-sig", newline="") as f:
+              manifest = list(csv.DictReader(f))
+          if len(manifest) != 200:
+              raise SystemExit(f"Manifest must have exactly 200 rows, found {len(manifest)}")
+          expected_ids = {r["sample_id"] for r in manifest}
+          for model in models:
+              got = {r["sample_id"] for r in all_rows if r["model"] == model}
+              if got != expected_ids:
+                  raise SystemExit(f"{model}: prediction sample IDs differ from frozen manifest")
+          out = root / "final" / "predictions.csv"
+          with out.open("w", encoding="utf-8", newline="") as f:
+              w = csv.DictWriter(f, fieldnames=["model", "sample_id", "hypothesis"])
+              w.writeheader()
+              w.writerows(all_rows)
+          config = {
+              "task": "paired automatic speech recognition; inference only",
+              "dataset": "google/fleurs",
+              "dataset_revision": "70bb2e84b976b7e960aa89f1c648e09c59f894dd",
+              "dataset_split": "test",
+              "sample_rate_hz": 16000,
+              "parallel_cohort": True,
+              "models": {
+                  "indicconformer": "DictionLabs/indic-conformer-600m-multilingual",
+                  "whisper-small": "openai/whisper-small",
+                  "whisper-base": "openai/whisper-base"
+              },
+              "model_revisions": {
+                  "indicconformer": "29ffe9553e78231c2e6e1aff8760620ee15d75ac",
+                  "whisper-small": "973afd24965f72e36ca33b3055d56a652f456b4d",
+                  "whisper-base": "e37978b90ca9030d5170a5c07aadb050351a65bb"
+              },
+              "decoding": {
+                  "indicconformer": "CTC",
+                  "whisper": "transcribe, forced language, max_new_tokens=256"
+              },
+              "hardware": "GitHub-hosted standard CPU runner; no GPU or paid hardware",
+              "runtimes": runtime,
+              "limitations": [
+                  "FLEURS exposes no stable speaker_id, so uncertainty intervals are utterance-level paired bootstrap.",
+                  "IndicConformer model weights/code are loaded from a public mirror whose maintainer claims file-level identity to upstream; this claim was not independently audited in this run."
+              ]
+          }
+          (root / "final" / "decode_config.json").write_text(json.dumps(config, ensure_ascii=False, indent=2) + "\n")
+          print(json.dumps({"utterances": len(manifest), "predictions": len(all_rows), "models": models}, indent=2))
+          PY
+      - name: Run the paired benchmark evaluator
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/source/sovereign-benchmark-patch"
+          python -m compileall -q benchmark scripts
+          python -m pytest -q tests
+          python benchmark/sovereign_benchmark.py evaluate \
+            --manifest "$RUNNER_TEMP/fleurs-200/manifest.csv" \
+            --predictions "$RUNNER_TEMP/final/predictions.csv" \
+            --output "$RUNNER_TEMP/final/metrics" \
+            --split test --expected-per-language 50 \
+            --models indicconformer,whisper-small,whisper-base \
+            --reference-model whisper-base \
+            --decode-config "$RUNNER_TEMP/final/decode_config.json" \
+            --bootstrap-resamples 10000 --seed 20270101 \
+            --verify-audio --force
+      - name: Package results without publishing FLEURS audio
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/final"
+          cp "$RUNNER_TEMP/fleurs-200/manifest.csv" "$RUNNER_TEMP/final/" 2>/dev/null || true
+          cp "$RUNNER_TEMP/fleurs-200/selection.json" "$RUNNER_TEMP/final/" 2>/dev/null || true
+          cp "$RUNNER_TEMP/fleurs-200/ATTRIBUTION.md" "$RUNNER_TEMP/final/" 2>/dev/null || true
+          cd "$RUNNER_TEMP"
+          zip -qr SOVEREIGN_FLEURS_200_results.zip final || true
+      - name: Upload final benchmark outputs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: SOVEREIGN-FLEURS-200-benchmark-results
+          path: |
+            ${{ runner.temp }}/final/
+            ${{ runner.temp }}/SOVEREIGN_FLEURS_200_results.zip
+          if-no-files-found: ignore
+          retention-days: 30
