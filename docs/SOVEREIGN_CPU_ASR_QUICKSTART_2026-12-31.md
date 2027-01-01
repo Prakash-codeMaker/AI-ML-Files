@@ -1,22 +1,35 @@
-# SOVEREIGN CPU ASR bundle — build and quality boundary
+# SOVEREIGN CPU ASR — Linux x86_64 and Python/HTTP quick start
 
-Target: Linux x86_64 CPU, no GPU. Four explicitly selected languages: Assamese, Bengali, Hindi and Odia.
+The pinned CPU bundle exposes seven explicit Scheduled Indian languages: Assamese, Bengali, Gujarati, Hindi, Marathi, Odia and Punjabi.
 
-The package is intentionally based on the already-quantized upstream TinyASR INT4 runtime, not the experimental SOVEREIGN Micro-v0 checkpoint. It pins the TinyASR native runtime at c2e03f26442ab2e4b9e14c3919a85eede2f86d84 and weights at 0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239. Assamese/Bengali/Odia use gu-bn-pa-si-or-as; Hindi uses the distinct hi-mr-ur pack. Language is supplied explicitly.
+## Install and use
 
-## Offline invocation
-
-\`\`\`bash
+```bash
+sudo apt-get update && sudo apt-get install -y python3 python3-venv ffmpeg
+python -m venv .venv && source .venv/bin/activate
 python -m pip install -r requirements.txt
-python run_sov_cpu_asr.py --audio sample.wav --language hi
-\`\`\`
+python run_sov_cpu_asr.py --list-languages
+python run_sov_cpu_asr.py --audio sample.wav --language bn
+```
 
-The prebuilt archive contains a Linux x86_64 shared library, both compressed model packs, Silero VAD, a Python C-API wrapper, a command-line launcher, checksums and upstream licence/attribution files. FFmpeg is needed to decode/resample input to 16 kHz mono. The first recognition expands compressed files locally; no network request is made during recognition.
+The archive includes the Linux x86_64 native library, both pinned compressed model packs, VAD, Python binding, CLI, checksums and license notices. FFmpeg converts input to 16 kHz mono. First run expands model assets locally; inference is offline.
 
-## Validation
+## Python interface
 
-CI builds the native C API library from pinned source, verifies pack hashes, unpacks each weight and runs the native loader/transcription path for every supported language against synthetic silence. This confirms that the artefact loads and dispatches on CPU. It is not an ASR accuracy benchmark and synthetic output is not counted as accuracy evidence.
+```python
+from run_sov_cpu_asr import transcribe_file
+text = transcribe_file("sample.wav", language="bn", threads=2, beam=4)
+```
 
-The separate real-audio project benchmark ran on 120 FLEURS validation clips (30 per language): TinyASR INT4 macro WER/CER 17.53% / 5.98%; IndicConformer INT8 CTC 19.91% / 6.93%; Pravega beam 20.75% / 6.81%. This read-speech sample is small; the paired WER interval against IndicConformer includes zero, and Hindi was a relative weakness. Do not claim universal or statistically conclusive superiority.
+## HTTP API
 
-The SOVEREIGN Micro-v0 student remains separate. Its current retained TDT checkpoint has eight CPU optimizer updates only, and native TDT decoding still needs successful end-to-end quality evaluation. It is not a release model.
+```bash
+python -m pip install -r requirements-api.txt
+python serve_sov_cpu_asr.py
+```
+
+The API binds to localhost by default. It provides `/healthz`, `/v1/languages`, `/v1/transcribe` and docs at `/docs`. Uploads are capped at 25 MiB and temporary files are deleted after inference. Add authentication, TLS and rate limits before exposure beyond a trusted local network.
+
+## Evidence boundary
+
+Only Assamese, Bengali, Hindi and Odia have project-specific real-audio benchmark evidence. Gujarati, Marathi and Punjabi are exposed after native runtime smoke checks but do not yet have language-specific accuracy results. This is 7/22 Scheduled Languages, not all 22. The SOVEREIGN Micro student is not included.
