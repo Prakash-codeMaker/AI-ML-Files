@@ -7,6 +7,7 @@ on:
     paths:
       - ".github/workflows/sovereign-indic-competitive-benchmark.yml"
       - "experiments/benchmark_indic_competitors.py"
+      - "experiments/test_saaras_auto_language_contract.py"
       - "experiments/prepare_fleurs14_manifest.py"
       - "experiments/fleurs14_manifest_contract.py"
       - "experiments/fleurs14_exclusion_ledger_2026-12-29.json"
@@ -35,7 +36,12 @@ on:
         type: boolean
         default: false
       run_sarvam:
-        description: "Run Sarvam Saaras v4 (requires SARVAM_API_KEY and allow_paid_apis=true)"
+        description: "Run Sarvam Saaras v4 with explicit language hints (requires paid opt-in)"
+        required: false
+        type: boolean
+        default: false
+      run_sarvam_auto_language:
+        description: "Run a separate Saaras v4 ablation with language_code omitted for automatic language detection"
         required: false
         type: boolean
         default: false
@@ -66,10 +72,11 @@ env:
   GCP_SA_KEY: ${{ secrets.GCP_SA_KEY }}
   GCP_PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
   GCP_LOCATION: "us"
-  RUN_SRAVAANI: ${{ (github.event_name != 'workflow_dispatch' && !contains(github.event.head_commit.message, '[run-sarvam]')) || (github.event_name == 'workflow_dispatch' && inputs.run_sravaani == true) }}
-  RUN_HIMA: ${{ (github.event_name != 'workflow_dispatch' && !contains(github.event.head_commit.message, '[run-sarvam]')) || (github.event_name == 'workflow_dispatch' && inputs.run_hima == true) }}
+  RUN_SRAVAANI: ${{ (github.event_name != 'workflow_dispatch' && !contains(github.event.head_commit.message, '[run-sarvam]') && !contains(github.event.head_commit.message, '[run-sarvam-auto]')) || (github.event_name == 'workflow_dispatch' && inputs.run_sravaani == true) }}
+  RUN_HIMA: ${{ (github.event_name != 'workflow_dispatch' && !contains(github.event.head_commit.message, '[run-sarvam]') && !contains(github.event.head_commit.message, '[run-sarvam-auto]')) || (github.event_name == 'workflow_dispatch' && inputs.run_hima == true) }}
   RUN_INDICCONFORMER_120M: ${{ (github.event_name == 'workflow_dispatch' && inputs.run_indicconformer_120m == true) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[run-indicconformer-120m]')) }}
-  RUN_SARVAM: ${{ (github.event_name == 'workflow_dispatch' && inputs.run_sarvam == true) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[run-sarvam]')) }}
+  RUN_SARVAM: ${{ (github.event_name == 'workflow_dispatch' && (inputs.run_sarvam == true || inputs.run_sarvam_auto_language == true)) || (github.event_name == 'push' && (contains(github.event.head_commit.message, '[run-sarvam]') || contains(github.event.head_commit.message, '[run-sarvam-auto]'))) }}
+  RUN_SARVAM_AUTO_LANGUAGE: ${{ (github.event_name == 'workflow_dispatch' && inputs.run_sarvam_auto_language == true) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[run-sarvam-auto]')) }}
   RUN_GEMINI: ${{ github.event_name == 'workflow_dispatch' && inputs.run_gemini == true }}
   ALLOW_PAID_APIS: ${{ (github.event_name == 'workflow_dispatch' && inputs.allow_paid_apis == true) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[allow-paid-apis]')) }}
 
@@ -107,7 +114,8 @@ jobs:
 
       - name: Validate benchmark harness syntax
         run: |
-          python -m py_compile experiments/benchmark_indic_competitors.py
+          python -m py_compile experiments/benchmark_indic_competitors.py experiments/test_saaras_auto_language_contract.py
+          python experiments/test_saaras_auto_language_contract.py
 
       - name: Install pinned CPU inference and benchmark dependencies
         run: |
@@ -275,6 +283,7 @@ jobs:
           if [[ "$RUN_HIMA" == "true" ]]; then set -- "$@" --run-hima; fi
           if [[ "$RUN_INDICCONFORMER_120M" == "true" ]]; then set -- "$@" --run-indicconformer-120m; fi
           if [[ "$RUN_SARVAM" == "true" ]]; then set -- "$@" --run-sarvam; fi
+          if [[ "$RUN_SARVAM_AUTO_LANGUAGE" == "true" ]]; then set -- "$@" --saaras-auto-language; fi
           if [[ "$RUN_GEMINI" == "true" ]]; then set -- "$@" --run-gemini; fi
           if [[ "$ALLOW_PAID_APIS" == "true" ]]; then set -- "$@" --allow-paid-apis; fi
 
