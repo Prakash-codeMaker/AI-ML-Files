@@ -30,6 +30,10 @@ The earlier manifest contains 18.243 minutes of audio. At the published ₹0.49/
 - A unit test asserts that the auto-LID request contains only `model=saaras:v4` and `mode=transcribe`; `language_code` must be absent, not blank.
 - The output provider key is `saaras_v4_auto_language`, with metadata `language_hint_mode=automatic`.
 
+## Execution retry note
+
+The first workflow attempt (#53142141654) passed the explicit paid-API and secret-presence preflight but stopped in the request-contract test because the test ran before NumPy was installed. It failed before dataset audio was downloaded or sent. The workflow was corrected to run the test after installing the pinned benchmark dependencies; the next attempt will use the identical no-language-code request condition.
+
 ## Interpretation boundary
 
 The prior language-hinted run is the controlled known-language comparison. This no-hint run measures the Saaras default language-detection-plus-transcription path. Any accuracy change includes both language-identification and recognition effects; it must not be attributed to ASR decoding alone.
