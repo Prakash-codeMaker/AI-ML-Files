@@ -164,7 +164,7 @@ jobs:
           python - "$OUT_DIR/summary.json" <<'PY'
           import json,sys
           x=json.load(open(sys.argv[1],encoding="utf-8"))
-          assert x["publisher_test_accessed"] is True
+          assert x["dataset"]["publisher_test_accessed"] is True
           assert x["promotion_eligible"] is False
           assert x["privacy"]["raw_audio_exported"] is False
           assert x["privacy"]["transcripts_exported"] is False

@@ -312,6 +312,12 @@ class IndicDiarBenchTests(unittest.TestCase):
                         api_key="", paid_opt_in=False, bootstrap_replicates=100,
                     )
         self.assertFalse(result["paid_api_calls_authorized"])
+        self.assertTrue(result["dataset"]["publisher_test_accessed"])
+        self.assertEqual(result["dataset"]["source_split"], "test")
+        self.assertFalse(result["promotion_eligible"])
+        self.assertFalse(result["privacy"]["raw_audio_exported"])
+        self.assertFalse(result["privacy"]["transcripts_exported"])
+        self.assertFalse(result["privacy"]["hypotheses_exported"])
         self.assertEqual(result["estimated_saaras_total_cost_inr_ex_gst"], 0.0)
         self.assertIn("hima_asr_q4_onnx", result["metrics"])
         self.assertNotIn("saaras_v4_auto_language", result["metrics"])
