@@ -31,6 +31,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /opt/sovereign-asr
 COPY runtime/sovereign_cpu_asr/ ./
+COPY LICENSE-SOVEREIGN ./licenses/SOVEREIGN_CODE_LICENSE.txt
+COPY third_party/silero-vad/LICENSE ./licenses/SILERO_VAD_LICENSE.txt
 COPY sovereign_fast/tinyasr_capi.py ./sovereign_fast/tinyasr_capi.py
 COPY --from=native-builder /out/libsovereign_tinyasr.so ./lib/libsovereign_tinyasr.so
 
@@ -45,6 +47,7 @@ RUN set -eux; \
     curl --fail --location --retry 4 "https://raw.githubusercontent.com/dkaraush/tinyasr/c2e03f26442ab2e4b9e14c3919a85eede2f86d84/LICENSE" -o licenses/TINYASR_RUNTIME_LICENSE.txt; \
     echo "5199fb8981ed019731d7baa1b078043607814b9c10ee76f0ef741a4583d9c83d  models/gu-bn-pa-si-or-as.tzf.gz" | sha256sum -c -; \
     echo "e3e961db0dfb0fc7508b70015280a1e7aae97d5a458840ca08b7d475e59a94ed  models/hi-mr-ur.tzf.gz" | sha256sum -c -; \
+    echo "4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13  models/silero_vad.onnx.gz" | sha256sum -c -; \
     gzip -t models/gu-bn-pa-si-or-as.tzf.gz; \
     gzip -t models/hi-mr-ur.tzf.gz; \
     gzip -t models/silero_vad.onnx.gz; \
