@@ -20,13 +20,13 @@ SOVEREIGN has a promising edge-runtime footprint, but its present model lineage 
 
 - Earlier matched FLEURS sample: SOVEREIGN/TinyASR WER was approximately **18.826%**, versus approximately **15.223%** for Saaras on a 90-clip, three-language read-speech comparison (Assamese, Bengali and Odia). That is about **3.60 absolute WER points** and about **23.7% higher relative WER** for SOVEREIGN on that small sample.
 - Natural-speech pilot: approximately **45.5% WER** on the Indic DiarBench pilot. This is not directly comparable with Vistaar or FLEURS, but it is a serious sign that conversational, spontaneous and recording-condition robustness is not solved.
-- The current 160-clip FLEURS fallback compares the pinned SOVEREIGN TinyASR runtime with AI4Bharat IndicConformer-600M across Assamese, Bengali, Hindi and Odia. It has not yet produced a score.
+- The completed matched FLEURS TEST diagnostic (160 clips, 40 each in Assamese, Bengali, Hindi and Odia) measured **16.89% macro WER for SOVEREIGN** versus **16.68% for IndicConformer-600M**. The paired utterance-bootstrap difference was only 0.22 points in IndicConformer's favour, with a 95% interval from −1.07 to +1.60 points; it therefore does not establish a WER winner. SOVEREIGN ran about 2.6× faster on CPU. This is a small public read-speech test sample, not speaker-disjoint or blind evidence. See the full result note.
 - The upstream TinyASR benchmark page currently reports **9.20% WER on Hindi FLEURS** for TinyASR, compared in that same chart with Google Chirp 3 at 7.02%, Microsoft MAI Transcribe 2.5 at 5.82%, and Voxtral Small Transcribe 3 at 7.04%. This is useful as an upstream reference only; it is not a score for the exact current SOVEREIGN branch build and must not be merged with our 90-clip or 160-clip figures.
 
 ### What we do not know
 
 - Exact current SOVEREIGN WER/CER by all 22 languages on one held-out benchmark.
-- Its measured gap to Gemini Transcribe 1, the latest Saaras V4 API, or Google Chirp 3 on the same audio and normalization.
+- Its directly measured gap to Gemini Transcribe 1 or Saaras V4 on the same four-language 120-clip FLEURS DEV audio and normalization. The earlier 90-clip Saaras comparison is only a separate small three-language read-speech reference.
 - Performance on code-switched speech, dialects, 8 kHz telephony, noisy audio, far-field speech, proper nouns, digits, names and long-form multi-speaker recordings.
 - Speaker-disjoint uncertainty intervals and a human-verified private gold test set.
 - Whether any fine-tuned TinyASR student can beat its base model without damaging latency, memory or low-resource coverage.
@@ -99,7 +99,7 @@ Data should be partitioned by speaker and source before training. De-identify me
 
 ### Gate A — reproducible baseline
 
-- Finish the current 160-clip, four-language FLEURS diagnostic.
+- Treat the 160-clip FLEURS result as a preliminary baseline and reproduce it on a larger held-out and speaker-disjoint natural-speech set.
 - Add the full official Vistaar benchmark, nine languages and seven datasets, with the official scorer and per-language/dataset breakdown.
 - Add the Logatra held-out Hindi/Hinglish diagnostic as silver-reference only.
 - Keep the existing IndicVoices speaker-disjoint evaluation as the primary natural-speech gate.
@@ -160,12 +160,11 @@ No paid API calls or paid GPU jobs have been initiated by this strategy document
 
 ## Immediate next steps
 
-1. Finish and inspect the current corrected FLEURS benchmark. No score until the JSON artifact is created and checked.
-2. Run Vistaar with the official scorer. This establishes whether the edge model's public read/noisy-speech results are competitive.
-3. Add the Logatra Hindi/Hinglish held-out run with the silver-reference caveat.
-4. Create a provider evaluation workflow with explicit secrets for Gemini Transcribe 1 and Saaras V4, caching, a cost ledger and a hard stop budget.
-5. Secure the IndicVoices access path and run the speaker-disjoint natural-speech gate.
-6. Build the Foundation model experiments separately from the Edge runtime. Do not silently replace the current deployed model.
+1. Run the official Vistaar scorer against SOVEREIGN and available reference systems; the FLEURS result shows near-parity with IndicConformer but is too small and too read-speech-heavy to guide the whole roadmap.
+2. Complete the matched four-language FLEURS DEV comparison with Hima-ASR, SraVaani when gated access is configured, Saaras V4 when its API secret is configured, and Gemini Transcribe 1 Cloud when Google Workload Identity Federation is configured.
+3. Secure IndicVoices access and run the speaker-disjoint natural-speech gate; this remains the main blocker for claims about real-world Indian conversational speech.
+4. Build error buckets from the exact per-language failure modes, particularly Hindi, before changing the model. Keep the tiny Edge line separate from Foundation experiments.
+5. Use a rights-cleared multilingual training mix and run controlled encoder/decoder adaptation and teacher distillation. Do not train on benchmark test audio.
 
 ## Sources (checked 2 January 2027)
 

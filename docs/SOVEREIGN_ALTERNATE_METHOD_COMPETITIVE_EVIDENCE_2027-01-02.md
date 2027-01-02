@@ -259,11 +259,25 @@ GitHub Actions run [#53298523389](https://github.com/Prakash-codeMaker/AI-ML-Fil
 
 The failed run's pinned FLEURS revision `70bb2e84b976b7e960aa89f1c648e09c59f894dd` actually exposed no `speaker_id` column in its loaded feature list, so that exact snapshot cannot support speaker-cluster sampling. Note the documentation nuance: a later Hugging Face dataset-card revision now lists `speaker_id`, despite the historical maintainer discussion. Do not generalise the pinned-snapshot limitation to every FLEURS revision; a metadata-only schema probe is required before repinning. Consequently, the current public fallback has been corrected to:
 - sample 40 utterances per language across Assamese, Bengali, Hindi and Odia (160 utterances total);
-- select deterministically by source utterance ID and stratify proportionally across the publisher's gender labels;
+- select deterministically by the pinned stream row ordinal, source utterance ID and publisher gender label, stratifying proportionally across available gender labels; repeated IDs are therefore allowed but cross-pass IDs and gender must match;
 - compare SOVEREIGN TinyASR INT4 and IndicConformer-600M on exactly the same local waveforms;
 - compute paired utterance-level bootstrap intervals stratified by language and gender, not speaker-cluster intervals;
 - export only aggregate metrics and model metadata.
 
 The corrected implementation does **not** establish speaker independence and does not replace the gated speaker-disjoint IndicVoices natural-speech evaluation. Public FLEURS remains read-speech, and this sample is from the public publisher TEST split. Model promotion is not eligible from this benchmark alone.
 
-The detailed correction and code/test/workflow references are in [SOVEREIGN_FLEURS_BENCHMARK_SCHEMA_CORRECTION_2027-01-02.md](SOVEREIGN_FLEURS_BENCHMARK_SCHEMA_CORRECTION_2027-01-02.md). At this revision, the corrected rerun has not yet yielded any WER/CER result.
+The detailed correction and code/test/workflow references are in [SOVEREIGN_FLEURS_BENCHMARK_SCHEMA_CORRECTION_2027-01-02.md](SOVEREIGN_FLEURS_BENCHMARK_SCHEMA_CORRECTION_2027-01-02.md). The corrected run later completed successfully; its measured results and limitations are recorded in [SOVEREIGN_FLEURS_160CLIP_INDICCONFORMER_RESULT_2027-01-02.md](SOVEREIGN_FLEURS_160CLIP_INDICCONFORMER_RESULT_2027-01-02.md).
+
+
+## 11. Completed four-language public FLEURS TEST comparison (2 January 2027)
+
+GitHub Actions run [#53305146744](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53305146744) completed successfully and uploaded the aggregate-only artifact. It compared SOVEREIGN upstream TinyASR INT4 with the official AI4Bharat IndicConformer-600M NeMo checkpoint on the same 160 waveforms (40 per language) from the pinned FLEURS TEST revision.
+
+- SOVEREIGN macro WER: **16.890%**; IndicConformer-600M macro WER: **16.676%**.
+- The paired utterance bootstrap estimates a **0.220 percentage-point** difference in IndicConformer's favour; 95% interval **[−1.075, +1.605]**. The interval includes zero, so this sample does not establish a statistically reliable WER winner.
+- Macro CER: SOVEREIGN **5.900%**; IndicConformer **5.135%**. Paired difference is 0.772 points in IndicConformer's favour; 95% interval **[−0.417, +2.157]**, also including zero.
+- Mean clip latency: SOVEREIGN **0.578 s** vs IndicConformer **1.524 s**; measured SOVEREIGN real-time factor **0.0465** vs **0.1227**. On this CPU run, SOVEREIGN was approximately **2.64× faster**.
+- Per-language SOVEREIGN / IndicConformer WER: Assamese **20.29 / 22.27%**; Bengali **16.14 / 15.64%**; Hindi **14.46 / 12.78%**; Odia **16.67 / 16.03%**. Assamese favours SOVEREIGN; the other three favour IndicConformer. Hindi is the clearest SOVEREIGN quality gap in this sample.
+- IndicConformer checkpoint SHA-256: `5d33cd4c21b5ec60c51e292b9d8af065b67ad1e80135266a0546ec5c60148426`.
+
+This is a useful result: the small SOVEREIGN runtime is close to the 600M baseline on this particular read-speech sample while substantially faster on CPU. It is not proof of model parity or leadership. The sample comes from public FLEURS TEST; the pinned schema does not provide speaker IDs; both models receive known language labels; and FLEURS does not measure spontaneous conversation, field noise, telephony, code-switching or speaker-disjoint generalization. No Gemini Transcribe 1 call or Saaras V4 call was made in this run. See the dedicated result document for full metrics, confidence intervals and interpretation.
