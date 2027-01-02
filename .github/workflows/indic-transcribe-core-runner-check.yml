@@ -12,6 +12,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   runner-checks:
@@ -27,3 +28,26 @@ jobs:
         run: python experiments/sovereign_asr_release/indic_transcribe_core_eval.py --help
       - name: Run CPU-only runner unit tests
         run: python -m unittest discover -s experiments/sovereign_asr_release/tests -v
+      - name: Download the existing frozen FLEURS cohort (public audio)
+        uses: actions/download-artifact@v4
+        with:
+          name: SOVEREIGN-FLEURS-200-benchmark-results
+          run-id: 53185944714
+          github-token: \${{ secrets.GITHUB_TOKEN }}
+          path: \${{ runner.temp }}/previous-run
+      - name: Dry-run Core on the exact 200-clip cohort
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="\${RUNNER_TEMP}/previous-run/SOVEREIGN_FLEURS_200_results.zip"
+          test -s "$archive"
+          mkdir -p "\${RUNNER_TEMP}/core-benchmark"
+          unzip -q "$archive" -d "\${RUNNER_TEMP}/core-benchmark"
+          data="\${RUNNER_TEMP}/core-benchmark/data/fleurs-200"
+          test -s "$data/manifest.csv"
+          test -s "$data/predictions.csv"
+          cp "$data/predictions.csv" "$data/predictions-plus-core.csv"
+          python experiments/sovereign_asr_release/indic_transcribe_core_eval.py \
+            --manifest "$data/manifest.csv" \
+            --predictions "$data/predictions-plus-core.csv" \
+            --dry-run
