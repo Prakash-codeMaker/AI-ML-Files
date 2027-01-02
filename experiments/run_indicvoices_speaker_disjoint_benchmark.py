@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Speaker-clustered natural-speech comparison: SOVEREIGN vs Saaras v4 auto-LID.
+"""Speaker-clustered natural-speech comparison: SOVEREIGN vs local Indic ASR.
+
+SraVaani 1.5 is a local CPU baseline. Saaras v4 is an optional, separately
+paid comparison that is disabled unless explicitly authorized.
 
 Input manifests and audio are private runner-local files. Only aggregate JSON and
 audio hashes are emitted; transcripts, hypotheses, speaker IDs and audio are not.
@@ -18,7 +21,6 @@ from typing import Any
 
 from benchmark_indic_competitors import (
     LANGUAGES,
-    LANGUAGE_NAMES,
     native_sovereign,
     run_sarvam,
     run_sravaani,
@@ -307,9 +309,6 @@ def run(
         }
     }
     paired_bootstraps: dict[str, Any] = {}
-    comparison_scored: dict[str, list[dict[str, Any]]] = {
-        "sovereign_upstream_int4": baseline_scored
-    }
 
     if run_sravaani_model:
         try:
@@ -332,7 +331,6 @@ def run(
                 "metrics": candidate_metrics,
             }
             paired_bootstraps["sovereign_vs_sravaani_1_5"] = bootstrap
-            comparison_scored["sravaani_1_5"] = candidate_scored
         except Exception as exc:
             failure = {
                 "status": "failed",
@@ -378,7 +376,6 @@ def run(
                 "metrics": candidate_metrics,
             }
             paired_bootstraps["sovereign_vs_saaras_v4_auto_language"] = bootstrap
-            comparison_scored["saaras_v4_auto_language"] = candidate_scored
         except Exception as exc:
             failure = {
                 "status": "failed",
