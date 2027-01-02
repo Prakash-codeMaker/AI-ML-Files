@@ -1,0 +1,3 @@
+# Local-only licensed speech corpora and extracted training material.
+# Do not commit Common Voice or Vaani archives, audio, transcripts, or manifests.
+/private_data/

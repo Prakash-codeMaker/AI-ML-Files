@@ -1,0 +1,401 @@
+name: SOVEREIGN CV28 Odia-targeted TinyASR micro-adaptation (manual, gated)
+
+on:
+  workflow_dispatch:
+    inputs:
+      optimizer_updates:
+        description: "Bounded CPU update count for this diagnostic run"
+        required: true
+        type: choice
+        options:
+          - "8"
+          - "16"
+          - "32"
+        default: "8"
+      upload_checkpoint:
+        description: "Upload the experimental checkpoint as a GitHub Actions artifact"
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sovereign-cv28-odia-micro-adaptation
+  cancel-in-progress: false
+
+env:
+  OMP_NUM_THREADS: "2"
+  MKL_NUM_THREADS: "2"
+  OPENBLAS_NUM_THREADS: "2"
+  TOKENIZERS_PARALLELISM: "false"
+  HF_HUB_DISABLE_TELEMETRY: "1"
+  HF_HUB_DISABLE_PROGRESS_BARS: "1"
+  CUDA_VISIBLE_DEVICES: ""
+
+jobs:
+  odia-micro-adaptation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: sovereign-tinyasr-student-distill-2026-12-30
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+          cache: pip
+
+      - name: Require privately configured MDC credentials and reviewed terms
+        env:
+          MDC_API_KEY: ${{ secrets.MDC_API_KEY }}
+          COMMON_VOICE_SPEAKER_HMAC_SALT: ${{ secrets.COMMON_VOICE_SPEAKER_HMAC_SALT }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$MDC_API_KEY" ]]; then
+            echo "::error::Configure the MDC_API_KEY Actions secret only after accepting the Assamese and Odia Common Voice 28.0 terms in Mozilla Data Collective."
+            exit 1
+          fi
+          python -c 'import os,sys; sys.exit(0 if len(os.getenv("COMMON_VOICE_SPEAKER_HMAC_SALT","")) >= 24 else 1)' || {
+            echo "::error::Configure COMMON_VOICE_SPEAKER_HMAC_SALT as a random private secret of at least 24 characters."
+            exit 1
+          }
+
+      - name: Install pinned CPU PyTorch, k2 and audio dependencies
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch==2.2.2" "torchaudio==2.2.2"
+          python -m pip install --no-deps --find-links https://k2-fsa.github.io/k2/cpu.html "k2==1.24.4.dev20250714+cpu.torch2.2.2"
+          python -m pip install \
+            "numpy==1.26.4" "scipy==1.13.1" \
+            "soundfile==0.12.1" "librosa==0.10.2.post1" "datasets==2.19.2" \
+            "pyarrow==15.0.2" "pyarrow-hotfix==0.7" "fsspec==2024.3.1" \
+            "huggingface_hub==0.24.7" "safetensors==0.4.3" \
+            "sentencepiece==0.2.0" "lhotse==1.26.0" \
+            "tensorboard==2.17.1" "typeguard==2.13.3" \
+            "dill==0.3.8" "packaging==24.1" "tqdm==4.66.5" \
+            "kaldialign" "pypinyin==0.50.0" "numba==0.59.1" \
+            "requests==2.32.3"
+          python -m pip install --no-deps --find-links https://csukuangfj.github.io/kaldifeat/cpu.html "kaldifeat==1.25.5.dev20260626+cpu.torch2.2.2"
+          python - <<'PY'
+          import torch, torchaudio, k2, kaldifeat, lhotse, sentencepiece, numba
+          assert not torch.cuda.is_available()
+          assert torch.__version__.startswith("2.2.2")
+          print({"torch":torch.__version__,"torchaudio":torchaudio.__version__,
+                 "k2":getattr(k2,"__dev_version__","installed"),
+                 "kaldifeat":kaldifeat.__version__,"lhotse":lhotse.__version__,
+                 "sentencepiece":sentencepiece.__version__,"numba":numba.__version__,
+                 "cuda_available":False})
+          PY
+
+      - name: Install native audio tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg libsndfile1 sox libsox-fmt-all
+
+      - name: Download exact pretrained TinyASR and pinned upstream trainer
+        env:
+          TINYASR_REVISION: 0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import os
+          from huggingface_hub import snapshot_download
+          snapshot_download(
+              repo_id="TelegramMessenger/TinyASR",
+              repo_type="model",
+              revision=os.environ["TINYASR_REVISION"],
+              allow_patterns=[
+                  "train/*",
+                  "checkpoints/float32/gu-bn-pa-si-or-as/model.safetensors",
+                  "checkpoints/float32/gu-bn-pa-si-or-as/config.json",
+                  "checkpoints/float32/gu-bn-pa-si-or-as/tokenizer/tok_indic_e/*",
+                  "LICENSE","NOTICE",
+              ],
+              ignore_patterns=["*.tzf","*.tzf.gz","*.flac","*.wav","*.pt","*.pth"],
+              local_dir=os.path.join(os.environ["RUNNER_TEMP"],"TinyASR"),
+          )
+          PY
+          git clone https://github.com/k2-fsa/icefall.git "$RUNNER_TEMP/icefall"
+          git -C "$RUNNER_TEMP/icefall" checkout b7d623af542d6100cbe0e982bf69ca36dbc5fe83
+          test "$(git -C "$RUNNER_TEMP/icefall" rev-parse HEAD)" = "b7d623af542d6100cbe0e982bf69ca36dbc5fe83"
+          python -m pip install --no-deps -e "$RUNNER_TEMP/icefall"
+          python - "$RUNNER_TEMP/TinyASR/checkpoints/float32/gu-bn-pa-si-or-as/model.safetensors" <<'PY'
+          import hashlib,pathlib,sys
+          p=pathlib.Path(sys.argv[1])
+          actual=hashlib.sha256(p.read_bytes()).hexdigest()
+          expected="0e2d6a68ca6d34952ba386274ded85308a6514c9a0b5f9b2a12678d54898fbc6"
+          assert actual == expected,(actual,expected)
+          print({"pretrained_checkpoint_sha256":actual,"bytes":p.stat().st_size})
+          PY
+
+      - name: Patch and self-test pinned CPU TDT trainer
+        run: |
+          set -euo pipefail
+          python experiments/patch_tinyasr_pruned_tdt_cpu.py --self-test
+          python experiments/patch_tinyasr_pruned_tdt_cpu.py \
+            --source "$RUNNER_TEMP/TinyASR/train/support/tdt/pruned_tdt.py"
+          python experiments/tinyasr_tdt_greedy_decode_smoke.py --self-test
+
+      - name: Extract only authorized Common Voice Assamese and Odia source TRAIN
+        env:
+          MDC_API_KEY: ${{ secrets.MDC_API_KEY }}
+          COMMON_VOICE_SPEAKER_HMAC_SALT: ${{ secrets.COMMON_VOICE_SPEAKER_HMAC_SALT }}
+        run: |
+          set -euo pipefail
+          python experiments/extract_common_voice_mdc.py \
+            --languages as,or \
+            --download \
+            --max-clips-per-language 512 \
+            --max-download-gb 2.0 \
+            --dev-permille 100 \
+            --cache-root "$RUNNER_TEMP/cv28-archives" \
+            --output-root "$RUNNER_TEMP/cv28-extracted"
+          python - "$RUNNER_TEMP/cv28-extracted/extraction_report.json" <<'PY'
+          import json,sys
+          x=json.load(open(sys.argv[1],encoding="utf-8"))
+          assert x["source_dev_or_test_read"] is False
+          assert x["raw_client_ids_or_demographics_persisted"] is False
+          assert x["counts"]["train"] > 0 and x["counts"]["dev"] > 0
+          print({"release":x["release"],"counts":x["counts"],
+                 "source_dev_or_test_read":False,"raw_ids_persisted":False})
+          PY
+
+      - name: Prepare small FLEURS Bengali replay set (publisher TRAIN and validation only)
+        run: |
+          python experiments/prepare_fleurs_tinyasr_bundle.py \
+            --output-dir "$RUNNER_TEMP/fleurs-replay" \
+            --train-per-language 64 \
+            --dev-per-language 16
+          python - "$RUNNER_TEMP/fleurs-replay/bundle_summary.json" <<'PY'
+          import json,sys
+          x=json.load(open(sys.argv[1],encoding="utf-8"))
+          assert x["publisher_test_split_accessed"] is False
+          assert x["training_performed"] is False
+          print({"bengali_train":x["languages"]["bengali"]["train_examples"],
+                 "bengali_dev":x["languages"]["bengali"]["dev_examples"],
+                 "publisher_test_accessed":False})
+          PY
+
+      - name: Build balanced three-language TinyASR bundle with 2x Odia target weight
+        run: |
+          set -euo pipefail
+          DATA="$RUNNER_TEMP/cv28-tinyasr-bundle"
+          python experiments/prepare_common_voice_tinyasr_bundle.py \
+            --common-voice-root "$RUNNER_TEMP/cv28-extracted" \
+            --fleurs-bundle "$RUNNER_TEMP/fleurs-replay" \
+            --output-dir "$DATA" \
+            --cv-train-per-language 512 \
+            --cv-dev-per-language 64
+          python - "$DATA/bundle_summary.json" <<'PY'
+          import json,sys
+          x=json.load(open(sys.argv[1],encoding="utf-8"))
+          assert x["training_mix_relative_weights"] == {"as":1.0,"bn":1.0,"or":2.0}
+          assert x["common_voice_source_dev_test_read"] is False
+          assert x["fleurs_publisher_test_accessed"] is False
+          assert x["promotion_eligible"] is False
+          print({"examples_by_language":x["examples_by_language"],
+                 "mix_weights":x["training_mix_relative_weights"],
+                 "training_performed":False})
+          PY
+
+      - name: Create TinyASR Lhotse cuts and Odia-weighted training mix
+        run: |
+          set -euo pipefail
+          TINYASR="$RUNNER_TEMP/TinyASR"
+          DATA="$RUNNER_TEMP/cv28-tinyasr-bundle"
+          CUTS="$DATA/cuts"
+          mkdir -p "$CUTS"
+          for spec in "assamese:as:1.0" "bengali:bn:1.0" "odia:or:2.0"; do
+            IFS=: read -r language code weight <<< "$spec"
+            python "$TINYASR/train/prepare_cuts.py" \
+              --input "$DATA/tinyasr/train_"$language".jsonl" \
+              --lang "$code" \
+              --min-duration 1.0 --max-duration 30.5 \
+              --out-cuts "$CUTS/train_"$language".jsonl.gz" \
+              --out-mix "$CUTS/mix_"$language".json"
+            python "$TINYASR/train/prepare_cuts.py" \
+              --input "$DATA/tinyasr/dev_"$language".jsonl" \
+              --lang "$code" \
+              --min-duration 1.0 --max-duration 30.5 \
+              --out-cuts "$CUTS/dev_"$language".jsonl.gz"
+          done
+          python - "$CUTS" <<'PY'
+          import gzip,json,pathlib,sys
+          root=pathlib.Path(sys.argv[1])
+          spec=(("assamese",1.0),("bengali",1.0),("odia",2.0))
+          mix={}
+          with gzip.open(root/"dev_all.jsonl.gz","wt",encoding="utf-8") as out:
+              for language,weight in spec:
+                  item=json.loads((root/("mix_"+language+".json")).read_text())
+                  assert len(item)==1
+                  mix[next(iter(item))]=weight
+                  with gzip.open(root/("dev_"+language+".jsonl.gz"),"rt",encoding="utf-8") as inp:
+                      for line in inp:
+                          if line.strip(): out.write(line)
+          assert len(mix)==3
+          assert sorted(mix.values())==[1.0,1.0,2.0]
+          (root/"mix.json").write_text(json.dumps(mix,sort_keys=True)+"\n",encoding="utf-8")
+          print({"train_cutsets":len(mix),"relative_weights":sorted(mix.values())})
+          PY
+
+      - name: Restore exact pretrained tokenizer aliases and Zapformer recipe
+        run: |
+          python experiments/prepare_tinyasr_pretrained_indic_finetune.py \
+            --tinyasr-root "$RUNNER_TEMP/TinyASR" \
+            --checkpoint-dir "$RUNNER_TEMP/TinyASR/checkpoints/float32/gu-bn-pa-si-or-as" \
+            --tokenizer-dir "$RUNNER_TEMP/indic-tokenizer" \
+            --recipe-out "$RUNNER_TEMP/indic-finetune-recipe.json" \
+            --data-dir "$RUNNER_TEMP/cv28-tinyasr-bundle"
+
+      - name: Evaluate untouched pretrained baseline on the same internal DEV clips
+        run: |
+          set -euo pipefail
+          TINYASR="$RUNNER_TEMP/TinyASR"
+          LANGS="gu,bn,pa,si,or,as"
+          ALIAS="gu:gu,bn:gu,pa:gu,si:gu,or:gu,as:gu"
+          python "$TINYASR/train/checkpoint.py" \
+            "$TINYASR/checkpoints/float32/gu-bn-pa-si-or-as/model.safetensors" \
+            --output "$RUNNER_TEMP/indic-base-checkpoint.pt" --step 1000
+          python experiments/tinyasr_tdt_greedy_decode_smoke.py \
+            --tinyasr-root "$TINYASR" \
+            --tokenizer-dir "$RUNNER_TEMP/indic-tokenizer" \
+            --recipe "$RUNNER_TEMP/indic-finetune-recipe.json" \
+            --checkpoint "$RUNNER_TEMP/indic-base-checkpoint.pt" \
+            --dev-dir "$RUNNER_TEMP/cv28-tinyasr-bundle" \
+            --output "$RUNNER_TEMP/indic-base-dev-metrics.json" \
+            --max-per-language 8 \
+            --model-languages "$LANGS" \
+            --tokenizer-size 3584 \
+            --tokenizer-alias "$ALIAS" \
+            --own-pieces gu \
+            --eval-languages as,bn,or
+
+      - name: Run bounded CPU fine-tuning updates from the untouched pretrained checkpoint
+        timeout-minutes: 90
+        env:
+          UPDATES: ${{ inputs.optimizer_updates }}
+        run: |
+          set -euo pipefail
+          test "$UPDATES" = "8" -o "$UPDATES" = "16" -o "$UPDATES" = "32"
+          END_STEP=$((1000 + UPDATES))
+          python "$RUNNER_TEMP/TinyASR/train/run.py" \
+            --icefall-root "$RUNNER_TEMP/icefall" \
+            --training-root "$RUNNER_TEMP/TinyASR/train/support" \
+            --config "$RUNNER_TEMP/indic-finetune-recipe.json" \
+            --exp-dir "$RUNNER_TEMP/sovereign-cv28-odia-micro" \
+            --init "$RUNNER_TEMP/TinyASR/checkpoints/float32/gu-bn-pa-si-or-as/model.safetensors" \
+            --tok-dir "$RUNNER_TEMP/indic-tokenizer" \
+            --mix "$RUNNER_TEMP/cv28-tinyasr-bundle/cuts/mix.json" \
+            --dev "$RUNNER_TEMP/cv28-tinyasr-bundle/cuts/dev_all.jsonl.gz" \
+            --langs "gu,bn,pa,si,or,as" \
+            --gpus 0 \
+            --start-step 1000 \
+            --end-step "$END_STEP" \
+            --cooldown 4 \
+            --lr-scale 0.01 \
+            --max-duration 6 \
+            --save-every "$UPDATES"
+
+      - name: Verify checkpoint tensors and score the same internal DEV clips
+        env:
+          UPDATES: ${{ inputs.optimizer_updates }}
+        run: |
+          set -euo pipefail
+          END_STEP=$((1000 + UPDATES))
+          python - "$RUNNER_TEMP/sovereign-cv28-odia-micro/epoch-1.pt" "$RUNNER_TEMP/cv28-micro-checkpoint-summary.json" "$END_STEP" <<'PY'
+          import hashlib,json,pathlib,sys,torch
+          checkpoint=pathlib.Path(sys.argv[1])
+          state=torch.load(checkpoint,map_location="cpu",weights_only=False)
+          updates=int(state.get("batch_idx_train",-1))
+          expected=int(sys.argv[3])
+          assert updates==expected,(updates,expected)
+          model=state.get("model",{})
+          bad=[name for name,value in model.items() if torch.is_tensor(value) and value.is_floating_point() and not torch.isfinite(value).all()]
+          assert not bad,bad[:5]
+          result={"status":"checkpoint_verified","optimizer_updates":updates-1000,
+                  "checkpoint_bytes":checkpoint.stat().st_size,
+                  "checkpoint_sha256":hashlib.sha256(checkpoint.read_bytes()).hexdigest(),
+                  "nonfinite_model_tensors":0,"promotion_eligible":False,
+                  "publisher_test_split_accessed":False}
+          pathlib.Path(sys.argv[2]).write_text(json.dumps(result,indent=2)+"\n",encoding="utf-8")
+          print(json.dumps(result,indent=2))
+          PY
+          LANGS="gu,bn,pa,si,or,as"
+          ALIAS="gu:gu,bn:gu,pa:gu,si:gu,or:gu,as:gu"
+          python experiments/tinyasr_tdt_greedy_decode_smoke.py \
+            --tinyasr-root "$RUNNER_TEMP/TinyASR" \
+            --tokenizer-dir "$RUNNER_TEMP/indic-tokenizer" \
+            --recipe "$RUNNER_TEMP/indic-finetune-recipe.json" \
+            --checkpoint "$RUNNER_TEMP/sovereign-cv28-odia-micro/epoch-1.pt" \
+            --dev-dir "$RUNNER_TEMP/cv28-tinyasr-bundle" \
+            --output "$RUNNER_TEMP/indic-finetuned-dev-metrics.json" \
+            --max-per-language 8 \
+            --model-languages "$LANGS" \
+            --tokenizer-size 3584 \
+            --tokenizer-alias "$ALIAS" \
+            --own-pieces gu \
+            --eval-languages as,bn,or
+
+      - name: Compare base and adapted checkpoint using aggregate metrics only
+        if: always()
+        env:
+          UPDATES: ${{ inputs.optimizer_updates }}
+        run: |
+          python - "$RUNNER_TEMP/indic-base-dev-metrics.json" "$RUNNER_TEMP/indic-finetuned-dev-metrics.json" "$RUNNER_TEMP/cv28-odia-micro-comparison.json" "$UPDATES" <<'PY'
+          import json,pathlib,sys
+          base_path,adapted_path,out=map(pathlib.Path,sys.argv[1:4])
+          if not base_path.is_file() or not adapted_path.is_file():
+              result={"status":"incomplete","promotion_eligible":False,
+                      "reason":"baseline or adapted aggregate metrics are missing"}
+          else:
+              base=json.loads(base_path.read_text())
+              adapted=json.loads(adapted_path.read_text())
+              bm,am=base["metrics"],adapted["metrics"]
+              by_language={}
+              for lang in ("as","bn","or"):
+                  b,a=bm["languages"][lang],am["languages"][lang]
+                  by_language[lang]={"base_wer":b["wer"],"adapted_wer":a["wer"],
+                                     "base_cer":b["cer"],"adapted_cer":a["cer"]}
+              result={"status":"completed","per_language":by_language,
+                      "base_macro_wer":bm["macro_wer"],"adapted_macro_wer":am["macro_wer"],
+                      "base_macro_cer":bm["macro_cer"],"adapted_macro_cer":am["macro_cer"],
+                      "macro_wer_change":am["macro_wer"]-bm["macro_wer"],
+                      "macro_cer_change":am["macro_cer"]-bm["macro_cer"],
+                      "optimizer_updates":int(sys.argv[4]),
+                      "examples":am["examples"],
+                      "evaluation":"same small internal speaker-disjoint DEV sample; diagnostic only",
+                      "promotion_eligible":False,"publisher_test_split_accessed":False,
+                      "raw_audio_or_per_utterance_hypotheses_included":False}
+          out.write_text(json.dumps(result,indent=2,ensure_ascii=False)+"\n",encoding="utf-8")
+          print(json.dumps(result,indent=2,ensure_ascii=False))
+          PY
+
+      - name: Upload aggregate-only experiment report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sovereign-cv28-odia-micro-adaptation-report
+          path: |
+            ${{ runner.temp }}/cv28-tinyasr-bundle/bundle_summary.json
+            ${{ runner.temp }}/indic-finetune-recipe.json
+            ${{ runner.temp }}/cv28-micro-checkpoint-summary.json
+            ${{ runner.temp }}/indic-base-dev-metrics.json
+            ${{ runner.temp }}/indic-finetuned-dev-metrics.json
+            ${{ runner.temp }}/cv28-odia-micro-comparison.json
+          if-no-files-found: ignore
+          retention-days: 30
+          compression-level: 6
+
+      - name: Upload experimental checkpoint only when explicitly selected at dispatch
+        if: ${{ success() && inputs.upload_checkpoint }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: sovereign-cv28-odia-micro-experimental-checkpoint
+          path: ${{ runner.temp }}/sovereign-cv28-odia-micro/epoch-1.pt
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0

@@ -1,0 +1,58 @@
+name: SOVEREIGN speaker-disjoint ASR contract tests
+
+on:
+  push:
+    branches:
+      - sovereign-tinyasr-student-distill-2026-12-30
+    paths:
+      - "experiments/prepare_indicvoices_speaker_disjoint_eval.py"
+      - "experiments/run_indicvoices_speaker_disjoint_benchmark.py"
+      - "experiments/test_indicvoices_speaker_disjoint_benchmark.py"
+      - "experiments/benchmark_sovereign_vs_indicconformer_fleurs.py"
+      - "experiments/test_sovereign_indicconformer_fleurs.py"
+      - "experiments/benchmark_indic_competitors.py"
+      - "experiments/test_saaras_auto_language_contract.py"
+      - "experiments/run_indic_diarbench_natural_benchmark.py"
+      - "experiments/test_indic_diarbench_natural_benchmark.py"
+      - ".github/workflows/sovereign-indicvoices-speaker-disjoint-ci.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  contracts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: sovereign-tinyasr-student-distill-2026-12-30
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - name: Install minimal CPU-only test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "numpy==1.26.4" "scipy==1.13.1" "soundfile==0.12.1" "requests==2.32.5"
+      - name: Compile changed benchmark modules
+        run: |
+          python -m py_compile \
+            experiments/prepare_indicvoices_speaker_disjoint_eval.py \
+            experiments/run_indicvoices_speaker_disjoint_benchmark.py \
+            experiments/benchmark_indic_competitors.py \
+            experiments/test_indicvoices_speaker_disjoint_benchmark.py \
+            experiments/benchmark_sovereign_vs_indicconformer_fleurs.py \
+            experiments/test_sovereign_indicconformer_fleurs.py \
+            experiments/test_saaras_auto_language_contract.py \
+            experiments/run_indic_diarbench_natural_benchmark.py \
+            experiments/test_indic_diarbench_natural_benchmark.py
+      - name: Test HMAC split isolation and paired speaker bootstrap
+        run: python experiments/test_indicvoices_speaker_disjoint_benchmark.py
+
+      - name: Test token-free FLEURS IndicConformer fallback contracts
+        run: python experiments/test_sovereign_indicconformer_fleurs.py
+      - name: Test Saaras automatic-language request contract
+        run: python experiments/test_saaras_auto_language_contract.py
+
+      - name: Test public Indic DiarBench selection and recording bootstrap
+        run: python experiments/test_indic_diarbench_natural_benchmark.py

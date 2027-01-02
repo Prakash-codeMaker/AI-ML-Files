@@ -1,0 +1,194 @@
+name: SOVEREIGN public Indic DiarBench natural-speech benchmark
+
+on:
+  push:
+    branches:
+      - sovereign-tinyasr-student-distill-2026-12-30
+    paths:
+      - ".github/workflows/sovereign-indic-diarbench-benchmark.yml"
+      - "experiments/run_indic_diarbench_natural_benchmark.py"
+      - "experiments/test_indic_diarbench_natural_benchmark.py"
+      - "experiments/benchmark_indic_competitors.py"
+      - "docs/SOVEREIGN_PUBLIC_INDIC_DIARBENCH_BENCHMARK_2027-01-01.md"
+  workflow_dispatch:
+    inputs:
+      run_benchmark:
+        description: "Run the public Indic DiarBench natural-speech evaluation"
+        required: false
+        type: boolean
+        default: false
+      allow_paid_apis:
+        description: "Authorize two Saaras v4 conditions (automatic LID and explicit language hints)"
+        required: false
+        type: boolean
+        default: false
+      recordings_per_language:
+        description: "Maximum recording clusters selected per language (2-20)"
+        required: false
+        default: "20"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sovereign-indic-diarbench-natural
+  cancel-in-progress: true
+
+jobs:
+  natural-benchmark:
+    if: ${{ (github.event_name == 'push' && contains(github.event.head_commit.message, '[run-indic-diarbench]')) || (github.event_name == 'workflow_dispatch' && inputs.run_benchmark == true) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    env:
+      SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
+      ALLOW_PAID_APIS: ${{ (github.event_name == 'workflow_dispatch' && inputs.allow_paid_apis == true) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[allow-paid-apis]')) }}
+      RECORDINGS_PER_LANGUAGE: ${{ inputs.recordings_per_language || '20' }}
+      MAX_TOTAL_COST_INR: "50"
+      OMP_NUM_THREADS: "2"
+      MKL_NUM_THREADS: "2"
+      OPENBLAS_NUM_THREADS: "2"
+      TOKENIZERS_PARALLELISM: "false"
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      HF_HUB_DISABLE_PROGRESS_BARS: "1"
+      CUDA_VISIBLE_DEVICES: ""
+    steps:
+      - name: Checkout isolated research branch
+        uses: actions/checkout@v4
+        with:
+          ref: sovereign-tinyasr-student-distill-2026-12-30
+
+      - name: Preflight explicit paid API opt-in and Sarvam key
+        if: env.ALLOW_PAID_APIS == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${ALLOW_PAID_APIS:-false}" != "true" ]]; then
+            echo "::error::Paid Saaras API opt-in is absent. No audio will be sent."
+            exit 1
+          fi
+          if [[ -z "${SARVAM_API_KEY:-}" ]]; then
+            echo "::error::SARVAM_API_KEY is missing. No audio will be downloaded or sent."
+            exit 1
+          fi
+          echo "Paid opt-in and key-presence check passed; secret value was not displayed."
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+          cache: pip
+
+      - name: Install pinned CPU dependencies
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip
+          python -m pip install             "numpy==1.26.4"             "soundfile==0.12.1"             "datasets==2.19.2"             "pyarrow==15.0.2"             "pyarrow-hotfix==0.7"             "fsspec==2024.3.1"             "huggingface_hub==0.36.0"             "requests==2.32.5"             "onnxruntime==1.23.2"             "tokenizers==0.22.1"
+
+      - name: Compile and test public natural-speech benchmark contracts
+        run: |
+          set -euo pipefail
+          python -m py_compile             experiments/benchmark_indic_competitors.py             experiments/run_indic_diarbench_natural_benchmark.py             experiments/test_indic_diarbench_natural_benchmark.py
+          python experiments/test_indic_diarbench_natural_benchmark.py
+
+      - name: Validate sample budget
+        run: |
+          python - <<'PY'
+          import os
+          count = int(os.environ["RECORDINGS_PER_LANGUAGE"])
+          if not 2 <= count <= 20:
+              raise SystemExit("recordings_per_language must be between 2 and 20")
+          print({"recordings_per_language": count, "clips_per_recording": 2,
+                 "languages": ["bn", "or"], "Hima_local": True,
+                 "Saaras_conditions": 2 if os.environ.get("ALLOW_PAID_APIS") == "true" else 0})
+          PY
+
+      - name: Install Rust and native build tools
+        uses: dtolnay/rust-toolchain@nightly
+
+      - name: Install C compiler and archive utilities
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential curl gzip
+
+      - name: Build pinned SOVEREIGN native CPU runtime
+        env:
+          TINYASR_RUNTIME_COMMIT: c2e03f26442ab2e4b9e14c3919a85eede2f86d84
+          NATIVE_ROOT: ${{ runner.temp }}/native-bundle/sovereign-cpu-asr
+        run: |
+          set -euo pipefail
+          git clone https://github.com/dkaraush/tinyasr.git "$RUNNER_TEMP/tinyasr"
+          git -C "$RUNNER_TEMP/tinyasr" checkout "$TINYASR_RUNTIME_COMMIT"
+          test "$(git -C "$RUNNER_TEMP/tinyasr" rev-parse HEAD)" = "$TINYASR_RUNTIME_COMMIT"
+          mkdir -p "$NATIVE_ROOT/lib" "$NATIVE_ROOT/sovereign_fast" "$NATIVE_ROOT/models"
+          cd "$RUNNER_TEMP/tinyasr"
+          RUSTFLAGS="-C relocation-model=pic" cargo build --release --features c-api
+          cc -shared -fPIC             -I "$RUNNER_TEMP/tinyasr/include"             "$GITHUB_WORKSPACE/third_party/tinyasr/sovereign_tinyasr_bridge.c"             "$RUNNER_TEMP/tinyasr/target/release/libtinyasr.a"             -ldl -lpthread -lm             -o "$NATIVE_ROOT/lib/libsovereign_tinyasr.so"
+          cp "$GITHUB_WORKSPACE/sovereign_fast/tinyasr_capi.py" "$NATIVE_ROOT/sovereign_fast/"
+
+      - name: Download and verify pinned SOVEREIGN INT4 model and VAD
+        env:
+          TINYASR_WEIGHTS_REVISION: 0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239
+          NATIVE_ROOT: ${{ runner.temp }}/native-bundle/sovereign-cpu-asr
+        run: |
+          set -euo pipefail
+          BASE="https://huggingface.co/TelegramMessenger/TinyASR/resolve/$TINYASR_WEIGHTS_REVISION"
+          curl --fail --location --retry 4 --retry-delay 3 "$BASE/models/gu-bn-pa-si-or-as.tzf.gz?download=true" -o "$NATIVE_ROOT/models/gu-bn-pa-si-or-as.tzf.gz"
+          curl --fail --location --retry 4 --retry-delay 3 "$BASE/models/silero_vad.onnx.gz?download=true" -o "$NATIVE_ROOT/models/silero_vad.onnx.gz"
+          echo "5199fb8981ed019731d7baa1b078043607814b9c10ee76f0ef741a4583d9c83d  $NATIVE_ROOT/models/gu-bn-pa-si-or-as.tzf.gz" | sha256sum --check -
+          gzip -t "$NATIVE_ROOT/models/gu-bn-pa-si-or-as.tzf.gz"
+          gzip -t "$NATIVE_ROOT/models/silero_vad.onnx.gz"
+          gzip -dc "$NATIVE_ROOT/models/gu-bn-pa-si-or-as.tzf.gz" > "$NATIVE_ROOT/models/gu-bn-pa-si-or-as-benchmark.tzf"
+          gzip -dc "$NATIVE_ROOT/models/silero_vad.onnx.gz" > "$NATIVE_ROOT/models/silero_vad-benchmark.onnx"
+
+      - name: Generate and mask ephemeral HMAC key for recording-cluster bootstrap
+        shell: bash
+        run: |
+          set -euo pipefail
+          KEY="$(python -c 'import secrets; print(secrets.token_hex(32))')"
+          echo "::add-mask::$KEY"
+          printf 'SOVEREIGN_SPEAKER_HMAC_KEY=%s\n' "$KEY" >> "$GITHUB_ENV"
+          unset KEY
+
+      - name: Run SOVEREIGN and local Hima-ASR Q4 on public Indic DiarBench (Saaras remains opt-in)
+        env:
+          NATIVE_ROOT: ${{ runner.temp }}/native-bundle/sovereign-cpu-asr
+          OUT_DIR: ${{ runner.temp }}/indic-diarbench-results
+        run: |
+          set -euo pipefail
+          PAID_ARGS=()
+          if [[ "${ALLOW_PAID_APIS:-false}" == "true" ]]; then
+            PAID_ARGS+=(--allow-paid-apis)
+          fi
+          python experiments/run_indic_diarbench_natural_benchmark.py             --out-dir "$OUT_DIR"             --native-root "$NATIVE_ROOT"             --recordings-per-language "$RECORDINGS_PER_LANGUAGE"             --clips-per-recording 2             --max-total-cost-inr "$MAX_TOTAL_COST_INR"             --bootstrap-replicates 5000             "${PAID_ARGS[@]}"
+          python - "$OUT_DIR/summary.json" <<'PY'
+          import json,sys
+          x=json.load(open(sys.argv[1],encoding="utf-8"))
+          assert x["dataset"]["publisher_test_accessed"] is True
+          assert x["promotion_eligible"] is False
+          assert x["privacy"]["raw_audio_exported"] is False
+          assert x["privacy"]["transcripts_exported"] is False
+          assert x["privacy"]["hypotheses_exported"] is False
+          if x["paid_api_calls_authorized"]:
+              assert x["estimated_saaras_total_cost_inr_ex_gst"] <= x["max_total_cost_ceiling_inr_ex_gst"]
+          else:
+              assert x["estimated_saaras_total_cost_inr_ex_gst"] == 0.0
+          print({
+            "status":x["status"],
+            "clips":x["dataset"]["clips"],
+            "clips_by_language":x["dataset"]["clips_by_language"],
+            "recording_clusters_by_language":x["dataset"]["recording_clusters_by_language"],
+            "audio_minutes":x["audio_minutes"],
+            "estimated_saaras_total_cost_inr_ex_gst":x["estimated_saaras_total_cost_inr_ex_gst"],
+            "macro_wer_pct":{k:round(v["macro_wer"]*100,3) for k,v in x["metrics"].items()},
+          })
+          PY
+
+      - name: Upload aggregate metrics only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sovereign-public-indic-diarbench-results
+          path: ${{ runner.temp }}/indic-diarbench-results/summary.json
+          if-no-files-found: ignore
+          retention-days: 30

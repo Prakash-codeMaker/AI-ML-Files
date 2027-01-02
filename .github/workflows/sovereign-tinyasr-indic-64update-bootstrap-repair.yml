@@ -1,0 +1,56 @@
+name: SOVEREIGN 64-update Indic Zapformer paired DEV bootstrap repair
+
+on:
+  push:
+    branches:
+      - sovereign-tinyasr-student-distill-2026-12-30
+    paths:
+      - ".github/workflows/sovereign-tinyasr-indic-64update-bootstrap-repair.yml"
+      - "experiments/paired_tdt_metric_bootstrap.py"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: sovereign-tinyasr-indic-64update-bootstrap-repair
+  cancel-in-progress: false
+
+jobs:
+  paired-metrics:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: sovereign-tinyasr-student-distill-2026-12-30
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - name: Download aggregate-only paired 90-clip evaluation from run 52958883749
+        uses: actions/download-artifact@v4
+        with:
+          name: sovereign-indic-zapformer-64updates-90clip-paired-dev-evaluation
+          repository: Prakash-codeMaker/AI-ML-Files
+          run-id: 52958883749
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/paired
+      - name: Validate inputs and rerun stratified paired bootstrap
+        run: |
+          set -euo pipefail
+          python -m py_compile experiments/paired_tdt_metric_bootstrap.py
+          python experiments/paired_tdt_metric_bootstrap.py --self-test
+          python experiments/paired_tdt_metric_bootstrap.py \
+            --baseline "${RUNNER_TEMP}/paired/paired-baseline.json" \
+            --candidate "${RUNNER_TEMP}/paired/paired-candidate.json" \
+            --output "${RUNNER_TEMP}/paired/paired-extended-comparison.json" \
+            --bootstrap-samples 10000 --seed 20261231
+      - name: Upload aggregate-only confidence interval result
+        uses: actions/upload-artifact@v4
+        with:
+          name: sovereign-indic-zapformer-64updates-90clip-paired-bootstrap-result
+          path: ${{ runner.temp }}/paired/paired-extended-comparison.json
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 6

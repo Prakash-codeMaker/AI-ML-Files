@@ -1,0 +1,18 @@
+# Keep Docker context small and limited to the files used by the ASR image.
+**
+!runtime/
+!runtime/sovereign_cpu_asr/
+!runtime/sovereign_cpu_asr/**
+!LICENSE-SOVEREIGN
+!sovereign_fast/
+!sovereign_fast/tinyasr_capi.py
+!third_party/
+!third_party/tinyasr/
+!third_party/tinyasr/sovereign_tinyasr_bridge.c
+!third_party/silero-vad/
+!third_party/silero-vad/LICENSE
+!third_party/silero-vad/SOURCE.md
+
+# Keep CI-only tests and test tooling out of the runtime image.
+runtime/sovereign_cpu_asr/tests/
+runtime/sovereign_cpu_asr/requirements-test.txt

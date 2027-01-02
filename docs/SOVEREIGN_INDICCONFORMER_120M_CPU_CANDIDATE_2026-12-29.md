@@ -1,14 +1,15 @@
 # SOVEREIGN — IndicConformer 120M per-language ONNX CPU candidate
 
-**Status:** Runtime integrated and unit-tested; matched FLEURS evaluation launched, metrics pending.  
-**Comparison workflow:** [run 52553847185](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52553847185).  
+**Status (updated 2027-01-01):** CPU runtime integrated; six synthetic decoder, pinned-language, lazy-load and CPU-provider checks pass in [CI run #53093316525](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53093316525). No valid 120M WER/CER result yet.  
+**Earlier comparison attempt:** [run 52553847185](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52553847185) — the IndicConformer job failed before model inference when the Pravega baseline could not import `sentencepiece`. The model assets were fetched, but this is not a model failure and no accuracy metric can be reported.  
+**Current benchmark integration:** `experiments/benchmark_indic_competitors.py --run-indicconformer-120m` now compares the pinned ONNX runtime against the SOVEREIGN baseline on the same fixed 90-clip Assamese/Bengali/Odia FLEURS validation manifest. It is an explicit manual workflow option and is off by default.  
 **Model:** `sulabhkatiyar/indicconformer-120m-onnx`  
 **Pinned revision:** `16f1697d0631c9bb88e371fca24577efe0aa8617`  
-**License:** CC BY 4.0; retain attribution to the publisher and AI4Bharat.
+**License status:** Hugging Face repository metadata currently declares MIT, while an earlier project note said CC BY 4.0. The exact checkpoint's redistribution/derivative terms are not independently reconciled yet. Use it as an inference-only benchmark comparator; do not include its outputs in distributable student training until this discrepancy is resolved.
 
 ## What it is
 
-The public repository contains CTC-only ONNX exports of AI4Bharat IndicConformer models, approximately 120M parameters **per language**. Twelve separate language folders exist: Assamese, Bengali, Gujarati, Hindi, Kannada, Malayalam, Marathi, Odia, Punjabi, Tamil, Telugu and Urdu.
+The public repository contains CTC-only ONNX exports of AI4Bharat IndicConformer models, approximately 120M parameters **per language**. Twelve separate language folders exist: Assamese, Bengali, Gujarati, Hindi, Kannada, Malayalam, Marathi, Odia, Punjabi, Tamil, Telugu and Urdu. Current Hugging Face metadata labels the repository `mit`; however, the project previously recorded CC BY 4.0 for this repack. Treat the weights' precise license/provenance as unresolved until the pinned revision's notice and upstream derivation are checked. The benchmark uses it only for local inference, not for creating or distributing derivative weights.
 
 The publisher model card specifies:
 - one `model.onnx` file of roughly 470 MB per language, plus `vocab.json`;
@@ -54,7 +55,7 @@ The 120M runtime has unit coverage for:
 - CTC repeat/blank collapse and BPE word-boundary reconstruction;
 - output-frame truncation to the actual feature length.
 
-The matched FLEURS comparison is running in [workflow 52553847185](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52553847185) with the existing Pravega beam+LM baseline, on the same deterministic validation clips (30 per language, 120 total) and 5,000 paired sentence-group bootstrap replicates. It compares Assamese, Bengali, Hindi and Odia. At this time **no WER/CER result is claimed** for the 120M model.
+The previous matched FLEURS attempt in [workflow 52553847185](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/52553847185) did not reach IndicConformer inference because a baseline dependency was missing. The current shared benchmark path is prepared to compare 30 clips each in Assamese, Bengali and Odia against the SOVEREIGN upstream INT4 baseline. This is a 90-clip diagnostic, not a statistical promotion benchmark. **No WER/CER result is claimed** for the 120M model until a successful inference run completes. Even after inference succeeds, do not use its hypotheses as training pseudo-labels for a distributable student until checkpoint licensing is reconciled.
 
 The comparison is a read-speech validation screen, not conversational or speaker-disjoint evidence. The full-language release decision still requires:
 - matched 120M vs 600M CTC/RNNT and Pravega accuracy;

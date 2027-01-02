@@ -1,0 +1,426 @@
+name: SOVEREIGN Indic ASR competitive benchmark
+
+# Paid provider requests require explicit commit markers on push:
+# [run-sarvam], [run-gemini-developer-paid], and/or [run-gemini-enterprise],
+# plus [allow-paid-apis] for every paid provider route.
+# When a combined Vistaar run is requested, its own Saaras call is kept separate
+# and this FLEURS workflow runs Gemini only (avoiding duplicate Saaras billing).
+# The Saaras pilot uses public four-language FLEURS DEV audio only; script-level cap: INR 500 ex GST.
+# Gemini Developer API paid-tier can use the same GEMINI_API_KEY without Cloud WIF;
+# its usage estimate plus 15% headroom is capped at USD 5 by default.
+# Provider-specific preflight checks abort before audio staging if credentials
+# or WIF configuration are absent. Default per-run caps remain enforced.
+on:
+  push:
+    branches:
+      - sovereign-tinyasr-student-distill-2026-12-30
+    paths:
+      - ".github/workflows/sovereign-indic-competitive-benchmark.yml"
+      - "experiments/benchmark_indic_competitors.py"
+      - "experiments/test_saaras_auto_language_contract.py"
+      - "docs/SOVEREIGN_SAARAS_V4_AUTO_LID_ABLATION_2027-01-01.md"
+      - "experiments/prepare_fleurs14_manifest.py"
+      - "experiments/fleurs14_manifest_contract.py"
+      - "experiments/fleurs14_exclusion_ledger_2026-12-29.json"
+      - "sovereign_fast/indicconformer_120m_onnx.py"
+      - "sovereign_fast/requirements-indicconformer-120m.txt"
+      - "docs/SOVEREIGN_GEMINI_FREE_TIER_BENCHMARK_RUNBOOK_2027-01-02.md"
+  workflow_dispatch:
+    inputs:
+      run_sravaani:
+        description: "Run gated SraVaani 1.5 locally when HF_TOKEN has accepted model access"
+        required: false
+        type: boolean
+        default: true
+      run_hima:
+        description: "Run public Hima-ASR q4 ONNX CPU comparator on the same 120 clips"
+        required: false
+        type: boolean
+        default: true
+      run_indicconformer_120m:
+        description: "Run pinned IndicConformer-120M CTC ONNX CPU comparator on the same 120 clips"
+        required: false
+        type: boolean
+        default: false
+      allow_paid_apis:
+        description: "Explicitly authorize paid Saaras v4 API calls only; does not enable Gemini"
+        required: false
+        type: boolean
+        default: false
+      run_sarvam:
+        description: "Run Sarvam Saaras v4 with explicit language hints (requires paid opt-in)"
+        required: false
+        type: boolean
+        default: false
+      run_sarvam_auto_language:
+        description: "Run a separate Saaras v4 ablation with language_code omitted for automatic language detection"
+        required: false
+        type: boolean
+        default: false
+      run_gemini:
+        description: "Run Gemini Transcribe 1 through Developer API Free tier only (requires GEMINI_API_KEY and no-billing confirmation)"
+        required: false
+        type: boolean
+        default: false
+      confirm_gemini_free_tier_no_billing:
+        description: "Confirm GEMINI_API_KEY belongs to a Gemini Developer API Free-tier project with no billing account attached; only public FLEURS audio will be sent"
+        required: false
+        type: boolean
+        default: false
+      run_gemini_developer_paid:
+        description: "Run paid Gemini Transcribe 1 via Gemini Developer API key on public FLEURS audio (requires GEMINI_API_KEY and allow_paid_apis)"
+        required: false
+        type: boolean
+        default: false
+      run_gemini_enterprise:
+        description: "Run paid Gemini Transcribe 1 via Google Cloud Workload Identity Federation on public FLEURS audio"
+        required: false
+        type: boolean
+        default: false
+      max_gemini_cost_usd:
+        description: "Hard estimated USD cap for paid Gemini Transcribe 1 (15% estimate headroom is enforced)"
+        required: false
+        type: number
+        default: 5
+      max_sarvam_cost_inr:
+        description: "Hard estimated INR cap (excluding GST) for Saaras V4"
+        required: false
+        type: number
+        default: 500
+
+permissions:
+  contents: read
+  actions: read
+  id-token: write
+
+concurrency:
+  group: sovereign-indic-competitive-benchmark
+  cancel-in-progress: false
+
+env:
+  OMP_NUM_THREADS: "2"
+  MKL_NUM_THREADS: "2"
+  OPENBLAS_NUM_THREADS: "2"
+  TOKENIZERS_PARALLELISM: "false"
+  HF_HUB_DISABLE_TELEMETRY: "1"
+  HF_HUB_DISABLE_PROGRESS_BARS: "1"
+  CUDA_VISIBLE_DEVICES: ""
+  HF_TOKEN: ${{ secrets.HF_TOKEN }}
+  SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
+  GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+  GCP_GEMINI_LOCATION: ${{ vars.GCP_GEMINI_LOCATION || 'us' }}
+  GCP_WORKLOAD_IDENTITY_PROVIDER: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+  GCP_SERVICE_ACCOUNT_EMAIL: ${{ vars.GCP_SERVICE_ACCOUNT_EMAIL }}
+  MAX_GEMINI_COST_USD: ${{ inputs.max_gemini_cost_usd || 5 }}
+  MAX_SARVAM_COST_INR: ${{ inputs.max_sarvam_cost_inr || 500 }}
+  RUN_GEMINI_DEVELOPER_PAID: ${{ (github.event_name == 'workflow_dispatch' && inputs.run_gemini_developer_paid == true) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[run-gemini-developer-paid]')) }}
+  RUN_GEMINI_ENTERPRISE: ${{ (github.event_name == 'workflow_dispatch' && inputs.run_gemini_enterprise == true) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[run-gemini-enterprise]')) }}
+  GEMINI_FREE_TIER_CONFIRMED: ${{ inputs.confirm_gemini_free_tier_no_billing || false }}
+  RUN_SRAVAANI: ${{ (github.event_name != 'workflow_dispatch' && !contains(github.event.head_commit.message, '[run-sarvam]') && !contains(github.event.head_commit.message, '[run-sarvam-auto]')) || (github.event_name == 'workflow_dispatch' && inputs.run_sravaani == true) }}
+  RUN_HIMA: ${{ (github.event_name != 'workflow_dispatch' && !contains(github.event.head_commit.message, '[run-sarvam]') && !contains(github.event.head_commit.message, '[run-sarvam-auto]')) || (github.event_name == 'workflow_dispatch' && inputs.run_hima == true) }}
+  RUN_INDICCONFORMER_120M: ${{ (github.event_name == 'workflow_dispatch' && inputs.run_indicconformer_120m == true) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[run-indicconformer-120m]')) }}
+  RUN_SARVAM: ${{ (github.event_name == 'workflow_dispatch' && (inputs.run_sarvam == true || inputs.run_sarvam_auto_language == true)) || (github.event_name == 'push' && (contains(github.event.head_commit.message, '[run-sarvam]') || contains(github.event.head_commit.message, '[run-sarvam-auto]')) && !contains(github.event.head_commit.message, '[run-vistaar-kathbath]')) }}
+  RUN_SARVAM_AUTO_LANGUAGE: ${{ (github.event_name == 'workflow_dispatch' && inputs.run_sarvam_auto_language == true) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[run-sarvam-auto]')) }}
+  RUN_GEMINI: ${{ github.event_name == 'workflow_dispatch' && inputs.run_gemini == true }}
+  ALLOW_PAID_APIS: ${{ (github.event_name == 'workflow_dispatch' && inputs.allow_paid_apis == true) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[allow-paid-apis]')) }}
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: sovereign-tinyasr-student-distill-2026-12-30
+
+      # A push can opt into the paid Saaras comparison only with BOTH explicit
+      # commit-message markers. Check the secret before installing dependencies,
+      # downloading benchmark audio, or contacting the provider. Never print it.
+      - name: Preflight explicit Saaras opt-in and repository secret
+        if: env.RUN_SARVAM == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${ALLOW_PAID_APIS:-false}" != "true" ]]; then
+            echo "::error::Saaras run requested without the paid-API opt-in marker/input."
+            exit 1
+          fi
+          if [[ -z "${SARVAM_API_KEY:-}" ]]; then
+            echo "::error::SARVAM_API_KEY repository secret is missing. No audio was downloaded or sent."
+            exit 1
+          fi
+          echo "Saaras opt-in and secret-presence checks passed; secret value was not displayed."
+
+      - name: Preflight paid Gemini Cloud Workload Identity Federation
+        if: env.RUN_GEMINI_ENTERPRISE == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${ALLOW_PAID_APIS:-false}" != "true" ]]; then
+            echo "::error::Paid Gemini requires the explicit allow_paid_apis workflow input."
+            exit 1
+          fi
+          for name in GCP_PROJECT_ID GCP_WORKLOAD_IDENTITY_PROVIDER GCP_SERVICE_ACCOUNT_EMAIL; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "::error::Required GitHub Actions repository variable $name is missing; no audio was sent."
+              exit 1
+            fi
+          done
+          if [[ "${GCP_GEMINI_LOCATION}" != "us" && "${GCP_GEMINI_LOCATION}" != "eu" ]]; then
+            echo "::error::Gemini Transcribe 1 Cloud location must be us or eu; no India multi-region is documented."
+            exit 1
+          fi
+          echo "Paid Gemini WIF variables are present; no credentials or audio have been sent."
+
+      - name: Authenticate to Google Cloud with Workload Identity Federation
+        if: env.RUN_GEMINI_ENTERPRISE == 'true'
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ env.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ env.GCP_SERVICE_ACCOUNT_EMAIL }}
+          project_id: ${{ env.GCP_PROJECT_ID }}
+
+      - name: Preflight paid Gemini Developer API key
+        if: env.RUN_GEMINI_DEVELOPER_PAID == 'true'
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${ALLOW_PAID_APIS:-false}" != "true" ]]; then
+            echo "::error::Paid Gemini Developer API requires the explicit allow-paid-apis opt-in. No audio was sent."
+            exit 1
+          fi
+          if [[ -z "${GEMINI_API_KEY:-}" ]]; then
+            echo "::error::GEMINI_API_KEY repository secret is missing. No audio was staged or sent."
+            exit 1
+          fi
+          echo "Paid Gemini Developer API key is present; key value hidden. Benchmark code will enforce the USD estimate cap before first file upload."
+          echo "Only public FLEURS validation audio will be sent."
+
+      - name: Preflight Gemini Developer API Free tier only
+        if: env.RUN_GEMINI == 'true'
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${GEMINI_FREE_TIER_CONFIRMED:-false}" != "true" ]]; then
+            echo "::error::Gemini is disabled unless the workflow input confirms a Free-tier project with no billing account attached."
+            exit 1
+          fi
+          if [[ -z "${GEMINI_API_KEY:-}" ]]; then
+            echo "::error::GEMINI_API_KEY repository secret is missing. No provider calls were made."
+            exit 1
+          fi
+          echo "Gemini Developer API Free-tier key is present; value not displayed."
+          echo "Only public FLEURS validation audio will be sent. Google states Free-tier content may be used to improve its products."
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Validate benchmark harness syntax
+        run: |
+          python -m py_compile experiments/benchmark_indic_competitors.py experiments/test_saaras_auto_language_contract.py
+
+      - name: Install pinned CPU inference and benchmark dependencies
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch==2.6.0"
+          python -m pip install \
+            "numpy==1.26.4" "scipy==1.13.1" "soundfile==0.12.1" "librosa==0.10.2.post1" \
+            "datasets==2.19.2" "pyarrow==15.0.2" "pyarrow-hotfix==0.7" "fsspec==2024.3.1" \
+            "huggingface_hub==0.36.0" "transformers==4.57.3" "sentencepiece==0.2.1" \
+            "requests==2.32.5" "google-genai==3.12.0" "onnxruntime==1.23.2"
+          # Keep the optional CPU adapter's declared requirements in sync with
+          # the benchmark environment; compatible pins above remain unchanged.
+          python -m pip install -r sovereign_fast/requirements-indicconformer-120m.txt
+          python - <<'PY'
+          import torch, numpy, scipy, soundfile, datasets, transformers, sentencepiece
+          print({
+            "torch": torch.__version__,
+            "cuda_available": torch.cuda.is_available(),
+            "numpy": numpy.__version__,
+            "scipy": scipy.__version__,
+            "soundfile": soundfile.__version__,
+            "datasets": datasets.__version__,
+            "transformers": transformers.__version__,
+            "sentencepiece": sentencepiece.__version__,
+          })
+          assert not torch.cuda.is_available()
+          PY
+
+      - name: Test Saaras automatic-language request contract
+        run: |
+          python experiments/test_saaras_auto_language_contract.py
+
+      - name: Smoke-test benchmark CLI after dependency installation
+        run: |
+          python experiments/benchmark_indic_competitors.py --help >/dev/null
+
+      - name: Install Rust and native build tools
+        uses: dtolnay/rust-toolchain@nightly
+
+      - name: Install C compiler and archive utilities
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential curl gzip
+
+      - name: Build the pinned SOVEREIGN native CPU runtime from source
+        env:
+          TINYASR_RUNTIME_COMMIT: c2e03f26442ab2e4b9e14c3919a85eede2f86d84
+        run: |
+          set -euo pipefail
+          git clone https://github.com/dkaraush/tinyasr.git "$RUNNER_TEMP/tinyasr"
+          git -C "$RUNNER_TEMP/tinyasr" checkout "$TINYASR_RUNTIME_COMMIT"
+          test "$(git -C "$RUNNER_TEMP/tinyasr" rev-parse HEAD)" = "$TINYASR_RUNTIME_COMMIT"
+          mkdir -p "$RUNNER_TEMP/native-bundle/sovereign-cpu-asr/lib"
+          cd "$RUNNER_TEMP/tinyasr"
+          RUSTFLAGS="-C relocation-model=pic" cargo build --release --features c-api
+          cc -shared -fPIC \
+            -I "$RUNNER_TEMP/tinyasr/include" \
+            "$GITHUB_WORKSPACE/third_party/tinyasr/sovereign_tinyasr_bridge.c" \
+            "$RUNNER_TEMP/tinyasr/target/release/libtinyasr.a" \
+            -ldl -lpthread -lm \
+            -o "$RUNNER_TEMP/native-bundle/sovereign-cpu-asr/lib/libsovereign_tinyasr.so"
+          ldd "$RUNNER_TEMP/native-bundle/sovereign-cpu-asr/lib/libsovereign_tinyasr.so"
+          mkdir -p "$RUNNER_TEMP/native-bundle/sovereign-cpu-asr/sovereign_fast"
+          cp "$GITHUB_WORKSPACE/sovereign_fast/tinyasr_capi.py" "$RUNNER_TEMP/native-bundle/sovereign-cpu-asr/sovereign_fast/"
+
+      - name: Smoke-test IndicConformer import beside native C-API namespace
+        env:
+          NATIVE_ROOT: ${{ runner.temp }}/native-bundle/sovereign-cpu-asr
+        run: |
+          python - <<'PY'
+          import os
+          import sys
+          from pathlib import Path
+
+          repo_root = Path.cwd().resolve()
+          native_root = Path(os.environ["NATIVE_ROOT"]).resolve()
+          experiments_dir = str(repo_root / "experiments")
+          # Match "python experiments/benchmark_indic_competitors.py": the
+          # repository root itself is not an implicit import search path.
+          sys.path[:] = [str(native_root), experiments_dir] + [
+              entry for entry in sys.path
+              if entry not in ("", str(repo_root), str(native_root), experiments_dir)
+          ]
+          from sovereign_fast.tinyasr_capi import TinyASRPack
+          import sovereign_fast
+
+          repo_package = str(repo_root / "sovereign_fast")
+          package_paths = getattr(sovereign_fast, "__path__", None)
+          assert package_paths is not None
+          if repo_package not in package_paths:
+              package_paths.append(repo_package)
+          from sovereign_fast.indicconformer_120m_onnx import IndicConformer120MCPU
+
+          import librosa
+          import numpy
+          import onnxruntime
+          from huggingface_hub import hf_hub_download
+          assert "CPUExecutionProvider" in onnxruntime.get_available_providers()
+          print({
+              "native_c_api_imported": TinyASRPack.__name__ == "TinyASRPack",
+              "indicconformer_backend_imported": IndicConformer120MCPU.__name__,
+              "numpy": numpy.__version__,
+              "librosa": librosa.__version__,
+              "onnxruntime": onnxruntime.__version__,
+              "hf_hub_download_available": callable(hf_hub_download),
+              "cpu_provider_available": True,
+          })
+          PY
+
+      - name: Download and verify pinned pretrained INT4 model and VAD
+        env:
+          TINYASR_WEIGHTS_REVISION: 0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/native-bundle/sovereign-cpu-asr"
+          mkdir -p "$OUT/models"
+          BASE="https://huggingface.co/TelegramMessenger/TinyASR/resolve/$TINYASR_WEIGHTS_REVISION"
+          curl --fail --location --retry 4 --retry-delay 3 "$BASE/models/gu-bn-pa-si-or-as.tzf.gz?download=true" -o "$OUT/models/gu-bn-pa-si-or-as.tzf.gz"
+          curl --fail --location --retry 4 --retry-delay 3 "$BASE/models/hi-mr-ur.tzf.gz?download=true" -o "$OUT/models/hi-mr-ur.tzf.gz"
+          curl --fail --location --retry 4 --retry-delay 3 "$BASE/models/silero_vad.onnx.gz?download=true" -o "$OUT/models/silero_vad.onnx.gz"
+          echo "5199fb8981ed019731d7baa1b078043607814b9c10ee76f0ef741a4583d9c83d  $OUT/models/gu-bn-pa-si-or-as.tzf.gz" | sha256sum --check -
+          echo "e3e961db0dfb0fc7508b70015280a1e7aae97d5a458840ca08b7d475e59a94ed  $OUT/models/hi-mr-ur.tzf.gz" | sha256sum --check -
+          gzip -t "$OUT/models/gu-bn-pa-si-or-as.tzf.gz"
+          gzip -t "$OUT/models/hi-mr-ur.tzf.gz"
+          gzip -t "$OUT/models/silero_vad.onnx.gz"
+          sha256sum "$OUT/models/"*.gz
+          test -s "$OUT/lib/libsovereign_tinyasr.so"
+          test -s "$OUT/sovereign_fast/tinyasr_capi.py"
+
+      - name: Materialize the shared 120-clip four-language FLEURS validation benchmark
+        run: |
+          set -euo pipefail
+          python experiments/prepare_fleurs14_manifest.py \
+            --split validation \
+            --max-examples-per-language 30 \
+            --languages "as,bn,hi,or" \
+            --output-root "$RUNNER_TEMP/indic-asr-benchmark" \
+            --summary-json "$RUNNER_TEMP/indic-asr-validation-summary.json" \
+            --exclusion-ledger experiments/fleurs14_exclusion_ledger_2026-12-29.json
+          python - "$RUNNER_TEMP/indic-asr-validation-summary.json" <<'PY'
+          import json,sys
+          report=json.load(open(sys.argv[1],encoding="utf-8"))
+          assert report["publisher_test_split_accessed"] is False
+          assert report["total_examples"] == 120
+          assert all(report["languages"][code]["examples"] == 30 for code in ("as","bn","hi","or"))
+          print({
+            "dataset": report["dataset"],
+            "revision": report["revision"],
+            "clips": report["total_examples"],
+            "languages": ["as","bn","hi","or"],
+            "publisher_test_split_accessed": False,
+            "exclusion_ledger_sha256": report["exclusion_ledger_sha256"],
+          })
+          PY
+
+      - name: Run SOVEREIGN, SraVaani, Saaras and Gemini with shared normalization
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          set -euo pipefail
+          set -- \
+            --native-root "$RUNNER_TEMP/native-bundle/sovereign-cpu-asr" \
+            --validation-dir "$RUNNER_TEMP/indic-asr-benchmark" \
+            --validation-summary "$RUNNER_TEMP/indic-asr-validation-summary.json" \
+            --output "$RUNNER_TEMP/indic-asr-competitive-results.json"
+          if [[ "$RUN_SRAVAANI" == "true" ]]; then set -- "$@" --run-sravaani; fi
+          if [[ "$RUN_HIMA" == "true" ]]; then set -- "$@" --run-hima; fi
+          if [[ "$RUN_INDICCONFORMER_120M" == "true" ]]; then set -- "$@" --run-indicconformer-120m; fi
+          if [[ "$RUN_SARVAM" == "true" ]]; then set -- "$@" --run-sarvam; fi
+          if [[ "$RUN_SARVAM_AUTO_LANGUAGE" == "true" ]]; then set -- "$@" --saaras-auto-language; fi
+          if [[ "$RUN_GEMINI" == "true" ]]; then
+            set -- "$@" --run-gemini --gemini-free-tier-confirmed
+          fi
+          if [[ "$RUN_GEMINI_DEVELOPER_PAID" == "true" ]]; then
+            set -- "$@" --run-gemini-developer-paid --max-gemini-cost-usd "$MAX_GEMINI_COST_USD"
+          fi
+          if [[ "$RUN_GEMINI_ENTERPRISE" == "true" ]]; then
+            set -- "$@" --run-gemini-enterprise \
+              --gemini-project "$GCP_PROJECT_ID" \
+              --gemini-location "$GCP_GEMINI_LOCATION" \
+              --max-gemini-cost-usd "$MAX_GEMINI_COST_USD"
+          fi
+          set -- "$@" --max-sarvam-cost-inr "$MAX_SARVAM_COST_INR"
+          if [[ "$ALLOW_PAID_APIS" == "true" ]]; then set -- "$@" --allow-paid-apis; fi
+
+          python experiments/benchmark_indic_competitors.py "$@"
+
+      - name: Upload aggregate competitor benchmark results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sovereign-indic-competitive-benchmark-results
+          path: |
+            ${{ runner.temp }}/indic-asr-competitive-results.json
+            ${{ runner.temp }}/indic-asr-validation-summary.json
+          if-no-files-found: ignore
+          retention-days: 30

@@ -1,0 +1,281 @@
+{
+  "schema_version": 1,
+  "experiment": "SOVEREIGN-Micro-Indic-v0",
+  "status": "research_candidate_not_trained",
+  "upstream": {
+    "model_repository": "TelegramMessenger/TinyASR",
+    "model_revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+    "runtime_repository": "dkaraush/tinyasr",
+    "runtime_commit": "c2e03f26442ab2e4b9e14c3919a85eede2f86d84",
+    "architecture_recipe": "Zapformer-v10-C6",
+    "source_reference": "train/recipes/zapformer_c6.json",
+    "training_recipe_overlay": "experiments/configs/sovereign_tinyasr_micro_v0_recipe.json",
+    "training_entrypoint": {
+      "path": "train/run.py",
+      "recipe_entrypoint": "zapformer_v10",
+      "training_from_scratch": true,
+      "init_checkpoint_required": false,
+      "start_step": 0,
+      "requires_cuda": true
+    }
+  },
+  "student": {
+    "name": "SOVEREIGN-Micro-Indic-v0",
+    "sample_rate_hz": 16000,
+    "channels": 1,
+    "causal": true,
+    "architecture": "zapformer_v10",
+    "objective": "tdt_transducer",
+    "ctc_enabled": false,
+    "attention_decoder_enabled": false,
+    "predictor": "transducer",
+    "language_codes": [
+      "as",
+      "bn",
+      "hi",
+      "or"
+    ],
+    "language_names": [
+      "assamese",
+      "bengali",
+      "hindi",
+      "odia"
+    ],
+    "encoder_stages": {
+      "blocks": [
+        2,
+        3,
+        8,
+        3
+      ],
+      "encoder_dims": [
+        192,
+        256,
+        384,
+        256
+      ],
+      "unmasked_dims": [
+        192,
+        256,
+        384,
+        256
+      ],
+      "feedforward_dims": [
+        768,
+        1024,
+        1536,
+        1024
+      ],
+      "attention_heads": [
+        4,
+        4,
+        4,
+        4
+      ],
+      "downsampling_factors": [
+        1,
+        2,
+        4,
+        2
+      ]
+    },
+    "tdt": {
+      "durations": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "chunk_sizes": [
+        16,
+        32,
+        64,
+        -1
+      ],
+      "left_contexts": [
+        64,
+        128,
+        256,
+        -1
+      ]
+    },
+    "tokenization": {
+      "policy": "language_specific_sentencepiece_blocks",
+      "tokens_per_language": 1024,
+      "languages_in_order": [
+        "as",
+        "bn",
+        "hi",
+        "or"
+      ],
+      "distinct_non_overlapping_id_blocks": true,
+      "reuse_upstream_tokenizer_assets": true,
+      "require_exact_tokenizer_hashes_in_training_manifest": true
+    },
+    "initialization": {
+      "strategy": "scratch_student_then_sequence_level_distillation",
+      "never_load_hindi_zipformer_weights_into_zapformer": true,
+      "optional_indic_pretraining": "separate_experiment_only",
+      "control_model": "upstream_zapformer_c6_finetune_control"
+    },
+    "deployment": {
+      "target_format": "TinyASR-compatible-TZF-after-validation",
+      "target_quantization": "INT4-group-64-QAT",
+      "target_single_pack_size_mib": 20,
+      "size_is_hard_gate": false,
+      "target_cpu_rtf_p90": 1,
+      "measure_actual_file_size_and_peak_rss": true
+    },
+    "upstream_cli_mapping": {
+      "num-encoder-layers": "encoder_stages.blocks",
+      "encoder-dim": "encoder_stages.encoder_dims",
+      "encoder-unmasked-dim": "encoder_stages.unmasked_dims",
+      "feedforward-dim": "encoder_stages.feedforward_dims",
+      "num-heads": "encoder_stages.attention_heads",
+      "downsampling-factor": "encoder_stages.downsampling_factors",
+      "tdt-durations": "tdt.durations",
+      "chunk-size": "tdt.chunk_sizes",
+      "left-context-frames": "tdt.left_contexts"
+    }
+  },
+  "distillation": {
+    "phase_1": "teacher_sequence_consensus",
+    "teachers": [
+      {
+        "name": "tinyasr_zapformer",
+        "languages": [
+          "as",
+          "bn",
+          "or"
+        ],
+        "weights_pack": "gu-bn-pa-si-or-as.tzf",
+        "model_family": "zapformer_v10"
+      },
+      {
+        "name": "tinyasr_zipformer",
+        "languages": [
+          "hi"
+        ],
+        "weights_pack": "hi-mr-ur.tzf",
+        "model_family": "zipformer"
+      },
+      {
+        "name": "pravega_beam",
+        "languages": [
+          "as",
+          "bn",
+          "hi",
+          "or"
+        ],
+        "repository": "dheeyantra/pravega-streaming-asr-v1",
+        "revision": "5c3ef886ca037b9b5d0df62348796ce2dcdca69c",
+        "decoder": "beam"
+      }
+    ],
+    "agreement": {
+      "metric": "normalized_character_edit_similarity",
+      "minimum_similarity": 0.88,
+      "minimum_nonempty_characters": 3,
+      "require_language_match": true,
+      "target_transcript_source": "tinyasr",
+      "store_both_teacher_outputs_for_audit": true
+    },
+    "gold_to_pseudo_sampling_weight_sweeps": [
+      [
+        90,
+        10
+      ],
+      [
+        70,
+        30
+      ],
+      [
+        50,
+        50
+      ]
+    ],
+    "default_gold_to_pseudo_sampling_weight": [
+      70,
+      30
+    ],
+    "teacher_logit_kd": {
+      "enabled": false,
+      "enable_only_after": "instrumented_float32_teacher_and_student_share_token_prefixes",
+      "method": "temperature_scaled_teacher_forced_joiner_kl_on_pruned_positions",
+      "temperature": 2,
+      "loss_weight_initial": 0.2
+    }
+  },
+  "data": {
+    "gold_dataset_candidates": [
+      {
+        "id": "ai4bharat/IndicVoices",
+        "license": "CC-BY-4.0",
+        "role": "speaker-diverse natural speech",
+        "revision": "c96f9088f138cf89d419da7e8e643e1f05c00a87"
+      },
+      {
+        "id": "google/fleurs",
+        "revision": "70bb2e84b976b7e960aa89f1c648e09c59f894dd",
+        "license": "CC-BY-4.0",
+        "role": "read-speech coverage and DEV comparison"
+      }
+    ],
+    "allowed_training_split": "train",
+    "development_split": "dataset_specific",
+    "forbidden_training_splits": [
+      "dev",
+      "valid",
+      "validation",
+      "test",
+      "eval"
+    ],
+    "speaker_hmac_required": true,
+    "audio_sha256_required": true,
+    "immutable_dataset_revision_required": true,
+    "transcripts_must_not_be_uploaded_as_ci_artifacts": true,
+    "dataset_splits": {
+      "ai4bharat/IndicVoices": {
+        "training": "train",
+        "development": "valid"
+      },
+      "google/fleurs": {
+        "training": "train",
+        "development": "validation"
+      }
+    },
+    "speaker_isolation_policy": "HMAC speaker_id and audit train/development overlap before claiming speaker-disjoint evaluation"
+  },
+  "optimization": {
+    "phase_1": "sequence_level_distillation",
+    "gold_data_loss_weight": 1,
+    "pseudo_data_loss_weight": 1,
+    "label_smoothing": 0.05,
+    "gradient_clip_norm": 5,
+    "checkpoint_average_count": 5,
+    "quantization_aware_training": {
+      "enabled_after_float_model_passes_gate": true,
+      "weight_bits": 4,
+      "group_size": 64,
+      "freeze_predictor_and_joiner_initially": true
+    }
+  },
+  "promotion_gates": {
+    "all_four_languages_must_pass": true,
+    "max_wer_regression_percentage_points_per_language": 1,
+    "minimum_macro_wer_improvement_percentage_points_for_promotion": 0,
+    "minimum_test_speaker_clusters_per_language": 50,
+    "publisher_test_access_before_freeze": false,
+    "protected_checkpoint_mutation": false,
+    "requires_actual_int4_export_size_mib": true,
+    "requires_cpu_latency_and_peak_rss_measurement": true
+  },
+  "compute": {
+    "free_cpu_preflight_allowed": true,
+    "cpu_preflight_may_train_full_transducer_student": false,
+    "cuda_training_required_for_real_training": true,
+    "paid_compute_authorized": false,
+    "external_api_teachers_allowed": false
+  }
+}

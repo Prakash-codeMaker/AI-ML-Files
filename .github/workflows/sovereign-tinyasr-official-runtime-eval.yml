@@ -1,0 +1,309 @@
+name: SOVEREIGN official TinyASR runtime validation
+
+on:
+  push:
+    branches: [sovereign-tinyasr-student-distill-2026-12-30]
+    paths:
+      - "experiments/tinyasr_runtime_eval.rs"
+      - "experiments/evaluate_tinyasr_official_runtime.py"
+      - "experiments/patch_tinyasr_shared_all_runtime_export.py"
+      - "experiments/preflight_tinyasr_indic_zapformer_warmstart.py"
+      - "experiments/prepare_fleurs_tinyasr_bundle.py"
+      - ".github/workflows/sovereign-tinyasr-official-runtime-eval.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: sovereign-tinyasr-official-runtime-eval
+  cancel-in-progress: true
+
+env:
+  OMP_NUM_THREADS: "2"
+  MKL_NUM_THREADS: "2"
+  OPENBLAS_NUM_THREADS: "2"
+  TOKENIZERS_PARALLELISM: "false"
+  HF_HUB_DISABLE_TELEMETRY: "1"
+  HF_HUB_DISABLE_PROGRESS_BARS: "1"
+  CUDA_VISIBLE_DEVICES: ""
+
+jobs:
+  official-runtime-eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: sovereign-tinyasr-student-distill-2026-12-30
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+          cache: pip
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Install CPU export and FLEURS evaluation dependencies
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch==2.2.2"
+          python -m pip install \
+            "numpy==1.26.4" "scipy==1.13.1" "sentencepiece==0.2.0" "safetensors==0.4.3" \
+            "soundfile==0.12.1" "librosa==0.10.2.post1" "numba==0.59.1" \
+            "datasets==2.19.2" "pyarrow==15.0.2" "pyarrow-hotfix==0.7" "fsspec==2024.3.1" "huggingface_hub==0.24.7"
+          python - <<'PY'
+          import torch, numpy, sentencepiece, soundfile
+          assert not torch.cuda.is_available()
+          print({"torch":torch.__version__,"numpy":numpy.__version__,"sentencepiece":sentencepiece.__version__,"soundfile":soundfile.__version__,"cuda_available":False})
+          PY
+
+      - name: Fetch pinned model source, exact official runtime pack and shared tokenizer
+        env:
+          TINYASR_REVISION: 0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import os
+          from huggingface_hub import snapshot_download
+          snapshot_download(
+              repo_id="TelegramMessenger/TinyASR",
+              repo_type="model",
+              revision=os.environ["TINYASR_REVISION"],
+              allow_patterns=[
+                  "train/*",
+                  "checkpoints/float32/gu-bn-pa-si-or-as/config.json",
+                  "checkpoints/float32/gu-bn-pa-si-or-as/tokens.json",
+                  "checkpoints/float32/gu-bn-pa-si-or-as/tokenizer/**",
+                  "models/gu-bn-pa-si-or-as.tzf.gz",
+                  "models/silero_vad.onnx.gz",
+              ],
+              local_dir=os.path.join(os.environ["RUNNER_TEMP"], "TinyASR"),
+          )
+          PY
+          MODEL="$RUNNER_TEMP/TinyASR/checkpoints/float32/gu-bn-pa-si-or-as"
+          test -s "$MODEL/config.json"
+          test -s "$MODEL/tokenizer/tok_indic_e/tokenizer.model"
+          test -s "$RUNNER_TEMP/TinyASR/models/gu-bn-pa-si-or-as.tzf.gz"
+          test -s "$RUNNER_TEMP/TinyASR/models/silero_vad.onnx.gz"
+
+      - name: Download previously verified 32-update fine-tuned checkpoint
+        uses: actions/download-artifact@v4
+        with:
+          name: sovereign-indic-zapformer-as-bn-or-warmstart-32updates
+          github-token: ${{ github.token }}
+          repository: Prakash-codeMaker/AI-ML-Files
+          run-id: "52949692987"
+          path: ${{ runner.temp }}/warmstart-checkpoint
+
+      - name: Build official TinyASR runtime at a pinned revision
+        env:
+          RUNTIME_REVISION: c2e03f26442ab2e4b9e14c3919a85eede2f86d84
+        run: |
+          set -euo pipefail
+          git clone https://github.com/dkaraush/tinyasr.git "$RUNNER_TEMP/tinyasr-runtime"
+          git -C "$RUNNER_TEMP/tinyasr-runtime" checkout "$RUNTIME_REVISION"
+          mkdir -p "$RUNNER_TEMP/tinyasr-runtime/examples"
+          cp experiments/tinyasr_runtime_eval.rs "$RUNNER_TEMP/tinyasr-runtime/examples/runtime_eval.rs"
+          cargo build --release --manifest-path "$RUNNER_TEMP/tinyasr-runtime/Cargo.toml" --example runtime_eval
+          test -x "$RUNNER_TEMP/tinyasr-runtime/target/release/examples/runtime_eval"
+          python - <<'PY'
+          import gzip, pathlib, os
+          root=pathlib.Path(os.environ["RUNNER_TEMP"])/"TinyASR"/"models"
+          with gzip.open(root/"gu-bn-pa-si-or-as.tzf.gz","rb") as src:
+              (pathlib.Path(os.environ["RUNNER_TEMP"])/"pretrained-indic.tzf").write_bytes(src.read())
+          with gzip.open(root/"silero_vad.onnx.gz","rb") as src:
+              (pathlib.Path(os.environ["RUNNER_TEMP"])/"silero_vad.onnx").write_bytes(src.read())
+          PY
+
+      - name: Prepare isolated FLEURS development sample only
+        run: |
+          set -euo pipefail
+          python experiments/prepare_fleurs_tinyasr_bundle.py \
+            --output-dir "$RUNNER_TEMP/fleurs-tinyasr-bundle" \
+            --train-per-language 64 \
+            --dev-per-language 16
+          python - "$RUNNER_TEMP/fleurs-tinyasr-bundle/bundle_summary.json" <<'PY'
+          import json,sys
+          s=json.load(open(sys.argv[1],encoding="utf-8"))
+          assert s["train_examples"]==256 and s["dev_examples"]==64
+          assert s["publisher_test_split_accessed"] is False
+          print({"train_examples":256,"dev_examples":64,"publisher_test_accessed":False})
+          PY
+
+      - name: Evaluate publisher pretrained pack with official beam 1 and beam 4
+        run: |
+          set -euo pipefail
+          RUNTIME="$RUNNER_TEMP/tinyasr-runtime/target/release/examples/runtime_eval"
+          VAD="$RUNNER_TEMP/silero_vad.onnx"
+          MODEL="$RUNNER_TEMP/pretrained-indic.tzf"
+          WORK="$RUNNER_TEMP/official-runtime-pretrained"
+          python experiments/evaluate_tinyasr_official_runtime.py \
+            --bundle "$RUNNER_TEMP/fleurs-tinyasr-bundle" --model "$MODEL" --vad "$VAD" \
+            --runtime-bin "$RUNTIME" --work-dir "$WORK/beam1" \
+            --output "$RUNNER_TEMP/official-pretrained-beam1.json" \
+            --languages "as,bn,or" --clips-per-language 2 --beam 1
+          python experiments/evaluate_tinyasr_official_runtime.py \
+            --bundle "$RUNNER_TEMP/fleurs-tinyasr-bundle" --model "$MODEL" --vad "$VAD" \
+            --runtime-bin "$RUNTIME" --work-dir "$WORK/beam4" \
+            --output "$RUNNER_TEMP/official-pretrained-beam4.json" \
+            --languages "as,bn,or" --clips-per-language 2 --beam 4
+
+      - name: Prepare exact shared tokenizer metadata for TZF7 export
+        run: |
+          set -euo pipefail
+          python - "$RUNNER_TEMP/TinyASR/checkpoints/float32/gu-bn-pa-si-or-as" <<'PY'
+          import json,pathlib,shutil,sys
+          root=pathlib.Path(sys.argv[1])
+          tok=root/"tokenizer"
+          config=json.loads((root/"config.json").read_text(encoding="utf-8"))
+          text=config["text_config"]
+          n=int(config["runtime_config"]["n_langs"])
+          langs=[text[f"lang.{i}"] for i in range(n)]
+          assert langs==["gu","bn","pa","si","or","as"]
+          own={lang:text.get(f"lang.{i}.own","") for i,lang in enumerate(langs)}
+          (tok/"own.json").write_text(json.dumps(own,ensure_ascii=False,sort_keys=True,indent=2)+"\n",encoding="utf-8")
+          base=tok/"gu"; base.mkdir(parents=True,exist_ok=True)
+          for name in ("tokenizer.model","tokenizer.vocab"):
+              shutil.copy2(tok/"tok_indic_e"/name,base/name)
+          print({"languages":langs,"sentencepiece_size":3584,"global_vocab":3616,"shared_tokenizer_base":"gu"})
+          PY
+
+      - name: Patch exporter for the exact shared-all vocabulary runtime layout
+        run: |
+          set -euo pipefail
+          python experiments/patch_tinyasr_shared_all_runtime_export.py \
+            --source "$RUNNER_TEMP/TinyASR/train/export_tzf_zapformer.py"
+          grep -q "SOVEREIGN_SHARED_ALL_RUNTIME_LAYOUT" "$RUNNER_TEMP/TinyASR/train/export_tzf_zapformer.py"
+
+      - name: Provide checkpoint-state loader expected by the pinned exporter
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/TinyASR/train/support/model_io.py" <<'PY'
+          from pathlib import Path
+          import torch
+
+          def load_model_state(path):
+              path = Path(path)
+              if path.suffix == ".safetensors":
+                  from safetensors.torch import load_file
+                  return load_file(str(path), device="cpu")
+              checkpoint = torch.load(path, map_location="cpu", weights_only=False)
+              if not isinstance(checkpoint, dict):
+                  raise TypeError("training checkpoint must contain a tensor state mapping")
+              state = checkpoint.get("model_avg")
+              selected = "model_avg"
+              if not isinstance(state, dict):
+                  state = checkpoint.get("model")
+                  selected = "model"
+              if not isinstance(state, dict) or not state:
+                  raise KeyError("checkpoint contains neither model_avg nor model state")
+              if any(not torch.is_tensor(value) for value in state.values()):
+                  raise TypeError(f"{selected} contains non-tensor entries")
+              print(f"TZF exporter selected {selected}: {len(state)} tensors", flush=True)
+              return state
+          PY
+          python -m py_compile "$RUNNER_TEMP/TinyASR/train/support/model_io.py"
+      - name: Export the fine-tuned checkpoint as a runtime-compatible TZF7 model
+        env:
+          V5_LANGS: gu,bn,pa,si,or,as
+          V5_TOK_SIZE: "3584"
+          V5_TOK_ALIAS: bn:gu,pa:gu,si:gu,or:gu,as:gu
+          V5_OWN_PIECES: gu
+          V5_MIXED_SPLIT: "1"
+          SOVEREIGN_RUNTIME_SHARED_ALL: "1"
+        run: |
+          set -euo pipefail
+          MODEL="$RUNNER_TEMP/TinyASR/checkpoints/float32/gu-bn-pa-si-or-as"
+          CKPT="$(find "$RUNNER_TEMP/warmstart-checkpoint" -type f -name epoch-1.pt -print -quit)"
+          test -n "$CKPT" && test -s "$CKPT"
+          echo "Using downloaded fine-tune checkpoint: $CKPT"
+          python "$RUNNER_TEMP/TinyASR/train/export_tzf_zapformer.py" \
+            "$CKPT" "$MODEL/tokenizer" "$RUNNER_TEMP/sovereign-indic-zapformer-finetuned.tzf" \
+            --langs gu,bn,pa,si,or,as --tok-size 3584 \
+            --own-pieces gu --tok-alias bn:gu,pa:gu,si:gu,or:gu,as:gu \
+            --int8 1 --int4 0
+          test -s "$RUNNER_TEMP/sovereign-indic-zapformer-finetuned.tzf"
+          sha256sum "$RUNNER_TEMP/sovereign-indic-zapformer-finetuned.tzf"
+
+      - name: Evaluate fine-tuned model with official beam 1 and beam 4
+        run: |
+          set -euo pipefail
+          RUNTIME="$RUNNER_TEMP/tinyasr-runtime/target/release/examples/runtime_eval"
+          VAD="$RUNNER_TEMP/silero_vad.onnx"
+          MODEL="$RUNNER_TEMP/sovereign-indic-zapformer-finetuned.tzf"
+          WORK="$RUNNER_TEMP/official-runtime-finetuned"
+          python experiments/evaluate_tinyasr_official_runtime.py \
+            --bundle "$RUNNER_TEMP/fleurs-tinyasr-bundle" --model "$MODEL" --vad "$VAD" \
+            --runtime-bin "$RUNTIME" --work-dir "$WORK/beam1" \
+            --output "$RUNNER_TEMP/official-finetuned-beam1.json" \
+            --languages "as,bn,or" --clips-per-language 2 --beam 1
+          python experiments/evaluate_tinyasr_official_runtime.py \
+            --bundle "$RUNNER_TEMP/fleurs-tinyasr-bundle" --model "$MODEL" --vad "$VAD" \
+            --runtime-bin "$RUNTIME" --work-dir "$WORK/beam4" \
+            --output "$RUNNER_TEMP/official-finetuned-beam4.json" \
+            --languages "as,bn,or" --clips-per-language 2 --beam 4
+
+      - name: Compare official runtime before and after fine-tuning
+        run: |
+          python - "$RUNNER_TEMP" <<'PY'
+          import json,pathlib,sys
+          root=pathlib.Path(sys.argv[1])
+          files={
+            "pretrained_beam1":"official-pretrained-beam1.json",
+            "pretrained_beam4":"official-pretrained-beam4.json",
+            "finetuned_beam1":"official-finetuned-beam1.json",
+            "finetuned_beam4":"official-finetuned-beam4.json",
+          }
+          data={k:json.loads((root/v).read_text(encoding="utf-8")) for k,v in files.items()}
+          comparison={}
+          for beam in ("beam1","beam4"):
+            before=data[f"pretrained_{beam}"]["metrics"]
+            after=data[f"finetuned_{beam}"]["metrics"]
+            comparison[beam]={
+              "pretrained_macro_wer":before["macro_wer"],
+              "finetuned_macro_wer":after["macro_wer"],
+              "delta_macro_wer":after["macro_wer"]-before["macro_wer"],
+              "pretrained_macro_cer":before["macro_cer"],
+              "finetuned_macro_cer":after["macro_cer"],
+              "delta_macro_cer":after["macro_cer"]-before["macro_cer"],
+              "pretrained_micro_wer":before["micro_wer"],
+              "finetuned_micro_wer":after["micro_wer"],
+              "delta_micro_wer":after["micro_wer"]-before["micro_wer"],
+              "pretrained_micro_cer":before["micro_cer"],
+              "finetuned_micro_cer":after["micro_cer"],
+              "delta_micro_cer":after["micro_cer"]-before["micro_cer"],
+              "pretrained_blank_outputs":before["blank_outputs"],
+              "finetuned_blank_outputs":after["blank_outputs"],
+            }
+          result={
+            "status":"completed",
+            "runtime":"official TinyASR Rust runtime at c2e03f26442ab2e4b9e14c3919a85eede2f86d84",
+            "publisher_test_split_accessed":False,
+            "same_fleurs_dev_clips":True,
+            "examples":6,
+            "comparison":comparison,
+            "promotion_eligible":False,
+            "interpretation":"Official runtime evaluation on six DEV clips is a decoder-equivalent engineering check, not a statistically powered quality benchmark.",
+          }
+          (root/"official-runtime-comparison.json").write_text(json.dumps(result,indent=2,sort_keys=True)+"\n",encoding="utf-8")
+          print(json.dumps(result,indent=2,sort_keys=True))
+          PY
+
+      - name: Upload aggregate official runtime diagnostics and exported model
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sovereign-indic-official-runtime-comparison
+          path: |
+            ${{ runner.temp }}/official-pretrained-beam1.json
+            ${{ runner.temp }}/official-pretrained-beam4.json
+            ${{ runner.temp }}/official-finetuned-beam1.json
+            ${{ runner.temp }}/official-finetuned-beam4.json
+            ${{ runner.temp }}/official-runtime-comparison.json
+            ${{ runner.temp }}/sovereign-indic-zapformer-finetuned.tzf
+          if-no-files-found: ignore
+          compression-level: 0
+          retention-days: 30

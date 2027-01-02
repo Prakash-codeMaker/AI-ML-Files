@@ -66,6 +66,15 @@ INDICCONFORMER_120M_LANGUAGES = {
 INDICCONFORMER_LANGUAGES = {
     "assamese": "as", "bengali": "bn", "hindi": "hi", "odia": "or",
 }
+TINYASR_LANGUAGES = {
+    "assamese": "as", "bengali": "bn", "hindi": "hi", "odia": "or",
+}
+TINYASR_PACKS = {
+    "assamese": "gu-bn-pa-si-or-as.tzf",
+    "bengali": "gu-bn-pa-si-or-as.tzf",
+    "hindi": "hi-mr-ur.tzf",
+    "odia": "gu-bn-pa-si-or-as.tzf",
+}
 INDICCONFORMER_REQUIRED_ASSETS = (
     "preprocessor.ts", "vocab.json", "language_masks.json", "encoder.onnx",
     "ctc_decoder.onnx", "rnnt_decoder.onnx", "joint_enc.onnx",
@@ -101,8 +110,21 @@ def resolve_engine(language: str, mode: str = "fast") -> dict[str, str]:
     """Resolve a transparent, deterministic backend policy."""
     language = normalize_language(language)
     mode = mode.lower()
-    if mode not in {"fast", "streaming", "balanced", "accuracy", "indicconformer-ctc", "indicconformer-rnnt", "indicconformer-120m", "indiccontext-preview"}:
-        raise ValueError("mode must be one of: fast, streaming, balanced, accuracy, indicconformer-ctc, indicconformer-rnnt, indicconformer-120m, indiccontext-preview")
+    if mode not in {"fast", "streaming", "balanced", "accuracy", "indicconformer-ctc", "indicconformer-rnnt", "indicconformer-120m", "indiccontext-preview", "tinyasr-int4"}:
+        raise ValueError("mode must be one of: fast, streaming, balanced, accuracy, indicconformer-ctc, indicconformer-rnnt, indicconformer-120m, indiccontext-preview, tinyasr-int4")
+
+    if mode == "tinyasr-int4":
+        if language not in TINYASR_LANGUAGES:
+            raise ValueError(
+                "tinyasr-int4 currently supports only Assamese, Bengali, Hindi and Odia"
+            )
+        return {
+            "backend": "tinyasr_int4",
+            "decoder": "beam",
+            "language": language,
+            "language_code": TINYASR_LANGUAGES[language],
+            "reason": "explicit TinyASR INT4 offline pack through the official native C API; no default routing change",
+        }
 
     if mode == "indiccontext-preview":
         if language not in {"assamese", "bengali", "hindi", "odia"}:
@@ -422,6 +444,8 @@ def transcribe_one(
     first_partial_ms = None
     if route["backend"] == "indicconformer_120m_ctc":
         text = str(model.transcribe(audio, route["language"]))
+    elif route["backend"] == "tinyasr_int4":
+        text = str(model.transcribe(audio, route["language_code"], beam=4))
     elif route["backend"] == "indicconformer_int8":
         import numpy as np
         import torch
@@ -482,11 +506,19 @@ def build_parser() -> argparse.ArgumentParser:
         help="Language name or code: as, bn, gu, hi, kn, ml, mr, or, pa, ta, te, ur.",
     )
     parser.add_argument(
-        "--mode", choices=("fast", "streaming", "balanced", "accuracy", "indicconformer-ctc", "indicconformer-rnnt", "indicconformer-120m", "indiccontext-preview"), default="fast",
+        "--mode", choices=("fast", "streaming", "balanced", "accuracy", "indicconformer-ctc", "indicconformer-rnnt", "indicconformer-120m", "indiccontext-preview", "tinyasr-int4"), default="fast",
         help="fast: latency-first routing; streaming: incremental Pravega; balanced: Pravega greedy; "
              "accuracy: Pravega beam+LM; indicconformer-ctc/rnnt: four-language 600M INT8 ONNX CPU; "
-             "indicconformer-120m: per-language 120M CTC ONNX CPU; indiccontext-preview: RNNT for Bengali/Hindi, "
-             "Pravega beam fallback for Assamese/Odia (experimental). Default: fast.",
+             "indicconformer-120m: per-language 120M CTC ONNX CPU; tinyasr-int4: explicit offline TinyASR pack "
+             "for Assamese/Bengali/Hindi/Odia; indiccontext-preview: experimental IndicContext route. Default: fast.",
+    )
+    parser.add_argument(
+        "--tinyasr-library", type=Path,
+        help="Path to the compiled TinyASR native shared library; required for --mode tinyasr-int4.",
+    )
+    parser.add_argument(
+        "--tinyasr-models-dir", type=Path,
+        help="Directory containing the uncompressed TinyASR .tzf packs and silero_vad.onnx.",
     )
     parser.add_argument(
         "--threads", type=int, default=min(4, os.cpu_count() or 1),
@@ -512,7 +544,29 @@ def main(argv: list[str] | None = None) -> int:
                 raise FileNotFoundError(f"Audio file not found: {path}")
 
         load_started = time.perf_counter()
-        if route["backend"] == "sravaani_int8":
+        if route["backend"] == "tinyasr_int4":
+            if args.tinyasr_library is None or args.tinyasr_models_dir is None:
+                raise ValueError(
+                    "--mode tinyasr-int4 requires both --tinyasr-library and --tinyasr-models-dir"
+                )
+            try:
+                from .tinyasr_capi import TinyASRPack
+            except ImportError:
+                from tinyasr_capi import TinyASRPack
+            pack_path = args.tinyasr_models_dir / TINYASR_PACKS[language]
+            vad_path = args.tinyasr_models_dir / "silero_vad.onnx"
+            model = TinyASRPack(
+                args.tinyasr_library, pack_path, vad_path, threads=args.threads
+            )
+            available_codes = {code.lower() for code in model.languages}
+            if route["language_code"].lower() not in available_codes:
+                model.close()
+                raise RuntimeError(
+                    f"TinyASR pack {pack_path.name} does not declare {route['language_code']}"
+                )
+            model_path = str(pack_path)
+            model_name = "Telegram TinyASR INT4 (native C API, CPU)"
+        elif route["backend"] == "sravaani_int8":
             model, model_path = load_sravaani(args.threads, args.offline)
             model_name = "SraVaani 1.5 INT8 (Sherpa-ONNX CPU)"
         elif route["backend"] == "indicconformer_120m_ctc":

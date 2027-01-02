@@ -1,0 +1,266 @@
+# Dispatch marker confirms this commit should start the public FLEURS fallback.
+# Uses a byte-verified NeMo checkpoint and pinned CPU runtime only.
+name: SOVEREIGN vs IndicConformer-600M · public FLEURS · CPU
+
+on:
+  push:
+    branches:
+      - sovereign-tinyasr-student-distill-2026-12-30
+    paths:
+      - ".github/workflows/sovereign-indicconformer-fleurs-public-checkpoint.yml"
+      - "experiments/benchmark_sovereign_vs_indicconformer_fleurs.py"
+      - "experiments/test_sovereign_indicconformer_fleurs.py"
+      - "experiments/benchmark_indic_competitors.py"
+      - "experiments/run_indicvoices_speaker_disjoint_benchmark.py"
+      - "third_party/tinyasr/sovereign_tinyasr_bridge.c"
+      - "sovereign_fast/tinyasr_capi.py"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sovereign-indicconformer-fleurs-public
+  cancel-in-progress: false
+
+jobs:
+  matched-public-test:
+    if: ${{ github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[run-fleurs-indicconformer]') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    env:
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      HF_DATASETS_DISABLE_PROGRESS_BARS: "1"
+      TOKENIZERS_PARALLELISM: "false"
+      OMP_NUM_THREADS: "2"
+      OPENBLAS_NUM_THREADS: "2"
+      MKL_NUM_THREADS: "2"
+      CUDA_VISIBLE_DEVICES: ""
+    steps:
+      - name: Checkout isolated research branch
+        uses: actions/checkout@v4
+        with:
+          ref: sovereign-tinyasr-student-distill-2026-12-30
+
+      - name: Set up Python 3.10
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: Install native CPU build tools
+        timeout-minutes: 20
+        run: |
+          set -euo pipefail
+
+          retry() {
+            local label="$1"
+            shift
+            local attempt=1
+            until "$@"; do
+              if [ "$attempt" -ge 3 ]; then
+                echo "::error::$label failed after $attempt attempts"
+                return 1
+              fi
+              local delay=$((attempt * 15))
+              echo "::warning::$label failed (attempt $attempt/3); retrying in ${delay}s"
+              sleep "$delay"
+              attempt=$((attempt + 1))
+            done
+          }
+
+          APT_OPTIONS=(
+            -o Acquire::Retries=3
+            -o Acquire::http::Timeout=60
+            -o Acquire::https::Timeout=60
+          )
+
+          retry "apt-get update" timeout 300 sudo apt-get "${APT_OPTIONS[@]}" update
+          retry "native CPU dependency installation" timeout 300 sudo apt-get "${APT_OPTIONS[@]}" install -y \
+            build-essential curl gzip ffmpeg libsndfile1 sox libsox-fmt-all
+
+      - uses: dtolnay/rust-toolchain@1.101.0
+
+      - name: Install pinned CPU PyTorch
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu \
+            "torch==2.2.2" "torchaudio==2.2.2"
+          python -m pip install "numpy==1.26.4" "neptune>=1.8,<2"
+
+      - name: Checkout pinned AI4Bharat NeMo fork
+        run: |
+          set -euo pipefail
+          git clone https://github.com/AI4Bharat/NeMo.git "$RUNNER_TEMP/NeMo"
+          git -C "$RUNNER_TEMP/NeMo" checkout 8dce88cf8e94963e2033c3137f7b9993b51db88
+
+      - name: Install pinned NeMo ASR dependencies
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/NeMo"
+          python -m pip install -e ".[asr]"
+          python -m pip install --no-deps --force-reinstall \
+            "numpy==1.26.4" "ml_dtypes==0.3.2" "onnx==1.16.2" \
+            "protobuf==4.25.3" "pytorch-lightning==2.2.2" \
+            "torchmetrics==1.3.2" "datasets==2.19.2" \
+            "pyarrow==15.0.2" "pyarrow-hotfix==0.7" "fsspec==2024.3.1"
+          python -m pip install --no-deps --force-reinstall pyarrow-hotfix==0.7
+          python - <<'PY'
+          import importlib.metadata
+          import numpy, ml_dtypes, onnx, torch, pytorch_lightning
+          import google.protobuf, datasets, pyarrow, pyarrow_hotfix
+          assert importlib.metadata.version("pyarrow-hotfix") == "0.7"
+          assert numpy.__version__ == "1.26.4"
+          assert ml_dtypes.__version__ == "0.3.2"
+          assert onnx.__version__ == "1.16.2"
+          assert google.protobuf.__version__ == "4.25.3"
+          assert pytorch_lightning.__version__ == "2.2.2"
+          assert datasets.__version__ == "2.19.2"
+          assert pyarrow.__version__ == "15.0.2"
+          assert hasattr(pyarrow, "PyExtensionType")
+          from nemo.collections.asr.models import EncDecHybridRNNTCTCBPEModel
+          print({
+              "torch": torch.__version__,
+              "numpy": numpy.__version__,
+              "datasets": datasets.__version__,
+              "pyarrow": pyarrow.__version__,
+              "nemo_model_class": EncDecHybridRNNTCTCBPEModel.__name__,
+          })
+          PY
+          python -m pip install "soundfile==0.12.1" "scipy==1.13.1"
+
+      - name: Compile and test the public FLEURS benchmark contract
+        run: |
+          set -euo pipefail
+          python -m py_compile \
+            experiments/benchmark_sovereign_vs_indicconformer_fleurs.py \
+            experiments/test_sovereign_indicconformer_fleurs.py \
+            experiments/benchmark_indic_competitors.py \
+            experiments/run_indicvoices_speaker_disjoint_benchmark.py
+          python experiments/test_sovereign_indicconformer_fleurs.py
+
+      - name: Build pinned SOVEREIGN native Linux CPU runtime
+        env:
+          NATIVE_ROOT: ${{ runner.temp }}/native-bundle/sovereign-cpu-asr
+          TINYASR_RUNTIME_COMMIT: c2e03f26442ab2e4b9e14c3919a85eede2f86d84
+        run: |
+          set -euo pipefail
+          RUNTIME_SRC="$RUNNER_TEMP/tinyasr"
+          git clone https://github.com/dkaraush/tinyasr.git "$RUNTIME_SRC"
+          git -C "$RUNTIME_SRC" checkout "$TINYASR_RUNTIME_COMMIT"
+          test "$(git -C "$RUNTIME_SRC" rev-parse HEAD)" = "$TINYASR_RUNTIME_COMMIT"
+          mkdir -p "$NATIVE_ROOT/lib" "$NATIVE_ROOT/models" "$NATIVE_ROOT/sovereign_fast"
+          cd "$RUNTIME_SRC"
+          RUSTFLAGS="-C relocation-model=pic" cargo build --release --features c-api
+          cc -shared -fPIC \
+            -I "$RUNTIME_SRC/include" \
+            "$GITHUB_WORKSPACE/third_party/tinyasr/sovereign_tinyasr_bridge.c" \
+            "$RUNTIME_SRC/target/release/libtinyasr.a" \
+            -ldl -lpthread -lm \
+            -o "$NATIVE_ROOT/lib/libsovereign_tinyasr.so"
+          cp "$GITHUB_WORKSPACE/sovereign_fast/tinyasr_capi.py" "$NATIVE_ROOT/sovereign_fast/"
+
+      - name: Download and verify pinned SOVEREIGN INT4 packs and VAD
+        env:
+          NATIVE_ROOT: ${{ runner.temp }}/native-bundle/sovereign-cpu-asr
+          TINYASR_WEIGHTS_REVISION: 0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239
+        run: |
+          set -euo pipefail
+          BASE="https://huggingface.co/TelegramMessenger/TinyASR/resolve/$TINYASR_WEIGHTS_REVISION"
+          curl --fail --location --retry 4 --retry-delay 3 "$BASE/models/gu-bn-pa-si-or-as.tzf.gz?download=true" -o "$NATIVE_ROOT/models/gu-bn-pa-si-or-as.tzf.gz"
+          curl --fail --location --retry 4 --retry-delay 3 "$BASE/models/hi-mr-ur.tzf.gz?download=true" -o "$NATIVE_ROOT/models/hi-mr-ur.tzf.gz"
+          curl --fail --location --retry 4 --retry-delay 3 "$BASE/models/silero_vad.onnx.gz?download=true" -o "$NATIVE_ROOT/models/silero_vad.onnx.gz"
+          echo "5199fb8981ed019731d7baa1b078043607814b9c10ee76f0ef741a4583d9c83d  $NATIVE_ROOT/models/gu-bn-pa-si-or-as.tzf.gz" | sha256sum --check -
+          echo "e3e961db0dfb0fc7508b70015280a1e7aae97d5a458840ca08b7d475e59a94ed  $NATIVE_ROOT/models/hi-mr-ur.tzf.gz" | sha256sum --check -
+          echo "4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13  $NATIVE_ROOT/models/silero_vad.onnx.gz" | sha256sum --check -
+          gzip -t "$NATIVE_ROOT/models/gu-bn-pa-si-or-as.tzf.gz"
+          gzip -t "$NATIVE_ROOT/models/hi-mr-ur.tzf.gz"
+          gzip -t "$NATIVE_ROOT/models/silero_vad.onnx.gz"
+
+      - name: Download and verify official public IndicConformer 600M checkpoint
+        env:
+          CHECKPOINT_URL: https://objectstore.e2enetworks.net/indicconformer/models/indicconformer_stt_multi_hybrid_rnnt_600m.nemo
+          CHECKPOINT_MAX_BYTES: "8589934592"
+          CHECKPOINT_SHA256: 5d33cd4c21b5ec60c51e292b9d8af065b67ad1e80135266a0546ec5c60148426
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import hashlib
+          import os
+          import shutil
+          import urllib.request
+          from pathlib import Path
+
+          url = os.environ["CHECKPOINT_URL"]
+          limit = int(os.environ["CHECKPOINT_MAX_BYTES"])
+          target = Path(os.environ["RUNNER_TEMP"]) / "indicconformer_600m.nemo"
+          if shutil.disk_usage(target.parent).free < limit + 512 * 1024 * 1024:
+              raise SystemExit("Insufficient runner disk for bounded checkpoint download.")
+          request = urllib.request.Request(url, headers={"User-Agent": "SOVEREIGN-FLEURS-Benchmark/1.0"})
+          digest = hashlib.sha256()
+          received = 0
+          with urllib.request.urlopen(request, timeout=120) as response:
+              declared = response.headers.get("Content-Length")
+              if declared and int(declared) > limit:
+                  raise SystemExit("IndicConformer checkpoint exceeds the 8 GiB safety limit.")
+              with target.open("xb") as output:
+                  while True:
+                      chunk = response.read(1024 * 1024)
+                      if not chunk:
+                          break
+                      received += len(chunk)
+                      if received > limit:
+                          raise SystemExit("IndicConformer checkpoint exceeded the 8 GiB safety limit.")
+                      digest.update(chunk)
+                      output.write(chunk)
+          observed = digest.hexdigest()
+          expected = os.environ["CHECKPOINT_SHA256"]
+          if observed != expected:
+              raise SystemExit(f"IndicConformer checkpoint SHA-256 mismatch: {observed}")
+          print({"checkpoint_bytes": received, "sha256": observed})
+          PY
+
+      - name: Run matched four-language FLEURS TEST utterance comparison
+        env:
+          NATIVE_ROOT: ${{ runner.temp }}/native-bundle/sovereign-cpu-asr
+          CHECKPOINT: ${{ runner.temp }}/indicconformer_600m.nemo
+        run: |
+          set -euo pipefail
+          python experiments/benchmark_sovereign_vs_indicconformer_fleurs.py \
+            --native-root "$NATIVE_ROOT" \
+            --checkpoint "$CHECKPOINT" \
+            --output sovereign-indicconformer-fleurs-report.json \
+            --clips-per-language 40 \
+            --bootstrap-replicates 2000
+
+      - name: Upload aggregate-only report
+        uses: actions/upload-artifact@v4
+        with:
+          name: sovereign-indicconformer-fleurs-four-language-report
+          path: sovereign-indicconformer-fleurs-report.json
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Write concise benchmark summary
+        if: always()
+        shell: bash
+        run: |
+          if [ -f sovereign-indicconformer-fleurs-report.json ]; then
+            python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json
+          from pathlib import Path
+          result=json.loads(Path("sovereign-indicconformer-fleurs-report.json").read_text())
+          print("# SOVEREIGN vs IndicConformer-600M — FLEURS TEST utterance sample")
+          print()
+          print(f"- Clips: **{result['dataset']['clips']}**")
+          for name, metrics in result["metrics"].items():
+              print(f"- {name}: macro WER **{metrics['macro_wer']:.3%}**, macro CER **{metrics['macro_cer']:.3%}**")
+          paired=result["paired_utterance_bootstrap"]
+          ci=paired["macro_wer_improvement_pp"]
+          print(f"- Paired utterance-level WER delta (SOVEREIGN minus IndicConformer): **{ci['mean']:.3f} pp**, 95% CI [{ci['lower_95']:.3f}, {ci['upper_95']:.3f}]")
+          print()
+          print("> Public FLEURS TEST read speech only; utterance-level uncertainty because speaker IDs are not published; not the gated IndicVoices natural-speech evaluation.")
+          PY
+          else
+            echo "No aggregate report was produced; inspect the benchmark job logs." >> "$GITHUB_STEP_SUMMARY"
+          fi

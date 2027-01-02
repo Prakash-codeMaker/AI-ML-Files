@@ -1,0 +1,290 @@
+# The bundled verify_install.py is exercised both in CI and by users on their own hardware.
+name: SOVEREIGN CPU ASR runtime bundle
+
+on:
+  push:
+    branches:
+      - sovereign-tinyasr-student-distill-2026-12-30
+    paths:
+      - ".github/workflows/sovereign-cpu-asr-runtime.yml"
+      - "runtime/sovereign_cpu_asr/**"
+      - "LICENSE-SOVEREIGN"
+      - "third_party/silero-vad/**"
+      - "sovereign_fast/tinyasr_capi.py"
+      - "third_party/tinyasr/sovereign_tinyasr_bridge.c"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sovereign-cpu-asr-runtime
+  cancel-in-progress: false
+
+env:
+  OMP_NUM_THREADS: "4"
+  MKL_NUM_THREADS: "4"
+  OPENBLAS_NUM_THREADS: "4"
+  TOKENIZERS_PARALLELISM: "false"
+  HF_HUB_DISABLE_TELEMETRY: "1"
+  CUDA_VISIBLE_DEVICES: ""
+
+jobs:
+  build-linux-cpu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install CPU-only Python dependency
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r runtime/sovereign_cpu_asr/requirements-test.txt
+
+      - name: Run runtime HTTP API contract tests
+        run: |
+          python -m py_compile runtime/sovereign_cpu_asr/run_sov_cpu_asr.py runtime/sovereign_cpu_asr/serve_sov_cpu_asr.py sovereign_fast/tinyasr_capi.py
+          python -m unittest discover -s runtime/sovereign_cpu_asr/tests -v
+
+      - name: Install Rust and native build tools
+        uses: dtolnay/rust-toolchain@1.101.0
+      - name: Install C compiler and archive tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential curl gzip zip
+
+      - name: Fetch exact TinyASR runtime source
+        env:
+          TINYASR_RUNTIME_COMMIT: c2e03f26442ab2e4b9e14c3919a85eede2f86d84
+        run: |
+          set -euo pipefail
+          git clone https://github.com/dkaraush/tinyasr.git "$RUNNER_TEMP/tinyasr"
+          git -C "$RUNNER_TEMP/tinyasr" checkout "$TINYASR_RUNTIME_COMMIT"
+          test "$(git -C "$RUNNER_TEMP/tinyasr" rev-parse HEAD)" = "$TINYASR_RUNTIME_COMMIT"
+          grep -q 'license = "Apache-2.0"' "$RUNNER_TEMP/tinyasr/Cargo.toml"
+          grep -q 'uint32_t tinyasr_version' "$RUNNER_TEMP/tinyasr/include/tinyasr.h"
+          mkdir -p runtime/sovereign_cpu_asr/licenses
+          cp "$RUNNER_TEMP/tinyasr/LICENSE" runtime/sovereign_cpu_asr/licenses/TINYASR_RUNTIME_LICENSE.txt
+
+      - name: Compile native x86_64 CPU C API runtime
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/tinyasr"
+          RUSTFLAGS="-C relocation-model=pic" cargo build --release --features c-api
+          test -s target/release/libtinyasr.a
+          mkdir -p "$GITHUB_WORKSPACE/dist/sovereign-cpu-asr/lib"
+          cc -shared -fPIC \
+            -I "$RUNNER_TEMP/tinyasr/include" \
+            "$GITHUB_WORKSPACE/third_party/tinyasr/sovereign_tinyasr_bridge.c" \
+            "$RUNNER_TEMP/tinyasr/target/release/libtinyasr.a" \
+            -ldl -lpthread -lm \
+            -o "$GITHUB_WORKSPACE/dist/sovereign-cpu-asr/lib/libsovereign_tinyasr.so"
+          ldd "$GITHUB_WORKSPACE/dist/sovereign-cpu-asr/lib/libsovereign_tinyasr.so"
+
+      - name: Download pinned CPU model packs and VAD
+        env:
+          TINYASR_WEIGHTS_REVISION: 0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239
+        run: |
+          set -euo pipefail
+          OUT="$GITHUB_WORKSPACE/dist/sovereign-cpu-asr"
+          mkdir -p "$OUT/models" "$OUT/licenses"
+          BASE="https://huggingface.co/TelegramMessenger/TinyASR/resolve/$TINYASR_WEIGHTS_REVISION"
+          curl --fail --location --retry 4 --retry-delay 3 "$BASE/models/gu-bn-pa-si-or-as.tzf.gz?download=true" -o "$OUT/models/gu-bn-pa-si-or-as.tzf.gz"
+          curl --fail --location --retry 4 --retry-delay 3 "$BASE/models/hi-mr-ur.tzf.gz?download=true" -o "$OUT/models/hi-mr-ur.tzf.gz"
+          curl --fail --location --retry 4 --retry-delay 3 "$BASE/models/silero_vad.onnx.gz?download=true" -o "$OUT/models/silero_vad.onnx.gz"
+          curl --fail --location --retry 4 --retry-delay 3 "$BASE/LICENSE?download=true" -o "$OUT/licenses/TINYASR_WEIGHTS_LICENSE.txt"
+          curl --fail --location --retry 4 --retry-delay 3 "$BASE/README.md?download=true" -o "$OUT/licenses/TINYASR_MODEL_CARD.md"
+          echo "5199fb8981ed019731d7baa1b078043607814b9c10ee76f0ef741a4583d9c83d  $OUT/models/gu-bn-pa-si-or-as.tzf.gz" | sha256sum --check -
+          echo "e3e961db0dfb0fc7508b70015280a1e7aae97d5a458840ca08b7d475e59a94ed  $OUT/models/hi-mr-ur.tzf.gz" | sha256sum --check -
+          echo "4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13  $OUT/models/silero_vad.onnx.gz" | sha256sum --check -
+          gzip -t "$OUT/models/gu-bn-pa-si-or-as.tzf.gz"
+          gzip -t "$OUT/models/hi-mr-ur.tzf.gz"
+          gzip -t "$OUT/models/silero_vad.onnx.gz"
+          (cd "$OUT" && sha256sum models/*.gz > SHA256SUMS && sha256sum --check SHA256SUMS)
+
+      - name: Stage launcher, Python binding and notices
+        run: |
+          set -euo pipefail
+          OUT="$GITHUB_WORKSPACE/dist/sovereign-cpu-asr"
+          cp runtime/sovereign_cpu_asr/run_sov_cpu_asr.py "$OUT/"
+          cp runtime/sovereign_cpu_asr/serve_sov_cpu_asr.py "$OUT/"
+          cp runtime/sovereign_cpu_asr/verify_install.py "$OUT/"
+          cp runtime/sovereign_cpu_asr/VERIFY_INSTALL.sh "$OUT/"
+          cp runtime/sovereign_cpu_asr/requirements.txt "$OUT/"
+          cp runtime/sovereign_cpu_asr/requirements-api.txt "$OUT/"
+          cp runtime/sovereign_cpu_asr/README.md "$OUT/"
+          cp runtime/sovereign_cpu_asr/START_HERE.sh "$OUT/"
+          chmod +x "$OUT/START_HERE.sh" "$OUT/VERIFY_INSTALL.sh"
+          cp runtime/sovereign_cpu_asr/THIRD_PARTY_NOTICES.md "$OUT/"
+          mkdir -p "$OUT/licenses" "$OUT/sovereign_fast"
+          cp LICENSE-SOVEREIGN "$OUT/licenses/SOVEREIGN_CODE_LICENSE.txt"
+          cp third_party/silero-vad/LICENSE "$OUT/licenses/SILERO_VAD_LICENSE.txt"
+          cp third_party/silero-vad/SOURCE.md "$OUT/licenses/SILERO_VAD_SOURCE.md"
+          { echo "source_commit=$(git rev-parse HEAD)"; echo "source_ref=$GITHUB_REF"; echo "tinyasr_runtime_commit=c2e03f26442ab2e4b9e14c3919a85eede2f86d84"; echo "tinyasr_model_revision=0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239"; rustc --version; python --version; } > "$OUT/BUILD-INFO.txt"
+          cp runtime/sovereign_cpu_asr/licenses/TINYASR_RUNTIME_LICENSE.txt "$OUT/licenses/"
+          cp runtime/sovereign_cpu_asr/sovereign_fast/__init__.py "$OUT/sovereign_fast/"
+          cp sovereign_fast/tinyasr_capi.py "$OUT/sovereign_fast/"
+          python -m py_compile "$OUT/run_sov_cpu_asr.py" "$OUT/serve_sov_cpu_asr.py" "$OUT/verify_install.py" "$OUT/sovereign_fast/tinyasr_capi.py"
+          python "$OUT/run_sov_cpu_asr.py" --help
+          python "$OUT/serve_sov_cpu_asr.py" --help
+          python "$OUT/run_sov_cpu_asr.py" --list-languages
+
+      - name: Verify all seven Scheduled Indian languages load on CPU
+        run: |
+          set -euo pipefail
+          OUT="$GITHUB_WORKSPACE/dist/sovereign-cpu-asr"
+          python - "$OUT" <<'PY'
+          import gzip, pathlib, shutil, sys
+          import numpy as np
+          root = pathlib.Path(sys.argv[1])
+          models = root / "models"
+          for stem in ("gu-bn-pa-si-or-as", "hi-mr-ur", "silero_vad"):
+              compressed = models / (stem + (".onnx.gz" if stem == "silero_vad" else ".tzf.gz"))
+              target = models / (stem + (".onnx" if stem == "silero_vad" else ".tzf"))
+              with gzip.open(compressed, "rb") as src, target.open("wb") as dst:
+                  shutil.copyfileobj(src, dst)
+          sys.path.insert(0, str(root))
+          from sovereign_fast.tinyasr_capi import TinyASRPack
+          lib = root / "lib" / "libsovereign_tinyasr.so"
+          vad = models / "silero_vad.onnx"
+          for stem, langs in (
+              ("gu-bn-pa-si-or-as", ("as", "bn", "gu", "or", "pa")),
+              ("hi-mr-ur", ("hi", "mr")),
+          ):
+              with TinyASRPack(lib, models / (stem + ".tzf"), vad, threads=2) as pack:
+                  exposed = {code.lower() for code in pack.languages}
+                  assert set(langs).issubset(exposed), (stem, exposed)
+                  for language in langs:
+                      pack.transcribe(np.zeros(16000, dtype=np.float32), language, beam=1)
+                  print({"pack": stem, "languages_verified": list(langs), "cpu_smoke": "passed"})
+          PY
+
+      - name: Create distributable CPU runtime archive
+        run: |
+          set -euo pipefail
+          OUT="$GITHUB_WORKSPACE/dist/sovereign-cpu-asr"
+          rm -f "$OUT/models/"*.tzf "$OUT/models/"*.onnx
+          find "$OUT" -type d -name __pycache__ -prune -exec rm -rf {} +
+          cd "$GITHUB_WORKSPACE/dist"
+          zip -X -9 -r sovereign-cpu-asr-linux-x86_64.zip sovereign-cpu-asr
+          sha256sum sovereign-cpu-asr-linux-x86_64.zip > sovereign-cpu-asr-linux-x86_64.zip.sha256
+          cat sovereign-cpu-asr-linux-x86_64.zip.sha256
+
+      - name: Upload offline CPU runtime bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: sovereign-cpu-asr-linux-x86_64
+          path: |
+            dist/sovereign-cpu-asr-linux-x86_64.zip
+            dist/sovereign-cpu-asr-linux-x86_64.zip.sha256
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Build and smoke-test the Docker HTTP server
+        run: |
+          set -euo pipefail
+          docker build -f runtime/sovereign_cpu_asr/Dockerfile -t sovereign-asr:ci .
+          docker run -d --name sovereign-asr-api-ci -p 127.0.0.1:18000:8000 sovereign-asr:ci
+          cleanup() { docker rm -f sovereign-asr-api-ci >/dev/null 2>&1 || true; }
+          trap cleanup EXIT
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:18000/healthz >/dev/null; then
+              break
+            fi
+            sleep 2
+          done
+          curl --fail --silent http://127.0.0.1:18000/healthz
+          curl --fail --silent http://127.0.0.1:18000/v1/languages | python -c 'import json,sys; d=json.load(sys.stdin); assert len(d["languages"]) == 7; assert not d["automatic_language_detection"]; print({"api":"ready","languages":[x["code"] for x in d["languages"]]})'
+
+  clean-install-linux:
+    name: Clean-install Linux x86_64 ZIP on a fresh runner
+    needs: build-linux-cpu
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: sovereign-cpu-asr-linux-x86_64
+          path: ${{ runner.temp }}/download
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install only documented OS dependency
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg unzip curl
+
+      - name: Verify archive checksum and extract the delivered ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "${RUNNER_TEMP}/download"
+          sha256sum --check sovereign-cpu-asr-linux-x86_64.zip.sha256
+          unzip -q sovereign-cpu-asr-linux-x86_64.zip -d "${RUNNER_TEMP}/clean-install"
+          BUNDLE="${RUNNER_TEMP}/clean-install/sovereign-cpu-asr"
+          test -s "$BUNDLE/lib/libsovereign_tinyasr.so"
+          test -s "$BUNDLE/verify_install.py"
+          test -s "$BUNDLE/VERIFY_INSTALL.sh"
+          test -s "$BUNDLE/licenses/SOVEREIGN_CODE_LICENSE.txt"
+          test -s "$BUNDLE/licenses/TINYASR_RUNTIME_LICENSE.txt"
+          test -s "$BUNDLE/licenses/TINYASR_WEIGHTS_LICENSE.txt"
+          test -s "$BUNDLE/licenses/SILERO_VAD_LICENSE.txt"
+          test -s "$BUNDLE/licenses/SILERO_VAD_SOURCE.md"
+          test -s "$BUNDLE/licenses/TINYASR_MODEL_CARD.md"
+          (cd "$BUNDLE" && sha256sum --check SHA256SUMS)
+          cat "$BUNDLE/BUILD-INFO.txt"
+
+      - name: Install dependencies from the extracted bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          BUNDLE="${RUNNER_TEMP}/clean-install/sovereign-cpu-asr"
+          python -m pip install --disable-pip-version-check -r "$BUNDLE/requirements-api.txt"
+          python -m py_compile "$BUNDLE/run_sov_cpu_asr.py" "$BUNDLE/serve_sov_cpu_asr.py" "$BUNDLE/verify_install.py" "$BUNDLE/sovereign_fast/tinyasr_capi.py"
+
+      - name: Exercise installed CLI for all seven languages
+        shell: bash
+        run: |
+          set -euo pipefail
+          BUNDLE="${RUNNER_TEMP}/clean-install/sovereign-cpu-asr"
+          AUDIO="${RUNNER_TEMP}/clean-install-smoke.wav"
+          python - "$AUDIO" <<'PY'
+          import math, struct, sys, wave
+          path = sys.argv[1]
+          with wave.open(path, "wb") as wav:
+              wav.setnchannels(1); wav.setsampwidth(2); wav.setframerate(16000)
+              samples = (int(3000 * math.sin(2 * math.pi * 440 * i / 16000)) for i in range(16000))
+              wav.writeframes(b"".join(struct.pack("<h", value) for value in samples))
+          PY
+          for lang in as bn gu hi mr or pa; do
+            echo "Clean-install CLI smoke: $lang"
+            python "$BUNDLE/run_sov_cpu_asr.py" --audio "$AUDIO" --language "$lang" --threads 2 --beam 1
+          done
+          python "$BUNDLE/verify_install.py" --audio "$AUDIO" --language hi --threads 2 --beam 1 --output "$RUNNER_TEMP/sovereign-device-report.json"
+
+      - name: Exercise installed localhost HTTP API and upload route
+        shell: bash
+        run: |
+          set -euo pipefail
+          BUNDLE="${RUNNER_TEMP}/clean-install/sovereign-cpu-asr"
+          AUDIO="${RUNNER_TEMP}/clean-install-smoke.wav"
+          cd "$BUNDLE"
+          python serve_sov_cpu_asr.py --host 127.0.0.1 --port 18081 > "${RUNNER_TEMP}/sovereign-api.log" 2>&1 &
+          SERVER_PID=$!
+          trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 40); do
+            if curl --fail --silent http://127.0.0.1:18081/healthz >/dev/null; then break; fi
+            sleep 1
+          done
+          curl --fail --silent http://127.0.0.1:18081/healthz | python -c 'import json,sys; d=json.load(sys.stdin); assert d["status"]=="ok" and d["mode"]=="offline"'
+          curl --fail --silent http://127.0.0.1:18081/v1/languages | python -c 'import json,sys; d=json.load(sys.stdin); assert len(d["languages"])==7 and d["automatic_language_detection"] is False'
+          curl --fail --silent -F "file=@$AUDIO;type=audio/wav" -F "language=hi" http://127.0.0.1:18081/v1/transcribe | python -c 'import json,sys; d=json.load(sys.stdin); assert d["language"]=="hi" and d["runtime"]=="local-cpu" and isinstance(d["text"],str)'

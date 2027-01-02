@@ -1,0 +1,106 @@
+name: SOVEREIGN TinyASR student distillation preflight
+
+on:
+  push:
+    branches:
+      - sovereign-tinyasr-student-distill-2026-12-30
+    paths:
+      - ".github/workflows/sovereign-tinyasr-distill-preflight.yml"
+      - "experiments/configs/sovereign_tinyasr_zapformer_micro_v0.json"
+      - "experiments/pseudo_label_tinyasr.py"
+      - "experiments/validate_tinyasr_student_config.py"
+      - "experiments/audit_indicvoices_metadata.py"
+      - "experiments/plan_indicvoices_train_sample.py"
+      - "experiments/prepare_indicvoices_archive_sample.py"
+      - "experiments/validate_indicvoices_archive_sample.py"
+      - "experiments/build_indicvoices_tokenizer_text.py"
+      - "experiments/validate_indicvoices_training_bundle.py"
+      - "tests/test_indicvoices_training_bundle.py"
+      - "tests/test_indicvoices_archive_preparation.py"
+      - "tests/test_indicvoices_train_sample_planner.py"
+      - "experiments/requirements-indicvoices-preflight.txt"
+      - "tests/test_indicvoices_metadata_audit.py"
+      - "experiments/validate_tinyasr_upstream_training_snapshot.py"
+      - "experiments/SOVEREIGN_TINYASR_DISTILLATION_DATA_CONTRACT.md"
+      - "tests/test_tinyasr_distillation_contract.py"
+      - "sovereign_fast/tinyasr_capi.py"
+      - "sovereign_fast/transcribe.py"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sovereign-tinyasr-distill-preflight-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CUDA_VISIBLE_DEVICES: ""
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      TOKENIZERS_PARALLELISM: "false"
+    steps:
+      - name: Checkout isolated distillation branch
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install only the CPU test dependency
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "numpy==2.2.1" "huggingface_hub>=0.27"
+
+      - name: Compile student config and pseudo-label code
+        run: |
+          python -m py_compile \
+            experiments/pseudo_label_tinyasr.py \
+            experiments/validate_tinyasr_student_config.py \
+            experiments/audit_indicvoices_metadata.py \
+            experiments/plan_indicvoices_train_sample.py \
+            experiments/prepare_indicvoices_archive_sample.py \
+            experiments/validate_indicvoices_archive_sample.py \
+            experiments/build_indicvoices_tokenizer_text.py \
+            experiments/validate_indicvoices_training_bundle.py \
+            sovereign_fast/tinyasr_capi.py \
+            sovereign_fast/transcribe.py
+
+      - name: Validate the compact student architecture contract
+        run: |
+          python experiments/validate_tinyasr_student_config.py
+
+      - name: Verify pinned upstream Zapformer/TDT source without weights
+        run: python experiments/validate_tinyasr_upstream_training_snapshot.py
+
+      - name: Run data isolation and text agreement unit tests
+        run: |
+          python -m unittest discover -s tests -p 'test_tinyasr_distillation_contract.py' -v
+
+      - name: Run IndicVoices metadata audit contract tests without accessing the gated dataset
+        run: python -m unittest discover -s tests -p 'test_indicvoices_metadata_audit.py' -v
+
+      - name: Run deterministic IndicVoices TRAIN sample-planner tests without accessing the gated dataset
+        run: python -m unittest discover -s tests -p 'test_indicvoices_train_sample_planner.py' -v
+
+      - name: Run IndicVoices archive preparation tests with synthetic audio only
+        run: python -m unittest discover -s tests -p 'test_indicvoices_archive_preparation.py' -v
+
+      - name: Run Lhotse and SentencePiece training bundle tests with synthetic artifacts only
+        run: python -m unittest discover -s tests -p 'test_indicvoices_training_bundle.py' -v
+
+      - name: Assert this is a CPU-only preflight, not a model training run
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          cfg = json.loads(Path("experiments/configs/sovereign_tinyasr_zapformer_micro_v0.json").read_text())
+          assert cfg["compute"]["paid_compute_authorized"] is False
+          assert cfg["compute"]["cuda_training_required_for_real_training"] is True
+          assert cfg["promotion_gates"]["protected_checkpoint_mutation"] is False
+          assert cfg["data"]["allowed_training_split"] == "train"
+          print("Preflight passed; no model weights, speech samples or transcripts were downloaded.")
+          PY

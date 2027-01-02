@@ -1,0 +1,196 @@
+name: SOVEREIGN Micro-v0 native TDT decode smoke from retained checkpoint
+
+on:
+  push:
+    branches:
+      - sovereign-tinyasr-student-distill-2026-12-30
+    paths:
+      - ".github/workflows/sovereign-tinyasr-tdt-decode-smoke.yml"
+      - "experiments/tinyasr_tdt_greedy_decode_smoke.py"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: sovereign-tinyasr-tdt-decode-smoke
+  cancel-in-progress: false
+
+env:
+  OMP_NUM_THREADS: "2"
+  MKL_NUM_THREADS: "2"
+  OPENBLAS_NUM_THREADS: "2"
+  TOKENIZERS_PARALLELISM: "false"
+  HF_HUB_DISABLE_TELEMETRY: "1"
+  HF_HUB_DISABLE_PROGRESS_BARS: "1"
+  CUDA_VISIBLE_DEVICES: ""
+
+jobs:
+  native-tdt-decode:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: sovereign-tinyasr-student-distill-2026-12-30
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+          cache: pip
+
+      - name: Install pinned CPU PyTorch, k2 and audio dependencies
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch==2.2.2" "torchaudio==2.2.2"
+          python -m pip install --no-deps --find-links https://k2-fsa.github.io/k2/cpu.html "k2==1.24.4.dev20250714+cpu.torch2.2.2"
+          python -m pip install \
+            "numpy==1.26.4" "scipy==1.13.1" \
+            "soundfile==0.12.1" "librosa==0.10.2.post1" "datasets==2.19.2" \
+            "pyarrow==15.0.2" "pyarrow-hotfix==0.7" "fsspec==2024.3.1" \
+            "huggingface_hub==0.24.7" "safetensors==0.4.3" \
+            "sentencepiece==0.2.0" "lhotse==1.26.0" \
+            "tensorboard==2.17.1" "typeguard==2.13.3" \
+            "dill==0.3.8" "packaging==24.1" "tqdm==4.66.5" \
+            "kaldialign" "pypinyin==0.50.0" "numba==0.59.1"
+          python -m pip install --no-deps --find-links https://csukuangfj.github.io/kaldifeat/cpu.html "kaldifeat==1.25.5.dev20260626+cpu.torch2.2.2"
+          python - <<'PY'
+          import torch, torchaudio, k2, kaldifeat, lhotse, sentencepiece
+          assert not torch.cuda.is_available()
+          assert torch.__version__.startswith("2.2.2")
+          print({"torch": torch.__version__, "torchaudio": torchaudio.__version__, "kaldifeat": kaldifeat.__version__, "cuda_available": False})
+          PY
+
+      - name: Install native audio tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg libsndfile1 sox libsox-fmt-all
+
+      - name: Fetch pinned TinyASR source and stock icefall
+        env:
+          TINYASR_REVISION: 0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import os
+          from huggingface_hub import snapshot_download
+          snapshot_download(
+              repo_id="TelegramMessenger/TinyASR",
+              repo_type="model",
+              revision=os.environ["TINYASR_REVISION"],
+              allow_patterns=["train/*", "LICENSE", "NOTICE"],
+              ignore_patterns=["*.safetensors", "*.pt", "*.pth", "*.onnx", "*.tzf", "*.tzf.gz", "*.bin", "*.wav", "*.flac"],
+              local_dir=os.path.join(os.environ["RUNNER_TEMP"], "TinyASR"),
+          )
+          PY
+          git clone https://github.com/k2-fsa/icefall.git "$RUNNER_TEMP/icefall"
+          git -C "$RUNNER_TEMP/icefall" checkout b7d623af542d6100cbe0e982bf69ca36dbc5fe83
+          python -m pip install --no-deps -e "$RUNNER_TEMP/icefall"
+          test -s "$RUNNER_TEMP/TinyASR/train/zapformer_v10/train.py"
+
+      - name: Download the retained eight-update checkpoint artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: sovereign-micro-v0-cpu-tdt-checkpoint-8steps
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: 52925301099
+          path: ${{ runner.temp }}/sovereign-checkpoint
+      - name: Verify checkpoint artifact and checksum
+        run: |
+          set -euo pipefail
+          CHECKPOINT="$(find "$RUNNER_TEMP/sovereign-checkpoint" -type f -name 'epoch-1.pt' -print -quit)"
+          test -n "$CHECKPOINT"
+          test -s "$CHECKPOINT"
+          echo "SOVEREIGN_CHECKPOINT=$CHECKPOINT" >> "$GITHUB_ENV"
+          sha256sum "$CHECKPOINT"
+          python - "$CHECKPOINT" <<'PY'
+          import pathlib, sys, torch
+          p = pathlib.Path(sys.argv[1])
+          state = torch.load(p, map_location="cpu", weights_only=False)
+          assert int(state.get("batch_idx_train", -1)) == 8, state.get("batch_idx_train")
+          print({"checkpoint_path": str(p), "checkpoint_bytes": p.stat().st_size, "batch_idx_train": state["batch_idx_train"]})
+          PY
+
+      - name: Prepare isolated public FLEURS TRAIN and DEV sample
+        run: |
+          python experiments/prepare_fleurs_tinyasr_bundle.py \
+            --output-dir "$RUNNER_TEMP/fleurs-tinyasr-bundle" \
+            --train-per-language 64 \
+            --dev-per-language 16
+          python - "$RUNNER_TEMP/fleurs-tinyasr-bundle/bundle_summary.json" <<'PY'
+          import json, sys
+          summary = json.load(open(sys.argv[1], encoding="utf-8"))
+          assert summary["train_examples"] == 256
+          assert summary["dev_examples"] == 64
+          assert summary["publisher_test_split_accessed"] is False
+          print({"train_examples": 256, "dev_examples": 64, "publisher_test_accessed": False})
+          PY
+
+      - name: Rebuild the same four TRAIN tokenizers and DEV cuts
+        run: |
+          set -euo pipefail
+          DATA="$RUNNER_TEMP/fleurs-tinyasr-bundle"
+          TINYASR="$RUNNER_TEMP/TinyASR"
+          TOK="$RUNNER_TEMP/tinyasr-cpu-tokenizers"
+          CUTS="$DATA/cuts"
+          mkdir -p "$TOK" "$CUTS"
+          for spec in "assamese:as" "bengali:bn" "hindi:hi" "odia:or"; do
+            language="${spec%%:*}"
+            code="${spec##*:}"
+            python "$TINYASR/train/train_tokenizer.py" --text "$DATA/tokenizer_text/$language.txt" --output-dir "$TOK/$code" --size 128
+            python "$TINYASR/train/prepare_cuts.py" --input "$DATA/tinyasr/dev_$language.jsonl" --lang "$code" --min-duration 1.0 --max-duration 30.0 --out-cuts "$CUTS/dev_$language.jsonl.gz"
+          done
+
+      - name: Reconstruct the exact Micro-v0 model recipe
+        run: |
+          python - "$RUNNER_TEMP/TinyASR" "$RUNNER_TEMP/cpu-tdt-recipe.json" <<'PY'
+          import json, pathlib, sys
+          root = pathlib.Path(sys.argv[1])
+          dest = pathlib.Path(sys.argv[2])
+          base = json.loads((root / "train/recipes/zapformer_c6.json").read_text())
+          micro = json.loads(pathlib.Path("experiments/configs/sovereign_tinyasr_micro_v0_recipe.json").read_text())
+          recipe = {"recipe": "zapformer_v10", "tokenizer_size": 128, "env": dict(micro["env"]), "args": dict(base["args"])}
+          recipe["args"].update(micro["args"])
+          recipe["args"].update({
+              "average-period": 1, "use-transducer": 1, "use-ctc": 0,
+              "use-attention-decoder": 0, "use-bf16": 0, "use-fp16": 0,
+              "num-workers": 1,
+          })
+          assert recipe["args"]["num-encoder-layers"] == "2,3,8,3"
+          assert recipe["args"]["encoder-dim"] == "192,256,384,256"
+          assert recipe["args"]["tdt-durations"] == "0,1,2,3,4"
+          dest.write_text(json.dumps(recipe, indent=2, sort_keys=True) + "\n")
+          print({"status": "recipe_ready", "objective": "TDT", "languages": ["as", "bn", "hi", "or"]})
+          PY
+
+      - name: Run native greedy TDT decoder and aggregate WER/CER smoke
+        timeout-minutes: 25
+        env:
+          V5_LANGS: "as,bn,hi,or"
+          V5_TOK_SIZE: "128"
+          V5_OWN_PIECES: "as,bn,hi,or"
+          V5_MIXED_SPLIT: "1"
+        run: |
+          set -euo pipefail
+          python -m py_compile experiments/tinyasr_tdt_greedy_decode_smoke.py
+          python experiments/tinyasr_tdt_greedy_decode_smoke.py --self-test
+          python experiments/tinyasr_tdt_greedy_decode_smoke.py \
+            --tinyasr-root "$RUNNER_TEMP/TinyASR" \
+            --tokenizer-dir "$RUNNER_TEMP/tinyasr-cpu-tokenizers" \
+            --recipe "$RUNNER_TEMP/cpu-tdt-recipe.json" \
+            --checkpoint "$SOVEREIGN_CHECKPOINT" \
+            --dev-dir "$RUNNER_TEMP/fleurs-tinyasr-bundle" \
+            --output "$RUNNER_TEMP/sovereign-native-tdt-decode-summary.json" \
+            --max-per-language 2
+
+      - name: Upload aggregate-only TDT decode metrics
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sovereign-micro-v0-native-tdt-decode-smoke-8clips
+          path: ${{ runner.temp }}/sovereign-native-tdt-decode-summary.json
+          if-no-files-found: error
+          retention-days: 30

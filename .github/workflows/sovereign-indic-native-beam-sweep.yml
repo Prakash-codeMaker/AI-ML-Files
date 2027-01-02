@@ -1,0 +1,148 @@
+name: SOVEREIGN per-language native beam sweep
+
+on:
+  push:
+    branches:
+      - sovereign-tinyasr-student-distill-2026-12-30
+    paths:
+      - ".github/workflows/sovereign-indic-native-beam-sweep.yml"
+      - "experiments/sovereign_native_beam_sweep.py"
+      - "experiments/benchmark_indic_competitors.py"
+      - "experiments/prepare_fleurs14_manifest.py"
+      - "experiments/fleurs14_manifest_contract.py"
+      - "experiments/fleurs14_exclusion_ledger_2026-12-29.json"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sovereign-indic-native-beam-sweep
+  cancel-in-progress: true
+
+env:
+  OMP_NUM_THREADS: "2"
+  MKL_NUM_THREADS: "2"
+  OPENBLAS_NUM_THREADS: "2"
+  TOKENIZERS_PARALLELISM: "false"
+  HF_HUB_DISABLE_TELEMETRY: "1"
+  HF_HUB_DISABLE_PROGRESS_BARS: "1"
+  CUDA_VISIBLE_DEVICES: ""
+
+jobs:
+  beam-sweep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: sovereign-tinyasr-student-distill-2026-12-30
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+          cache: pip
+
+      - name: Install pinned CPU benchmark and FLEURS dependencies
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip
+          python -m pip install \
+            "numpy==1.26.4" "scipy==1.13.1" "soundfile==0.12.1" "librosa==0.10.2.post1" \
+            "datasets==2.19.2" "pyarrow==15.0.2" "pyarrow-hotfix==0.7" "fsspec==2024.3.1" \
+            "huggingface_hub==0.36.0"
+          python -m py_compile \
+            experiments/benchmark_indic_competitors.py \
+            experiments/sovereign_native_beam_sweep.py \
+            experiments/prepare_fleurs14_manifest.py \
+            experiments/fleurs14_manifest_contract.py
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@nightly
+
+      - name: Install C compiler and archive utilities
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential curl gzip
+
+      - name: Build the pinned SOVEREIGN native CPU runtime
+        env:
+          TINYASR_RUNTIME_COMMIT: c2e03f26442ab2e4b9e14c3919a85eede2f86d84
+        run: |
+          set -euo pipefail
+          git clone https://github.com/dkaraush/tinyasr.git "$RUNNER_TEMP/tinyasr"
+          git -C "$RUNNER_TEMP/tinyasr" checkout "$TINYASR_RUNTIME_COMMIT"
+          test "$(git -C "$RUNNER_TEMP/tinyasr" rev-parse HEAD)" = "$TINYASR_RUNTIME_COMMIT"
+          mkdir -p "$RUNNER_TEMP/native-bundle/sovereign-cpu-asr/lib"
+          cd "$RUNNER_TEMP/tinyasr"
+          RUSTFLAGS="-C relocation-model=pic" cargo build --release --features c-api
+          cc -shared -fPIC \
+            -I "$RUNNER_TEMP/tinyasr/include" \
+            "$GITHUB_WORKSPACE/third_party/tinyasr/sovereign_tinyasr_bridge.c" \
+            "$RUNNER_TEMP/tinyasr/target/release/libtinyasr.a" \
+            -ldl -lpthread -lm \
+            -o "$RUNNER_TEMP/native-bundle/sovereign-cpu-asr/lib/libsovereign_tinyasr.so"
+          ldd "$RUNNER_TEMP/native-bundle/sovereign-cpu-asr/lib/libsovereign_tinyasr.so"
+          mkdir -p "$RUNNER_TEMP/native-bundle/sovereign-cpu-asr/sovereign_fast"
+          cp "$GITHUB_WORKSPACE/sovereign_fast/tinyasr_capi.py" "$RUNNER_TEMP/native-bundle/sovereign-cpu-asr/sovereign_fast/"
+
+      - name: Download and verify pinned pretrained INT4 model and VAD
+        env:
+          TINYASR_WEIGHTS_REVISION: 0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/native-bundle/sovereign-cpu-asr"
+          mkdir -p "$OUT/models"
+          BASE="https://huggingface.co/TelegramMessenger/TinyASR/resolve/$TINYASR_WEIGHTS_REVISION"
+          curl --fail --location --retry 4 --retry-delay 3 "$BASE/models/gu-bn-pa-si-or-as.tzf.gz?download=true" -o "$OUT/models/gu-bn-pa-si-or-as.tzf.gz"
+          curl --fail --location --retry 4 --retry-delay 3 "$BASE/models/silero_vad.onnx.gz?download=true" -o "$OUT/models/silero_vad.onnx.gz"
+          echo "5199fb8981ed019731d7baa1b078043607814b9c10ee76f0ef741a4583d9c83d  $OUT/models/gu-bn-pa-si-or-as.tzf.gz" | sha256sum --check -
+          gzip -t "$OUT/models/gu-bn-pa-si-or-as.tzf.gz"
+          gzip -t "$OUT/models/silero_vad.onnx.gz"
+          test -s "$OUT/lib/libsovereign_tinyasr.so"
+          test -s "$OUT/sovereign_fast/tinyasr_capi.py"
+
+      - name: Materialize 60 clips per language, split into disjoint tune/test slices
+        run: |
+          set -euo pipefail
+          python experiments/prepare_fleurs14_manifest.py \
+            --split validation \
+            --max-examples-per-language 60 \
+            --languages "as,bn,or" \
+            --output-root "$RUNNER_TEMP/indic-beam-sweep" \
+            --summary-json "$RUNNER_TEMP/indic-beam-sweep-summary.json" \
+            --exclusion-ledger experiments/fleurs14_exclusion_ledger_2026-12-29.json
+          python - "$RUNNER_TEMP/indic-beam-sweep-summary.json" <<'PY'
+          import json,sys
+          report=json.load(open(sys.argv[1],encoding="utf-8"))
+          assert report["publisher_test_split_accessed"] is False
+          assert report["total_examples"] == 180
+          assert all(report["languages"][code]["examples"] == 60 for code in ("as","bn","or"))
+          print({
+            "clips": report["total_examples"],
+            "per_language": 60,
+            "tuning_slice": "next 30 per language",
+            "heldout_slice": "first 30 per language; must reproduce historical manifest",
+            "publisher_test_split_accessed": False,
+            "exclusion_ledger_sha256": report["exclusion_ledger_sha256"],
+          })
+          PY
+
+      - name: Select beams on tuning slice and evaluate on original 90-clip manifest
+        run: |
+          set -euo pipefail
+          python experiments/sovereign_native_beam_sweep.py \
+            --native-root "$RUNNER_TEMP/native-bundle/sovereign-cpu-asr" \
+            --validation-dir "$RUNNER_TEMP/indic-beam-sweep" \
+            --validation-summary "$RUNNER_TEMP/indic-beam-sweep-summary.json" \
+            --output "$RUNNER_TEMP/sovereign-native-beam-sweep.json"
+
+      - name: Upload aggregate-only beam sweep report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sovereign-native-beam-sweep
+          path: |
+            ${{ runner.temp }}/sovereign-native-beam-sweep.json
+            ${{ runner.temp }}/indic-beam-sweep-summary.json
+          if-no-files-found: ignore
+          retention-days: 30

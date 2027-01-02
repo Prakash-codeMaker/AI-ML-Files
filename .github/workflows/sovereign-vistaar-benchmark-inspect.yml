@@ -1,0 +1,298 @@
+name: SOVEREIGN Vistaar benchmark archive inspection
+
+on:
+  push:
+    branches:
+      - sovereign-tinyasr-student-distill-2026-12-30
+    paths:
+      - ".github/workflows/sovereign-vistaar-benchmark-inspect.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect-public-kathbath-benchmark:
+    if: \${{ github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[run-vistaar-inspect]') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: sovereign-tinyasr-student-distill-2026-12-30
+
+      - name: Verify runner disk and download-size bound
+        shell: bash
+        run: |
+          set -euo pipefail
+          free_bytes=$(df -PB1 "$RUNNER_TEMP" | awk 'NR==2 {print $4}')
+          echo "Runner temporary free bytes: $free_bytes"
+          if (( free_bytes < 5368709120 )); then
+            echo "::error::At least 5 GiB free disk space is required; no archive was downloaded."
+            exit 1
+          fi
+
+      - name: Inspect Vistaar ZIP central directory and JSON manifests through bounded HTTP ranges
+        shell: bash
+        env:
+          ARCHIVE_URL: https://indicwhisper.objectstore.e2enetworks.net/vistaar_benchmarks/kathbath.zip
+          MAX_ARCHIVE_BYTES: "5000000000"
+          RANGE_BLOCK_BYTES: "1048576"
+          RANGE_CACHE_BLOCKS: "16"
+        run: |
+          set -euo pipefail
+          python -m pip install "requests==2.32.3"
+          python - <<'PY' "$ARCHIVE_URL" "$MAX_ARCHIVE_BYTES" "$RANGE_BLOCK_BYTES" "$RANGE_CACHE_BLOCKS" "$GITHUB_WORKSPACE/vistaar-kathbath-inspection.json"
+          import collections
+          import json
+          import os
+          import re
+          import statistics
+          import sys
+          import zipfile
+          from collections import OrderedDict
+          from pathlib import PurePosixPath
+          import requests
+
+          url, max_bytes, block_bytes, cache_blocks, output_path = sys.argv[1:]
+          max_bytes = int(max_bytes)
+          block_bytes = int(block_bytes)
+          cache_blocks = int(cache_blocks)
+          session = requests.Session()
+          session.headers.update({
+              "Accept-Encoding": "identity",
+              "User-Agent": "SOVEREIGN-Vistaar-Range-Inspector/1.0",
+          })
+          head = session.head(url, allow_redirects=True, timeout=(30, 60))
+          head.raise_for_status()
+          archive_size = int(head.headers.get("Content-Length", "0"))
+          etag = head.headers.get("ETag", "")
+          accept_ranges = head.headers.get("Accept-Ranges", "").lower()
+          if archive_size <= 0 or archive_size > max_bytes:
+              raise SystemExit(f"Archive size {archive_size} is invalid or exceeds {max_bytes} byte cap.")
+          if accept_ranges != "bytes" or not etag:
+              raise SystemExit("Byte-range support or ETag pinning is unavailable; refusing full download.")
+
+          class HttpRangeFile:
+              def __init__(self):
+                  self.size = archive_size
+                  self.position = 0
+                  self.closed = False
+                  self.cache = OrderedDict()
+                  self.requests = 0
+                  self.requested_bytes = 0
+                  self.max_cache = cache_blocks
+
+              def seekable(self):
+                  return True
+
+              def readable(self):
+                  return True
+
+              def tell(self):
+                  return self.position
+
+              def seek(self, offset, whence=0):
+                  if whence == 0:
+                      pos = offset
+                  elif whence == 1:
+                      pos = self.position + offset
+                  elif whence == 2:
+                      pos = self.size + offset
+                  else:
+                      raise ValueError("invalid whence")
+                  if pos < 0:
+                      raise ValueError("negative seek position")
+                  self.position = min(pos, self.size)
+                  return self.position
+
+              def _get_block(self, block_index):
+                  if block_index in self.cache:
+                      self.cache.move_to_end(block_index)
+                      return self.cache[block_index]
+                  start = block_index * block_bytes
+                  end = min(self.size - 1, start + block_bytes - 1)
+                  response = session.get(
+                      url,
+                      headers={
+                          "Range": f"bytes={start}-{end}",
+                          "If-Match": etag,
+                          "Accept-Encoding": "identity",
+                      },
+                      allow_redirects=True,
+                      timeout=(30, 90),
+                      stream=False,
+                  )
+                  if response.status_code != 206:
+                      raise RuntimeError(
+                          f"Range request returned HTTP {response.status_code}; refusing any full-download fallback."
+                      )
+                  content_range = response.headers.get("Content-Range", "")
+                  match = re.fullmatch(r"bytes (\d+)-(\d+)/(\d+)", content_range)
+                  if not match or tuple(map(int, match.groups())) != (start, end, self.size):
+                      raise RuntimeError(f"Unexpected Content-Range: {content_range!r}")
+                  data = response.content
+                  if len(data) != end - start + 1:
+                      raise RuntimeError("Range response byte count mismatch.")
+                  self.requests += 1
+                  self.requested_bytes += len(data)
+                  self.cache[block_index] = data
+                  self.cache.move_to_end(block_index)
+                  while len(self.cache) > self.max_cache:
+                      self.cache.popitem(last=False)
+                  return data
+
+              def read(self, size=-1):
+                  if self.closed:
+                      raise ValueError("I/O operation on closed range file")
+                  if size is None or size < 0:
+                      size = self.size - self.position
+                  size = min(size, self.size - self.position)
+                  chunks = []
+                  remaining = size
+                  while remaining > 0:
+                      block_index = self.position // block_bytes
+                      block = self._get_block(block_index)
+                      block_start = block_index * block_bytes
+                      offset = self.position - block_start
+                      take = min(remaining, len(block) - offset)
+                      if take <= 0:
+                          break
+                      chunks.append(block[offset:offset + take])
+                      self.position += take
+                      remaining -= take
+                  return b"".join(chunks)
+
+              def close(self):
+                  self.closed = True
+                  self.cache.clear()
+
+          remote = HttpRangeFile()
+          with zipfile.ZipFile(remote, "r") as archive:
+              infos = archive.infolist()
+              all_paths = {i.filename.replace("\\", "/") for i in infos}
+              top_level = collections.Counter()
+              extensions = collections.Counter()
+              audio_counts = collections.Counter()
+              audio_bytes = collections.Counter()
+              known_languages = {
+                  "bengali","gujarati","hindi","kannada","malayalam","marathi",
+                  "odia","punjabi","sanskrit","tamil","telugu","urdu"
+              }
+              manifest_infos = []
+              for info in infos:
+                  name = info.filename.replace("\\", "/")
+                  path = PurePosixPath(name)
+                  if path.parts:
+                      top_level[path.parts[0]] += 1
+                  if path.suffix:
+                      extensions[path.suffix.lower()] += 1
+                  lang = next((p.lower() for p in path.parts if p.lower() in known_languages), "unmapped")
+                  if path.suffix.lower() in {".wav",".flac",".mp3",".ogg",".m4a"}:
+                      audio_counts[lang] += 1
+                      audio_bytes[lang] += info.file_size
+                  if path.name.lower() == "manifest.json":
+                      manifest_infos.append((lang, info))
+
+              manifest_summary = []
+              for language, info in manifest_infos:
+                  with archive.open(info, "r") as handle:
+                      raw = handle.read()
+                  try:
+                      payload = json.loads(raw.decode("utf-8"))
+                      if isinstance(payload, dict):
+                          rows = payload.get("data") or payload.get("manifest") or payload.get("records")
+                          if rows is None:
+                              rows = [payload]
+                      elif isinstance(payload, list):
+                          rows = payload
+                      else:
+                          rows = []
+                  except json.JSONDecodeError:
+                      rows = []
+                      for line in raw.decode("utf-8").splitlines():
+                          if line.strip():
+                              try:
+                                  rows.append(json.loads(line))
+                              except json.JSONDecodeError:
+                                  pass
+                  if not isinstance(rows, list):
+                      rows = []
+                  records = [r for r in rows if isinstance(r, dict)]
+                  keys = sorted({key for record in records for key in record})
+                  duration_values = []
+                  path_keys = [k for k in keys if k.lower() in {"audio_filepath","audio_path","filepath","path","audio"}]
+                  text_keys = [k for k in keys if k.lower() in {"text","transcript","transcription","sentence"}]
+                  speaker_keys = [k for k in keys if "speaker" in k.lower()]
+                  matched_paths = 0
+                  for record in records:
+                      for key in path_keys:
+                          value = record.get(key)
+                          if isinstance(value, str):
+                              normalized = value.replace("\\", "/").lstrip("./")
+                              candidates = {
+                                  normalized,
+                                  f"kathbath/{language}/{PurePosixPath(normalized).name}",
+                                  f"kathbath/{language}/{normalized}",
+                              }
+                              if candidates.intersection(all_paths):
+                                  matched_paths += 1
+                                  break
+                      for key in keys:
+                          if "duration" in key.lower():
+                              try:
+                                  value = float(record[key])
+                                  if 0 < value < 3600:
+                                      duration_values.append(value)
+                              except (KeyError, TypeError, ValueError):
+                                  pass
+                  manifest_summary.append({
+                      "language": language,
+                      "archive_path": info.filename,
+                      "manifest_bytes": info.file_size,
+                      "record_count": len(records),
+                      "record_keys": keys,
+                      "audio_path_keys": path_keys,
+                      "text_field_keys": text_keys,
+                      "speaker_field_keys": speaker_keys,
+                      "manifest_rows_with_audio_path_matching_archive": matched_paths,
+                      "duration_seconds": {
+                          "min": min(duration_values) if duration_values else None,
+                          "median": statistics.median(duration_values) if duration_values else None,
+                          "max": max(duration_values) if duration_values else None,
+                      },
+                      "transcript_text_exported": False,
+                  })
+
+              result = {
+                  "archive": "Vistaar Kathbath public benchmark",
+                  "content_length_bytes": archive_size,
+                  "etag": etag,
+                  "accept_ranges": accept_ranges,
+                  "zip_entries": len(infos),
+                  "zip_uncompressed_bytes": sum(i.file_size for i in infos),
+                  "zip_compressed_bytes": sum(i.compress_size for i in infos),
+                  "top_level_entries": top_level.most_common(80),
+                  "file_extensions": extensions.most_common(40),
+                  "audio_file_counts_by_language": dict(sorted(audio_counts.items())),
+                  "audio_uncompressed_bytes_by_language": dict(sorted(audio_bytes.items())),
+                  "manifests": manifest_summary,
+                  "range_request_count": remote.requests,
+                  "range_bytes_fetched": remote.requested_bytes,
+                  "full_archive_downloaded": False,
+                  "audio_extracted": False,
+                  "transcripts_exported": False,
+                  "license_note": "Vistaar repository MIT license does not replace source-dataset license review.",
+              }
+          with open(output_path, "w", encoding="utf-8") as f:
+              json.dump(result, f, ensure_ascii=False, indent=2)
+          print(json.dumps(result, ensure_ascii=False, indent=2))
+          PY
+
+      - name: Upload sanitized Vistaar archive inspection
+        uses: actions/upload-artifact@v4
+        with:
+          name: sovereign-vistaar-kathbath-archive-inspection
+          path: vistaar-kathbath-inspection.json
+          if-no-files-found: error
+          retention-days: 30

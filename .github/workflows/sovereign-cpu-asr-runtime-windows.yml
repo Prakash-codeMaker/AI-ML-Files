@@ -1,0 +1,324 @@
+name: SOVEREIGN CPU ASR Windows x64 runtime bundle
+
+on:
+  push:
+    branches:
+      - sovereign-tinyasr-student-distill-2026-12-30
+    paths:
+      - ".github/workflows/sovereign-cpu-asr-runtime-windows.yml"
+      - "runtime/sovereign_cpu_asr/**"
+      - "LICENSE-SOVEREIGN"
+      - "third_party/silero-vad/**"
+      - "sovereign_fast/tinyasr_capi.py"
+      - "third_party/tinyasr/sovereign_tinyasr_bridge.c"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sovereign-cpu-asr-runtime-windows
+  cancel-in-progress: false
+
+env:
+  OMP_NUM_THREADS: "4"
+  MKL_NUM_THREADS: "4"
+  OPENBLAS_NUM_THREADS: "4"
+  TOKENIZERS_PARALLELISM: "false"
+  HF_HUB_DISABLE_TELEMETRY: "1"
+  CUDA_VISIBLE_DEVICES: ""
+
+jobs:
+  build-windows-x64:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install CPU-only Python dependency
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r runtime/sovereign_cpu_asr/requirements-test.txt
+
+      - uses: dtolnay/rust-toolchain@1.101.0
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Fetch and build pinned TinyASR Windows static library
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $runtime = Join-Path $env:RUNNER_TEMP "tinyasr"
+          git clone https://github.com/dkaraush/tinyasr.git $runtime
+          git -C $runtime checkout c2e03f26442ab2e4b9e14c3919a85eede2f86d84
+          if ((git -C $runtime rev-parse HEAD).Trim() -ne "c2e03f26442ab2e4b9e14c3919a85eede2f86d84") { throw "TinyASR source revision mismatch" }
+          if (-not (Select-String -Path (Join-Path $runtime "Cargo.toml") -Pattern 'license = "Apache-2.0"' -Quiet)) { throw "Expected Apache-2.0 runtime license was not found" }
+          cargo build --manifest-path (Join-Path $runtime "Cargo.toml") --release --features c-api
+          $staticLib = Join-Path $runtime "target\release\tinyasr.lib"
+          if (-not (Test-Path $staticLib)) { throw "Rust static library not produced: $staticLib" }
+          New-Item -ItemType Directory -Force -Path runtime/sovereign_cpu_asr/licenses | Out-Null
+          Copy-Item (Join-Path $runtime "LICENSE") runtime/sovereign_cpu_asr/licenses/TINYASR_RUNTIME_LICENSE.txt
+          Write-Host "Pinned TinyASR Windows static library ready."
+
+      - name: Link Windows DLL bridge
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $out = Join-Path $env:GITHUB_WORKSPACE "dist\sovereign-cpu-asr"
+          $libOut = Join-Path $out "lib"
+          New-Item -ItemType Directory -Force -Path $libOut | Out-Null
+          $include = Join-Path $env:RUNNER_TEMP "tinyasr\include"
+          $bridge = Join-Path $env:GITHUB_WORKSPACE "third_party\tinyasr\sovereign_tinyasr_bridge.c"
+          $staticLib = Join-Path $env:RUNNER_TEMP "tinyasr\target\release\tinyasr.lib"
+          $dll = Join-Path $libOut "sovereign_tinyasr.dll"
+          cl.exe /nologo /LD /O2 /I $include $bridge $staticLib /link /OUT:$dll kernel32.lib ws2_32.lib ntdll.lib userenv.lib Synchronization.lib
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path $dll)) { throw "Windows native DLL link failed" }
+          Write-Host "DLL produced: $dll"
+
+      - name: Download pinned model packs and licences
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $out = Join-Path $env:GITHUB_WORKSPACE "dist\sovereign-cpu-asr"
+          $models = Join-Path $out "models"
+          $licenses = Join-Path $out "licenses"
+          New-Item -ItemType Directory -Force -Path $models,$licenses | Out-Null
+          $base = "https://huggingface.co/TelegramMessenger/TinyASR/resolve/0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239"
+          curl.exe --fail --location --retry 4 "$base/models/gu-bn-pa-si-or-as.tzf.gz?download=true" -o (Join-Path $models "gu-bn-pa-si-or-as.tzf.gz")
+          curl.exe --fail --location --retry 4 "$base/models/hi-mr-ur.tzf.gz?download=true" -o (Join-Path $models "hi-mr-ur.tzf.gz")
+          curl.exe --fail --location --retry 4 "$base/models/silero_vad.onnx.gz?download=true" -o (Join-Path $models "silero_vad.onnx.gz")
+          curl.exe --fail --location --retry 4 "$base/LICENSE?download=true" -o (Join-Path $licenses "TINYASR_WEIGHTS_LICENSE.txt")
+          curl.exe --fail --location --retry 4 "$base/README.md?download=true" -o (Join-Path $licenses "TINYASR_MODEL_CARD.md")
+          Copy-Item runtime/sovereign_cpu_asr/licenses/TINYASR_RUNTIME_LICENSE.txt $licenses
+          @'
+          import gzip, hashlib, pathlib, sys
+          root = pathlib.Path(sys.argv[1])
+          expected = {
+            "gu-bn-pa-si-or-as.tzf.gz": "5199fb8981ed019731d7baa1b078043607814b9c10ee76f0ef741a4583d9c83d",
+            "hi-mr-ur.tzf.gz": "e3e961db0dfb0fc7508b70015280a1e7aae97d5a458840ca08b7d475e59a94ed",
+            "silero_vad.onnx.gz": "4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13",
+          }
+          for name, digest in expected.items():
+            actual = hashlib.sha256((root/name).read_bytes()).hexdigest()
+            assert actual == digest, (name, actual, digest)
+          for path in root.glob("*.gz"):
+            with gzip.open(path, "rb") as handle:
+              assert handle.read(16), path
+          print({"status":"assets_verified","compressed_bytes":sum(p.stat().st_size for p in root.glob("*.gz"))})
+          '@ | Set-Content -Path "$env:RUNNER_TEMP\verify_assets.py" -Encoding utf8
+          python "$env:RUNNER_TEMP\verify_assets.py" "$models"
+          if ($LASTEXITCODE -ne 0) { throw "Model asset validation failed" }
+
+      - name: Stage launcher and Python wrapper
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $out = Join-Path $env:GITHUB_WORKSPACE "dist\sovereign-cpu-asr"
+          Copy-Item runtime/sovereign_cpu_asr/run_sov_cpu_asr.py $out
+          Copy-Item runtime/sovereign_cpu_asr/serve_sov_cpu_asr.py $out
+          Copy-Item runtime/sovereign_cpu_asr/verify_install.py $out
+          Copy-Item runtime/sovereign_cpu_asr/VERIFY_INSTALL.bat $out
+          Copy-Item runtime/sovereign_cpu_asr/requirements.txt $out
+          Copy-Item runtime/sovereign_cpu_asr/requirements-api.txt $out
+          Copy-Item runtime/sovereign_cpu_asr/README.md $out
+          Copy-Item runtime/sovereign_cpu_asr/START_HERE.bat $out
+          Copy-Item runtime/sovereign_cpu_asr/THIRD_PARTY_NOTICES.md $out
+          $licenses = Join-Path $out "licenses"
+          New-Item -ItemType Directory -Force -Path $licenses | Out-Null
+          Copy-Item LICENSE-SOVEREIGN (Join-Path $licenses "SOVEREIGN_CODE_LICENSE.txt")
+          Copy-Item third_party/silero-vad/LICENSE (Join-Path $licenses "SILERO_VAD_LICENSE.txt")
+          Copy-Item third_party/silero-vad/SOURCE.md (Join-Path $licenses "SILERO_VAD_SOURCE.md")
+          "source_commit=$((git rev-parse HEAD).Trim())" | Set-Content (Join-Path $out "BUILD-INFO.txt")
+          "source_ref=$env:GITHUB_REF" | Add-Content (Join-Path $out "BUILD-INFO.txt")
+          "tinyasr_runtime_commit=c2e03f26442ab2e4b9e14c3919a85eede2f86d84" | Add-Content (Join-Path $out "BUILD-INFO.txt")
+          "tinyasr_model_revision=0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239" | Add-Content (Join-Path $out "BUILD-INFO.txt")
+          rustc --version | Add-Content (Join-Path $out "BUILD-INFO.txt")
+          python --version | Add-Content (Join-Path $out "BUILD-INFO.txt")
+          New-Item -ItemType Directory -Force -Path (Join-Path $out "sovereign_fast") | Out-Null
+          Copy-Item runtime/sovereign_cpu_asr/sovereign_fast/__init__.py (Join-Path $out "sovereign_fast")
+          Copy-Item sovereign_fast/tinyasr_capi.py (Join-Path $out "sovereign_fast")
+          python -m py_compile (Join-Path $out "run_sov_cpu_asr.py") (Join-Path $out "serve_sov_cpu_asr.py") (Join-Path $out "verify_install.py") (Join-Path $out "sovereign_fast\tinyasr_capi.py")
+          python -m unittest discover -s runtime/sovereign_cpu_asr/tests -v
+          if ($LASTEXITCODE -ne 0) { throw "Runtime API unit tests failed" }
+          python (Join-Path $out "run_sov_cpu_asr.py") --help
+          python (Join-Path $out "serve_sov_cpu_asr.py") --help
+          python (Join-Path $out "run_sov_cpu_asr.py") --list-languages
+          if ($LASTEXITCODE -ne 0) { throw "CLI help check failed" }
+
+      - name: Verify Windows DLL and all seven Scheduled Indian languages on CPU
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $out = Join-Path $env:GITHUB_WORKSPACE "dist\sovereign-cpu-asr"
+          @'
+          import gzip, pathlib, shutil, sys
+          import numpy as np
+          root=pathlib.Path(sys.argv[1]); models=root/"models"
+          for stem, suffix in (("gu-bn-pa-si-or-as",".tzf"),("hi-mr-ur",".tzf"),("silero_vad",".onnx")):
+            with gzip.open(models/(stem+suffix+".gz"),"rb") as src, (models/(stem+suffix)).open("wb") as dst:
+              shutil.copyfileobj(src,dst)
+          sys.path.insert(0,str(root))
+          from sovereign_fast.tinyasr_capi import TinyASRPack
+          dll=root/"lib"/"sovereign_tinyasr.dll"; vad=models/"silero_vad.onnx"
+          for stem,langs in (("gu-bn-pa-si-or-as",("as","bn","gu","or","pa")),("hi-mr-ur",("hi","mr"))):
+            with TinyASRPack(dll,models/(stem+".tzf"),vad,threads=2) as pack:
+              have={x.lower() for x in pack.languages}
+              assert set(langs).issubset(have),(stem,have)
+              for lang in langs:
+                result=pack.transcribe(np.zeros(16000,dtype=np.float32),lang,beam=1)
+                assert isinstance(result,str)
+              print({"pack":stem,"languages":langs,"cpu_smoke":"passed"})
+          '@ | Set-Content -Path "$env:RUNNER_TEMP\verify_windows_cpu.py" -Encoding utf8
+          python "$env:RUNNER_TEMP\verify_windows_cpu.py" "$out"
+          if ($LASTEXITCODE -ne 0) { throw "Windows CPU loader smoke failed" }
+
+      - name: Create Windows x64 CPU archive
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $out = Join-Path $env:GITHUB_WORKSPACE "dist\sovereign-cpu-asr"
+          Get-ChildItem $out -Directory -Filter __pycache__ -Recurse | Remove-Item -Recurse -Force
+          Get-ChildItem (Join-Path $out "models") -File | Where-Object { $_.Extension -in @(".tzf", ".onnx") } | Remove-Item -Force
+          $hashLines = foreach ($file in Get-ChildItem (Join-Path $out "models") -File -Filter "*.gz" | Sort-Object Name) {
+            $digest = (Get-FileHash $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$digest  models/$($file.Name)"
+          }
+          $hashLines | Set-Content (Join-Path $out "SHA256SUMS") -Encoding ascii
+          foreach ($line in $hashLines) {
+            $parts = $line -split "  ", 2
+            $actual = (Get-FileHash (Join-Path $out $parts[1]) -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($actual -ne $parts[0]) { throw "Checksum verification failed: $($parts[1])" }
+          }
+          $zip = Join-Path $env:GITHUB_WORKSPACE "dist\sovereign-cpu-asr-windows-x64.zip"
+          New-Item -ItemType Directory -Force -Path (Split-Path $zip) | Out-Null
+          Compress-Archive -Path $out -DestinationPath $zip -CompressionLevel Optimal
+          $zipHash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$zipHash  sovereign-cpu-asr-windows-x64.zip" | Set-Content "$zip.sha256" -Encoding ascii
+          Get-Content "$zip.sha256"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sovereign-cpu-asr-windows-x64
+          path: |
+            dist/sovereign-cpu-asr-windows-x64.zip
+            dist/sovereign-cpu-asr-windows-x64.zip.sha256
+          if-no-files-found: error
+          retention-days: 30
+
+  clean-install-windows:
+    name: Clean-install Windows x64 ZIP on a fresh runner
+    needs: build-windows-x64
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: sovereign-cpu-asr-windows-x64
+          path: ${{ runner.temp }}\download
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install FFmpeg required by the documented CLI
+        shell: pwsh
+        run: |
+          choco install ffmpeg --yes --no-progress
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) { throw "FFmpeg was not installed on the clean runner." }
+
+      - name: Verify archive checksum and extract the delivered ZIP
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $download = Join-Path $env:RUNNER_TEMP "download"
+          $zip = Join-Path $download "sovereign-cpu-asr-windows-x64.zip"
+          $sidecar = "$zip.sha256"
+          $expected = ((Get-Content $sidecar -Raw).Trim() -split "\s+")[0].ToLowerInvariant()
+          $actual = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actual -ne $expected) { throw "Windows ZIP checksum mismatch: $actual != $expected" }
+          $destination = Join-Path $env:RUNNER_TEMP "clean-install"
+          Expand-Archive -LiteralPath $zip -DestinationPath $destination -Force
+          $bundle = Join-Path $destination "sovereign-cpu-asr"
+          foreach ($file in @(
+            "lib\sovereign_tinyasr.dll",
+            "verify_install.py",
+            "VERIFY_INSTALL.bat",
+            "licenses\SOVEREIGN_CODE_LICENSE.txt",
+            "licenses\TINYASR_RUNTIME_LICENSE.txt",
+            "licenses\TINYASR_WEIGHTS_LICENSE.txt",
+            "licenses\SILERO_VAD_LICENSE.txt",
+            "licenses\SILERO_VAD_SOURCE.md",
+            "licenses\TINYASR_MODEL_CARD.md"
+          )) {
+            if (-not (Test-Path (Join-Path $bundle $file))) { throw "Missing packaged file: $file" }
+          }
+          foreach ($line in Get-Content (Join-Path $bundle "SHA256SUMS")) {
+            $parts = $line -split "  ", 2
+            $asset = Join-Path $bundle $parts[1].Replace("/", "\")
+            $hash = (Get-FileHash $asset -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($hash -ne $parts[0].ToLowerInvariant()) { throw "Model checksum mismatch: $($parts[1])" }
+          }
+          Get-Content (Join-Path $bundle "BUILD-INFO.txt")
+          "BUNDLE=$bundle" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Install dependencies from the extracted bundle
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          python -m pip install --disable-pip-version-check -r (Join-Path $env:BUNDLE "requirements-api.txt")
+          python -m py_compile (Join-Path $env:BUNDLE "run_sov_cpu_asr.py") (Join-Path $env:BUNDLE "serve_sov_cpu_asr.py") (Join-Path $env:BUNDLE "verify_install.py") (Join-Path $env:BUNDLE "sovereign_fast\tinyasr_capi.py")
+
+      - name: Exercise installed CLI for all seven languages
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $audio = Join-Path $env:RUNNER_TEMP "clean-install-smoke.wav"
+          @'
+          import math, struct, sys, wave
+          with wave.open(sys.argv[1], "wb") as wav:
+              wav.setnchannels(1); wav.setsampwidth(2); wav.setframerate(16000)
+              samples = (int(3000 * math.sin(2 * math.pi * 440 * i / 16000)) for i in range(16000))
+              wav.writeframes(b"".join(struct.pack("<h", value) for value in samples))
+          '@ | python - $audio
+          foreach ($lang in @("as","bn","gu","hi","mr","or","pa")) {
+            Write-Host "Clean-install CLI smoke: $lang"
+            python (Join-Path $env:BUNDLE "run_sov_cpu_asr.py") --audio $audio --language $lang --threads 2 --beam 1
+            if ($LASTEXITCODE -ne 0) { throw "CLI inference failed for $lang" }
+          }
+          python (Join-Path $env:BUNDLE "verify_install.py") --audio $audio --language hi --threads 2 --beam 1 --output (Join-Path $env:RUNNER_TEMP "sovereign-device-report.json")
+          if ($LASTEXITCODE -ne 0) { throw "On-device diagnostic failed" }
+
+      - name: Exercise installed localhost HTTP API and upload route
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $audio = Join-Path $env:RUNNER_TEMP "clean-install-smoke.wav"
+          $stdout = Join-Path $env:RUNNER_TEMP "sovereign-api.stdout.log"
+          $stderr = Join-Path $env:RUNNER_TEMP "sovereign-api.stderr.log"
+          $server = Start-Process -FilePath "python" -ArgumentList @("serve_sov_cpu_asr.py","--host","127.0.0.1","--port","18081") -WorkingDirectory $env:BUNDLE -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+          try {
+            $ready = $false
+            for ($i=0; $i -lt 40; $i++) {
+              try {
+                $health = Invoke-RestMethod -Uri "http://127.0.0.1:18081/healthz" -TimeoutSec 2
+                if ($health.status -eq "ok") { $ready = $true; break }
+              } catch { Start-Sleep -Seconds 1 }
+            }
+            if (-not $ready) { throw "Local API did not become healthy. See $stderr" }
+            $languages = Invoke-RestMethod -Uri "http://127.0.0.1:18081/v1/languages"
+            if ($languages.languages.Count -ne 7 -or $languages.automatic_language_detection -ne $false) { throw "Unexpected API language contract." }
+            $response = & curl.exe --silent --show-error --fail -F "file=@$audio;type=audio/wav" -F "language=hi" "http://127.0.0.1:18081/v1/transcribe"
+            if ($LASTEXITCODE -ne 0) { throw "API transcription upload failed." }
+            $result = $response | ConvertFrom-Json
+            if ($result.language -ne "hi" -or $result.runtime -ne "local-cpu") { throw "Unexpected transcription API response." }
+          } finally {
+            if ($server -and -not $server.HasExited) { Stop-Process -Id $server.Id -Force }
+          }
