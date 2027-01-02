@@ -119,6 +119,12 @@ Run a new, pre-registered benchmark in two stages. Do not spend money or send ad
 
 This experiment can add a first direct result for Assamese/Bengali/Odia. The existing 120-clip four-language evaluation can be reused only if the exact manifest and scoring contract are retained, with a separate new artifact.
 
+### Budget preflight now implemented (2 January 2027)
+
+The benchmark CLI and manual GitHub Actions workflow now require a positive `gemini_estimated_cost_cap_usd` allowance whenever `run_gemini=true`. The code checks the exact materialized FLEURS audio duration against Google's published blended estimate **before any provider request** and stops if the allowance is too low. The workflow also checks paid-API opt-in and the presence of `GCP_SA_KEY` and `GCP_PROJECT_ID` without printing either secret.
+
+For the pinned 90-clip duration (18.243 minutes), the current published estimate is approximately **US$0.05815**. A US$0.10 allowance would provide a small estimate buffer, but it is not a hard billing cap: actual token output, taxes, currency conversion and account settings may differ. Do not start the run until the maintainer has explicitly selected the allowance and added the two GitHub Actions secrets securely. No Gemini request has been made by this change.
+
 ### Stage 2 — real-world speaker-disjoint qualification
 - Build a private, consented evaluation set across all seven languages with regional speakers and multiple recording conditions.
 - Stratify natural speech, read speech, 8 kHz telephone, background noise, code-switching, short replies, long recordings and overlapping speakers.
