@@ -1,3 +1,4 @@
+# CI test: bracket-gloss scorer remains diagnostic only
 from __future__ import annotations
 import sys, unittest
 from pathlib import Path
