@@ -33,6 +33,7 @@ WORKDIR /opt/sovereign-asr
 COPY runtime/sovereign_cpu_asr/ ./
 COPY LICENSE-SOVEREIGN ./licenses/SOVEREIGN_CODE_LICENSE.txt
 COPY third_party/silero-vad/LICENSE ./licenses/SILERO_VAD_LICENSE.txt
+COPY third_party/silero-vad/SOURCE.md ./licenses/SILERO_VAD_SOURCE.md
 COPY sovereign_fast/tinyasr_capi.py ./sovereign_fast/tinyasr_capi.py
 COPY --from=native-builder /out/libsovereign_tinyasr.so ./lib/libsovereign_tinyasr.so
 
