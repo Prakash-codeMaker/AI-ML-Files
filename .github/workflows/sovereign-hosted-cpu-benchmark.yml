@@ -11,7 +11,6 @@ on:
 
 permissions:
   contents: read
-  actions: read
 
 concurrency:
   group: sovereign-hosted-cpu-benchmark
@@ -36,37 +35,57 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-          cache: pip
+
+      - name: Install CPU build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential curl gzip
+
+      - uses: dtolnay/rust-toolchain@1.101.0
 
       - name: Install bounded benchmark dependencies
         run: |
           python -m pip install --upgrade pip
           python -m pip install "numpy==2.1.3" "datasets==3.3.2" "soundfile==0.13.1" "psutil==6.1.1"
 
-      - name: Download the already verified Linux runtime artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: sovereign-cpu-asr-linux-x86_64
-          run-id: 53255021923
-          github-token: \${{ secrets.GITHUB_TOKEN }}
-          path: \${{ runner.temp }}/sovereign-source-artifact
-
-      - name: Verify and extract runtime package
+      - name: Build the pinned SOVEREIGN CPU runtime and stage public model packs
         shell: bash
         run: |
           set -euo pipefail
-          ARTIFACT="\${RUNNER_TEMP}/sovereign-source-artifact"
-          cd "$ARTIFACT"
-          sha256sum --check sovereign-cpu-asr-linux-x86_64.zip.sha256
-          mkdir -p "\${RUNNER_TEMP}/sovereign-extracted"
-          unzip -q sovereign-cpu-asr-linux-x86_64.zip -d "\${RUNNER_TEMP}/sovereign-extracted"
-          BUNDLE="\${RUNNER_TEMP}/sovereign-extracted/sovereign-cpu-asr"
-          test -s "$BUNDLE/lib/libsovereign_tinyasr.so"
-          test -s "$BUNDLE/models/gu-bn-pa-si-or-as.tzf.gz"
-          test -s "$BUNDLE/models/hi-mr-ur.tzf.gz"
-          test -s "$BUNDLE/models/silero_vad.onnx.gz"
+          RUNTIME_SRC="\${RUNNER_TEMP}/tinyasr"
+          BUNDLE="\${RUNNER_TEMP}/sovereign-cpu-asr"
+          git clone https://github.com/dkaraush/tinyasr.git "$RUNTIME_SRC"
+          git -C "$RUNTIME_SRC" checkout c2e03f26442ab2e4b9e14c3919a85eede2f86d84
+          test "$(git -C "$RUNTIME_SRC" rev-parse HEAD)" = "c2e03f26442ab2e4b9e14c3919a85eede2f86d84"
+          grep -q 'license = "Apache-2.0"' "$RUNTIME_SRC/Cargo.toml"
+          RUSTFLAGS="-C relocation-model=pic" cargo build --manifest-path "$RUNTIME_SRC/Cargo.toml" --release --features c-api
+          mkdir -p "$BUNDLE/lib" "$BUNDLE/models" "$BUNDLE/sovereign_fast"
+          cc -shared -fPIC \
+            -I "$RUNTIME_SRC/include" \
+            "$GITHUB_WORKSPACE/third_party/tinyasr/sovereign_tinyasr_bridge.c" \
+            "$RUNTIME_SRC/target/release/libtinyasr.a" \
+            -ldl -lpthread -lm \
+            -o "$BUNDLE/lib/libsovereign_tinyasr.so"
+          BASE="https://huggingface.co/TelegramMessenger/TinyASR/resolve/0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239"
+          curl --fail --location --retry 4 "$BASE/models/gu-bn-pa-si-or-as.tzf.gz?download=true" -o "$BUNDLE/models/gu-bn-pa-si-or-as.tzf.gz"
+          curl --fail --location --retry 4 "$BASE/models/hi-mr-ur.tzf.gz?download=true" -o "$BUNDLE/models/hi-mr-ur.tzf.gz"
+          curl --fail --location --retry 4 "$BASE/models/silero_vad.onnx.gz?download=true" -o "$BUNDLE/models/silero_vad.onnx.gz"
+          echo "5199fb8981ed019731d7baa1b078043607814b9c10ee76f0ef741a4583d9c83d  $BUNDLE/models/gu-bn-pa-si-or-as.tzf.gz" | sha256sum --check -
+          echo "e3e961db0dfb0fc7508b70015280a1e7aae97d5a458840ca08b7d475e59a94ed  $BUNDLE/models/hi-mr-ur.tzf.gz" | sha256sum --check -
+          echo "4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13  $BUNDLE/models/silero_vad.onnx.gz" | sha256sum --check -
+          gzip -t "$BUNDLE/models/gu-bn-pa-si-or-as.tzf.gz"
+          gzip -t "$BUNDLE/models/hi-mr-ur.tzf.gz"
+          gzip -t "$BUNDLE/models/silero_vad.onnx.gz"
+          cp runtime/sovereign_cpu_asr/run_sov_cpu_asr.py "$BUNDLE/"
+          cp runtime/sovereign_cpu_asr/verify_install.py "$BUNDLE/"
+          cp runtime/sovereign_cpu_asr/sovereign_fast/__init__.py "$BUNDLE/sovereign_fast/"
+          cp sovereign_fast/tinyasr_capi.py "$BUNDLE/sovereign_fast/"
+          rustc --version > "$BUNDLE/BUILD-INFO.txt"
+          python --version >> "$BUNDLE/BUILD-INFO.txt"
+          echo "tinyasr_runtime_commit=c2e03f26442ab2e4b9e14c3919a85eede2f86d84" >> "$BUNDLE/BUILD-INFO.txt"
+          echo "tinyasr_model_revision=0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239" >> "$BUNDLE/BUILD-INFO.txt"
           echo "SOVEREIGN_BUNDLE=$BUNDLE" >> "$GITHUB_ENV"
-          echo "Verified the pinned Linux runtime bundle."
+          echo "Pinned native runtime and all three model assets built and verified."
 
       - name: Run free seven-language FLEURS CPU benchmark
         run: |
