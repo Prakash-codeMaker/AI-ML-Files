@@ -207,3 +207,17 @@ Use the workflow .github/workflows/sovereign-indicvoices-speaker-disjoint-benchm
 The workflow timeout is six hours to accommodate the two local teacher evaluations. Saaras remains disabled. No paid API calls are part of this run.
 
 This is still a publisher VALID development-split study, not the AACL paper's 4,041-utterance TEST reproduction or an independent field benchmark. Its result must be reported separately, per language and with speaker-cluster confidence intervals. Do not claim a model win before the artifact exists.
+
+
+### Latest integrity fixes and CI result
+
+A second code review found two issues before the real model run: the shared manifest-hash helper still iterated the older three-language FLEURS constant, and the HMAC exclusion had only been applied within each language's TRAIN set despite using a corpus-global HMAC namespace. Both are fixed:
+
+- Manifest hashing now iterates the supplied language keys, so Hindi is included and key ordering is stable.
+- Dataset preparation now completes all four TRAIN speaker scans first, forms one global HMAC set, and excludes every TRAIN speaker from every language's VALID selection.
+- The inference-side manifest validator independently checks every selected speaker against the global TRAIN HMAC union.
+- New synthetic regression tests cover Hindi manifest hashing and a source speaker reused across language configurations.
+
+[GitHub Actions run 53297295530](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53297295530) completed successfully. This is a code-contract result only, not an ASR accuracy result.
+
+The prior failed preflight still shows that the GitHub Actions HF_TOKEN secret was empty at that time. The connector cannot create or inspect repository secret values. The Hugging Face identity endpoint was rate-limited during the latest permission re-check, so no new gated-access confirmation is available from this turn.
