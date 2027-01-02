@@ -1,0 +1,162 @@
+name: SOVEREIGN vs Saaras V4 — Vistaar Kathbath six-language sample
+
+on:
+  push:
+    branches:
+      - sovereign-tinyasr-student-distill-2026-12-30
+    paths:
+      - ".github/workflows/sovereign-vistaar-kathbath-benchmark.yml"
+      - "experiments/benchmark_sovereign_kathbath_vistaar.py"
+      - "experiments/test_sovereign_kathbath_vistaar.py"
+      - "experiments/benchmark_indic_competitors.py"
+      - "third_party/tinyasr/sovereign_tinyasr_bridge.c"
+      - "sovereign_fast/tinyasr_capi.py"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sovereign-vistaar-kathbath-benchmark
+  cancel-in-progress: false
+
+jobs:
+  matched-kathbath:
+    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[run-vistaar-kathbath]') && contains(github.event.head_commit.message, '[run-sarvam]') && contains(github.event.head_commit.message, '[allow-paid-apis]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    env:
+      OMP_NUM_THREADS: "2"
+      OPENBLAS_NUM_THREADS: "2"
+      MKL_NUM_THREADS: "2"
+      CLIPS_PER_LANGUAGE: "150"
+      MAX_COST_INR: "500"
+      SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
+    steps:
+      - name: Checkout isolated research branch
+        uses: actions/checkout@v4
+        with:
+          ref: sovereign-tinyasr-student-distill-2026-12-30
+
+      - name: Check paid-provider credential presence before downloading audio
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$SARVAM_API_KEY" ]]; then
+            echo "::error::SARVAM_API_KEY is not configured. No audio will be materialized or sent."
+            exit 1
+          fi
+          message="$(git log -1 --pretty=%B)"
+          if [[ "$message" != *"[allow-paid-apis]"* || "$message" != *"[run-sarvam]"* ]]; then
+            echo "::error::Paid Saaras requires both explicit opt-in markers."
+            exit 1
+          fi
+          {
+            echo "NATIVE_ROOT=$RUNNER_TEMP/native-bundle/sovereign-cpu-asr"
+            echo "INDIC_RESOURCES_PATH=$RUNNER_TEMP/indic_nlp_resources"
+          } >> "$GITHUB_ENV"
+          echo "Paid-provider opt-in and secret-presence checks passed; secret value not displayed."
+
+      - name: Set up Python 3.10
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: Install pinned CPU and Vistaar scoring dependencies
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip
+          python -m pip install \
+            "numpy==1.26.4" "scipy==1.13.1" "soundfile==0.12.1" \
+            "requests==2.32.5" "indic-nlp-library==0.92"
+
+      - name: Fetch pinned Indic NLP normalization resources
+        run: |
+          set -euo pipefail
+          git init "$INDIC_RESOURCES_PATH"
+          git -C "$INDIC_RESOURCES_PATH" remote add origin https://github.com/anoopkunchukuttan/indic_nlp_resources.git
+          git -C "$INDIC_RESOURCES_PATH" fetch --depth=1 origin 5b4ff17c080db4bc4cfc068deaa794aa87562eed
+          git -C "$INDIC_RESOURCES_PATH" checkout --detach FETCH_HEAD
+          test "$(git -C "$INDIC_RESOURCES_PATH" rev-parse HEAD)" = "5b4ff17c080db4bc4cfc068deaa794aa87562eed"
+
+      - name: Verify official Vistaar normalizers for six languages
+        run: |
+          python - <<'PY'
+          from indicnlp.normalize.indic_normalize import IndicNormalizerFactory
+          factory = IndicNormalizerFactory()
+          for code in ("bn", "gu", "hi", "mr", "or", "pa"):
+              normalizer = factory.get_normalizer(code)
+              assert normalizer is not None, code
+          print("All six official IndicNormalizerFactory language normalizers loaded.")
+          PY
+
+      - name: Install Rust and native Linux build tools
+        uses: dtolnay/rust-toolchain@1.101.0
+
+      - name: Install C compiler and archive utilities
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y build-essential curl gzip
+
+      - name: Compile and run Vistaar benchmark contract tests
+        run: |
+          set -euo pipefail
+          python -m py_compile \
+            experiments/benchmark_sovereign_kathbath_vistaar.py \
+            experiments/test_sovereign_kathbath_vistaar.py \
+            experiments/benchmark_indic_competitors.py
+          python experiments/test_sovereign_kathbath_vistaar.py
+
+      - name: Build pinned SOVEREIGN native CPU runtime
+        env:
+          TINYASR_RUNTIME_COMMIT: c2e03f26442ab2e4b9e14c3919a85eede2f86d84
+        run: |
+          set -euo pipefail
+          git clone https://github.com/dkaraush/tinyasr.git "$RUNNER_TEMP/tinyasr"
+          git -C "$RUNNER_TEMP/tinyasr" checkout "$TINYASR_RUNTIME_COMMIT"
+          test "$(git -C "$RUNNER_TEMP/tinyasr" rev-parse HEAD)" = "$TINYASR_RUNTIME_COMMIT"
+          mkdir -p "$NATIVE_ROOT/lib" "$NATIVE_ROOT/models" "$NATIVE_ROOT/sovereign_fast"
+          cd "$RUNNER_TEMP/tinyasr"
+          RUSTFLAGS="-C relocation-model=pic" cargo build --release --features c-api
+          cc -shared -fPIC \
+            -I "$RUNNER_TEMP/tinyasr/include" \
+            "$GITHUB_WORKSPACE/third_party/tinyasr/sovereign_tinyasr_bridge.c" \
+            "$RUNNER_TEMP/tinyasr/target/release/libtinyasr.a" \
+            -ldl -lpthread -lm \
+            -o "$NATIVE_ROOT/lib/libsovereign_tinyasr.so"
+          cp "$GITHUB_WORKSPACE/sovereign_fast/tinyasr_capi.py" "$NATIVE_ROOT/sovereign_fast/"
+          ldd "$NATIVE_ROOT/lib/libsovereign_tinyasr.so"
+
+      - name: Download and verify pinned TinyASR model packs
+        env:
+          TINYASR_WEIGHTS_REVISION: 0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239
+        run: |
+          set -euo pipefail
+          BASE="https://huggingface.co/TelegramMessenger/TinyASR/resolve/$TINYASR_WEIGHTS_REVISION"
+          curl --fail --location --retry 4 --retry-delay 3 "$BASE/models/gu-bn-pa-si-or-as.tzf.gz?download=true" -o "$NATIVE_ROOT/models/gu-bn-pa-si-or-as.tzf.gz"
+          curl --fail --location --retry 4 --retry-delay 3 "$BASE/models/hi-mr-ur.tzf.gz?download=true" -o "$NATIVE_ROOT/models/hi-mr-ur.tzf.gz"
+          curl --fail --location --retry 4 --retry-delay 3 "$BASE/models/silero_vad.onnx.gz?download=true" -o "$NATIVE_ROOT/models/silero_vad.onnx.gz"
+          echo "5199fb8981ed019731d7baa1b078043607814b9c10ee76f0ef741a4583d9c83d  $NATIVE_ROOT/models/gu-bn-pa-si-or-as.tzf.gz" | sha256sum --check -
+          echo "e3e961db0dfb0fc7508b70015280a1e7aae97d5a458840ca08b7d475e59a94ed  $NATIVE_ROOT/models/hi-mr-ur.tzf.gz" | sha256sum --check -
+          echo "4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13  $NATIVE_ROOT/models/silero_vad.onnx.gz" | sha256sum --check -
+          gzip -t "$NATIVE_ROOT/models/gu-bn-pa-si-or-as.tzf.gz"
+          gzip -t "$NATIVE_ROOT/models/hi-mr-ur.tzf.gz"
+          gzip -t "$NATIVE_ROOT/models/silero_vad.onnx.gz"
+
+      - name: Run matched Vistaar Kathbath benchmark
+        run: |
+          set -euo pipefail
+          python experiments/benchmark_sovereign_kathbath_vistaar.py \
+            --native-root "$NATIVE_ROOT" \
+            --output "$GITHUB_WORKSPACE/sovereign-vistaar-kathbath-report.json" \
+            --clips-per-language "$CLIPS_PER_LANGUAGE" \
+            --max-cost-inr "$MAX_COST_INR" \
+            --allow-paid-apis
+
+      - name: Upload aggregate-only result
+        uses: actions/upload-artifact@v4
+        with:
+          name: sovereign-vistaar-kathbath-six-language-results
+          path: sovereign-vistaar-kathbath-report.json
+          if-no-files-found: error
+          retention-days: 30
