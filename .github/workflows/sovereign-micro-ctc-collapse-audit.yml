@@ -1,0 +1,71 @@
+name: SOVEREIGN Micro CTC blank-collapse audit
+
+on:
+  push:
+    branches:
+      - sovereign-micro-ctc-cpu-pilot-2026-12-30
+    paths:
+      - ".github/workflows/sovereign-micro-ctc-collapse-audit.yml"
+      - "experiments/audit_micro_ctc_collapse.py"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: sovereign-micro-ctc-collapse-audit
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      CUDA_VISIBLE_DEVICES: ""
+      OMP_NUM_THREADS: "4"
+      MKL_NUM_THREADS: "4"
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      HF_HUB_DISABLE_IMPLICIT_TOKEN: "1"
+      TOKENIZERS_PARALLELISM: "false"
+    steps:
+      - name: Checkout isolated student experiment
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install CPU-only audit dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch==2.6.0"
+          python -m pip install -r experiments/requirements-tinyasr-distill-cpu.txt
+          python -m pip install "datasets>=3.0,<5" "soundfile>=0.13.1" "regex>=2023.0.0"
+
+      - name: Download exact 640-update checkpoint artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: sovereign-micro-ctc-cpu-pilot
+          repository: ${{ github.repository }}
+          run-id: 52721041457
+          github-token: ${{ github.token }}
+          path: /tmp/sovereign-micro-ctc-640
+
+      - name: Compile and run aggregate-only TRAIN vs VALIDATION audit
+        run: |
+          python -m py_compile experiments/train_fleurs_micro_ctc_pilot.py experiments/audit_micro_ctc_collapse.py
+          python experiments/audit_micro_ctc_collapse.py \
+            --checkpoint /tmp/sovereign-micro-ctc-640/sovereign_micro_ctc_cpu_pilot.pt \
+            --out /tmp/sovereign-micro-ctc-collapse-audit/summary.json \
+            --threads 4
+
+      - name: Upload aggregate diagnostics only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sovereign-micro-ctc-collapse-audit
+          path: /tmp/sovereign-micro-ctc-collapse-audit/summary.json
+          if-no-files-found: warn
+          retention-days: 30
