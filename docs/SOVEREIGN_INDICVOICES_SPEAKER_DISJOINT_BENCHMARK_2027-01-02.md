@@ -152,3 +152,6 @@ The workflow preflights gated repository access before touching dataset audio. I
 ## Promotion rule
 
 This is speaker-disjoint development-split evidence from one corpus, not a hidden-test result or independent field study. No model or student checkpoint is promotion-eligible from this run alone. A future promotion requires reproducible improvement across languages with speaker-cluster confidence intervals, a fresh independent test corpus, robust regional/noisy/telephony evaluation, acceptable latency and memory on actual target devices, and verified license/provenance.
+
+
+**Execution dispatch:** the four-language workflow is being triggered from this isolated branch with both local teachers enabled and all paid API switches disabled. The result will be classified as either a gated-access preflight stop or a real benchmark run; no accuracy result is assumed in advance.
