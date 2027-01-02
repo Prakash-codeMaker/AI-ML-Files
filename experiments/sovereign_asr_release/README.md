@@ -85,6 +85,6 @@ The Gemini comparison runner is separate and opt-in. Google's Gemini API Free Ti
 - Package and API tests: 16 passing in GitHub Actions, including the browser root, API routes, upload-size guard and temporary-audio cleanup.
 - CLI language listing: 22 codes verified.
 - Python source compilation, 22-language CLI smoke test and wheel build: passing.
-- Docker image build + container health/browser/API smoke test: newly added to CI; pending latest run.
-- Real model-backed CLI inference: separate one-sample CPU workflow running; do not treat it as passed until its final status is successful.
+- Docker image build + container health/browser/API smoke test: added to CI; initial run caught and fixed a build-context path error, corrected run is queued.
+- Real model-backed CLI inference: passed on an actual Hindi FLEURS recording using a free CPU runner (112 transcript characters; 6.03 seconds model inference in that CI measurement). A rerun against the currently pinned dependency set is in progress.
 - Full three-model benchmark: separate 200-utterance job still in progress at last verification.
