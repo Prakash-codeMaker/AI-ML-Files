@@ -44,3 +44,7 @@ Therefore, do not assume that bracketed English is spoken, silent, removable, or
 - Dataset license: CC-BY-4.0; retain attribution and the paper citation.
 
 This guide is a project QA procedure. It does not claim to reproduce an unpublished official annotation manual.
+
+## P1 audio-review batch
+
+The transcript-QA artifact now also contains a compact `p1_audio_review_batch/` folder with 30 WAV files selected from exact-P1 rows. Selection aims for six clips per district, a four-extempore/two-read split per district where available, one clip per speaker, and diversity across bracketed terms. Use the CSV in that folder to map each WAV to its sample ID and raw transcript. This is only a small policy-adjudication sample; do not apply a conclusion to all P1 rows until it is supported by the recordings and documented convention.
