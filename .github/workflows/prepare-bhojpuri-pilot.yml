@@ -112,7 +112,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: SOVEREIGN-Rural-Women-Bhojpuri-Pilot
-          path: \${{ runner.temp }}/rural-women-bhojpuri-*.tar.gz
+          path: ${{ runner.temp }}/rural-women-bhojpuri-*.tar.gz
           if-no-files-found: error
           retention-days: 1
           compression-level: 0
