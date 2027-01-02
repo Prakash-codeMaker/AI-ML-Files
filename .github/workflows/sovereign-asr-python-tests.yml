@@ -1,0 +1,55 @@
+name: SOVEREIGN ASR local package checks
+
+on:
+  push:
+    branches:
+      - sovereign-asr-public-release-2027-01-02
+    paths:
+      - "experiments/sovereign_asr_release/python/**"
+      - ".github/workflows/sovereign-asr-python-tests.yml"
+  pull_request:
+    paths:
+      - "experiments/sovereign_asr_release/python/**"
+      - ".github/workflows/sovereign-asr-python-tests.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: experiments/sovereign_asr_release/python
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: experiments/sovereign_asr_release/python/pyproject.toml
+      - name: Install package and test dependencies (no model weights)
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[test]"
+      - name: Compile source
+        run: python -m compileall -q src tests
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -v
+      - name: Smoke-test CLI language listing
+        run: |
+          sovereign-asr --list-languages > /tmp/languages.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          values = json.loads(Path("/tmp/languages.json").read_text(encoding="utf-8"))
+          assert len(values) == 22, len(values)
+          assert {row["code"] for row in values} >= {"as", "bn", "gu", "hi"}
+          print(f"CLI smoke test passed for {len(values)} languages")
+          PY
+      - name: Build wheel
+        run: |
+          python -m pip install build
+          python -m build
