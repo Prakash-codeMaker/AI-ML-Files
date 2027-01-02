@@ -20,12 +20,14 @@ from pathlib import Path
 from typing import Any
 
 from benchmark_indic_competitors import (
-    LANGUAGES,
     native_sovereign,
+    run_indicconformer_600m,
     run_sarvam,
     run_sravaani,
     score_rows,
 )
+
+LANGUAGES = ("as", "bn", "hi", "or")
 
 
 class NaturalBenchmarkError(RuntimeError):
@@ -264,6 +266,7 @@ def run(
     output_path: Path,
     hf_token: str,
     run_sravaani_model: bool,
+    run_indicconformer_600m_model: bool,
     run_sarvam_model: bool,
     api_key: str,
     allow_paid_apis: bool,
@@ -275,8 +278,8 @@ def run(
     """Run matched local baselines; Saaras remains separately paid and opt-in."""
     if output_path.exists():
         raise FileExistsError(f"refusing to overwrite existing results: {output_path}")
-    if run_sravaani_model and not hf_token.strip():
-        raise NaturalBenchmarkError("HF_TOKEN is required for gated SraVaani 1.5 access; no audio was sent to a model")
+    if (run_sravaani_model or run_indicconformer_600m_model) and not hf_token.strip():
+        raise NaturalBenchmarkError("HF_TOKEN is required for requested gated model access; no audio was sent to a model")
     if run_sarvam_model and not allow_paid_apis:
         raise NaturalBenchmarkError("paid Saaras calls are blocked without explicit --allow-paid-apis")
     if run_sarvam_model and not api_key.strip():
@@ -346,6 +349,43 @@ def run(
             "reason": "disabled by workflow input",
         }
 
+    if run_indicconformer_600m_model:
+        try:
+            candidate_rows, candidate_meta = run_indicconformer_600m(samples, hf_token)
+            if len(candidate_rows) != dataset["clips"]:
+                raise NaturalBenchmarkError(
+                    f"IndicConformer-600M returned {len(candidate_rows)} of {dataset['clips']} required clips"
+                )
+            candidate_metrics, candidate_scored = score_rows(candidate_rows)
+            candidate_scored = attach_speakers(candidate_scored, samples)
+            bootstrap = paired_speaker_bootstrap(
+                baseline_scored,
+                candidate_scored,
+                candidate_name="IndicConformer-600M",
+                replicates=bootstrap_replicates,
+                seed=20270103,
+            )
+            providers["indicconformer_600m"] = {
+                "status": "completed",
+                "metadata": candidate_meta,
+                "metrics": candidate_metrics,
+            }
+            paired_bootstraps["sovereign_vs_indicconformer_600m"] = bootstrap
+        except Exception as exc:
+            failure = {
+                "status": "failed",
+                "error_type": type(exc).__name__,
+                "note": "Detailed exception text, local paths, transcripts and model responses are not persisted.",
+            }
+            if isinstance(exc, ModuleNotFoundError) and getattr(exc, "name", None):
+                failure["missing_module"] = str(exc.name)
+            providers["indicconformer_600m"] = failure
+    else:
+        providers["indicconformer_600m"] = {
+            "status": "skipped",
+            "reason": "disabled by workflow input",
+        }
+
     estimated_saaras_cost = estimate_saaras_cost_inr(samples)
     if run_sarvam_model:
         if max_saaras_cost_inr <= 0 or estimated_saaras_cost > max_saaras_cost_inr:
@@ -403,8 +443,8 @@ def run(
             "sovereign_baseline_only_no_external_comparison_completed"
         ),
         "protocol": (
-            "SOVEREIGN upstream INT4, SraVaani 1.5 and optional Saaras v4 "
-            "on identical speaker-disjoint IndicVoices VALID natural speech"
+            "SOVEREIGN INT4, SraVaani 1.5, IndicConformer-600M and optional Saaras v4 "
+            "on identical four-language speaker-disjoint IndicVoices VALID natural speech"
         ),
         "dataset": dataset,
         "manifest_sha256": hashlib.sha256(manifest_path.read_bytes()).hexdigest(),
@@ -427,13 +467,15 @@ def run(
         "decode_policy": {
             "sovereign": "native C API, beam 4, two CPU threads, supplied gold language label",
             "sravaani_1_5": "official local Transformers inference, CPU, two Torch threads, language-restricted decoding",
+            "indicconformer_600m": "official gated Hugging Face AutoModel, CTC, CPU, two Torch threads, explicit language code",
             "saaras_v4_auto_language": "REST transcribe; language_code omitted for automatic language identification; no keyterms; paid requests only after explicit opt-in",
         },
         "limitations": [
             "This is a speaker-disjoint sample from IndicVoices publisher VALID relative to the complete TRAIN speaker manifest; overlapping speakers were excluded.",
             "Publisher VALID is a development split, not a hidden publisher TEST split.",
             "SOVEREIGN and SraVaani are both supplied the known language label; Saaras, if explicitly enabled, is evaluated with automatic language identification. The Saaras condition is therefore a separate end-to-end default-path comparison.",
-            "The upstream SOVEREIGN INT4 pack covers Assamese, Bengali and Odia only in this experiment.",
+            "SOVEREIGN uses two separate upstream INT4 packs: gu-bn-pa-si-or-as for Assamese/Bengali/Odia and hi-mr-ur for Hindi; all model files are hash-verified before inference.",
+            "IndicConformer-600M and SraVaani model revisions are resolved to immutable Hub commit SHAs at run time and recorded in the aggregate report.",
             "SraVaani output follows the published code-switching transcription policy; English words may be written in Latin script where the reference convention differs.",
             "IndicVoices does not replace an independently collected, consented field evaluation with noise, telephony and regional coverage.",
             "No student checkpoint is trained, promoted, or routed by this benchmark.",
@@ -482,6 +524,7 @@ def main() -> int:
     parser.add_argument("--hf-token-env", default="HF_TOKEN")
     parser.add_argument("--api-key-env", default="SARVAM_API_KEY")
     parser.add_argument("--run-sravaani", action="store_true")
+    parser.add_argument("--run-indicconformer-600m", action="store_true")
     parser.add_argument("--run-sarvam", action="store_true")
     parser.add_argument("--allow-paid-apis", action="store_true")
     parser.add_argument("--max-saaras-cost-inr", type=float, default=50.0)
@@ -500,6 +543,7 @@ def main() -> int:
         output_path=args.output,
         hf_token=hf_token,
         run_sravaani_model=args.run_sravaani,
+        run_indicconformer_600m_model=args.run_indicconformer_600m,
         run_sarvam_model=args.run_sarvam,
         api_key=api_key,
         allow_paid_apis=args.allow_paid_apis,
