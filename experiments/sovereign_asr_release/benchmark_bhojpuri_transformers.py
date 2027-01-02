@@ -8,7 +8,7 @@ import numpy as np
 import soundfile as sf
 import torch
 from scipy.signal import resample_poly
-from huggingface_hub import HfApi
+from huggingface_hub import HfApi, snapshot_download
 from transformers import WhisperForConditionalGeneration, WhisperProcessor
 from run_bhojpuri_open_baseline import normalize, read_jsonl, score, speaker_cluster_bootstrap_ci
 
@@ -134,11 +134,29 @@ def main() -> int:
     print(f"DEV_ROWS={len(dev)} DEV_SPEAKERS={len(dev_speakers)}")
     print(f"TEST_ROWS={len(test)} TEST_SPEAKERS={len(test_speakers)}")
     print("DEVICE=cpu")
+
+    # Older Whisper checkpoints may store extra_special_tokens as a list,
+    # while recent Transformers expects a name->token mapping. These are
+    # convenience metadata: vocabulary and token IDs remain in vocab.json
+    # and added_tokens.json. Remove only the malformed legacy metadata field
+    # in this local cached snapshot; do not alter model weights or vocabulary.
+    model_dir = Path(snapshot_download(repo_id=MODEL_ID, revision=revision))
+    tokenizer_config = model_dir / "tokenizer_config.json"
+    if tokenizer_config.is_file():
+        config = json.loads(tokenizer_config.read_text(encoding="utf-8"))
+        extra = config.get("extra_special_tokens")
+        if isinstance(extra, list):
+            config.pop("extra_special_tokens")
+            tokenizer_config.write_text(
+                json.dumps(config, ensure_ascii=False, indent=2) + "\n",
+                encoding="utf-8",
+            )
+            print(f"REMOVED_LEGACY_EXTRA_SPECIAL_TOKENS_LIST={len(extra)}")
     processor = WhisperProcessor.from_pretrained(
-        MODEL_ID, revision=revision, language="hi", task="transcribe"
+        model_dir, language="hi", task="transcribe", use_fast=False
     )
     model = WhisperForConditionalGeneration.from_pretrained(
-        MODEL_ID, revision=revision, use_safetensors=True,
+        model_dir, use_safetensors=True,
         torch_dtype=torch.float32, low_cpu_mem_usage=True
     ).to("cpu").eval()
 
