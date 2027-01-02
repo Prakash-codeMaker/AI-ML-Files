@@ -30,7 +30,9 @@ class FakeResult:
 class FakeRecognizer:
     def __init__(self):
         self.calls = []
+        self.last_path = None
     def transcribe(self, path, language, decoder):
+        self.last_path = Path(path)
         self.calls.append((Path(path).read_bytes(), language, decoder))
         return FakeResult()
 
@@ -61,9 +63,8 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200, response.text)
         self.assertEqual(response.json()["text"], "नमस्ते दुनिया")
         self.assertEqual(len(self.fake.calls), 1)
-        temp_path = Path(self.fake.calls[0][0] and "does-not-apply")
-        # The API passed a temporary path that is removed after processing.
-        # Capture the path via an alternate recognizer below for explicit check.
+        self.assertIsNotNone(self.fake.last_path)
+        self.assertFalse(self.fake.last_path.exists())
 
     def test_transcription_plain_text(self):
         response = self.client.post(
