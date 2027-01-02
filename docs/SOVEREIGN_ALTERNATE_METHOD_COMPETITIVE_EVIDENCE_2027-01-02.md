@@ -149,18 +149,19 @@ Open the [speaker-disjoint IndicVoices workflow](https://github.com/Prakash-code
 
 - run_benchmark = true
 - run_sravaani = true
+- run_indicconformer_600m = true
 - run_sarvam = false
 - allow_paid_apis = false
 - speakers_per_language = 64
 - clips_per_speaker = 2
 
-This produces a bounded 384-clip comparison: 64 speakers × 2 clips × 3 languages (Assamese, Bengali and Odia). It compares SOVEREIGN with SraVaani 1.5 locally on CPU and uses speaker-clustered paired bootstrap intervals. Saaras v4 remains disabled; no paid API calls are made.
+The currently committed workflow produces a 512-clip, four-language comparison: 64 speakers × 2 clips × Assamese, Bengali, Hindi and Odia. It compares SOVEREIGN against SraVaani 1.5 and IndicConformer-600M locally on CPU and uses speaker-clustered paired bootstrap intervals. Saaras v4 remains disabled; no paid API calls are made.
 
-### Scope warning: three languages, not the AACL paper's four
+### Scope warning: this run is four-language VALID, not the paper's four-language TEST
 
-The existing private natural-speech workflow currently defines only Assamese (as), Bengali (bn) and Odia (or). The current SOVEREIGN native model pack in that workflow is the Assamese/Bengali/Odia-capable pack; it does not include Hindi. The AACL paper's 4,041-utterance test contains Assamese, Bengali, Hindi and Odia. Therefore, the 384-clip run is a separate, speaker-disjoint three-language validation experiment. It must not be described as a full reproduction of the AACL four-language test.
+The original implementation was a 384-clip Assamese/Bengali/Odia pilot. That description is superseded by the four-language implementation committed in Section 9 and the expanded protocol document. The current workflow now includes Hindi through its separate hi-mr-ur TinyASR pack and runs SraVaani 1.5 plus IndicConformer-600M on the same four-language sample.
 
-A true four-language matched benchmark is a separate engineering task: add and verify the pinned Hindi TinyASR pack and routing, extend the speaker-disjoint manifest builder/tests to Hindi, and add a pinned IndicConformer-600M inference path to the same runner. These changes should be tested before any four-language run is dispatched. The previous recommendation to compare all three models on the 4,041-utterance audio should be treated as a target design, not an already runnable workflow.
+The expanded 512-clip benchmark still uses publisher VALID, not the AACL paper's 4,041-utterance publisher TEST set. It is a separate speaker-disjoint development evaluation and must not be described as a full reproduction of the paper's test benchmark.
 
 ### IndicConformer-600M reference metric interpretation
 
