@@ -21,6 +21,7 @@ from benchmark_indic_competitors import (
     LANGUAGE_NAMES,
     native_sovereign,
     run_sarvam,
+    run_sravaani,
     score_rows,
 )
 
@@ -168,10 +169,11 @@ def paired_speaker_bootstrap(
     baseline: list[dict[str, Any]],
     candidate: list[dict[str, Any]],
     *,
+    candidate_name: str = "candidate",
     replicates: int = 5000,
     seed: int = 20270101,
 ) -> dict[str, Any]:
-    """Paired bootstrap resampling whole speaker clusters within each language."""
+    """Paired bootstrap of whole speaker clusters, stratified by language."""
     if replicates < 100:
         raise ValueError("at least 100 bootstrap replicates are required")
     base_map = {row["audio_sha256"]: row for row in baseline}
@@ -233,7 +235,7 @@ def paired_speaker_bootstrap(
         }
 
     return {
-        "metric": "baseline minus Saaras; positive values favour Saaras",
+        "metric": f"baseline minus {candidate_name}; positive values favour {candidate_name}",
         "bootstrap_unit": "speaker HMAC cluster, stratified within language, paired by audio SHA-256",
         "replicates": replicates,
         "seed": seed,
@@ -258,6 +260,9 @@ def run(
     audio_root: Path,
     native_root: Path,
     output_path: Path,
+    hf_token: str,
+    run_sravaani_model: bool,
+    run_sarvam_model: bool,
     api_key: str,
     allow_paid_apis: bool,
     max_saaras_cost_inr: float,
@@ -265,12 +270,16 @@ def run(
     expected_clips_per_speaker: int,
     bootstrap_replicates: int,
 ) -> dict[str, Any]:
-    if not allow_paid_apis:
-        raise NaturalBenchmarkError("paid Saaras calls are blocked without --allow-paid-apis")
-    if not api_key.strip():
-        raise NaturalBenchmarkError("SARVAM_API_KEY is missing; no audio was sent")
+    """Run matched local baselines; Saaras remains separately paid and opt-in."""
     if output_path.exists():
         raise FileExistsError(f"refusing to overwrite existing results: {output_path}")
+    if run_sravaani_model and not hf_token.strip():
+        raise NaturalBenchmarkError("HF_TOKEN is required for gated SraVaani 1.5 access; no audio was sent to a model")
+    if run_sarvam_model and not allow_paid_apis:
+        raise NaturalBenchmarkError("paid Saaras calls are blocked without explicit --allow-paid-apis")
+    if run_sarvam_model and not api_key.strip():
+        raise NaturalBenchmarkError("SARVAM_API_KEY is missing; no provider audio was sent")
+
     samples, dataset = validate_pack(
         read_jsonl(manifest_path),
         read_jsonl(train_speaker_manifest_path),
@@ -278,51 +287,158 @@ def run(
         expected_speakers_per_language=expected_speakers_per_language,
         expected_clips_per_speaker=expected_clips_per_speaker,
     )
-    estimated_cost = estimate_saaras_cost_inr(samples)
-    if max_saaras_cost_inr <= 0 or estimated_cost > max_saaras_cost_inr:
-        raise NaturalBenchmarkError(
-            f"estimated Saaras cost INR {estimated_cost:.2f} exceeds configured ceiling INR {max_saaras_cost_inr:.2f}; no provider audio was sent"
-        )
-    baseline_rows, baseline_meta = native_sovereign(samples, native_root)
-    candidate_rows, candidate_meta = run_sarvam(samples, api_key, language_hint=False)
-    baseline_metrics, baseline_scored = score_rows(baseline_rows)
-    candidate_metrics, candidate_scored = score_rows(candidate_rows)
-    baseline_scored = attach_speakers(baseline_scored, samples)
-    candidate_scored = attach_speakers(candidate_scored, samples)
-    bootstrap = paired_speaker_bootstrap(
-        baseline_scored, candidate_scored,
-        replicates=bootstrap_replicates,
-    )
     total_audio_seconds = sum(
         row["duration"] for language in LANGUAGES for row in samples[language]
     )
+
+    baseline_rows, baseline_meta = native_sovereign(samples, native_root)
+    if len(baseline_rows) != dataset["clips"]:
+        raise NaturalBenchmarkError(
+            f"SOVEREIGN returned {len(baseline_rows)} of {dataset['clips']} required clips"
+        )
+    baseline_metrics, baseline_scored = score_rows(baseline_rows)
+    baseline_scored = attach_speakers(baseline_scored, samples)
+
+    providers: dict[str, dict[str, Any]] = {
+        "sovereign_upstream_int4": {
+            "status": "completed",
+            "metadata": baseline_meta,
+            "metrics": baseline_metrics,
+        }
+    }
+    paired_bootstraps: dict[str, Any] = {}
+    comparison_scored: dict[str, list[dict[str, Any]]] = {
+        "sovereign_upstream_int4": baseline_scored
+    }
+
+    if run_sravaani_model:
+        try:
+            candidate_rows, candidate_meta = run_sravaani(samples, hf_token)
+            if len(candidate_rows) != dataset["clips"]:
+                raise NaturalBenchmarkError(
+                    f"SraVaani returned {len(candidate_rows)} of {dataset['clips']} required clips"
+                )
+            candidate_metrics, candidate_scored = score_rows(candidate_rows)
+            candidate_scored = attach_speakers(candidate_scored, samples)
+            bootstrap = paired_speaker_bootstrap(
+                baseline_scored,
+                candidate_scored,
+                candidate_name="SraVaani 1.5",
+                replicates=bootstrap_replicates,
+            )
+            providers["sravaani_1_5"] = {
+                "status": "completed",
+                "metadata": candidate_meta,
+                "metrics": candidate_metrics,
+            }
+            paired_bootstraps["sovereign_vs_sravaani_1_5"] = bootstrap
+            comparison_scored["sravaani_1_5"] = candidate_scored
+        except Exception as exc:
+            failure = {
+                "status": "failed",
+                "error_type": type(exc).__name__,
+                "note": "Detailed exception text, local paths, transcripts and model responses are not persisted.",
+            }
+            if isinstance(exc, ModuleNotFoundError) and getattr(exc, "name", None):
+                failure["missing_module"] = str(exc.name)
+            providers["sravaani_1_5"] = failure
+    else:
+        providers["sravaani_1_5"] = {
+            "status": "skipped",
+            "reason": "disabled by workflow input",
+        }
+
+    estimated_saaras_cost = estimate_saaras_cost_inr(samples)
+    if run_sarvam_model:
+        if max_saaras_cost_inr <= 0 or estimated_saaras_cost > max_saaras_cost_inr:
+            raise NaturalBenchmarkError(
+                f"estimated Saaras cost INR {estimated_saaras_cost:.2f} exceeds configured ceiling "
+                f"INR {max_saaras_cost_inr:.2f}; no provider audio was sent"
+            )
+        try:
+            candidate_rows, candidate_meta = run_sarvam(
+                samples, api_key, language_hint=False
+            )
+            if len(candidate_rows) != dataset["clips"]:
+                raise NaturalBenchmarkError(
+                    f"Saaras returned {len(candidate_rows)} of {dataset['clips']} required clips"
+                )
+            candidate_metrics, candidate_scored = score_rows(candidate_rows)
+            candidate_scored = attach_speakers(candidate_scored, samples)
+            bootstrap = paired_speaker_bootstrap(
+                baseline_scored,
+                candidate_scored,
+                candidate_name="Saaras v4",
+                replicates=bootstrap_replicates,
+                seed=20270102,
+            )
+            providers["saaras_v4_auto_language"] = {
+                "status": "completed",
+                "metadata": candidate_meta,
+                "metrics": candidate_metrics,
+            }
+            paired_bootstraps["sovereign_vs_saaras_v4_auto_language"] = bootstrap
+            comparison_scored["saaras_v4_auto_language"] = candidate_scored
+        except Exception as exc:
+            failure = {
+                "status": "failed",
+                "error_type": type(exc).__name__,
+                "note": "Detailed exception text, local paths, transcripts and provider responses are not persisted.",
+            }
+            if isinstance(exc, ModuleNotFoundError) and getattr(exc, "name", None):
+                failure["missing_module"] = str(exc.name)
+            providers["saaras_v4_auto_language"] = failure
+    else:
+        providers["saaras_v4_auto_language"] = {
+            "status": "skipped",
+            "reason": "paid API disabled; no Saaras audio requests were made",
+        }
+
+    successful_comparisons = [
+        name for name, provider in providers.items()
+        if name != "sovereign_upstream_int4" and provider.get("status") == "completed"
+    ]
     result = {
         "status": "completed",
-        "protocol": "SOVEREIGN upstream INT4 vs Saaras v4 on speaker-disjoint IndicVoices VALID natural speech",
+        "comparison_status": (
+            "completed_with_at_least_one_external_baseline"
+            if successful_comparisons else
+            "sovereign_baseline_only_no_external_comparison_completed"
+        ),
+        "protocol": (
+            "SOVEREIGN upstream INT4, SraVaani 1.5 and optional Saaras v4 "
+            "on identical speaker-disjoint IndicVoices VALID natural speech"
+        ),
         "dataset": dataset,
         "manifest_sha256": hashlib.sha256(manifest_path.read_bytes()).hexdigest(),
         "metrics": {
-            "sovereign_upstream_int4": baseline_metrics,
-            "saaras_v4_auto_language": candidate_metrics,
+            name: provider["metrics"]
+            for name, provider in providers.items()
+            if provider.get("status") == "completed" and "metrics" in provider
         },
-        "provider_metadata": {
-            "sovereign_upstream_int4": baseline_meta,
-            "saaras_v4_auto_language": candidate_meta,
+        "provider_status": {
+            name: {
+                key: value for key, value in provider.items()
+                if key != "metrics" and key != "metadata"
+            } | ({"metadata": provider["metadata"]} if "metadata" in provider else {})
+            for name, provider in providers.items()
         },
-        "paired_speaker_bootstrap": bootstrap,
+        "paired_speaker_bootstrap": paired_bootstraps,
         "audio_minutes": round(total_audio_seconds / 60.0, 3),
-        "estimated_saaras_cost_inr_ex_gst": round(estimated_cost, 2),
+        "estimated_saaras_cost_inr_ex_gst": round(estimated_saaras_cost, 2),
         "max_saaras_cost_ceiling_inr_ex_gst": round(max_saaras_cost_inr, 2),
         "decode_policy": {
             "sovereign": "native C API, beam 4, two CPU threads, supplied gold language label",
-            "saaras": "saaras:v4 REST transcribe; language_code omitted for automatic language identification; no keyterms",
+            "sravaani_1_5": "official local Transformers inference, CPU, two Torch threads, language-restricted decoding",
+            "saaras_v4_auto_language": "REST transcribe; language_code omitted for automatic language identification; no keyterms; paid requests only after explicit opt-in",
         },
         "limitations": [
             "This is a speaker-disjoint sample from IndicVoices publisher VALID relative to the complete TRAIN speaker manifest; overlapping speakers were excluded.",
             "Publisher VALID is a development split, not a hidden publisher TEST split.",
-            "The SOVEREIGN interface is given the known language label; Saaras is tested with automatic language identification. This is an end-to-end default-path comparison, not equal language-routing conditions.",
+            "SOVEREIGN and SraVaani are both supplied the known language label; Saaras, if explicitly enabled, is evaluated with automatic language identification. The Saaras condition is therefore a separate end-to-end default-path comparison.",
             "The upstream SOVEREIGN INT4 pack covers Assamese, Bengali and Odia only in this experiment.",
-            "The dataset does not provide the same evidence as a new consented, independently collected field-speech test.",
+            "SraVaani output follows the published code-switching transcription policy; English words may be written in Latin script where the reference convention differs.",
+            "IndicVoices does not replace an independently collected, consented field evaluation with noise, telephony and regional coverage.",
             "No student checkpoint is trained, promoted, or routed by this benchmark.",
         ],
         "publisher_test_accessed": False,
@@ -337,21 +453,27 @@ def run(
     with output_path.open("x", encoding="utf-8") as handle:
         json.dump(result, handle, ensure_ascii=False, indent=2, sort_keys=True)
         handle.write("\n")
-    return {
+
+    summary = {
         "status": result["status"],
+        "comparison_status": result["comparison_status"],
         "clips": dataset["clips"],
+        "speakers": dataset["per_language_speakers"],
         "audio_minutes": result["audio_minutes"],
-        "macro_wer": {
-            "sovereign_upstream_int4": round(100 * baseline_metrics["macro_wer"], 3),
-            "saaras_v4_auto_language": round(100 * candidate_metrics["macro_wer"], 3),
+        "provider_status": {name: value["status"] for name, value in providers.items()},
+        "macro_wer_pct": {
+            name: round(100 * provider["metrics"]["macro_wer"], 3)
+            for name, provider in providers.items()
+            if provider.get("status") == "completed" and "metrics" in provider
         },
-        "speaker_bootstrap_wer_improvement_ci_pp": bootstrap["macro_wer_improvement_pp"],
+        "speaker_bootstrap_comparisons": list(paired_bootstraps),
         "estimated_saaras_cost_inr_ex_gst": result["estimated_saaras_cost_inr_ex_gst"],
+        "paid_saaras_enabled": run_sarvam_model,
         "publisher_test_accessed": False,
         "promotion_eligible": False,
         "output": str(output_path),
     }
-
+    return summary
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
@@ -360,21 +482,29 @@ def main() -> int:
     parser.add_argument("--audio-root", type=Path, required=True)
     parser.add_argument("--native-root", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--hf-token-env", default="HF_TOKEN")
     parser.add_argument("--api-key-env", default="SARVAM_API_KEY")
+    parser.add_argument("--run-sravaani", action="store_true")
+    parser.add_argument("--run-sarvam", action="store_true")
     parser.add_argument("--allow-paid-apis", action="store_true")
     parser.add_argument("--max-saaras-cost-inr", type=float, default=50.0)
-    parser.add_argument("--speakers-per-language", type=int, default=32)
+    parser.add_argument("--speakers-per-language", type=int, default=64)
     parser.add_argument("--clips-per-speaker", type=int, default=2)
     parser.add_argument("--bootstrap-replicates", type=int, default=5000)
     args = parser.parse_args()
-    key = os.environ.get(args.api_key_env, "")
+
+    hf_token = os.environ.get(args.hf_token_env, "")
+    api_key = os.environ.get(args.api_key_env, "")
     result = run(
         manifest_path=args.manifest,
         train_speaker_manifest_path=args.train_speaker_manifest,
         audio_root=args.audio_root,
         native_root=args.native_root,
         output_path=args.output,
-        api_key=key,
+        hf_token=hf_token,
+        run_sravaani_model=args.run_sravaani,
+        run_sarvam_model=args.run_sarvam,
+        api_key=api_key,
         allow_paid_apis=args.allow_paid_apis,
         max_saaras_cost_inr=args.max_saaras_cost_inr,
         expected_speakers_per_language=args.speakers_per_language,
