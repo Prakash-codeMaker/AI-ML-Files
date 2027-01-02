@@ -11,6 +11,7 @@ on:
       - experiments/sovereign_asr_release/tests/test_bhojpuri_transcript_audit.py
       - experiments/sovereign_asr_release/prepare_bhojpuri_p1_audio_review.py
       - experiments/sovereign_asr_release/tests/test_bhojpuri_p1_audio_review.py
+      - experiments/sovereign_asr_release/assist_bhojpuri_p1_review.py
   workflow_dispatch:
 
 permissions:
@@ -146,6 +147,13 @@ jobs:
             --audio-root "$ROOT" \
             --output-dir "$OUT/p1_audio_review_batch" \
             --max-samples 30
+      - name: Generate independent ASR-assisted P1 evidence (CPU only)
+        run: |
+          python -m pip install --disable-pip-version-check "faster-whisper==1.2.0"
+          python experiments/sovereign_asr_release/assist_bhojpuri_p1_review.py \\
+            --batch-dir "$RUNNER_TEMP/bhojpuri-transcript-qa/p1_audio_review_batch" \\
+            --output-dir "$RUNNER_TEMP/bhojpuri-transcript-qa/p1_asr_assist" \\
+            --model-size small --language hi
       - name: Upload transcript audit and train/dev manifest candidates (no WAV audio)
         uses: actions/upload-artifact@v4
         with:
