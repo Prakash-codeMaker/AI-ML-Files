@@ -27,6 +27,8 @@ Sources:
 
 The Hugging Face weights are gated.
 
+**Runtime compatibility:** the workflow pins CPU PyTorch to `>=2.6,<2.16`. SraVaani is distributed as TorchScript; PyTorch 2.16 removed the Python `torch.jit.load` API used by the established wrapper implementation. Do not remove this upper bound without validating a compatible model loader.
+
 1. Sign in to Hugging Face and open https://huggingface.co/ARTPARK-IISc/SraVaani-1.5.
 2. Review and accept the repository's access condition. This condition requires accepting that your account information is shared with the model owner.
 3. Review the repository's custom Python code used by `trust_remote_code=True`. Do not acknowledge model-code review until you have personally reviewed and trust it.
