@@ -8,7 +8,8 @@ version = "0.1.0"
 description = "Offline-first Indian-language speech recognition interface"
 readme = "README.md"
 requires-python = ">=3.10"
-license = { text = "MIT" }
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [{ name = "SOVEREIGN ASR contributors" }]
 keywords = ["speech-recognition", "asr", "india", "indic-languages", "offline"]
 dependencies = [
