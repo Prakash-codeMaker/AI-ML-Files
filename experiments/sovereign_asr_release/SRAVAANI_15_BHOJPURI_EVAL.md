@@ -16,7 +16,11 @@ Official references:
 
 ## Access prerequisites — operator action required
 
-The Hugging Face weights are gated. Before running this workflow:
+The Hugging Face weights are gated.
+
+**Runtime compatibility:** the workflow pins CPU PyTorch to `>=2.6,<2.16`. SraVaani is distributed as TorchScript; PyTorch 2.16 removed the Python `torch.jit.load` API used by the established wrapper implementation. Do not remove this upper bound without validating a compatible model loader.
+
+Before running this workflow:
 
 1. Open the SraVaani 1.5 model page while signed in to the Hugging Face account you will use for evaluation.
 2. Review and accept the repository's access condition. The page requires accepting the condition to share your Hugging Face account information with the model owner.
