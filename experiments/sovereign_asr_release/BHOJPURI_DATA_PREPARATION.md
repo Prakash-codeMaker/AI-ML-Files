@@ -11,7 +11,7 @@ The exporter streams the Bhojpuri split, writes local WAVs, preserves speaker ID
 ## First: bounded pilot, no GPU
 
 \`\`\`bash
-python -m pip install "datasets[audio]"
+python -m pip install "datasets==4.1.1"
 python experiments/sovereign_asr_release/prepare_rural_bhojpuri.py \\
   --output-dir data/rural-women-bhojpuri-pilot \\
   --max-samples 500
@@ -22,7 +22,7 @@ Inspect:
 - \`rejects.csv\`: records skipped because of missing speakers/text, invalid audio, or exact duplicate bytes.
 - \`manifest.jsonl\`: audio paths, text, language code \`bho\`, and \`speaker_id\`.
 
-The dataset has a large total storage footprint (the dataset card currently reports about 127 GB across both languages). The exporter uses streaming and a sample cap so the initial 500-clip pilot does not fetch the entire corpus. Remove the cap only after confirming local disk space and licensing requirements.
+The dataset has a large total storage footprint (the dataset card currently reports about 127 GB across both languages). The earlier 500-clip pilot exported recording-level `verbatim` transcripts against chunk audio and is invalid for model training; use only the corrected chunk-level `text` export. The exporter uses streaming and a sample cap so the initial 500-clip pilot does not fetch the entire corpus. Remove the cap only after confirming local disk space and licensing requirements.
 
 ## Run the official CPU-supported data QA and split pipeline
 
