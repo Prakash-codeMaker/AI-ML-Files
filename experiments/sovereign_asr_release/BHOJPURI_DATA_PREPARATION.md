@@ -1,32 +1,45 @@
 # Bhojpuri data preparation for Indic-Transcribe Core
 
-## Why this path
+## Dataset and alignment contract
 
-AI4Bharat's \`Rural_Women_ASR_v2\` is the relevant public data source for the first domain-adaptation experiment. Its current dataset card reports 33,616 Bhojpuri examples and 30,827 Hindi examples (64,443 total), with \`speaker_id\`, \`verbatim\`, \`normalized\`, \`text\`, \`audio_chunk_duration\`, \`district\`, \`scenario\`, and a 48 kHz WAV audio feature. The repository lists CC-BY-4.0. The dataset has no prebuilt train/dev/test split.
+AI4Bharat Rural_Women_ASR_v2 contains 33,616 Bhojpuri examples in its Bhojpuri split. Its schema has three distinct text fields:
+- text: the short transcript associated with the individual audio_path chunk. This is the training target for the chunk audio.
+- verbatim: a longer, raw transcription associated with the source recording.
+- normalized: a longer normalized transcript associated with the source recording.
+
+Never pair the recording-level verbatim or normalized fields directly with a chunk-level audio_path. The first 500-clip pilot used verbatim against chunk audio and is invalid for training. The exporter was corrected: it defaults to text, refuses recording-level fields, measures the real WAV duration and checks it against audio_chunk_duration before writing the training manifest.
 
 Dataset card: https://huggingface.co/datasets/ai4bharat/Rural_Women_ASR_v2
+Dataset licence: CC-BY-4.0. Include the required dataset and paper attribution when publishing results.
 
-The exporter streams the Bhojpuri split, writes local WAVs, preserves speaker IDs, and emits the flat JSONL manifest expected by AI4Bharat's \`itdb\` tool. It does not transcribe or rewrite text. The default transcript field is \`verbatim\`; choose \`normalized\` or \`text\` explicitly only after inspecting examples and confirming the target text follows Core's native-script policy.
+## Corrected bounded pilot export
 
-## First: bounded pilot, no GPU
+Install the streaming reader and run from the repository root:
 
 \`\`\`bash
 python -m pip install "datasets==4.1.1"
-python experiments/sovereign_asr_release/prepare_rural_bhojpuri.py \\
-  --output-dir data/rural-women-bhojpuri-pilot \\
-  --max-samples 500
+python experiments/sovereign_asr_release/prepare_rural_bhojpuri.py \
+  --output-dir data/rural-women-bhojpuri-pilot \
+  --transcript-field text \
+  --max-samples 500 \
+  --shuffle-buffer-size 5000 \
+  --seed 20270102
 \`\`\`
 
-Inspect:
-- \`inventory.json\`: accepted/rejected rows, speaker count, hours and scenario/district coverage.
-- \`rejects.csv\`: records skipped because of missing speakers/text, invalid audio, or exact duplicate bytes.
-- \`manifest.jsonl\`: audio paths, text, language code \`bho\`, and \`speaker_id\`.
+The exporter writes:
+- manifest.jsonl: chunk-level text, relative audio path, Bhojpuri language code, speaker ID and measured WAV duration; this is the itdb source manifest.
+- metadata.jsonl: district, scenario, source duration metadata and source transcript provenance hash.
+- inventory.json: accepted/rejected counts, district/scenario coverage, speaker count and duration distribution.
+- rejects.csv: rows skipped for missing text/speaker, duplicate audio, non-WAV data or duration mismatch.
+- audio/: the local source WAV files.
 
-The dataset has a large total storage footprint (the dataset card currently reports about 127 GB across both languages). The earlier 500-clip pilot exported recording-level `verbatim` transcripts against chunk audio and is invalid for model training; use only the corrected chunk-level `text` export. The exporter uses streaming and a sample cap so the initial 500-clip pilot does not fetch the entire corpus. Remove the cap only after confirming local disk space and licensing requirements.
+Inspect inventory.json and rejects.csv before using the data. The shuffle seed and buffer are fixed for reproducibility. A 500-example sample is a pipeline pilot, not a representative benchmark. The dataset card reports about 127 GB across both languages; do not remove the sample cap without checking disk capacity and licensing.
 
-## Run the official CPU-supported data QA and split pipeline
+## Upstream itdb pipeline and split rules
 
-From the repository root, after installing AI4Bharat's toolkit with its CPU-only setup:
+Official toolkit: https://github.com/AI4Bharat/indic-transcribe-core-finetune
+
+Install its CPU-only environment on Linux with Python 3.12:
 
 \`\`\`bash
 git clone https://github.com/AI4Bharat/indic-transcribe-core-finetune.git
@@ -35,36 +48,28 @@ scripts/setup.sh --no-nemo
 source .venv/bin/activate
 \`\`\`
 
-Copy the exporter output under \`data/rural-women-bhojpuri-pilot/\` and the recipe \`recipes/rural_women_bhojpuri_core.yaml\` into the toolkit checkout, then run:
+Copy the corrected pilot into data/rural-women-bhojpuri-pilot and copy recipes/rural_women_bhojpuri_core.yaml into the toolkit checkout. Then run:
 
 \`\`\`bash
 itdb validate-recipe recipes/rural_women_bhojpuri_core.yaml
-itdb run recipes/rural_women_bhojpuri_core.yaml \\
+itdb run recipes/rural_women_bhojpuri_core.yaml \
   --run-dir work/rural-women-bhojpuri --workers 4
 \`\`\`
 
-The recipe explicitly sets 80/10/10 splits. The upstream toolkit groups by speaker/recording/document/duplicate cluster and freezes the resulting split registry; verify that no speaker appears in more than one split by reading \`backhalf/split_report.json\`, \`backhalf/leakage.json\` and \`backhalf/gate_attestation.json\`. Review every quarantine row and raw-to-normalized edit trace. Native mode requires numbers written as words; the data builder does not invent text-normalization targets.
+The recipe requests 80/10/10 train/dev/test splits. The toolkit's BackHalf groups connected rows by speaker, recording, document and duplicate-cluster keys before assignment. It also produces a split registry, leakage report, packed manifests, QA report and a signed-by-evidence gate attestation. Review every quarantine/review row and the speaker_split_leakage findings. Keep the test split completely out of training and model selection.
 
-The model tokenizer is gated. The toolkit's \`models.tokenizer: core\` fetches the 4.9 GB Core .nemo bundle to extract tokenizer files. Accept the model terms at https://huggingface.co/bodhan-ai/indic-transcribe-core and authenticate before the data pipeline can finish tokenizer QA and issue a fully verified PASS attestation. Do not put the Hugging Face token into the repository or manifest.
+## Critical tokenizer access gate
 
-## Training gate: not executable on free CPU
+The Core normalizer checks text against the locked model tokenizer and requires zero unknown tokens. Its default tokenizer source is extracted from the gated 4.9 GB Core checkpoint. The public model card is gated: accept the model licence at https://huggingface.co/bodhan-ai/indic-transcribe-core and authenticate before executing the complete tokenizer QA and back-half recipe. Do not put a Hugging Face token in this repository, a workflow log or a dataset manifest.
 
-The official \`itdb\` package supports CPU data preparation and QA. The \`itf\` trainer supports \`--dry-run\` without a GPU, but actual decoding and training require an NVIDIA GPU. The released toolkit's real GPU smokes were on H100 and RTX 3080 Laptop hardware. We have not obtained or started any GPU session, and no fine-tuned weights exist yet.
+Until that gate is satisfied, we can validate chunk/audio alignment, run CPU-side ingestion/audio checks and build an independent speaker-group split, but we must not call the official tokenizer QA or full itdb attestation PASS. A split created outside the full official pipeline is explicitly provisional.
 
-Once a free GPU is actually available, use the upstream recipe and guarded adapter route; do not write an ad-hoc training loop:
+## Training remains a separate hardware gate
 
-\`\`\`bash
-itf train --regime adapter_linear --preset quickstart_24gb --model core \\
-  --set run.name=rural-bhojpuri-adapter \\
-  --set run.output_dir=runs \\
-  --set data.manifest_filepath=work/rural-women-bhojpuri/backhalf/packed/flat/train.jsonl \\
-  --set data.validation_manifest=work/rural-women-bhojpuri/backhalf/packed/flat/dev.jsonl \\
-  --set data.gate.attestation_path=work/rural-women-bhojpuri/backhalf/gate_attestation.json \\
-  --dry-run
-\`\`\`
+The official toolkit's CPU mode supports data preparation and dry-run/config validation, not actual Core inference or training. Actual decoding/fine-tuning requires an NVIDIA GPU. No GPU job has been started and no fine-tuned weights exist.
 
-A real train run must remove \`--dry-run\` only after inspecting the resolved config, fresh PASS data attestation, hardware memory, exact checkpoint/revision and license closure. Keep a held-out speaker-disjoint test set outside training. Evaluate Core base vs adapter and retained languages using the toolkit's paired-bootstrap certification; a tiny smoke sample is not publishable evidence.
+After the corrected data passes the official tokenizer QA and fresh PASS attestation, request a free NVIDIA GPU session only if the account actually exposes free quota. First run the upstream adapter dry-run; inspect the resolved config, checkpoint, memory requirement, data hashes and licences before any real training. Keep a held-out speaker-disjoint test set untouched.
 
-## License and publication warning
+## Licence and privacy notes
 
-The data is CC-BY-4.0 and requires attribution. The Core model license is the Indic Open Model License with separate NVIDIA Canary base-model terms. The model card says public hosting as a service for others requires written sign-off except for stated exceptions. Read and satisfy all model and dataset terms before redistributing weights, hosting inference or sharing any dataset audio.
+The data is CC-BY-4.0 and requires attribution. The Core model carries the Indic Open Model License plus separate NVIDIA Canary base-model terms. The model card adds conditions for public hosted services. Read and satisfy both model and data terms before redistribution, hosting inference or publishing a derivative checkpoint.
