@@ -59,6 +59,9 @@ def prepare(out: Path, per_language: int=50, seed: int=20270101, revision: str=D
     out.mkdir(parents=True,exist_ok=True)
     audio_root=out/"audio"
     audio_root.mkdir(parents=True,exist_ok=True)
+    ffmpeg=shutil.which("ffmpeg")
+    if not ffmpeg:
+        raise RuntimeError("ffmpeg is required to create PCM16 inference copies")
 
     records={}
     for lang,config in LANG_CONFIGS.items():
