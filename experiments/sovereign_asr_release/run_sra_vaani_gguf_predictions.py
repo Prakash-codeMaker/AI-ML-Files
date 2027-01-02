@@ -52,6 +52,11 @@ def read_manifest(path: Path, corpus: str) -> list[dict[str, Any]]:
                     "speaker_id": str(row.get("speaker_id") or ""),
                     "reference": str(row.get("text") or ""),
                     "audio_path": str(row.get("audio_filepath") or ""),
+                    "source_audio_path": str(row.get("source_audio_filepath") or ""),
+                    "audio_sha256": str(row.get("audio_sha256") or ""),
+                    "source_sample_rate": str(row.get("source_sample_rate") or ""),
+                    "audio_preprocessing": str(row.get("audio_preprocessing") or ""),
+                    "reference_duration": float(row.get("duration") or 0),
                 })
         return rows
 
@@ -67,6 +72,11 @@ def read_manifest(path: Path, corpus: str) -> list[dict[str, Any]]:
             "speaker_id": row.get("speaker_id", "unknown"),
             "reference": row.get("reference", ""),
             "audio_path": row.get("audio_path", ""),
+            "source_audio_path": "",
+            "audio_sha256": "",
+            "source_sample_rate": "",
+            "audio_preprocessing": "",
+            "reference_duration": 0.0,
         })
     return rows
 
