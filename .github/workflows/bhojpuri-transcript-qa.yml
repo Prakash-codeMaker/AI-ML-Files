@@ -1,0 +1,119 @@
+name: SOVEREIGN Bhojpuri transcript QA and clean manifests
+
+on:
+  push:
+    branches:
+      - sovereign-asr-saaras-challenge-2027-01-02
+    paths:
+      - .github/workflows/bhojpuri-transcript-qa.yml
+      - experiments/sovereign_asr_release/audit_bhojpuri_transcripts.py
+      - experiments/sovereign_asr_release/prepare_rural_bhojpuri_excluding_speakers.py
+      - experiments/sovereign_asr_release/tests/test_bhojpuri_transcript_audit.py
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sovereign-bhojpuri-transcript-qa
+  cancel-in-progress: true
+
+env:
+  HF_HUB_DISABLE_TELEMETRY: "1"
+  HF_HUB_DISABLE_PROGRESS_BARS: "1"
+  TOKENIZERS_PARALLELISM: "false"
+  PYTHONUNBUFFERED: "1"
+
+jobs:
+  build-reviewed-candidates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: sovereign-asr-saaras-challenge-2027-01-02
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dataset streaming dependencies
+        run: |
+          python -m pip install --disable-pip-version-check \
+            "datasets==4.1.1" \
+            regex
+      - name: Compile and test conservative QA policy
+        run: |
+          python -m py_compile \
+            experiments/sovereign_asr_release/audit_bhojpuri_transcripts.py \
+            experiments/sovereign_asr_release/prepare_rural_bhojpuri_excluding_speakers.py
+          python -m unittest \
+            experiments/sovereign_asr_release/tests/test_bhojpuri_transcript_audit.py -v
+      - name: Download source pilot metadata
+        uses: actions/download-artifact@v4
+        with:
+          name: SOVEREIGN-Rural-Women-Bhojpuri-Pilot
+          github-token: \${{ github.token }}
+          run-id: 53256895622
+          path: \${{ runner.temp }}/pilot
+      - name: Unpack source pilot
+        run: |
+          tar -xzf "$RUNNER_TEMP/pilot/rural-women-bhojpuri-pilot.tar.gz" -C "$RUNNER_TEMP"
+          test -f "$RUNNER_TEMP/rural-women-bhojpuri-pilot/metadata.jsonl"
+      - name: Recreate exact 5000-speaker-independent corpus
+        run: |
+          python experiments/sovereign_asr_release/prepare_rural_bhojpuri_excluding_speakers.py \
+            --pilot-metadata "$RUNNER_TEMP/rural-women-bhojpuri-pilot/metadata.jsonl" \
+            --output-dir "$RUNNER_TEMP/rural-women-bhojpuri-scaled" \
+            --max-samples 5000 \
+            --shuffle-buffer-size 20000 \
+            --seed 20270103
+      - name: Recreate speaker-disjoint train/dev/test registry
+        run: |
+          ROOT="$RUNNER_TEMP/rural-women-bhojpuri-scaled"
+          python experiments/sovereign_asr_release/split_bhojpuri_by_speaker.py \
+            --manifest "$ROOT/manifest.jsonl" \
+            --metadata "$ROOT/metadata.jsonl" \
+            --output-dir "$ROOT/splits" \
+            --seed 20270103
+      - name: Audit train and dev transcripts only
+        run: |
+          ROOT="$RUNNER_TEMP/rural-women-bhojpuri-scaled"
+          python experiments/sovereign_asr_release/audit_bhojpuri_transcripts.py \
+            --train-manifest "$ROOT/splits/train.jsonl" \
+            --dev-manifest "$ROOT/splits/dev.jsonl" \
+            --metadata "$ROOT/metadata.jsonl" \
+            --output-dir "$RUNNER_TEMP/bhojpuri-transcript-qa"
+      - name: Package non-audio manifests and audit outputs
+        run: |
+          ROOT="$RUNNER_TEMP/rural-women-bhojpuri-scaled"
+          OUT="$RUNNER_TEMP/bhojpuri-transcript-qa"
+          cp "$ROOT/inventory.json" "$OUT/inventory.json"
+          cp "$ROOT/splits/speaker_split.json" "$OUT/speaker_split.json"
+          cp "$ROOT/splits/split_report.json" "$OUT/split_report.json"
+          cp "$ROOT/splits/train.jsonl" "$OUT/train_raw_manifest.jsonl"
+          cp "$ROOT/splits/dev.jsonl" "$OUT/dev_raw_manifest.jsonl"
+          cat > "$OUT/ATTRIBUTION.txt" <<'EOF'
+          Dataset: AI4Bharat Rural Women ASR Dataset v2
+          Source: https://huggingface.co/datasets/ai4bharat/Rural_Women_ASR_v2
+          License: CC-BY-4.0
+          Paper: Joshi et al. (2025), https://arxiv.org/abs/2506.09653
+          Cohort: deterministic 5000-clip sample, excluding all speakers from prior 500-clip pilot.
+          Test partition: deliberately not opened by the transcript QA script.
+          Audio: not included in this artifact.
+          Model used only for baseline context: OpenVoiceOS Bhojpuri Whisper-small ONNX.
+          No training or fine-tuning was run by this workflow.
+          EOF
+      - name: Upload transcript audit and train/dev manifest candidates (no WAV audio)
+        uses: actions/upload-artifact@v4
+        with:
+          name: SOVEREIGN-Bhojpuri-Transcript-QA
+          path: \${{ runner.temp }}/bhojpuri-transcript-qa/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Summarize
+        if: always()
+        run: |
+          echo "Train and dev transcript QA only; held-out test transcript/audio were not opened." >> "$GITHUB_STEP_SUMMARY"
+          echo "Rows with markup, mixed script, digits or uncertain targets are withheld pending human review." >> "$GITHUB_STEP_SUMMARY"
+          if [[ -f "$RUNNER_TEMP/bhojpuri-transcript-qa/qa_summary.json" ]]; then
+            cat "$RUNNER_TEMP/bhojpuri-transcript-qa/qa_summary.json" >> "$GITHUB_STEP_SUMMARY"
+          fi
