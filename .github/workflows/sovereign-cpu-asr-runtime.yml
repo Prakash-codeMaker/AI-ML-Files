@@ -1,3 +1,4 @@
+# The bundled verify_install.py is exercised both in CI and by users on their own hardware.
 name: SOVEREIGN CPU ASR runtime bundle
 
 on:
