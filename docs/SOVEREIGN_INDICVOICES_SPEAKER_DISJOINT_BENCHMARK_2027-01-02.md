@@ -52,7 +52,7 @@ This 512-clip VALID sample is different from the AACL-IJCNLP paper's public four
 ### 1. SOVEREIGN upstream TinyASR INT4 — reference system
 
 - Pinned TinyASR runtime commit: c2e03f26442ab2e4b9e14c3919a85eede2f86d84.
-- Pinned TinyASR model snapshot: c9188f4fb1fc75333a4e3141d91e841c4d7965c9.
+- Pinned TinyASR model snapshot: 0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239.
 - Native C API, beam 4, two CPU threads.
 - Known language code supplied, consistent with the explicit language-routed current runtime.
 - The experiment loads two separate quantized packs and never assumes Hindi is in the Assamese/Bengali/Odia pack.
