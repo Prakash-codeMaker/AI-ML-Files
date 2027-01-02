@@ -85,6 +85,62 @@ print(result.text)
 print(result.to_dict())
 ```
 
+
+## Run the localhost HTTP API
+
+Install the API extra:
+
+```bash
+python -m pip install -e ".[api,asr]"
+```
+
+Start a local-only server (the model loads on the first transcription request):
+
+```bash
+sovereign-asr-serve --host 127.0.0.1 --port 8000 --device cpu
+```
+
+Check health:
+
+```bash
+curl http://127.0.0.1:8000/health
+```
+
+Transcribe using the OpenAI-style endpoint:
+
+```bash
+curl -X POST http://127.0.0.1:8000/v1/audio/transcriptions \
+  -F "file=@recording.wav" \
+  -F "language=hi" \
+  -F "response_format=json"
+```
+
+Use `response_format=text` for plain text. The API currently accepts WAV, FLAC and OGG files up to 25 MiB, requires an explicit language code, and supports the `ctc` and `rnnt` decoder selection. Audio is written to a temporary file during a request and removed afterward; transcripts are returned to the caller and not stored by the server.
+
+### Docker (CPU-first)
+
+Build from this directory:
+
+```bash
+docker build -t sovereign-asr:local .
+```
+
+Run with model cache persistence, exposing the service only on the local machine:
+
+```bash
+docker volume create sovereign-hf-cache
+docker run --rm \
+  -p 127.0.0.1:8000:8000 \
+  -v sovereign-hf-cache:/root/.cache/huggingface \
+  sovereign-asr:local
+```
+
+The first transcription downloads the model into the named cache volume. Subsequent container runs reuse the cache. The container image installs CPU PyTorch; GPU support requires building a matching image with the correct PyTorch/CUDA runtime.
+
+A ready-to-use Docker Compose file is included as `docker-compose.yml`.
+
+**Security:** keep the host port bound to `127.0.0.1`. The container process listens on all interfaces inside its isolated network namespace, but the published host port is loopback-only. Do not expose it on a LAN or public network without authentication, TLS, rate limits and a privacy review. For a reverse proxy, add authentication before routing any traffic to the service.
+
 ## Model-code security
 
 The model loader uses Transformers `trust_remote_code=True` because this checkpoint publishes custom model code. That means Python code from the model repository is executed on your computer when the model is first loaded. The default model revision is pinned to a commit to avoid silently following a moving branch, but a revision pin is not a security audit. Review the model repository and use only a model source you trust. You can override the model ID and revision explicitly with `--model-id` and `--revision`.
