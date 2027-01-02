@@ -540,20 +540,28 @@ def run_gemini(samples: dict, api_key: str) -> tuple[list[dict], dict]:
             started = time.perf_counter()
             last_request_started = time.monotonic()
             audio_file = client.files.upload(file=str(item["audio_path"]))
-            response = client.interactions.create(
-                model="gemini-transcribe-1",
-                input=[{
-                    "type": "audio",
-                    "uri": audio_file.uri,
-                    "mime_type": audio_file.mime_type,
-                }],
-                generation_config={
-                    "transcription_config": {
-                        "language_codes": [GEMINI_CODES[language]],
-                        "mode": {"type": "verbatim"},
-                    }
-                },
-            )
+            try:
+                response = client.interactions.create(
+                    model="gemini-transcribe-1",
+                    input=[{
+                        "type": "audio",
+                        "uri": audio_file.uri,
+                        "mime_type": audio_file.mime_type,
+                    }],
+                    generation_config={
+                        "transcription_config": {
+                            "language_codes": [GEMINI_CODES[language]],
+                            "mode": {"type": "verbatim"},
+                        }
+                    },
+                )
+            finally:
+                # Delete each uploaded public sample immediately; Google also
+                # auto-deletes Files API uploads after 48 hours.
+                try:
+                    client.files.delete(name=audio_file.name)
+                except Exception:
+                    pass
             latency = time.perf_counter() - started
             hypothesis = str(getattr(response, "output_text", "") or "").strip()
             if not hypothesis:
