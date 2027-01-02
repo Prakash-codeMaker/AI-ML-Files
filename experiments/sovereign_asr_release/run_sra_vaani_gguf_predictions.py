@@ -136,12 +136,43 @@ def run() -> int:
         relative = Path(row["audio_path"])
         wav = (root / relative).resolve()
         if root not in wav.parents or not wav.is_file():
-            raise ValueError(f"missing or unsafe audio path for {sid}: {wav}")
+            raise ValueError(f"missing or unsafe inference audio path for {sid}: {wav}")
+
+        # The original Bhojpuri sample ID is the SHA-256 prefix of the raw
+        # dataset WAV. Keep that original separately from the 16 kHz mono
+        # PCM inference copy required by transcribe.cpp.
+        if args.corpus == "bhojpuri":
+            source_relative = Path(row.get("source_audio_path") or "")
+            if not row.get("source_audio_path") or source_relative.is_absolute() or ".." in source_relative.parts:
+                raise ValueError(f"missing or unsafe original source WAV path for {sid}")
+            source_wav = (root / source_relative).resolve()
+            if root not in source_wav.parents or not source_wav.is_file():
+                raise ValueError(f"missing or unsafe original source WAV for {sid}: {source_wav}")
+            original_digest = sha256_file(source_wav)
+            expected_digest = str(row.get("audio_sha256") or "")
+            if not expected_digest or original_digest != expected_digest:
+                raise ValueError(f"original source WAV SHA-256 mismatch for {sid}")
+            if not sid.endswith(original_digest[:20]):
+                raise ValueError(f"original source audio hash / sample ID mismatch: {sid}")
+            with wave.open(str(source_wav), "rb") as source_audio:
+                if source_audio.getnframes() <= 0 or source_audio.getframerate() <= 0:
+                    raise ValueError(f"invalid original source WAV header for {sid}")
+                source_duration = source_audio.getnframes() / source_audio.getframerate()
+                row["__source_sample_rate"] = source_audio.getframerate()
+            expected_source_duration = float(row.get("reference_duration") or 0)
+            if expected_source_duration <= 0 or abs(source_duration - expected_source_duration) > max(0.25, expected_source_duration * 0.01):
+                raise ValueError(f"original source WAV duration mismatch for {sid}")
+            row["__source_audio_sha256"] = original_digest
+            row["__audio_preprocessing"] = row.get("audio_preprocessing") or ""
+
         with wave.open(str(wav), "rb") as audio:
-            if audio.getnframes() <= 0 or audio.getframerate() != 16000 or audio.getnchannels() < 1:
-                raise ValueError(f"invalid WAV header or sample rate for {sid}")
+            if audio.getnframes() <= 0 or audio.getframerate() != 16000 or audio.getnchannels() != 1:
+                raise ValueError(f"inference WAV must be 16 kHz mono PCM for {sid}")
             row["__audio_seconds"] = audio.getnframes() / audio.getframerate()
             row["__wav"] = str(wav)
+        expected_duration = float(row.get("reference_duration") or row["__audio_seconds"])
+        if abs(row["__audio_seconds"] - expected_duration) > max(0.25, expected_duration * 0.01):
+            raise ValueError(f"inference WAV duration mismatch for {sid}")
 
     if args.max_per_language:
         requested = []
