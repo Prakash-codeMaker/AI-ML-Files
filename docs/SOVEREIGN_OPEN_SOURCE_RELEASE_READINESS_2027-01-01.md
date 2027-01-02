@@ -1,15 +1,22 @@
 # SOVEREIGN open-source release readiness — 1 January 2027
 
-## Release decision
-
 ## Verification update — 2 January 2027
 
-The Linux and Windows x86_64 distribution workflows both passed on the corrected packaging commit:
+The original preview packaging runs passed in the hosted CI environments:
 - Linux workflow [#53247806407](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53247806407) passed native compilation, model checksum checks, all-seven-language inference smoke tests, archive creation, artifact upload, Docker image build, HTTP server startup, `/healthz`, and seven-language `/v1/languages` response check.
 - Windows workflow [#53247806391](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53247806391) passed native compilation, DLL linking, model/licence staging, all-seven-language inference smoke tests and archive creation.
-- Current workflow artifacts: Linux `18445408095`; Windows `18444683605`. These are temporary Actions artifacts (30-day retention), not a durable GitHub Release.
+- Their Actions artifacts (Linux `18445408095`; Windows `18444683605`) are temporary 30-day build outputs, not durable GitHub Releases.
 
-This closes the technical Linux Docker and Windows/Linux bundle smoke-test gates for the tested CI environment. It does **not** close the separate code-licensing gate: the SOVEREIGN wrapper still requires an explicit root `LICENSE` before public redistribution as open source. Clean-machine testing across independent hardware remains recommended.
+A second hardening pass has now been committed on the same isolated feature branch:
+- Added a **SOVEREIGN-only Apache-2.0 license scope** in `LICENSE-SOVEREIGN`. It covers only the explicitly enumerated runtime package files, including the C bridge and Python binding; it does not license the entire mixed `AI-ML-Files` repository.
+- Added the separate Silero VAD MIT license text and provenance note. The embedded VAD asset is pinned by compressed and decompressed SHA-256 because the pinned TinyASR model card does not identify the exact Silero VAD model source revision.
+- Updated Linux, Windows and Docker packaging to include the SOVEREIGN license, TinyASR Apache notices, model card attribution and Silero MIT notice.
+- Pinned the CI Rust toolchain to 1.101.0, made checkout use the triggering commit SHA, added per-bundle build metadata and model checksums, and added a portable Windows checksum manifest. Linux checksum paths are relative to the bundle root.
+- Added six no-model HTTP API contract tests for language metadata, input validation and temporary-upload deletion. The updated platform workflows are configured to execute them.
+
+**The hardening changes are committed, but their fresh Linux/Windows/Docker CI runs must pass before the updated package is considered verified.** A local clean-machine installation on independent hardware has not been performed. No durable release tag or GitHub Release has been created.
+
+## Release decision
 
 Prepare a transparent 0.1 preview around the pinned upstream TinyASR INT4 runtime. The scratch-trained SOVEREIGN Micro student has not passed native-runtime quality gates and must not be presented as the released model.
 
@@ -31,11 +38,11 @@ The Eighth Schedule has 22 languages; this preview is 7/22, not all Indian langu
 
 ## Distribution interfaces
 
-1. **Linux x86_64 ZIP:** offline CLI, native shared library, model packs, VAD, checksums and notices.
+1. **Linux x86_64 ZIP:** offline CLI, native shared library, model packs, VAD, checksums, build metadata and notices.
 2. **Windows x64 ZIP:** same interface with a separately built native DLL.
 3. **Python function:** `transcribe_file(...)` for in-process use after extracting the platform bundle.
 4. **HTTP API:** FastAPI health, language-list and multipart transcription endpoints; localhost is the default bind and uploads have a bounded size.
-5. **Docker:** Linux API container; native source and model revisions are pinned, and model hashes are checked during image build.
+5. **Docker:** Linux API container; native source and model revisions are pinned, and all model asset hashes are checked during image build.
 
 Not in 0.1: macOS, ARM64, Android/iOS, first-party WASM/browser package, PyPI wheel, WebSocket streaming, automatic language identification, diarization or speaker embeddings.
 
@@ -50,18 +57,30 @@ Not in 0.1: macOS, ARM64, Android/iOS, first-party WASM/browser package, PyPI wh
 - Accents, noise, telephony, code-switching, streaming, diarization and population representativeness remain unproven.
 - Experimental adapted checkpoints are excluded. Include upstream license texts and model-card attribution in every distribution.
 
-## Code licensing gate
+## Code licensing status and scope
 
-This repository branch currently has no root `LICENSE` file. The upstream TinyASR runtime and weights declare Apache-2.0, but that does **not** automatically license the SOVEREIGN wrapper, API server, scripts or documentation. Before calling the wrapper open source or inviting redistribution, the maintainer must choose and add a license for the original SOVEREIGN code. Apache-2.0 is a reasonable permissive option to review because it is compatible in spirit with the upstream distribution, but this document does not apply that license on the maintainer's behalf.
+The SOVEREIGN runtime bundle now has an Apache-2.0 license file named `LICENSE-SOVEREIGN`. It is intentionally scoped to the original runtime files listed inside that notice. It is **not** a generic root `LICENSE` for the entire mixed `AI-ML-Files` repository, which also contains coursework, notebooks, other experiments and third-party material.
+
+The preview bundle retains distinct upstream notices:
+- TinyASR runtime source and TinyASR model weights: Apache-2.0.
+- YODAS v3 training-data attribution: CC BY 3.0, as stated by the TinyASR model card.
+- Embedded Silero VAD: MIT; the separate Silero MIT text is staged in the bundle.
+- IndicConformer/Hima comparison assets are not part of the 0.1 runtime bundle. Their own provenance/license limitations remain applicable to research-only experiments.
+
+This resolves the **declared code-license scope for the enumerated SOVEREIGN runtime bundle**, not every file in the repository and not any third-party component. The package-specific license and notices must be present in the final archives and Docker image; the new build workflows check that packaging path.
 
 ## Release gates
 
-- Linux and Windows workflows pass on the exact release commit, including native loader/inference smoke checks for every exposed language.
-- Re-run the four-language quality benchmark and publish aggregate-only metrics with language-level breakdown.
-- Add a separate Gujarati/Marathi/Punjabi benchmark using authorized, speaker-disjoint data before describing their accuracy as validated.
-- Build and smoke-test Docker in CI (**passed 2 Jan 2027**); still test clean installation on fresh independent Linux and Windows machines.
-- Publish SHA-256 checksums, container digest, provenance, security policy and a support path.
-- Create a durable GitHub Release only after review/authorized landing and exact-tag CI. Existing GitHub Actions artifacts are temporary 30-day build outputs, not durable public release assets.
+- [ ] Fresh Linux x86_64 build passes on the exact feature-branch commit after license/provenance hardening.
+- [ ] Fresh Windows x64 build passes on the exact feature-branch commit after license/provenance hardening.
+- [ ] Docker image rebuild and HTTP smoke test pass with the updated Docker context and license files.
+- [x] Original SOVEREIGN runtime files have an explicit scoped Apache-2.0 license notice.
+- [x] TinyASR runtime/model and Silero VAD license texts/attributions are identified and added to the packaging workflow.
+- [x] Runtime API contract tests are added for the HTTP surface, validation and temporary-upload cleanup.
+- [x] Model asset checksums and build metadata are generated inside platform bundles.
+- [ ] Test clean installation on fresh independent Linux and Windows machines.
+- [ ] Publish SHA-256 checksums, container digest, provenance, SBOM/dependency inventory, security reporting path and versioned changelog.
+- [ ] Create a durable GitHub Release only after review/authorized landing and exact-tag CI. Existing GitHub Actions artifacts are temporary 30-day build outputs, not durable public release assets.
 
 ## Sequence
 
