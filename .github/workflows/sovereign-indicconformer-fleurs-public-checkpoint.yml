@@ -1,4 +1,5 @@
 # Dispatch marker confirms this commit should start the public FLEURS fallback.
+# Uses a byte-verified NeMo checkpoint and pinned CPU runtime only.
 name: SOVEREIGN vs IndicConformer-600M · public FLEURS · CPU
 
 on:
