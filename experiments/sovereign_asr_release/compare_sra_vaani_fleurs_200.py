@@ -107,7 +107,9 @@ def main():
         "status":"PAIRED_FLEURS_200_COMPARISON_COMPLETED",
         "candidate_model":candidate_model,
         "dataset":"google/fleurs","dataset_revision":"70bb2e84b976b7e960aa89f1c648e09c59f894dd",
-        "languages":list(LANGUAGES),"samples":len(rows),"samples_per_language":50,
+        "languages":list(LANGUAGES),"cohort_samples":len(manifest),"samples":len(rows),
+        "full_cohort":len(rows)==len(manifest),
+        "samples_per_language":{lang:sum(r["language"]==lang for r in rows) for lang in LANGUAGES},
         "speaker_ids_available":False,"bootstrap_unit":"utterance, stratified by language",
         "scoring":"Both candidate and baselines rescored from stored predictions using run_bhojpuri_open_baseline.score; same NFC/casefold/punctuation-to-space/whitespace and grapheme rules.",
         "interpretation":"Negative candidate-minus-baseline deltas favour SraVaani. Pooled WER/CER are descriptive across different writing systems; equal-language macro and per-language scores are primary.",
@@ -140,7 +142,9 @@ def main():
                     "baseline_hypothesis":base[model][r["sample_id"]],"sra_vaani_hypothesis":r["candidate_hypothesis"],
                     "baseline_wer":b["wer"],"candidate_wer":c["wer"],"delta_wer":c["wer"]-b["wer"] if b["scorable"] and c["scorable"] else "",
                     "baseline_cer":b["cer"],"candidate_cer":c["cer"],"delta_cer":c["cer"]-b["cer"] if b["scorable"] and c["scorable"] else ""})
-    lines=["# SraVaani 1.5 — paired FLEURS 200 results","","200 identical test utterances: 50 each in Assamese, Bengali, Gujarati and Hindi.","All systems rescored with the same normalizer and WER/CER implementation.",""]
+    lines=["# SraVaani 1.5 — paired FLEURS comparison","",f"{len(rows)} identical test utterances out of {len(manifest)} frozen cohort clips; full cohort: {len(rows)==len(manifest)}.",
+           "Per-language counts: "+", ".join(f"{lang}={sum(r['language']==lang for r in rows)}" for lang in LANGUAGES)+".",
+           "All systems rescored with the same normalizer and WER/CER implementation.",""]
     for model,comp in summary["comparisons"].items():
         lines += [f"## Compared with {model}","", "| Language | Baseline micro-WER | SraVaani micro-WER | Delta (pp) | Baseline micro-CER | SraVaani micro-CER |", "|---|---:|---:|---:|---:|---:|"]
         for lang in LANGUAGES:
