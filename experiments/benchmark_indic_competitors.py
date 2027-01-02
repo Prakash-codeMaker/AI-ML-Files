@@ -18,7 +18,6 @@ import argparse
 import gzip
 import hashlib
 import json
-import math
 import os
 from pathlib import Path
 import time
