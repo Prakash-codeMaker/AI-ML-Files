@@ -69,6 +69,7 @@ def validate_pack(
         raise NaturalBenchmarkError("audio root must be a directory")
 
     train_speakers: dict[str, set[str]] = defaultdict(set)
+    train_speakers_global: set[str] = set()
     for index, row in enumerate(train_rows, 1):
         if row.get("split") != "train":
             raise NaturalBenchmarkError(f"TRAIN speaker row {index} must have split='train'")
@@ -77,6 +78,7 @@ def validate_pack(
         if language not in LANGUAGES or len(speaker) != 64:
             raise NaturalBenchmarkError(f"TRAIN speaker row {index} has invalid language or HMAC")
         train_speakers[language].add(speaker)
+        train_speakers_global.add(speaker)
 
     samples: dict[str, list[dict[str, Any]]] = {language: [] for language in LANGUAGES}
     speakers: dict[str, set[str]] = {language: set() for language in LANGUAGES}
@@ -103,8 +105,10 @@ def validate_pack(
         if audio_hash in seen_audio:
             raise NaturalBenchmarkError(f"DEV manifest contains duplicate audio hash at row {index}")
         seen_audio.add(audio_hash)
-        if speaker in train_speakers[language]:
-            raise NaturalBenchmarkError(f"TRAIN/DEV speaker HMAC overlap for {language}")
+        if speaker in train_speakers_global:
+            raise NaturalBenchmarkError(
+                f"TRAIN/DEV speaker HMAC overlap in corpus-global speaker namespace for {language}"
+            )
         transcript = str(raw.get("transcript") or "").strip()
         if not transcript:
             raise NaturalBenchmarkError(f"DEV row {index} has an empty reference transcript")
@@ -155,6 +159,7 @@ def validate_pack(
         "per_language_speakers": {lang: len(speakers[lang]) for lang in LANGUAGES},
         "train_speaker_hmacs_checked": prepared_train_count,
         "speaker_disjoint_from_full_train_manifest": True,
+        "speaker_disjoint_scope": "corpus-global HMAC across all four TRAIN language configurations",
         "publisher_test_accessed": False,
     }
 
