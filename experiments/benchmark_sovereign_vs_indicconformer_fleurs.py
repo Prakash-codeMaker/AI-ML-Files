@@ -26,7 +26,6 @@ import soundfile as sf
 from scipy.signal import resample_poly
 
 from benchmark_indic_competitors import native_sovereign, score_rows
-from run_indicvoices_speaker_disjoint_benchmark import paired_speaker_bootstrap
 
 DATASET_ID = "google/fleurs"
 DATASET_REVISION = "70bb2e84b976b7e960aa89f1c648e09c59f894dd"
@@ -49,9 +48,76 @@ def sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
-def speaker_digest(language: str, speaker_id: str, key: bytes) -> str:
-    message = f"{DATASET_ID}|{language}|{speaker_id}".encode("utf-8")
-    return hmac.new(key, message, hashlib.sha256).hexdigest()
+def normalize_gender(value: Any) -> int:
+    labels = {"male": 0, "female": 1, "other": 2}
+    if isinstance(value, str) and not value.strip().isdigit():
+        if value.strip().lower() not in labels:
+            raise ValueError(f"Unknown FLEURS gender label: {value!r}")
+        return labels[value.strip().lower()]
+    try:
+        gender = int(value)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"Invalid FLEURS gender value: {value!r}") from exc
+    if gender not in (0, 1, 2):
+        raise ValueError(f"Unknown FLEURS gender class: {gender}")
+    return gender
+
+
+def allocate_gender_quotas(counts: dict[int, int], total: int) -> dict[int, int]:
+    """Allocate an exact sample size proportionally across available gender strata."""
+    positive = {int(key): int(value) for key, value in counts.items() if int(value) > 0}
+    available = sum(positive.values())
+    if total <= 0 or total > available:
+        raise ValueError(f"Cannot select {total} clips from {available} eligible rows")
+    exact = {key: total * value / available for key, value in positive.items()}
+    quotas = {key: int(exact[key]) for key in exact}
+    remaining = total - sum(quotas.values())
+    ranked = sorted(
+        positive,
+        key=lambda key: (exact[key] - quotas[key], positive[key], -key),
+        reverse=True,
+    )
+    for key in ranked[:remaining]:
+        quotas[key] += 1
+    if sum(quotas.values()) != total or any(quotas[key] > positive[key] for key in quotas):
+        raise RuntimeError("Gender-stratified sample allocation failed")
+    return {key: quotas.get(key, 0) for key in sorted(positive)}
+
+
+def choose_fleurs_sample(
+    metadata_rows: list[dict[str, Any]],
+    *,
+    language: str,
+    clips_per_language: int,
+) -> tuple[dict[int, int], dict[int, int]]:
+    """Select deterministic TEST utterances using sample ID + gender only."""
+    by_gender: dict[int, list[tuple[int, str]]] = {}
+    seen_ids: set[str] = set()
+    for row_index, row in enumerate(metadata_rows):
+        sample_id = str(row.get("id", "")).strip()
+        if not sample_id:
+            raise ValueError(f"{language}: FLEURS metadata has an empty sample ID")
+        if sample_id in seen_ids:
+            raise ValueError(f"{language}: duplicate FLEURS sample ID")
+        seen_ids.add(sample_id)
+        gender = normalize_gender(row.get("gender"))
+        by_gender.setdefault(gender, []).append((row_index, sample_id))
+
+    counts = {gender: len(items) for gender, items in by_gender.items()}
+    quotas = allocate_gender_quotas(counts, clips_per_language)
+    selected: dict[int, int] = {}
+    for gender, items in by_gender.items():
+        ranked = sorted(
+            items,
+            key=lambda item: hashlib.sha256(
+                f"{DATASET_ID}|{DATASET_REVISION}|{language}|{gender}|{item[1]}".encode("utf-8")
+            ).digest(),
+        )
+        for row_index, _sample_id in ranked[:quotas.get(gender, 0)]:
+            selected[row_index] = gender
+    if len(selected) != clips_per_language:
+        raise RuntimeError(f"{language}: selected sample size does not match requested total")
+    return selected, quotas
 
 
 def read_audio_object(audio: dict[str, Any]) -> np.ndarray:
@@ -80,68 +146,38 @@ def read_audio_object(audio: dict[str, Any]) -> np.ndarray:
     return np.ascontiguousarray(np.clip(mono, -1.0, 1.0), dtype=np.float32)
 
 
-def load_speaker_disjoint_fleurs(
+def load_fleurs_utterance_sample(
     *,
     output_dir: Path,
-    speakers_per_language: int = 20,
-    clips_per_speaker: int = 2,
-) -> dict[str, list[dict[str, Any]]]:
-    """Select stable test speakers without exporting their source IDs."""
+    clips_per_language: int = 40,
+) -> tuple[dict[str, list[dict[str, Any]]], dict[str, dict[str, int]]]:
+    """FLEURS has no speaker IDs at this revision; sample TEST by utterance."""
     from datasets import Audio, load_dataset
 
-    if speakers_per_language < 20 or speakers_per_language > 100:
-        raise ValueError("speakers_per_language must be between 20 and 100")
-    if clips_per_speaker != 2:
-        raise ValueError("This protocol fixes exactly two clips per speaker")
+    if clips_per_language < 20 or clips_per_language > 100:
+        raise ValueError("clips_per_language must be between 20 and 100")
     if output_dir.exists() and any(output_dir.iterdir()):
         raise FileExistsError(f"Refusing non-empty audio directory: {output_dir}")
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    key = secrets.token_bytes(32)
     samples: dict[str, list[dict[str, Any]]] = {}
-
+    gender_counts: dict[str, dict[str, int]] = {}
     for language, (language_name, config) in LANGUAGES.items():
-        # First pass reads speaker metadata only. No audio is decoded here.
         metadata = load_dataset(
             DATASET_ID,
             name=config,
             split="test",
             revision=DATASET_REVISION,
             streaming=True,
-        ).select_columns(["speaker_id"])
-
-        indices_by_speaker: dict[str, list[int]] = {}
-        for row_index, row in enumerate(metadata):
-            speaker_id = str(row.get("speaker_id") or "").strip()
-            if speaker_id:
-                bucket = indices_by_speaker.setdefault(speaker_id, [])
-                if len(bucket) < clips_per_speaker:
-                    bucket.append(row_index)
-
-        eligible = [
-            speaker_id for speaker_id, indices in indices_by_speaker.items()
-            if len(indices) == clips_per_speaker
-        ]
-        ranked = sorted(
-            eligible,
-            key=lambda speaker_id: hashlib.sha256(
-                f"{DATASET_ID}|{language}|{speaker_id}".encode("utf-8")
-            ).digest(),
+        ).select_columns(["id", "gender"])
+        metadata_rows = list(metadata)
+        selected, quotas = choose_fleurs_sample(
+            metadata_rows,
+            language=language,
+            clips_per_language=clips_per_language,
         )
-        if len(ranked) < speakers_per_language:
-            raise RuntimeError(
-                f"{config}: only {len(ranked)} TEST speakers have two clips; "
-                f"need {speakers_per_language}"
-            )
-        chosen = ranked[:speakers_per_language]
-        selected: dict[int, tuple[str, str]] = {}
-        for speaker_id in chosen:
-            digest = speaker_digest(language, speaker_id, key)
-            for row_index in indices_by_speaker[speaker_id]:
-                selected[row_index] = (speaker_id, digest)
-        del indices_by_speaker, ranked, eligible
+        del metadata_rows
 
-        # Second pass decodes only selected rows. FLEURS TEST is public.
         dataset = load_dataset(
             DATASET_ID,
             name=config,
@@ -149,22 +185,21 @@ def load_speaker_disjoint_fleurs(
             revision=DATASET_REVISION,
             streaming=True,
         ).cast_column("audio", Audio(decode=False))
-
         lang_dir = output_dir / language
         lang_dir.mkdir()
         rows: list[dict[str, Any]] = []
         seen_hashes: set[str] = set()
+        observed_gender_counts: dict[int, int] = {}
         for row_index, row in enumerate(dataset):
-            identity = selected.get(row_index)
-            if identity is None:
+            gender = selected.get(row_index)
+            if gender is None:
                 continue
-            source_speaker_id, speaker_hmac = identity
             waveform = read_audio_object(row.get("audio"))
             audio_hash = hashlib.sha256(waveform.tobytes()).hexdigest()
             if audio_hash in seen_hashes:
-                raise RuntimeError(f"{config}: duplicate waveform hash in selected TEST clips")
+                raise RuntimeError(f"{config}: duplicate waveform in selected TEST clips")
             seen_hashes.add(audio_hash)
-            audio_path = lang_dir / f"{speaker_hmac[:16]}-{row_index:08d}.wav"
+            audio_path = lang_dir / f"{audio_hash[:16]}-{row_index:08d}.wav"
             sf.write(audio_path, waveform, SAMPLE_RATE, subtype="PCM_16")
             reference = str(row.get("transcription") or "").strip()
             if not reference:
@@ -174,41 +209,134 @@ def load_speaker_disjoint_fleurs(
                 "text": reference,
                 "duration": len(waveform) / SAMPLE_RATE,
                 "audio_sha256": audio_hash,
-                "speaker_hmac": speaker_hmac,
+                "gender": gender,
             })
-            if len(rows) == len(selected):
+            observed_gender_counts[gender] = observed_gender_counts.get(gender, 0) + 1
+            if len(rows) == clips_per_language:
                 break
-
-        if len(rows) != speakers_per_language * clips_per_speaker:
+        if len(rows) != clips_per_language:
             raise RuntimeError(
-                f"{config}: materialized {len(rows)} selected clips; "
-                f"expected {speakers_per_language * clips_per_speaker}"
+                f"{config}: materialized {len(rows)} clips; expected {clips_per_language}"
             )
+        if observed_gender_counts != quotas:
+            raise RuntimeError(f"{config}: gender strata changed between metadata and audio passes")
         samples[language] = rows
+        gender_names = {0: "male", 1: "female", 2: "other"}
+        gender_counts[language] = {
+            gender_names[gender]: count
+            for gender, count in sorted(observed_gender_counts.items())
+        }
         print(
-            f"Selected {len(rows)} held-out {language_name} clips across "
-            f"{speakers_per_language} speaker clusters.",
+            f"Selected {len(rows)} held-out {language_name} utterances; "
+            f"gender strata={gender_counts[language]}. Speaker IDs unavailable.",
             flush=True,
         )
+    return samples, gender_counts
 
-    return samples
 
-
-def attach_speaker_hmacs(
+def attach_gender_labels(
     scored_rows: list[dict[str, Any]],
     samples: dict[str, list[dict[str, Any]]],
 ) -> list[dict[str, Any]]:
     by_audio = {
-        row["audio_sha256"]: row["speaker_hmac"]
+        row["audio_sha256"]: int(row["gender"])
         for language in samples
         for row in samples[language]
     }
     for row in scored_rows:
         try:
-            row["speaker_hmac"] = by_audio[row["audio_sha256"]]
+            row["gender_stratum"] = by_audio[row["audio_sha256"]]
         except KeyError as exc:
-            raise ValueError("Scored clip has no matching FLEURS speaker cluster") from exc
+            raise ValueError("Scored clip has no matching FLEURS metadata") from exc
     return scored_rows
+
+
+def paired_utterance_bootstrap(
+    baseline: list[dict[str, Any]],
+    candidate: list[dict[str, Any]],
+    *,
+    candidate_name: str,
+    replicates: int = 2000,
+    seed: int = 20270102,
+) -> dict[str, Any]:
+    """Paired utterance bootstrap, stratified by language and FLEURS gender."""
+    if replicates < 100:
+        raise ValueError("at least 100 bootstrap replicates are required")
+    base_map = {row["audio_sha256"]: row for row in baseline}
+    cand_map = {row["audio_sha256"]: row for row in candidate}
+    if base_map.keys() != cand_map.keys():
+        raise ValueError("Providers were not scored on identical FLEURS waveforms")
+    grouped: dict[str, dict[str, dict[int, list[dict[str, Any]]]]] = {}
+    for model_name, rows in (("baseline", baseline), ("candidate", candidate)):
+        by_language = {language: {} for language in LANGUAGES}
+        for row in rows:
+            language = str(row["language"])
+            gender = int(row["gender_stratum"])
+            if language not in by_language or gender not in (0, 1, 2):
+                raise ValueError("Bootstrap row has an unknown language or gender")
+            by_language[language].setdefault(gender, []).append(row)
+        grouped[model_name] = by_language
+
+    rng = random.Random(seed)
+    wer_delta: list[float] = []
+    cer_delta: list[float] = []
+    for _ in range(replicates):
+        language_wer: list[float] = []
+        language_cer: list[float] = []
+        for language in LANGUAGES:
+            strata = sorted(grouped["baseline"][language])
+            if not strata:
+                raise ValueError(f"{language}: no utterances to bootstrap")
+            chosen_by_gender: dict[int, list[dict[str, Any]]] = {}
+            for gender in strata:
+                base_stratum = grouped["baseline"][language][gender]
+                cand_stratum = grouped["candidate"][language].get(gender, [])
+                if not base_stratum or len(base_stratum) != len(cand_stratum):
+                    raise ValueError(f"{language}: paired gender strata do not match")
+                chosen_by_gender[gender] = [
+                    rng.choice(base_stratum) for _ in base_stratum
+                ]
+
+            rates: dict[str, tuple[float, float]] = {}
+            for model_name in ("baseline", "candidate"):
+                we = wu = ce = cu = 0
+                for gender in strata:
+                    for base_row in chosen_by_gender[gender]:
+                        row = (
+                            base_row if model_name == "baseline"
+                            else cand_map[base_row["audio_sha256"]]
+                        )
+                        we += int(row["word_errors"])
+                        wu += int(row["reference_words"])
+                        ce += int(row["char_errors"])
+                        cu += int(row["reference_characters"])
+                if not wu or not cu:
+                    raise ValueError("Bootstrap sample contains zero reference units")
+                rates[model_name] = (we / wu, ce / cu)
+            language_wer.append(100.0 * (rates["baseline"][0] - rates["candidate"][0]))
+            language_cer.append(100.0 * (rates["baseline"][1] - rates["candidate"][1]))
+        wer_delta.append(statistics.mean(language_wer))
+        cer_delta.append(statistics.mean(language_cer))
+
+    def interval(values: list[float]) -> dict[str, float]:
+        values = sorted(values)
+        return {
+            "lower_95": values[int(0.025 * (len(values) - 1))],
+            "upper_95": values[int(0.975 * (len(values) - 1))],
+            "mean": statistics.mean(values),
+        }
+
+    return {
+        "metric": f"baseline minus {candidate_name}; positive favours {candidate_name}",
+        "bootstrap_unit": (
+            "utterance stratified by language and publisher gender label, paired by "
+            "waveform SHA-256; no speaker IDs are available in the pinned FLEURS schema"
+        ),
+        "replicates": replicates,
+        "seed": seed,
+        "macro_wer_improvement_pp": interval(wer_delta),
+        "macro_cer_improvement_pp": interval(cer_delta),
+    }
 
 
 def extract_nemo_transcript(predictions: Any) -> str:
@@ -313,17 +441,15 @@ def run(
     native_root: Path,
     checkpoint: Path,
     output_path: Path,
-    speakers_per_language: int = 20,
-    clips_per_speaker: int = 2,
+    clips_per_language: int = 40,
     bootstrap_replicates: int = 2000,
 ) -> dict[str, Any]:
     if output_path.exists():
         raise FileExistsError(f"Refusing to overwrite benchmark report: {output_path}")
     audio_root = output_path.parent / "fleurs-private-audio"
-    samples = load_speaker_disjoint_fleurs(
+    samples, gender_counts = load_fleurs_utterance_sample(
         output_dir=audio_root,
-        speakers_per_language=speakers_per_language,
-        clips_per_speaker=clips_per_speaker,
+        clips_per_language=clips_per_language,
     )
     total_clips = sum(len(items) for items in samples.values())
     total_audio_seconds = sum(
@@ -332,27 +458,29 @@ def run(
 
     baseline_rows, baseline_meta = native_sovereign(samples, native_root)
     if len(baseline_rows) != total_clips:
-        raise RuntimeError("SOVEREIGN did not return one transcript for every selected clip")
+        raise RuntimeError("SOVEREIGN did not return one transcript per selected utterance")
     baseline_metrics, baseline_scored = score_rows(baseline_rows)
-    baseline_scored = attach_speaker_hmacs(baseline_scored, samples)
+    baseline_scored = attach_gender_labels(baseline_scored, samples)
 
     teacher_rows, teacher_meta = run_indicconformer_nemo(samples, checkpoint)
     if len(teacher_rows) != total_clips:
-        raise RuntimeError("IndicConformer did not return one transcript for every selected clip")
+        raise RuntimeError("IndicConformer did not return one transcript per selected utterance")
     teacher_metrics, teacher_scored = score_rows(teacher_rows)
-    teacher_scored = attach_speaker_hmacs(teacher_scored, samples)
+    teacher_scored = attach_gender_labels(teacher_scored, samples)
 
-    paired = paired_speaker_bootstrap(
+    paired = paired_utterance_bootstrap(
         baseline_scored,
         teacher_scored,
         candidate_name="IndicConformer-600M (NeMo CTC)",
         replicates=bootstrap_replicates,
         seed=20270102,
     )
-
     result = {
         "status": "completed",
-        "protocol": "matched public FLEURS TEST read-speech; four languages; speaker-clustered sample",
+        "protocol": (
+            "matched public FLEURS TEST read speech; four languages; "
+            "gender-stratified utterance sample; not speaker-disjoint"
+        ),
         "dataset": {
             "id": DATASET_ID,
             "revision": DATASET_REVISION,
@@ -360,10 +488,10 @@ def run(
             "license": "CC-BY-4.0",
             "languages": list(LANGUAGES),
             "clips": total_clips,
-            "speakers_per_language": speakers_per_language,
-            "clips_per_speaker": clips_per_speaker,
-            "speaker_counts": {language: speakers_per_language for language in LANGUAGES},
+            "clips_per_language": clips_per_language,
+            "gender_counts": gender_counts,
             "audio_minutes": round(total_audio_seconds / 60.0, 3),
+            "speaker_id_column_available": False,
         },
         "metrics": {
             "sovereign_upstream_int4": baseline_metrics,
@@ -373,20 +501,21 @@ def run(
             "sovereign": baseline_meta,
             "indicconformer_600m": teacher_meta,
         },
-        "paired_speaker_bootstrap": paired,
+        "paired_utterance_bootstrap": paired,
         "limitations": [
+            "The pinned FLEURS schema does not expose speaker IDs; speaker independence cannot be established.",
+            "Confidence intervals are paired utterance-level bootstrap intervals stratified by language and publisher gender label, not speaker-cluster intervals.",
             "FLEURS is read speech and does not replace natural conversational or noisy field evaluation.",
-            "The sample is speaker-clustered but selected from the public publisher TEST split; it is not blind against public benchmark exposure.",
+            "The sample is selected from the public publisher TEST split; it is not blind against public benchmark exposure.",
             "SOVEREIGN and IndicConformer both receive the known language label; language identification is not evaluated.",
             "No SraVaani model is included in this no-token fallback comparison.",
-            "No audio, transcript, hypothesis, local path, speaker ID or HMAC is exported.",
+            "No audio, reference transcript, hypothesis, local path or source sample ID is exported.",
             "No training, student promotion or production routing change is performed.",
         ],
         "publisher_test_accessed": True,
         "audio_exported": False,
         "transcripts_exported": False,
-        "speaker_ids_exported": False,
-        "speaker_hmacs_exported": False,
+        "sample_ids_exported": False,
         "per_utterance_hypotheses_saved": False,
         "promotion_eligible": False,
     }
@@ -401,28 +530,20 @@ def run(
             key: round(value["macro_wer"] * 100, 3)
             for key, value in result["metrics"].items()
         },
-        "speakers_per_language": speakers_per_language,
-        "paired_comparison": "baseline minus candidate; positive favours IndicConformer-600M",
-        "report": str(output_path),
-        "promotion_eligible": False,
-    }
-
-
-def main() -> int:
+        "clips_per_language": clips_per_language,
+        "paidef main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--native-root", type=Path, required=True)
     parser.add_argument("--checkpoint", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--speakers-per-language", type=int, default=20)
-    parser.add_argument("--clips-per-speaker", type=int, default=2)
+    parser.add_argument("--clips-per-language", type=int, default=40)
     parser.add_argument("--bootstrap-replicates", type=int, default=2000)
     args = parser.parse_args()
     summary = run(
         native_root=args.native_root,
         checkpoint=args.checkpoint,
         output_path=args.output,
-        speakers_per_language=args.speakers_per_language,
-        clips_per_speaker=args.clips_per_speaker,
+        clips_per_language=args.clips_per_language,
         bootstrap_replicates=args.bootstrap_replicates,
     )
     print(json.dumps(summary, ensure_ascii=False, indent=2))
