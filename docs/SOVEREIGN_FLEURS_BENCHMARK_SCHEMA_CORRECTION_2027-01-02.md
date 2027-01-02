@@ -15,14 +15,17 @@ Inference did not start. The sampler attempted to select a \`speaker_id\` column
 
 This is a dataset-schema incompatibility, not a model-quality result.
 
-## 2. Why the speaker-disjoint claim is not available on FLEURS
+## 2. Why the current pinned run cannot make a speaker-disjoint claim
 
-The Google FLEURS maintainers' dataset discussion explicitly says that individual speaker IDs are not planned for release. The pinned public dataset revision accordingly does not expose a speaker identifier. The public dataset card documents the current fields.
+The failed job's actual `datasets` runtime reported these columns for the pinned `google/fleurs` revision `70bb2e84b976b7e960aa89f1c648e09c59f894dd`:
 
-Evidence:
-- [Google FLEURS discussion: speaker IDs](https://huggingface.co/datasets/google/fleurs/discussions/7)
-- [Pinned FLEURS dataset schema/source](https://huggingface.co/datasets/google/fleurs/blob/523337d4e70fc2b73abd71cbd0972f48078c5f2a/README.md)
-- [FLEURS dataset builder fields](https://huggingface.co/datasets/google/fleurs/blob/e8902c08388808c03401f633b045795dfca3bfa4/fleurs.py)
+`id`, `num_samples`, `path`, `audio`, `transcription`, `raw_transcription`, `gender`, `lang_id`, `language`, `lang_group_id`.
+
+It did **not** expose `speaker_id`. That live runtime schema is the reason this benchmark cannot sample or bootstrap speakers. The correction is scoped to this exact pinned snapshot and does not assert that every FLEURS revision lacks speaker metadata.
+
+There is a documentation discrepancy worth checking before any future repin: the historical [Google FLEURS discussion about speaker IDs](https://huggingface.co/datasets/google/fleurs/discussions/7) records the maintainers saying they did not plan to release individual speaker IDs, while a later [Hugging Face dataset-card revision](https://huggingface.co/datasets/google/fleurs/blob/dcf80160cd77977490a8d32b370c027107f2407b/README.md) now shows `speaker_id` in its example and data-field list. That later README is not proof that the pinned runtime revision exposes the column; the failed job's logged feature list proves it did not.
+
+Before upgrading the pinned revision, a dedicated metadata-only schema probe should verify that the actual streamed examples include a stable, meaningful `speaker_id` and that the source identifiers remain consistent across the metadata and audio passes. If that validation succeeds, the benchmark can return to speaker-cluster sampling; until then, utterance-level sampling is the defensible fallback.
 
 It would be methodologically incorrect to substitute an utterance ID, file path or gender label for speaker identity. None of those fields establishes whether two recordings came from the same person.
 
