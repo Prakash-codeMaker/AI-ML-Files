@@ -90,8 +90,9 @@ def edit_distance(a, b) -> int:
 
 
 def sha256_manifest(samples: dict) -> str:
+    """Hash exactly the supplied sample languages, including extended protocols."""
     payload = []
-    for language in LANGUAGES:
+    for language in sorted(samples):
         for row in samples[language]:
             payload.append({
                 "language": language,
