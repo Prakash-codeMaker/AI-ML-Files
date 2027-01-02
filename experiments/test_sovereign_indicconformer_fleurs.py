@@ -1,10 +1,8 @@
 from __future__ import annotations
 
-import hashlib
 import sys
 import tempfile
 import unittest
-from io import BytesIO
 from pathlib import Path
 
 import numpy as np
@@ -16,10 +14,13 @@ from benchmark_sovereign_vs_indicconformer_fleurs import (
     DATASET_ID,
     DATASET_REVISION,
     LANGUAGES,
+    METADATA_COLUMNS,
     SAMPLE_RATE,
+    allocate_gender_quotas,
+    choose_fleurs_sample,
     extract_nemo_transcript,
+    paired_utterance_bootstrap,
     read_audio_object,
-    speaker_digest,
 )
 
 
@@ -29,18 +30,101 @@ class IndicConformerFleursContractTests(unittest.TestCase):
         self.assertEqual(DATASET_REVISION, "70bb2e84b976b7e960aa89f1c648e09c59f894dd")
         self.assertEqual(set(LANGUAGES), {"as", "bn", "hi", "or"})
 
+    def test_pinned_fleurs_sampling_uses_only_published_metadata(self):
+        self.assertEqual(METADATA_COLUMNS, ("id", "gender"))
+        self.assertNotIn("speaker_id", METADATA_COLUMNS)
+
     def test_hindi_uses_its_own_tinyasr_pack(self):
         self.assertEqual(tinyasr_pack_for_language("hi"), "hi-mr-ur")
         self.assertEqual(tinyasr_pack_for_language("as"), "gu-bn-pa-si-or-as")
 
-    def test_speaker_digest_is_deterministic_and_language_scoped(self):
-        key = b"synthetic-hmac-key-for-tests-only-0123456789"
-        a = speaker_digest("as", "speaker-17", key)
-        b = speaker_digest("as", "speaker-17", key)
-        c = speaker_digest("bn", "speaker-17", key)
-        self.assertEqual(a, b)
-        self.assertNotEqual(a, c)
-        self.assertEqual(len(a), 64)
+    def test_gender_quota_allocation_is_exact_and_proportional(self):
+        quotas = allocate_gender_quotas({0: 100, 1: 100, 2: 10}, 40)
+        self.assertEqual(sum(quotas.values()), 40)
+        self.assertEqual(quotas, {0: 19, 1: 19, 2: 2})
+        with self.assertRaises(ValueError):
+            allocate_gender_quotas({0: 2, 1: 1}, 4)
+
+    def test_fleurs_sampling_is_deterministic_and_gender_stratified(self):
+        rows = [
+            {"id": index, "gender": 0 if index < 50 else 1 if index < 90 else 2}
+            for index in range(100)
+        ]
+        first, first_quotas = choose_fleurs_sample(
+            rows, language="as", clips_per_language=40
+        )
+        second, second_quotas = choose_fleurs_sample(
+            rows, language="as", clips_per_language=40
+        )
+        self.assertEqual(first, second)
+        self.assertEqual(first_quotas, second_quotas)
+        self.assertEqual(first_quotas, {0: 20, 1: 16, 2: 4})
+        self.assertEqual(len(first), 40)
+        self.assertEqual(
+            {gender: sum(value == gender for value in first.values()) for gender in first_quotas},
+            first_quotas,
+        )
+
+    def test_duplicate_or_missing_sample_ids_fail_closed(self):
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            choose_fleurs_sample(
+                [{"id": 1, "gender": 0}, {"id": 1, "gender": 1}],
+                language="as",
+                clips_per_language=1,
+            )
+        with self.assertRaisesRegex(ValueError, "empty"):
+            choose_fleurs_sample(
+                [{"id": None, "gender": 0}],
+                language="as",
+                clips_per_language=1,
+            )
+
+    def test_gender_stratified_utterance_bootstrap_is_paired_and_reproducible(self):
+        baseline = []
+        candidate = []
+        for language in LANGUAGES:
+            for gender in (0, 1):
+                for index in range(10):
+                    audio_hash = f"{language}-{gender}-{index}"
+                    baseline.append({
+                        "language": language,
+                        "audio_sha256": audio_hash,
+                        "gender_stratum": gender,
+                        "word_errors": 5,
+                        "reference_words": 20,
+                        "char_errors": 4,
+                        "reference_characters": 30,
+                    })
+                    candidate.append({
+                        "language": language,
+                        "audio_sha256": audio_hash,
+                        "gender_stratum": gender,
+                        "word_errors": 2,
+                        "reference_words": 20,
+                        "char_errors": 2,
+                        "reference_characters": 30,
+                    })
+        first = paired_utterance_bootstrap(
+            baseline, candidate, candidate_name="test candidate",
+            replicates=200, seed=123,
+        )
+        second = paired_utterance_bootstrap(
+            baseline, candidate, candidate_name="test candidate",
+            replicates=200, seed=123,
+        )
+        self.assertEqual(first, second)
+        self.assertIn("utterance", first["bootstrap_unit"])
+        self.assertGreater(first["macro_wer_improvement_pp"]["mean"], 0)
+        self.assertGreater(first["macro_cer_improvement_pp"]["mean"], 0)
+
+    def test_bootstrap_rejects_nonidentical_waveforms(self):
+        with self.assertRaisesRegex(ValueError, "identical"):
+            paired_utterance_bootstrap(
+                [{"language": "as", "audio_sha256": "one", "gender_stratum": 0}],
+                [{"language": "as", "audio_sha256": "two", "gender_stratum": 0}],
+                candidate_name="test",
+                replicates=100,
+            )
 
     def test_audio_decoder_resamples_to_mono_16khz(self):
         with tempfile.TemporaryDirectory() as tmp:
