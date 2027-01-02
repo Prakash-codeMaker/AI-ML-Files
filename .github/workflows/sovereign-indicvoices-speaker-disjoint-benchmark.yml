@@ -82,16 +82,16 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [[ -z "\${HF_TOKEN:-}" ]]; then
+          if [[ -z "${HF_TOKEN:-}" ]]; then
             echo "::error::HF_TOKEN is missing. No IndicVoices metadata or audio was accessed."
             exit 1
           fi
-          if [[ "\${RUN_SARVAM:-false}" == "true" ]]; then
-            if [[ "\${ALLOW_PAID_APIS:-false}" != "true" ]]; then
+          if [[ "${RUN_SARVAM:-false}" == "true" ]]; then
+            if [[ "${ALLOW_PAID_APIS:-false}" != "true" ]]; then
               echo "::error::Saaras requested without explicit paid-API authorization."
               exit 1
             fi
-            if [[ -z "\${SARVAM_API_KEY:-}" ]]; then
+            if [[ -z "${SARVAM_API_KEY:-}" ]]; then
               echo "::error::SARVAM_API_KEY is missing. No provider audio was sent."
               exit 1
             fi
@@ -99,7 +99,7 @@ jobs:
           else
             echo "Saaras disabled. No paid API audio requests will be made."
           fi
-          if [[ "\${RUN_SRAVAANI:-false}" == "true" ]]; then
+          if [[ "${RUN_SRAVAANI:-false}" == "true" ]]; then
             echo "SraVaani local CPU comparison is enabled; the same HF_TOKEN must have accepted model access."
           else
             echo "SraVaani local CPU comparison is disabled by workflow input."
@@ -223,8 +223,8 @@ jobs:
 
       - name: Run speaker-disjoint local CPU and optional paid provider comparisons
         env:
-          PRIVATE_DIR: \${{ runner.temp }}/indicvoices-private
-          NATIVE_ROOT: \${{ runner.temp }}/native-bundle/sovereign-cpu-asr
+          PRIVATE_DIR: ${{ runner.temp }}/indicvoices-private
+          NATIVE_ROOT: ${{ runner.temp }}/native-bundle/sovereign-cpu-asr
         run: |
           set -euo pipefail
           set -- \
