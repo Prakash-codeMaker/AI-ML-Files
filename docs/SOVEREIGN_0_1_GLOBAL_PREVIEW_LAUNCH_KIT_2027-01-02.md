@@ -21,6 +21,16 @@ The strongest defensible story today is:
 
 **Release gate:** `LICENSE-SOVEREIGN` now licenses only the enumerated original runtime package files under Apache-2.0; it does not license the whole mixed repository. Separate TinyASR Apache-2.0 and Silero VAD MIT notices are now included in both bundles and the Docker image. Fresh hardening builds and package installs now pass: Linux + Docker [#53253768935](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53253768935), including the clean Linux ZIP job; Windows [#53253774435](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53253774435), including the clean Windows ZIP job. Both clean-runner jobs install the actual extracted ZIP, exercise all seven CLI routes, and test the local API upload path. Independent physical consumer-machine installs and a durable versioned release are still pending. This remains a launch-preparation kit, not a green light to announce a distributable release.
 
+## Physical-device check included in the ZIPs
+
+Both platform bundles now include a local diagnostic:
+- Windows: double-click `VERIFY_INSTALL.bat`.
+- Linux: run `./VERIFY_INSTALL.sh`.
+
+Provide a 10–60 second speech recording and its known language code. The checker verifies package/model hashes and performs one local CPU transcription. Its JSON report includes system and timing information but excludes the transcript and full audio path. Inference remains local; the audio is not uploaded.
+
+The diagnostic passed on both extracted ZIPs in fresh hosted runners: Windows job `164921380657` ([workflow #53254939178](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53254939178)) and Linux job `164922014540` ([workflow #53255021923](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53255021923)). CI used a generated tone to test installation plumbing, not speech quality. A real recording on a physical target machine is still required for device-specific validation.
+
 ## 2. Public positioning
 
 ### Recommended one-line description
@@ -148,7 +158,8 @@ I’m especially interested in feedback from Indic-language researchers and deve
 - [ ] Publish durable GitHub Release assets with SHA-256 checksums; do not rely on expiring Actions artifacts.
 - [ ] Publish a model card and per-language benchmark card with dataset/split, manifest, scoring, confidence intervals, hardware and known limitations.
 - [ ] Add changelog, support/issue path, security reporting instructions and build provenance.
-- [ ] Verify the exact documentation and quick-start commands against clean independent Linux and Windows machines.
+- [x] Verify extracted ZIPs and the bundled diagnostic on fresh Linux/Windows hosted runners.
+- [ ] Run the bundled diagnostic with representative speech on independent physical consumer machines.
 
 ### Next evidence milestones
 
@@ -164,8 +175,8 @@ I’m especially interested in feedback from Indic-language researchers and deve
 
 | Route | Current state | Public wording |
 |---|---|---|
-| Linux x86_64 ZIP | Hardened build + Docker passed; actual ZIP installed and tested on a fresh Ubuntu runner, all seven CLI routes and HTTP upload passed | “Linux x86_64 preview bundle” |
-| Windows x64 ZIP | Hardened build passed; actual ZIP installed and tested on a fresh Windows runner, all seven CLI routes and HTTP upload passed | “Windows x64 preview bundle” |
+| Linux x86_64 ZIP | Build + Docker passed; clean ZIP install, seven CLI routes, API upload and bundled device diagnostic passed on a fresh Ubuntu runner | “Linux x86_64 preview bundle” |
+| Windows x64 ZIP | Build passed; clean ZIP install, seven CLI routes, API upload and bundled device diagnostic passed on a fresh Windows runner | “Windows x64 preview bundle” |
 | Python integration | Function exists; no stable PyPI wheel | “Python function available in source bundle” |
 | Local HTTP API | Localhost API implementation exists and CI smoke-tested | “Local HTTP API preview” |
 | Docker | Hardened image build and HTTP smoke checks passed on GitHub CI; independent clean-host verification remains | “Experimental Docker path” |
@@ -183,4 +194,4 @@ I’m especially interested in feedback from Indic-language researchers and deve
 
 ---
 
-**Maintainer decision required:** confirm that the named copyright holder is authorized to license every file in the enumerated scope and review the scoped Apache-2.0 grant. Physical consumer-device installation, a durable public release, and authorization for PR landing remain outstanding. This kit does not publish new external model assets, merge PR #18 or alter protected runtime routes.
+**Maintainer decision required:** confirm that the named copyright holder is authorized to license every file in the enumerated scope and review the scoped Apache-2.0 grant. Representative-speech testing on physical consumer hardware, a durable public release, and authorization for PR landing remain outstanding. This kit does not publish new external model assets, merge PR #18 or alter protected runtime routes.
