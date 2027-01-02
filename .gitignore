@@ -1,0 +1,10 @@
+# Local-only SOVEREIGN speech data and derived manifests
+/private-data/
+**/source_train_manifest.jsonl
+**/train_dev_manifest.jsonl
+**/manifest_audited.jsonl
+
+# Local environment files may contain credentials
+.env
+.env.*
+!.env.example

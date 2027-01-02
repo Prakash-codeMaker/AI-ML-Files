@@ -1,0 +1,78 @@
+name: SOVEREIGN IndicVoices v1 TRAIN prefix and leakage preflight
+
+on:
+  push:
+    branches:
+      - sovereign-natural-speech-data-plan-2026-12-30
+    paths:
+      - ".github/workflows/indicvoices-v1-train-prefix-preflight.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sovereign-indicvoices-v1-train-prefix-preflight
+  cancel-in-progress: false
+
+jobs:
+  train-prefix-preflight:
+    name: Bounded TRAIN prefix and full v1 VALID comparison
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Check out exact source revision
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install bounded audio decoder
+        run: python -m pip install --disable-pip-version-check soundfile
+
+      - name: Compile the source-specific preflight
+        run: python -m py_compile experiments/preflight_indicvoices_raw_archives.py experiments/preflight_indicvoices_train_prefix.py
+
+      - name: Stream bounded TRAIN prefixes and compare with full VALID
+        id: preflight
+        shell: bash
+        run: |
+          set +e
+          python experiments/preflight_indicvoices_train_prefix.py --prefix-mib 64 --target-speakers 32 --sample-wavs 8 --report "$RUNNER_TEMP/indicvoices_v1_train_prefix_preflight.json"
+          status=$?
+          echo "Preflight exit code: $status"
+          if [ "$status" -ne 0 ]; then
+            echo "At least one language did not pass. The aggregate report will still be uploaded."
+            exit "$status"
+          fi
+          echo "All four bounded language checks completed."
+
+      - name: Write attribution and scope record
+        if: always()
+        run: |
+          cat > "$RUNNER_TEMP/INDICVOICES_TRAIN_ATTRIBUTION.txt" <<'EOF'
+          Dataset: IndicVoices — Towards building an Inclusive Multilingual Speech Dataset for Indian Languages
+          Publisher: AI4Bharat
+          Publisher-declared license: Creative Commons Attribution 4.0 International (CC BY 4.0)
+          Dataset card: https://huggingface.co/datasets/ai4bharat/IndicVoices
+          Publisher repository: https://github.com/AI4Bharat/IndicVoices
+          Paper: Tahir Javed et al., Findings of ACL 2024, pp. 10740–10782. https://arxiv.org/abs/2403.01926
+          TRAIN access: bounded first byte-prefix only from each official v1 TRAIN archive, capped at 64 MiB per language.
+          VALID access: complete corresponding official v1 VALID archive for same-run recording/speaker/hash comparison.
+          Publisher TEST: never requested or accessed.
+          Raw audio/transcripts/speaker IDs: not uploaded; ephemeral runner files only.
+          EOF
+
+      - name: Upload aggregate report and attribution only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: indicvoices-v1-train-prefix-preflight
+          path: |
+            ${{ runner.temp }}/indicvoices_v1_train_prefix_preflight.json
+            ${{ runner.temp }}/INDICVOICES_TRAIN_ATTRIBUTION.txt
+          if-no-files-found: warn
+          retention-days: 1

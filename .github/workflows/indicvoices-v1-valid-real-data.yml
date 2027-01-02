@@ -1,0 +1,174 @@
+name: SOVEREIGN IndicVoices v1 VALID real-data preflight
+
+on:
+  push:
+    branches:
+      - sovereign-natural-speech-data-plan-2026-12-30
+    paths:
+      - ".github/workflows/indicvoices-v1-valid-real-data.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sovereign-indicvoices-v1-valid-preflight
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    name: Download and inspect official v1 VALID archives only
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out the exact pushed revision
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install audio metadata decoder
+        run: python -m pip install --disable-pip-version-check soundfile
+
+      - name: Run bounded per-language official archive preflight
+        id: preflight
+        shell: bash
+        run: |
+          python - <<'PY'
+          import hashlib
+          import importlib.util
+          import json
+          import os
+          import re
+          from pathlib import Path
+          import shutil
+
+          source_path = Path("experiments/preflight_indicvoices_raw_archives.py")
+          spec = importlib.util.spec_from_file_location("indicvoices_preflight", source_path)
+          module = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(module)
+
+          output_dir = Path(os.environ["RUNNER_TEMP"]) / "indicvoices-v1-valid-archives"
+          report_path = Path(os.environ["RUNNER_TEMP"]) / "indicvoices_v1_valid_preflight.json"
+          output_dir.mkdir(parents=True, exist_ok=True)
+          report = {
+              "dataset": "ai4bharat/IndicVoices",
+              "source_route": "publisher-linked E2E Networks object store",
+              "scope": "Assamese, Bengali, Hindi, Odia v1 VALID only; no TRAIN or TEST objects requested",
+              "planned_archive_count": len(module.ARCHIVES),
+              "planned_compressed_bytes": module.TOTAL_BYTES,
+              "planned_compressed_gib": round(module.TOTAL_BYTES / 1024**3, 4),
+              "download_requested": True,
+              "languages": {},
+              "test_split_accessed": False,
+              "raw_identifiers_or_transcript_values_emitted": False,
+          }
+
+          def failure_category(message):
+              text = message.lower()
+              if any(x in text for x in ("name resolution", "getaddrinfo", "temporary failure in name", "nodename nor servname")):
+                  return "dns_resolution_failure"
+              if "timed out" in text or "timeout" in text:
+                  return "network_timeout"
+              if "403" in text or "forbidden" in text:
+                  return "source_http_403"
+              if "404" in text or "not found" in text:
+                  return "source_object_not_found"
+              if any(x in text for x in ("etag", "content-length", "last-modified")):
+                  return "pinned_source_metadata_mismatch"
+              if "pairing mismatch" in text:
+                  return "wav_json_pairing_mismatch"
+              if "verbatim and normalized segment counts differ" in text:
+                  return "annotation_segment_count_mismatch"
+              if "missing non-empty verbatim/normalized arrays" in text:
+                  return "annotation_arrays_missing"
+              if "invalid segment time range" in text or "missing/non-numeric segment timing" in text:
+                  return "annotation_timing_invalid"
+              if "sample audio decode failed" in text or "sample wav" in text:
+                  return "sample_audio_decode_or_metadata_failure"
+              if "unexpected archive member extension" in text or "path" in text or "tar member" in text:
+                  return "archive_member_safety_validation_failure"
+              if "annotation json" in text:
+                  return "annotation_json_validation_failure"
+              return "preflight_validation_error"
+
+          def write_report():
+              report["status"] = (
+                  "passed"
+                  if len(report["languages"]) == len(module.ARCHIVES)
+                  and all(x.get("status") == "passed" for x in report["languages"].values())
+                  else ("partial_failure" if any(x.get("status") == "failed" for x in report["languages"].values()) else "in_progress")
+              )
+              temp_path = report_path.with_suffix(".json.tmp")
+              temp_path.write_text(json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+              temp_path.replace(report_path)
+
+          write_report()
+          for language in module.ARCHIVES:
+              entry = {"status": "in_progress"}
+              archive_path = None
+              try:
+                  entry["remote_metadata"] = module.check_remote_metadata(language)
+                  archive_path = module.download_archive(language, str(output_dir))
+                  entry["downloaded_archive_bytes"] = os.path.getsize(archive_path)
+                  entry["archive_integrity"] = module.inspect_archive(archive_path, language, sample_audio_count=8)
+                  digest = hashlib.sha256()
+                  with open(archive_path, "rb") as handle:
+                      for block in iter(lambda: handle.read(1024 * 1024), b""):
+                          digest.update(block)
+                  entry["archive_sha256"] = digest.hexdigest()
+                  entry["status"] = "passed"
+              except Exception as exc:
+                  entry["status"] = "failed"
+                  entry["error_type"] = type(exc).__name__
+                  entry["failure_category"] = failure_category(str(exc))
+                  safe_message = " ".join(str(exc).split())
+                  safe_message = re.sub(r"(?i)(?:[a-z]:)?[/\\\\][^\\s]+", "[path]", safe_message)
+                  entry["failure_reason"] = safe_message[:180]
+              finally:
+                  report["languages"][language] = entry
+                  write_report()
+                  if archive_path and os.path.exists(archive_path):
+                      os.remove(archive_path)
+
+          shutil.rmtree(output_dir, ignore_errors=True)
+          summary = {
+              "status": report["status"],
+              "language_status": {name: item["status"] for name, item in report["languages"].items()},
+              "test_split_accessed": False,
+              "raw_identifiers_or_transcript_values_emitted": False,
+          }
+          print(json.dumps(summary, sort_keys=True))
+          if report["status"] != "passed":
+              raise SystemExit(1)
+          PY
+
+      - name: Write dataset attribution record
+        if: always()
+        run: |
+          cat > "$RUNNER_TEMP/INDICVOICES_ATTRIBUTION.txt" <<'EOF'
+          Dataset: IndicVoices — Towards building an Inclusive Multilingual Speech Dataset for Indian Languages
+          Publisher: AI4Bharat
+          License declared by publisher: Creative Commons Attribution 4.0 International (CC BY 4.0)
+          Dataset card: https://huggingface.co/datasets/ai4bharat/IndicVoices
+          Publisher repository: https://github.com/AI4Bharat/IndicVoices
+          Paper: Tahir Javed et al., "IndicVoices: Towards building an Inclusive Multilingual Speech Dataset for Indian Languages", ACL Findings 2024, pp. 10740–10782.
+          DOI / paper record: https://arxiv.org/abs/2403.01926
+          Source archives: publisher-linked E2E Networks object store.
+          Scope downloaded by this workflow: Assamese, Bengali, Hindi, Odia v1 VALID only.
+          No TRAIN or publisher TEST archives are requested. Raw archives are ephemeral on the hosted runner and are not uploaded as workflow artifacts.
+          EOF
+
+      - name: Upload aggregate report and attribution only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: indicvoices-v1-valid-preflight
+          path: |
+            ${{ runner.temp }}/indicvoices_v1_valid_preflight.json
+            ${{ runner.temp }}/INDICVOICES_ATTRIBUTION.txt
+          if-no-files-found: warn
+          retention-days: 1
