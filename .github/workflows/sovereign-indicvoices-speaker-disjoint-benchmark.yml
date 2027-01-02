@@ -196,7 +196,7 @@ jobs:
 
       - name: Download and verify pinned SOVEREIGN INT4 packs and VAD
         env:
-          TINYASR_WEIGHTS_REVISION: c9188f4fb1fc75333a4e3141d91e841c4d7965c9
+          TINYASR_WEIGHTS_REVISION: 0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239
           NATIVE_ROOT: ${{ runner.temp }}/native-bundle/sovereign-cpu-asr
         run: |
           set -euo pipefail
