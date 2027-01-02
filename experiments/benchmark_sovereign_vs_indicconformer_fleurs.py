@@ -2,20 +2,23 @@
 """Matched four-language SOVEREIGN vs IndicConformer-600M FLEURS benchmark.
 
 Uses the public FLEURS TEST split and AI4Bharat's public .nemo checkpoint.
-Only aggregate metrics and hashes are written; audio, references, hypotheses,
-speaker IDs and speaker HMACs remain in runner memory / ephemeral storage.
-This is a read-speech evaluation, not the gated IndicVoices natural-speech study.
+The pinned FLEURS schema exposes utterance IDs and gender but no speaker IDs.
+Sampling and uncertainty estimates are therefore utterance-level, never
+speaker-disjoint. Only aggregate metrics and model hashes are written; audio,
+references, hypotheses, sample IDs and local paths remain ephemeral.
+This read-speech fallback is not the gated IndicVoices natural-speech study.
 """
 from __future__ import annotations
 
 import argparse
 import hashlib
-import hmac
 import json
+import math
 import os
+import random
 import resource
-import secrets
 import statistics
+from collections import defaultdict
 import time
 from io import BytesIO
 from pathlib import Path
@@ -36,6 +39,7 @@ LANGUAGES = {
     "or": ("odia", "or_in"),
 }
 SAMPLE_RATE = 16_000
+METADATA_COLUMNS = ("id", "gender")
 EXPECTED_CHECKPOINT_SHA256 = "5d33cd4c21b5ec60c51e292b9d8af065b67ad1e80135266a0546ec5c60148426"
 EXPECTED_MODEL_CLASS = "EncDecHybridRNNTCTCBPEModel"
 
