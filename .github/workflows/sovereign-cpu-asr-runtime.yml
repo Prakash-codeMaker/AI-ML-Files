@@ -33,7 +33,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: sovereign-tinyasr-student-distill-2026-12-30
+          ref: ${{ github.sha }}
 
       - uses: actions/setup-python@v5
         with:
@@ -95,10 +95,12 @@ jobs:
           curl --fail --location --retry 4 --retry-delay 3 "$BASE/README.md?download=true" -o "$OUT/licenses/TINYASR_MODEL_CARD.md"
           echo "5199fb8981ed019731d7baa1b078043607814b9c10ee76f0ef741a4583d9c83d  $OUT/models/gu-bn-pa-si-or-as.tzf.gz" | sha256sum --check -
           echo "e3e961db0dfb0fc7508b70015280a1e7aae97d5a458840ca08b7d475e59a94ed  $OUT/models/hi-mr-ur.tzf.gz" | sha256sum --check -
+          echo "4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13  $OUT/models/silero_vad.onnx.gz" | sha256sum --check -
           gzip -t "$OUT/models/gu-bn-pa-si-or-as.tzf.gz"
           gzip -t "$OUT/models/hi-mr-ur.tzf.gz"
           gzip -t "$OUT/models/silero_vad.onnx.gz"
           sha256sum "$OUT/models/"*.gz > "$OUT/SHA256SUMS"
+          (cd "$OUT" && sha256sum --check SHA256SUMS)
 
       - name: Stage launcher, Python binding and notices
         run: |
@@ -113,6 +115,9 @@ jobs:
           chmod +x "$OUT/START_HERE.sh"
           cp runtime/sovereign_cpu_asr/THIRD_PARTY_NOTICES.md "$OUT/"
           mkdir -p "$OUT/licenses" "$OUT/sovereign_fast"
+          cp LICENSE-SOVEREIGN "$OUT/licenses/SOVEREIGN_CODE_LICENSE.txt"
+          cp third_party/silero-vad/LICENSE "$OUT/licenses/SILERO_VAD_LICENSE.txt"
+          { echo "source_commit=$(git rev-parse HEAD)"; echo "source_ref=$GITHUB_REF"; echo "tinyasr_runtime_commit=c2e03f26442ab2e4b9e14c3919a85eede2f86d84"; echo "tinyasr_model_revision=0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239"; rustc --version; python --version; } > "$OUT/BUILD-INFO.txt"
           cp runtime/sovereign_cpu_asr/licenses/TINYASR_RUNTIME_LICENSE.txt "$OUT/licenses/"
           cp runtime/sovereign_cpu_asr/sovereign_fast/__init__.py "$OUT/sovereign_fast/"
           cp sovereign_fast/tinyasr_capi.py "$OUT/sovereign_fast/"
@@ -158,14 +163,17 @@ jobs:
           rm -f "$OUT/models/"*.tzf "$OUT/models/"*.onnx
           find "$OUT" -type d -name __pycache__ -prune -exec rm -rf {} +
           cd "$GITHUB_WORKSPACE/dist"
-          zip -9 -r sovereign-cpu-asr-linux-x86_64.zip sovereign-cpu-asr
-          sha256sum sovereign-cpu-asr-linux-x86_64.zip
+          zip -X -9 -r sovereign-cpu-asr-linux-x86_64.zip sovereign-cpu-asr
+          sha256sum sovereign-cpu-asr-linux-x86_64.zip > sovereign-cpu-asr-linux-x86_64.zip.sha256
+          cat sovereign-cpu-asr-linux-x86_64.zip.sha256
 
       - name: Upload offline CPU runtime bundle
         uses: actions/upload-artifact@v4
         with:
           name: sovereign-cpu-asr-linux-x86_64
-          path: dist/sovereign-cpu-asr-linux-x86_64.zip
+          path: |
+            dist/sovereign-cpu-asr-linux-x86_64.zip
+            dist/sovereign-cpu-asr-linux-x86_64.zip.sha256
           if-no-files-found: error
           retention-days: 30
 
