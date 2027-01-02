@@ -33,7 +33,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: sovereign-tinyasr-student-distill-2026-12-30
+          ref: ${{ github.sha }}
 
       - uses: actions/setup-python@v5
         with:
@@ -43,9 +43,9 @@ jobs:
         shell: pwsh
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -r runtime/sovereign_cpu_asr/requirements-api.txt
+          python -m pip install -r runtime/sovereign_cpu_asr/requirements-test.txt
 
-      - uses: dtolnay/rust-toolchain@nightly
+      - uses: dtolnay/rust-toolchain@1.101.0
       - uses: ilammy/msvc-dev-cmd@v1
         with:
           arch: x64
@@ -102,6 +102,7 @@ jobs:
           expected = {
             "gu-bn-pa-si-or-as.tzf.gz": "5199fb8981ed019731d7baa1b078043607814b9c10ee76f0ef741a4583d9c83d",
             "hi-mr-ur.tzf.gz": "e3e961db0dfb0fc7508b70015280a1e7aae97d5a458840ca08b7d475e59a94ed",
+            "silero_vad.onnx.gz": "4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13",
           }
           for name, digest in expected.items():
             actual = hashlib.sha256((root/name).read_bytes()).hexdigest()
@@ -126,10 +127,22 @@ jobs:
           Copy-Item runtime/sovereign_cpu_asr/README.md $out
           Copy-Item runtime/sovereign_cpu_asr/START_HERE.bat $out
           Copy-Item runtime/sovereign_cpu_asr/THIRD_PARTY_NOTICES.md $out
+          $licenses = Join-Path $out "licenses"
+          New-Item -ItemType Directory -Force -Path $licenses | Out-Null
+          Copy-Item LICENSE-SOVEREIGN (Join-Path $licenses "SOVEREIGN_CODE_LICENSE.txt")
+          Copy-Item third_party/silero-vad/LICENSE (Join-Path $licenses "SILERO_VAD_LICENSE.txt")
+          "source_commit=$((git rev-parse HEAD).Trim())" | Set-Content (Join-Path $out "BUILD-INFO.txt")
+          "source_ref=$env:GITHUB_REF" | Add-Content (Join-Path $out "BUILD-INFO.txt")
+          "tinyasr_runtime_commit=c2e03f26442ab2e4b9e14c3919a85eede2f86d84" | Add-Content (Join-Path $out "BUILD-INFO.txt")
+          "tinyasr_model_revision=0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239" | Add-Content (Join-Path $out "BUILD-INFO.txt")
+          rustc --version | Add-Content (Join-Path $out "BUILD-INFO.txt")
+          python --version | Add-Content (Join-Path $out "BUILD-INFO.txt")
           New-Item -ItemType Directory -Force -Path (Join-Path $out "sovereign_fast") | Out-Null
           Copy-Item runtime/sovereign_cpu_asr/sovereign_fast/__init__.py (Join-Path $out "sovereign_fast")
           Copy-Item sovereign_fast/tinyasr_capi.py (Join-Path $out "sovereign_fast")
           python -m py_compile (Join-Path $out "run_sov_cpu_asr.py") (Join-Path $out "serve_sov_cpu_asr.py") (Join-Path $out "sovereign_fast\tinyasr_capi.py")
+          python -m unittest discover -s runtime/sovereign_cpu_asr/tests -v
+          if ($LASTEXITCODE -ne 0) { throw "Runtime API unit tests failed" }
           python (Join-Path $out "run_sov_cpu_asr.py") --help
           python (Join-Path $out "serve_sov_cpu_asr.py") --help
           python (Join-Path $out "run_sov_cpu_asr.py") --list-languages
@@ -169,14 +182,28 @@ jobs:
           $out = Join-Path $env:GITHUB_WORKSPACE "dist\sovereign-cpu-asr"
           Get-ChildItem $out -Directory -Filter __pycache__ -Recurse | Remove-Item -Recurse -Force
           Get-ChildItem (Join-Path $out "models") -File | Where-Object { $_.Extension -in @(".tzf", ".onnx") } | Remove-Item -Force
+          $hashLines = foreach ($file in Get-ChildItem (Join-Path $out "models") -File -Filter "*.gz" | Sort-Object Name) {
+            $digest = (Get-FileHash $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$digest  models/$($file.Name)"
+          }
+          $hashLines | Set-Content (Join-Path $out "SHA256SUMS") -Encoding ascii
+          foreach ($line in $hashLines) {
+            $parts = $line -split "  ", 2
+            $actual = (Get-FileHash (Join-Path $out $parts[1]) -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($actual -ne $parts[0]) { throw "Checksum verification failed: $($parts[1])" }
+          }
           $zip = Join-Path $env:GITHUB_WORKSPACE "dist\sovereign-cpu-asr-windows-x64.zip"
           New-Item -ItemType Directory -Force -Path (Split-Path $zip) | Out-Null
           Compress-Archive -Path $out -DestinationPath $zip -CompressionLevel Optimal
-          Get-FileHash $zip -Algorithm SHA256
+          $zipHash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$zipHash  sovereign-cpu-asr-windows-x64.zip" | Set-Content "$zip.sha256" -Encoding ascii
+          Get-Content "$zip.sha256"
 
       - uses: actions/upload-artifact@v4
         with:
           name: sovereign-cpu-asr-windows-x64
-          path: dist/sovereign-cpu-asr-windows-x64.zip
+          path: |
+            dist/sovereign-cpu-asr-windows-x64.zip
+            dist/sovereign-cpu-asr-windows-x64.zip.sha256
           if-no-files-found: error
           retention-days: 30
