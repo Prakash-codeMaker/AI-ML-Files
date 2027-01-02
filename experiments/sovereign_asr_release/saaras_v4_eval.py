@@ -45,6 +45,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--acknowledge-paid-usage", action="store_true",
                         help="Explicitly authorise paid Saaras v4 API usage up to --max-cost-inr.")
     parser.add_argument("--sleep-seconds", type=float, default=0.25)
+    parser.add_argument("--dry-run", action="store_true",
+                        help="Run local preflight/cost estimation only; makes no network calls.")
     return parser.parse_args()
 
 
@@ -91,25 +93,20 @@ def resolve_audio_path(manifest: Path, value: str) -> Path:
 
 def main() -> int:
     args = parse_args()
-    if not args.acknowledge_paid_usage:
+    if not args.dry_run and not args.acknowledge_paid_usage:
         print("Refusing to call Saaras v4: pass --acknowledge-paid-usage only after approving the cost ceiling.",
               file=sys.stderr)
         return 2
     if not math.isfinite(args.max_cost_inr) or args.max_cost_inr <= 0:
         raise SystemExit("--max-cost-inr must be a finite positive number.")
-    if not math.isfinite(args.price_inr_per_minute) or args.price_inr_per_minute < 0:
-        raise SystemExit("--price-inr-per-minute must be finite and non-negative.")
+    if not math.isfinite(args.price_inr_per_minute) or args.price_inr_per_minute <= 0:
+        raise SystemExit("--price-inr-per-minute must be finite and positive.")
     if args.sleep_seconds < 0:
         raise SystemExit("--sleep-seconds must be non-negative.")
-    api_key = os.environ.get("SARVAM_API_KEY")
-    if not api_key:
-        raise SystemExit("Set SARVAM_API_KEY in your environment; never commit it.")
-
     try:
         import soundfile as sf
-        from sarvamai import SarvamAI
     except ImportError as exc:
-        raise SystemExit('Install with: pip install "sarvamai" "soundfile"') from exc
+        raise SystemExit('Install with: pip install "soundfile"') from exc
 
     if not args.manifest.is_file():
         raise SystemExit(f"Manifest not found: {args.manifest}")
@@ -152,6 +149,17 @@ def main() -> int:
     if not preflight:
         print("All requested samples already have successful checkpoints.")
         return 0
+    if args.dry_run:
+        print("DRY RUN ONLY: no API key was read and no paid/network request was made.")
+        return 0
+
+    api_key = os.environ.get("SARVAM_API_KEY")
+    if not api_key:
+        raise SystemExit("Set SARVAM_API_KEY in your environment; never commit it.")
+    try:
+        from sarvamai import SarvamAI
+    except ImportError as exc:
+        raise SystemExit('Install with: pip install "sarvamai"') from exc
 
     client = SarvamAI(api_subscription_key=api_key)
     errors = 0
