@@ -142,3 +142,16 @@ Project Vaani's current flagship, SraVaani 1.5, supports 67 Indian languages and
 A [manual-only, CPU local benchmark](../../.github/workflows/sra-vaani-15-bhojpuri-benchmark.yml) and [evaluation guide](SRAVAANI_15_BHOJPURI_EVAL.md) now compare it against the existing Whisper-small result on exactly the same 507 held-out Bhojpuri clips, with paired speaker-cluster confidence intervals. The workflow requires that the operator first accepts the gated Hugging Face model condition, reviews the model's custom inference code, and stores an HF token as a protected GitHub Actions secret. It never starts automatically, uploads audio to a hosted ASR API, or rents a GPU.
 
 See the [updated pan-Indian model landscape and public-readiness assessment](PAN_INDIAN_ASR_MODEL_LANDSCAPE_AND_PUBLIC_READINESS_2027-01-02.md). The same-audio SraVaani evaluation has not yet run; no performance result is claimed until its artifact exists.
+
+
+### Four-language SraVaani 1.5 comparison
+
+A second same-audio benchmark track now targets the frozen 200-utterance FLEURS cohort: 50 each in Assamese, Bengali, Gujarati and Hindi. This cohort already contains IndicConformer-600M, Whisper-small and Whisper-base predictions. The new workflow reconstructs the same FLEURS prompt/audio selection, verifies every transcript and audio SHA-256 hash, runs SraVaani 1.5 locally on CPU, and computes paired per-language metrics and stratified utterance-bootstrap intervals.
+
+- [Four-language benchmark workflow](../../.github/workflows/sra-vaani-15-fleurs-benchmark.yml)
+- [Four-language benchmark guide](SRAVAANI_15_FLEURS_EVAL.md)
+- [FLEURS frozen baseline run and artifact](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53246132368)
+
+Existing baseline results on this 200-row cohort (50 per language): IndicConformer-600M equal-language average of per-language micro-WER is 15.13%; Whisper-small is 116.50%; Whisper-base is 151.93%. These are the existing SOVEREIGN measurements, not SraVaani 1.5 results. FLEURS has no reliable speaker IDs, so the new paired intervals use utterance bootstrap. Do not combine these scores with the separate Bhojpuri Rural Women test result.
+
+The FLEURS workflow is gated by the same SraVaani 1.5 Hugging Face access condition and protected `HF_TOKEN` secret described in [the Bhojpuri evaluation guide](SRAVAANI_15_BHOJPURI_EVAL.md). Neither workflow has downloaded the gated SraVaani weights or produced a SraVaani score yet.
