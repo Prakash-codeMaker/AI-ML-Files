@@ -1,0 +1,187 @@
+name: SOVEREIGN vs Pravega · FLEURS held-out test · CPU
+
+on:
+  push:
+    branches:
+      - sovereign-tinyasr-student-distill-2026-12-30
+    paths:
+      - ".github/workflows/sovereign-pravega-fleurs-test-benchmark.yml"
+      - "experiments/benchmark_sovereign_vs_pravega_fleurs_test.py"
+      - "experiments/test_sovereign_pravega_fleurs_test.py"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sovereign-pravega-fleurs-test
+  cancel-in-progress: false
+
+jobs:
+  heldout-cpu-benchmark:
+    name: SOVEREIGN INT4 vs Pravega CPU · Assamese/Bengali/Odia
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    env:
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      HF_DATASETS_DISABLE_PROGRESS_BARS: "1"
+      TOKENIZERS_PARALLELISM: "false"
+      OMP_NUM_THREADS: "2"
+      OPENBLAS_NUM_THREADS: "2"
+      MKL_NUM_THREADS: "2"
+      CUDA_VISIBLE_DEVICES: ""
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: sovereign-tinyasr-student-distill-2026-12-30
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install native CPU build tools
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y build-essential curl gzip
+
+      - uses: dtolnay/rust-toolchain@1.101.0
+
+      - name: Install pinned CPU inference and FLEURS dependencies
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch==2.6.0"
+          python -m pip install \
+            "numpy==1.26.4" \
+            "datasets==2.19.2" \
+            "pyarrow==15.0.2" \
+            "pyarrow-hotfix==0.7" \
+            "fsspec==2024.3.1" \
+            "librosa==0.10.2.post1" \
+            "soundfile==0.12.1" \
+            "sentencepiece==0.2.1" \
+            "safetensors==0.5.3" \
+            "lhotse==1.31.0" \
+            "huggingface_hub==0.36.0" \
+            "psutil==6.1.1"
+
+      - name: Run benchmark contract tests
+        run: |
+          set -euo pipefail
+          python -m py_compile \
+            experiments/benchmark_sovereign_vs_pravega_fleurs_test.py \
+            experiments/test_sovereign_pravega_fleurs_test.py
+          python experiments/test_sovereign_pravega_fleurs_test.py
+
+      - name: Build pinned SOVEREIGN native Linux CPU runtime
+        env:
+          NATIVE_ROOT: ${RUNNER_TEMP}/native-bundle/sovereign-cpu-asr
+        run: |
+          set -euo pipefail
+          RUNTIME_SRC="${RUNNER_TEMP}/tinyasr"
+          git clone https://github.com/dkaraush/tinyasr.git "$RUNTIME_SRC"
+          git -C "$RUNTIME_SRC" checkout c2e03f26442ab2e4b9e14c3919a85eede2f86d84
+          test "$(git -C "$RUNTIME_SRC" rev-parse HEAD)" = "c2e03f26442ab2e4b9e14c3919a85eede2f86d84"
+          mkdir -p "$NATIVE_ROOT/lib" "$NATIVE_ROOT/models" "$NATIVE_ROOT/sovereign_fast"
+          cd "$RUNTIME_SRC"
+          RUSTFLAGS="-C relocation-model=pic" cargo build --release --features c-api
+          cc -shared -fPIC \
+            -I "$RUNTIME_SRC/include" \
+            "$GITHUB_WORKSPACE/third_party/tinyasr/sovereign_tinyasr_bridge.c" \
+            "$RUNTIME_SRC/target/release/libtinyasr.a" \
+            -ldl -lpthread -lm \
+            -o "$NATIVE_ROOT/lib/libsovereign_tinyasr.so"
+          cp "$GITHUB_WORKSPACE/runtime/sovereign_cpu_asr/sovereign_fast/__init__.py" "$NATIVE_ROOT/sovereign_fast/"
+          cp "$GITHUB_WORKSPACE/sovereign_fast/tinyasr_capi.py" "$NATIVE_ROOT/sovereign_fast/"
+
+      - name: Download and verify pinned SOVEREIGN INT4 model and VAD
+        env:
+          NATIVE_ROOT: ${RUNNER_TEMP}/native-bundle/sovereign-cpu-asr
+        run: |
+          set -euo pipefail
+          BASE="https://huggingface.co/TelegramMessenger/TinyASR/resolve/0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239"
+          curl --fail --location --retry 4 --retry-delay 3 "$BASE/models/gu-bn-pa-si-or-as.tzf.gz?download=true" -o "$NATIVE_ROOT/models/gu-bn-pa-si-or-as.tzf.gz"
+          curl --fail --location --retry 4 --retry-delay 3 "$BASE/models/silero_vad.onnx.gz?download=true" -o "$NATIVE_ROOT/models/silero_vad.onnx.gz"
+          echo "5199fb8981ed019731d7baa1b078043607814b9c10ee76f0ef741a4583d9c83d  $NATIVE_ROOT/models/gu-bn-pa-si-or-as.tzf.gz" | sha256sum --check -
+          echo "4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13  $NATIVE_ROOT/models/silero_vad.onnx.gz" | sha256sum --check -
+          gzip -t "$NATIVE_ROOT/models/gu-bn-pa-si-or-as.tzf.gz"
+          gzip -t "$NATIVE_ROOT/models/silero_vad.onnx.gz"
+
+      - name: Download Pravega v1 pinned multilingual CPU model and only three Indic LMs
+        env:
+          PRAVEGA_ROOT: ${RUNNER_TEMP}/pravega-model
+          PRAVEGA_REVISION: 5c3ef886ca037b9b5d0df62348796ce2dcdca69c
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import os
+          from huggingface_hub import snapshot_download
+          root=os.environ["PRAVEGA_ROOT"]
+          revision=os.environ["PRAVEGA_REVISION"]
+          snapshot_download(
+              repo_id="dheeyantra/pravega-streaming-asr-v1",
+              revision=revision,
+              local_dir=root,
+              allow_patterns=[
+                  "model.safetensors",
+                  "config.json",
+                  "bpe.model",
+                  "tokens.txt",
+                  "pravega_asr/**",
+                  "lm/weights.json",
+                  "lm/as.*",
+                  "lm/bn.*",
+                  "lm/or.*",
+              ],
+          )
+          PY
+          for required in model.safetensors config.json bpe.model tokens.txt pravega_asr/__init__.py lm/weights.json lm/as.npz lm/bn.npz lm/or.npz; do
+            test -s "$PRAVEGA_ROOT/$required" || { echo "Missing required Pravega file: $required"; exit 1; }
+          done
+          du -sh "$PRAVEGA_ROOT"
+
+      - name: Run full held-out FLEURS test comparison
+        env:
+          NATIVE_ROOT: ${RUNNER_TEMP}/native-bundle/sovereign-cpu-asr
+          PRAVEGA_ROOT: ${RUNNER_TEMP}/pravega-model
+        run: |
+          set -euo pipefail
+          python experiments/benchmark_sovereign_vs_pravega_fleurs_test.py \
+            --native-bundle "$NATIVE_ROOT" \
+            --pravega-model "$PRAVEGA_ROOT" \
+            --output sovereign-pravega-fleurs-test-report.json \
+            --threads 2 \
+            --bootstrap-replicates 2000
+
+      - name: Upload aggregate report only
+        uses: actions/upload-artifact@v4
+        with:
+          name: sovereign-pravega-fleurs-heldout-test-report
+          path: sovereign-pravega-fleurs-test-report.json
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Write concise report summary
+        if: always()
+        shell: bash
+        run: |
+          if [ -f sovereign-pravega-fleurs-test-report.json ]; then
+            python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json
+          from pathlib import Path
+          r=json.loads(Path("sovereign-pravega-fleurs-test-report.json").read_text())
+          a=r.get("aggregate", {})
+          print("# SOVEREIGN vs Pravega — held-out FLEURS test")
+          print()
+          print(f"- Status: **{r.get('status')}**")
+          print(f"- Clips: **{a.get('total_clips')}** across {a.get('languages')} languages")
+          print(f"- SOVEREIGN macro WER/CER: {a.get('sovereign_macro_wer', 0):.3%} / {a.get('sovereign_macro_cer', 0):.3%}")
+          print(f"- Pravega beam+LM macro WER/CER: {a.get('pravega_beam_macro_wer', 0):.3%} / {a.get('pravega_beam_macro_cer', 0):.3%}")
+          print(f"- Pravega greedy macro WER/CER: {a.get('pravega_greedy_macro_wer', 0):.3%} / {a.get('pravega_greedy_macro_cer', 0):.3%}")
+          print()
+          print("> FLEURS train speakers differ from dev/test speakers. Pravega's authors publish FLEURS test results, so this is a matched reproduction, not a blind hidden evaluation.")
+          PY
+          else
+            echo "No aggregate report was produced; inspect the benchmark job logs." >> "$GITHUB_STEP_SUMMARY"
+          fi
