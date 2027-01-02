@@ -17,6 +17,7 @@ COPY pyproject.toml README.md NOTICE.md LICENSE ./
 COPY src ./src
 
 RUN python -m pip install --no-cache-dir --upgrade pip \
+    && python -m pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu "torch>=2.6,<2.16" "torchaudio>=2.6,<2.16" \\
     && python -m pip install --no-cache-dir ".[api,asr]"
 
 EXPOSE 8000
