@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sovereign-asr"
+version = "0.1.0"
+description = "Offline-first Indian-language speech recognition interface"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "SOVEREIGN ASR contributors" }]
+keywords = ["speech-recognition", "asr", "india", "indic-languages", "offline"]
+dependencies = [
+  "numpy>=1.26",
+  "scipy>=1.11",
+  "soundfile>=0.12"
+]
+
+[project.optional-dependencies]
+asr = [
+  "torch>=2.6",
+  "torchaudio>=2.6",
+  "transformers>=5.27.1,<6",
+  "accelerate>=1.2",
+  "huggingface_hub>=0.27"
+]
+test = ["pytest>=8"]
+
+[project.scripts]
+sovereign-asr = "sovereign_asr.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
