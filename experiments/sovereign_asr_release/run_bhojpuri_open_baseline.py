@@ -11,6 +11,7 @@ import csv
 import hashlib
 import json
 import re
+import random
 import statistics
 import time
 import unicodedata
@@ -23,6 +24,7 @@ import regex as grapheme_regex
 MODEL_REPO = "OpenVoiceOS-Model-Exports/whisper-small-bhojpuri-onnx"
 DATASET_ID = "ai4bharat/Rural_Women_ASR_v2"
 DATASET_LICENSE = "CC-BY-4.0"
+MODEL_REVISION = "f27c7d4a70c7faf3f161a3873b7eed1b4b3b40f0"
 
 
 def read_jsonl(path: Path) -> list[dict[str, Any]]:
@@ -67,23 +69,94 @@ def edit_distance(a: list[str], b: list[str]) -> int:
     return previous[-1]
 
 
-def score(reference: str, hypothesis: str) -> dict[str, float | int]:
+def score(reference: str, hypothesis: str) -> dict[str, Any]:
     ref = normalize(reference)
     hyp = normalize(hypothesis)
     ref_words, hyp_words = ref.split(), hyp.split()
     ref_chars = grapheme_regex.findall(r"\X", ref)
     hyp_chars = grapheme_regex.findall(r"\X", hyp)
+
+    # Annotation-only references (for example, <unintelligible>) have no
+    # lexical ground truth. Retain the model output, but do not manufacture
+    # a WER/CER score or add its hypothesis length to aggregate edit counts.
+    if not ref_words or not ref_chars:
+        return {
+            "scorable": False,
+            "reference_words": len(ref_words),
+            "word_edits": None,
+            "wer": None,
+            "reference_graphemes": len(ref_chars),
+            "char_edits": None,
+            "cer": None,
+            "hypothesis_words_on_empty_reference": len(hyp_words),
+            "hypothesis_graphemes_on_empty_reference": len(hyp_chars),
+        }
+
     word_edits = edit_distance(ref_words, hyp_words)
     char_edits = edit_distance(ref_chars, hyp_chars)
     return {
+        "scorable": True,
         "reference_words": len(ref_words),
         "word_edits": word_edits,
-        "wer": word_edits / len(ref_words) if ref_words else (0.0 if not hyp_words else 1.0),
+        "wer": word_edits / len(ref_words),
         "reference_graphemes": len(ref_chars),
         "char_edits": char_edits,
-        "cer": char_edits / len(ref_chars) if ref_chars else (0.0 if not hyp_chars else 1.0),
+        "cer": char_edits / len(ref_chars),
+        "hypothesis_words_on_empty_reference": 0,
+        "hypothesis_graphemes_on_empty_reference": 0,
     }
 
+
+def _percentile(values: list[float], q: float) -> float:
+    ordered = sorted(values)
+    if not ordered:
+        raise ValueError("cannot calculate a percentile from no values")
+    position = (len(ordered) - 1) * q
+    lower = int(position)
+    upper = min(lower + 1, len(ordered) - 1)
+    fraction = position - lower
+    return ordered[lower] * (1.0 - fraction) + ordered[upper] * fraction
+
+
+def speaker_cluster_bootstrap_ci(
+    rows: list[dict[str, Any]], *, resamples: int = 10000, seed: int = 20270102
+) -> dict[str, Any]:
+    """Percentile CIs from resampling whole speakers, not individual clips."""
+    groups: dict[str, list[dict[str, Any]]] = {}
+    for row in rows:
+        if row.get("scorable"):
+            groups.setdefault(str(row["speaker_id"]), []).append(row)
+    speakers = sorted(groups)
+    if len(speakers) < 2:
+        raise ValueError("speaker-cluster bootstrap requires at least two scorable speakers")
+
+    rng = random.Random(seed)
+    draws: dict[str, list[float]] = {
+        "wer_micro": [], "wer_macro": [], "cer_micro": [], "cer_macro": []
+    }
+    for _ in range(resamples):
+        sample_rows: list[dict[str, Any]] = []
+        for _ in speakers:
+            sample_rows.extend(groups[rng.choice(speakers)])
+        ref_words = sum(int(row["reference_words"]) for row in sample_rows)
+        word_edits = sum(int(row["word_edits"]) for row in sample_rows)
+        ref_chars = sum(int(row["reference_graphemes"]) for row in sample_rows)
+        char_edits = sum(int(row["char_edits"]) for row in sample_rows)
+        draws["wer_micro"].append(word_edits / ref_words)
+        draws["wer_macro"].append(statistics.mean(float(row["wer"]) for row in sample_rows))
+        draws["cer_micro"].append(char_edits / ref_chars)
+        draws["cer_macro"].append(statistics.mean(float(row["cer"]) for row in sample_rows))
+
+    return {
+        "method": "speaker-cluster percentile bootstrap; whole speakers resampled with replacement",
+        "resamples": resamples,
+        "seed": seed,
+        "confidence_level": 0.95,
+        "intervals": {
+            key: [_percentile(values, 0.025), _percentile(values, 0.975)]
+            for key, values in draws.items()
+        },
+    }
 
 def load_model(revision: str):
     import os
@@ -193,7 +266,9 @@ def main() -> int:
         audio_paths[sid] = audio_path
 
     from huggingface_hub import HfApi
-    model_revision = HfApi().model_info(MODEL_REPO, revision="main").sha
+    model_revision = HfApi().model_info(MODEL_REPO, revision=MODEL_REVISION).sha
+    if model_revision != MODEL_REVISION:
+        raise RuntimeError(f"model revision mismatch: requested={MODEL_REVISION}, resolved={model_revision}")
     print(f"MODEL_REPO={MODEL_REPO}")
     print(f"MODEL_REVISION={model_revision}")
     print(f"TEST_UTTERANCES={len(rows)}")
@@ -218,6 +293,7 @@ def main() -> int:
             "speaker_id": row["speaker_id"],
             "reference_raw": row["text"],
             "reference_scored": normalize(str(row["text"])),
+            "reference_scorable": bool(metric["scorable"]),
             "hypothesis": hypothesis,
         })
         per_sample_rows.append({
@@ -238,10 +314,16 @@ def main() -> int:
     write_csv(output_dir / "predictions.csv", prediction_rows)
     write_csv(output_dir / "per_sample_metrics.csv", per_sample_rows)
 
-    ref_words = sum(int(row["reference_words"]) for row in per_sample_rows)
-    word_edits = sum(int(row["word_edits"]) for row in per_sample_rows)
-    ref_chars = sum(int(row["reference_graphemes"]) for row in per_sample_rows)
-    char_edits = sum(int(row["char_edits"]) for row in per_sample_rows)
+    scorable_rows = [row for row in per_sample_rows if row.get("scorable")]
+    unscorable_rows = [row for row in per_sample_rows if not row.get("scorable")]
+    if not scorable_rows:
+        raise RuntimeError("no scorable references remain after annotation normalization")
+
+    ref_words = sum(int(row["reference_words"]) for row in scorable_rows)
+    word_edits = sum(int(row["word_edits"]) for row in scorable_rows)
+    ref_chars = sum(int(row["reference_graphemes"]) for row in scorable_rows)
+    char_edits = sum(int(row["char_edits"]) for row in scorable_rows)
+    bootstrap = speaker_cluster_bootstrap_ci(per_sample_rows)
     summary = {
         "status": "COMPLETED_INDEPENDENT_BHOJPURI_BASELINE",
         "official_itdb_status": "NOT_RUN_GATED_CORE_TOKENIZER_UNVERIFIED",
@@ -261,18 +343,20 @@ def main() -> int:
         "real_time_factor": inference_seconds / total_audio_seconds if total_audio_seconds else None,
         "normalization": "NFC + casefold + punctuation-to-space + whitespace collapse; strips angle-bracket annotation tags only; no transliteration or diacritic removal",
         "wer_micro": word_edits / ref_words if ref_words else 0.0,
-        "wer_macro": statistics.mean(float(row["wer"]) for row in per_sample_rows),
+        "wer_macro": statistics.mean(float(row["wer"]) for row in scorable_rows),
         "cer_micro": char_edits / ref_chars if ref_chars else 0.0,
-        "cer_macro": statistics.mean(float(row["cer"]) for row in per_sample_rows),
+        "cer_macro": statistics.mean(float(row["cer"]) for row in scorable_rows),
         "reference_words": ref_words,
         "word_edits": word_edits,
         "reference_graphemes": ref_chars,
         "char_edits": char_edits,
+        "speaker_cluster_bootstrap_95_ci": bootstrap,
         "caveats": [
             "This is an external public Bhojpuri Whisper-small baseline, not Indic-Transcribe Core.",
             "It is inference-only; no fine-tuning or checkpoint update occurred.",
             "The model card documents repetition and duplicate English-gloss errors on a sample clip.",
             "The 500-clip corpus is a pilot, not a representative population benchmark.",
+            "Annotation-only references that normalize to empty are flagged and excluded from WER/CER.",
         ],
     }
     (output_dir / "summary.json").write_text(
