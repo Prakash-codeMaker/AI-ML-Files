@@ -257,7 +257,7 @@ The previous status above is superseded for the no-token public FLEURS fallback.
 
 GitHub Actions run [#53298523389](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53298523389) completed setup, contract tests, native SOVEREIGN build, TinyASR pack verification and the public IndicConformer checkpoint download. It then failed before inference because the pinned FLEURS dataset schema did not contain \`speaker_id\`. Therefore, no predictions, scores or report artifact were produced by this run. This was a sampler/schema failure, not a model-quality result.
 
-The FLEURS maintainers have stated that individual speaker IDs are not planned for release. Consequently, the public fallback implementation has been corrected to:
+The failed run's pinned FLEURS revision `70bb2e84b976b7e960aa89f1c648e09c59f894dd` actually exposed no `speaker_id` column in its loaded feature list, so that exact snapshot cannot support speaker-cluster sampling. Note the documentation nuance: a later Hugging Face dataset-card revision now lists `speaker_id`, despite the historical maintainer discussion. Do not generalise the pinned-snapshot limitation to every FLEURS revision; a metadata-only schema probe is required before repinning. Consequently, the current public fallback has been corrected to:
 - sample 40 utterances per language across Assamese, Bengali, Hindi and Odia (160 utterances total);
 - select deterministically by source utterance ID and stratify proportionally across the publisher's gender labels;
 - compare SOVEREIGN TinyASR INT4 and IndicConformer-600M on exactly the same local waveforms;
