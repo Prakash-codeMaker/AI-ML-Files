@@ -114,11 +114,13 @@ jobs:
           OUT="$GITHUB_WORKSPACE/dist/sovereign-cpu-asr"
           cp runtime/sovereign_cpu_asr/run_sov_cpu_asr.py "$OUT/"
           cp runtime/sovereign_cpu_asr/serve_sov_cpu_asr.py "$OUT/"
+          cp runtime/sovereign_cpu_asr/verify_install.py "$OUT/"
+          cp runtime/sovereign_cpu_asr/VERIFY_INSTALL.sh "$OUT/"
           cp runtime/sovereign_cpu_asr/requirements.txt "$OUT/"
           cp runtime/sovereign_cpu_asr/requirements-api.txt "$OUT/"
           cp runtime/sovereign_cpu_asr/README.md "$OUT/"
           cp runtime/sovereign_cpu_asr/START_HERE.sh "$OUT/"
-          chmod +x "$OUT/START_HERE.sh"
+          chmod +x "$OUT/START_HERE.sh" "$OUT/VERIFY_INSTALL.sh"
           cp runtime/sovereign_cpu_asr/THIRD_PARTY_NOTICES.md "$OUT/"
           mkdir -p "$OUT/licenses" "$OUT/sovereign_fast"
           cp LICENSE-SOVEREIGN "$OUT/licenses/SOVEREIGN_CODE_LICENSE.txt"
@@ -128,7 +130,7 @@ jobs:
           cp runtime/sovereign_cpu_asr/licenses/TINYASR_RUNTIME_LICENSE.txt "$OUT/licenses/"
           cp runtime/sovereign_cpu_asr/sovereign_fast/__init__.py "$OUT/sovereign_fast/"
           cp sovereign_fast/tinyasr_capi.py "$OUT/sovereign_fast/"
-          python -m py_compile "$OUT/run_sov_cpu_asr.py" "$OUT/serve_sov_cpu_asr.py" "$OUT/sovereign_fast/tinyasr_capi.py"
+          python -m py_compile "$OUT/run_sov_cpu_asr.py" "$OUT/serve_sov_cpu_asr.py" "$OUT/verify_install.py" "$OUT/sovereign_fast/tinyasr_capi.py"
           python "$OUT/run_sov_cpu_asr.py" --help
           python "$OUT/serve_sov_cpu_asr.py" --help
           python "$OUT/run_sov_cpu_asr.py" --list-languages
@@ -229,6 +231,8 @@ jobs:
           unzip -q sovereign-cpu-asr-linux-x86_64.zip -d "${RUNNER_TEMP}/clean-install"
           BUNDLE="${RUNNER_TEMP}/clean-install/sovereign-cpu-asr"
           test -s "$BUNDLE/lib/libsovereign_tinyasr.so"
+          test -s "$BUNDLE/verify_install.py"
+          test -s "$BUNDLE/VERIFY_INSTALL.sh"
           test -s "$BUNDLE/licenses/SOVEREIGN_CODE_LICENSE.txt"
           test -s "$BUNDLE/licenses/TINYASR_RUNTIME_LICENSE.txt"
           test -s "$BUNDLE/licenses/TINYASR_WEIGHTS_LICENSE.txt"
@@ -244,7 +248,7 @@ jobs:
           set -euo pipefail
           BUNDLE="${RUNNER_TEMP}/clean-install/sovereign-cpu-asr"
           python -m pip install --disable-pip-version-check -r "$BUNDLE/requirements-api.txt"
-          python -m py_compile "$BUNDLE/run_sov_cpu_asr.py" "$BUNDLE/serve_sov_cpu_asr.py" "$BUNDLE/sovereign_fast/tinyasr_capi.py"
+          python -m py_compile "$BUNDLE/run_sov_cpu_asr.py" "$BUNDLE/serve_sov_cpu_asr.py" "$BUNDLE/verify_install.py" "$BUNDLE/sovereign_fast/tinyasr_capi.py"
 
       - name: Exercise installed CLI for all seven languages
         shell: bash
@@ -264,6 +268,7 @@ jobs:
             echo "Clean-install CLI smoke: $lang"
             python "$BUNDLE/run_sov_cpu_asr.py" --audio "$AUDIO" --language "$lang" --threads 2 --beam 1
           done
+          python "$BUNDLE/verify_install.py" --audio "$AUDIO" --language hi --threads 2 --beam 1 --output "$RUNNER_TEMP/sovereign-device-report.json"
 
       - name: Exercise installed localhost HTTP API and upload route
         shell: bash
