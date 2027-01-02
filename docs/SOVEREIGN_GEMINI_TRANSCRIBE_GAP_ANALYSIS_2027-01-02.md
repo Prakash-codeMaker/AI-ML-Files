@@ -100,6 +100,24 @@ Project Vaani's December 2026 evaluation reports a simple equal-language average
 
 Project Vaani also reports 67 language/dialect coverage including all 22 Scheduled Indian Languages and code-switching support for SraVaani 1.5. This is a strong open-source peer and a relevant target to study; it is not proof that SraVaani beats Gemini Transcribe 1 on our evaluation set.
 
+## No-cost local competitor results — 2 January 2027
+
+The branch completed an additional **free CPU-only** diagnostic against two open/on-device model options. Same 90 FLEURS validation clips (30 each Assamese, Bengali and Odia), exact manifest SHA-256 `f2dc284a634cb3be5a6dcbebb13ce3fc384050f6201f6566f6313409975f6c1d`, common WER/CER normalization and paired 2,000-resample bootstrap:
+
+| System | Macro WER | Macro CER | Mean latency/clip |
+|---|---:|---:|---:|
+| SOVEREIGN upstream TinyASR INT4 | 18.826% | 4.640% | **0.476 s** |
+| Hima-ASR Q4 ONNX | **18.154%** | 4.638% | 1.687 s |
+| IndicConformer-120M CTC ONNX | 18.714% | 4.815% | 0.585 s |
+
+Neither candidate's paired 95% interval for WER or CER excludes zero. Hima's WER delta versus SOVEREIGN was -0.681 percentage points (95% CI [-2.542, +1.289]); IndicConformer's was -0.096 points (95% CI [-1.868, +1.732]). No statistically reliable aggregate improvement is established. SOVEREIGN was the fastest of the three in this CI runner, but this is not a consumer-device performance guarantee.
+
+Hima's Odia WER (18.214% versus SOVEREIGN 22.067%) is a research lead only. Do not promote it without a larger speaker-disjoint Odia evaluation. IndicConformer license provenance remains unresolved (Hub metadata MIT vs earlier CC-BY-4.0 note); it was inference-only and is not a training/distribution source.
+
+Full report: [SOVEREIGN free CPU ASR benchmark](SOVEREIGN_FREE_CPU_ASR_BENCHMARK_2027-01-02.md). Workflow: [#53249924669](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53249924669).
+
+Gemini Transcribe 1 Free tier and Saaras were skipped. **No Gemini call and no paid provider request occurred.** The direct Gemini comparison remains blocked on a private `GEMINI_API_KEY` from a project with no billing account attached, plus explicit manual no-billing confirmation.
+
 ## 5. Gap analysis — what currently prevents a credible Gemini win?
 
 ### Accuracy and language evidence
