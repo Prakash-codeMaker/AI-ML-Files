@@ -81,6 +81,34 @@ class IndicVoicesSpeakerDisjointTests(unittest.TestCase):
             prep.speaker_hmac("odia", "same-source-speaker", SECRET),
         )
 
+    def test_global_train_speaker_is_excluded_from_other_language_valid(self):
+        # One TRAIN source-speaker HMAC is checked against a different
+        # language's VALID rows because the HMAC namespace is corpus-global.
+        global_train = {
+            prep.speaker_hmac("assamese", "shared-cross-language-speaker", SECRET)
+        }
+        rows = []
+        for speaker in range(22):
+            speaker_id = "shared-cross-language-speaker" if speaker == 0 else f"bengali-speaker-{speaker}"
+            for clip in range(2):
+                rows.append({
+                    "row_index": speaker * 2 + clip,
+                    "speaker_id": speaker_id,
+                    "text": f"reference words {speaker} {clip}",
+                    "duration": 2.0 + clip,
+                })
+        selected, summary = prep.select_valid_rows(
+            rows,
+            language="bengali",
+            train_speakers=global_train,
+            secret=SECRET,
+            speakers_per_language=20,
+            clips_per_speaker=2,
+        )
+        self.assertEqual(summary["valid_rows_excluded_for_train_speaker_overlap"], 2)
+        self.assertEqual(summary["selected_speakers"], 20)
+        self.assertNotIn(global_train.copy().pop(), {row["speaker_hmac"] for row in selected})
+
     def test_selector_fails_closed_when_too_few_nonoverlap_speakers(self):
         train = set()
         rows = []
