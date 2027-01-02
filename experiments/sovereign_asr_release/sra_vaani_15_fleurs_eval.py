@@ -40,9 +40,13 @@ def read_manifest(path:Path,root:Path,expected_per_language:int=50):
         digest=hashlib.sha256(wav.read_bytes()).hexdigest()
         if digest.lower()!=r["audio_sha256"].lower():
             raise ValueError(f"Audio hash mismatch: {r['sample_id']}")
-        import wave
-        with wave.open(str(wav),"rb") as f:
-            dur=f.getnframes()/f.getframerate()
+        # FLEURS WAV containers can use PCM or IEEE-float encoding.
+        # SoundFile reads both while preserving the original bytes for hash checks.
+        import soundfile as sf
+        audio_info=sf.info(str(wav))
+        if audio_info.frames<=0 or audio_info.samplerate<=0:
+            raise ValueError(f"Invalid FLEURS audio metadata: {r['sample_id']}")
+        dur=float(audio_info.duration)
         r["__audio_path"]=str(wav)
         r["__duration"]=dur
         seconds+=dur
