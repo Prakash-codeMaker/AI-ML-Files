@@ -33,7 +33,7 @@ on:
         type: boolean
         default: false
       allow_paid_apis:
-        description: "Explicitly authorize paid Saaras v4 and/or Gemini Transcribe 1 API calls"
+        description: "Explicitly authorize paid Saaras v4 API calls only; does not enable Gemini"
         required: false
         type: boolean
         default: false
@@ -48,7 +48,7 @@ on:
         type: boolean
         default: false
       run_gemini:
-        description: "Run Gemini Transcribe 1 (requires GCP_SA_KEY, GCP_PROJECT_ID and allow_paid_apis=true)"
+        description: "Run Gemini Transcribe 1 through Developer API Free tier only (requires GEMINI_API_KEY and no-billing confirmation)"
         required: false
         type: boolean
         default: false
