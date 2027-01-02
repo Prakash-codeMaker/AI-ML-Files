@@ -33,7 +33,7 @@ jobs:
       - name: Install package and test dependencies (no model weights)
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -e ".[test]"
+          python -m pip install -e ".[test,api]"
       - name: Compile source
         run: python -m compileall -q src tests
       - name: Run unit tests
