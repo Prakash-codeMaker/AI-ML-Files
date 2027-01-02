@@ -8,6 +8,9 @@ on:
       - .github/workflows/sra-vaani-15-gguf-public-benchmark.yml
       - experiments/sovereign_asr_release/run_sra_vaani_gguf_predictions.py
       - experiments/sovereign_asr_release/fetch_frozen_bhojpuri_test_audio.py
+      - experiments/sovereign_asr_release/prepare_sra_vaani_fleurs_200.py
+      - experiments/sovereign_asr_release/sra_vaani_15_fleurs_eval.py
+      - experiments/sovereign_asr_release/compare_sra_vaani_fleurs_200.py
   workflow_dispatch:
 
 permissions:
