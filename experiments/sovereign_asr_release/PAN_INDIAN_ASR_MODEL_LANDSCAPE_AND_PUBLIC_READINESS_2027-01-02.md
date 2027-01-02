@@ -4,6 +4,26 @@
 **Working branch:** `sovereign-asr-saaras-challenge-2027-01-02`  
 **Decision:** Publish the research/benchmark work with explicit scope and caveats; do **not** yet describe SOVEREIGN as state-of-the-art or as a model that performs across all Indian languages.
 
+## Latest model update — SraVaani 1.5 (December 2026)
+
+The earlier draft discussed SraVaani 1.0. The current Project Vaani flagship is now **SraVaani 1.5**, released in December 2026; use 1.5 as the primary comparator and retain 1.0 only as a historical reference.
+
+The official Project Vaani results page reports:
+- 67 supported Indian languages and dialects, including **all 22 scheduled languages** and 45 additional regional languages/dialects, including Bhojpuri, Magadhi, Chhattisgarhi, Awadhi, Tulu and others.
+- 458M-parameter FastConformer, approximately 940 MB FP16 model.
+- 20.1% average WER across 18 widely spoken languages on nine test sets, compared in the same reported protocol with Saaras V4 (20.9%), SraVaani 1.0 (22.3%), Bodhan AI Core (22.4%), Bodhan AI Flex-CS (27.0%) and Gemini 3.5 Transcribe (35.7%). The authors explicitly caution that differences under one percentage point are within noise.
+- The model's detailed table reports Bhojpuri WER **32.20%** on its Vaani test set (2.09 test hours), compared with 33.99% for SraVaani 1.0. This is a published model-card result, not our own evaluation and not the same data as the SOVEREIGN Rural Women ASR v2 test set.
+- SraVaani 1.5's Bhojpuri-restricted inference can be invoked with `languages=["bhojpuri"]`; its default code-switch style keeps English words in Latin script.
+
+The official model page is MIT-licensed but access-gated on Hugging Face: the operator must accept the condition to share account information before the weights can be fetched. The inference repository ships custom Python code (`trust_remote_code=True`), so that code must be reviewed before execution. An official ONNX INT8 export (~590 MB) is also listed by Project Vaani. The official SraVaani page currently advertises API access at no charge through **31 January 2027**; this is a time-limited option, not a long-term cost assumption.
+
+Official sources:
+- Project Vaani SraVaani 1.5 results and benchmark methodology: https://vaani.iisc.ac.in/models/sravaani-1.5
+- SraVaani 1.5 model repository and usage: https://huggingface.co/ARTPARK-IISc/SraVaani-1.5
+- Project Vaani model catalogue: https://vaani.iisc.ac.in/models
+
+**Benchmark priority updated:** SraVaani 1.5 is the first open-weight pan-Indian comparator. Indic-Transcribe-core remains a second model candidate. Saaras V4 remains an external commercial reference, subject to explicit cost approval. No ranking from these published aggregates replaces a same-audio test on SOVEREIGN's own held-out data.
+
 ## 1. Executive finding
 
 The current SOVEREIGN work is a Bhojpuri evaluation and data-quality pipeline. It is not yet a multilingual model.
@@ -11,7 +31,7 @@ The current SOVEREIGN work is a Bhojpuri evaluation and data-quality pipeline. I
 The strongest public comparison candidates found in this assessment are:
 
 1. **Indic-Transcribe-core** — strongest published score in the retrieved Voice of India model-card table: 8.7 average OIWER and 13.3 OIWER for Bhojpuri, over the languages shown in that table. This is an orthographically-informed, multi-reference metric, not ordinary single-reference WER.
-2. **SraVaani 1.0** — broad open-weight coverage across 65 Indian languages and dialects, including Bhojpuri; its model card reports Bhojpuri average WER 27.8, including 20.8 on RESPIN and 34.8 on Vaani.
+2. **SraVaani 1.5** — current open-weight flagship, supporting 67 Indian languages and dialects including all 22 scheduled languages. Its official same-protocol comparison reports 20.1% average WER across 18 widely spoken languages; its detailed Bhojpuri table reports 32.20% WER on the Vaani test set.
 3. **Saaras V4** — a current commercial/API comparison point with 22 Indian-language support plus English, streaming and multiple transcript formats. Its public materials claim state-of-the-art performance, but the retrieved V4 page does not expose a directly comparable Bhojpuri result.
 
 These scores are from different datasets and scoring protocols. They are useful for selecting baselines, **not** for calculating a numerical gap against SOVEREIGN.
@@ -55,7 +75,7 @@ The 56.34% WER is a clear signal that this current baseline is not ready to be p
 
 ### Vaani Benchmark V1.0
 
-The most promising common evaluation set for a broad Indian-language comparison is the public **ARTPARK-IISc/Vaani-Benchmark-V1.0** test split.
+The most promising common evaluation set for a broad Indian-language comparison is the **ARTPARK-IISc/Vaani-Benchmark-V1.0** test split. Its Hub page is gated, so the account must accept the access condition before downloading it.
 
 - Covers 50 Indian languages and regional varieties.
 - Includes Bhojpuri: 345 segments, 154 speakers, approximately 0.71 hours.
