@@ -51,11 +51,11 @@ on:
         required: false
         type: boolean
         default: false
-      gemini_estimated_cost_cap_usd:
-        description: "Required USD allowance for the preflight-estimated Gemini spend; 0 keeps Gemini disabled"
+      confirm_gemini_free_tier_no_billing:
+        description: "Confirm GEMINI_API_KEY belongs to a Gemini Developer API Free-tier project with no billing account attached; only public FLEURS audio will be sent"
         required: false
-        type: number
-        default: 0
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -75,10 +75,8 @@ env:
   CUDA_VISIBLE_DEVICES: ""
   HF_TOKEN: ${{ secrets.HF_TOKEN }}
   SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
-  GCP_SA_KEY: ${{ secrets.GCP_SA_KEY }}
-  GCP_PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
-  GCP_LOCATION: "us"
-  GEMINI_ESTIMATED_COST_CAP_USD: ${{ inputs.gemini_estimated_cost_cap_usd || 0 }}
+  GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+  GEMINI_FREE_TIER_CONFIRMED: ${{ inputs.confirm_gemini_free_tier_no_billing || false }}
   RUN_SRAVAANI: ${{ (github.event_name != 'workflow_dispatch' && !contains(github.event.head_commit.message, '[run-sarvam]') && !contains(github.event.head_commit.message, '[run-sarvam-auto]')) || (github.event_name == 'workflow_dispatch' && inputs.run_sravaani == true) }}
   RUN_HIMA: ${{ (github.event_name != 'workflow_dispatch' && !contains(github.event.head_commit.message, '[run-sarvam]') && !contains(github.event.head_commit.message, '[run-sarvam-auto]')) || (github.event_name == 'workflow_dispatch' && inputs.run_hima == true) }}
   RUN_INDICCONFORMER_120M: ${{ (github.event_name == 'workflow_dispatch' && inputs.run_indicconformer_120m == true) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[run-indicconformer-120m]')) }}
@@ -114,27 +112,21 @@ jobs:
           fi
           echo "Saaras opt-in and secret-presence checks passed; secret value was not displayed."
 
-      - name: Preflight explicit Gemini paid-API opt-in and credentials
+      - name: Preflight Gemini Developer API Free tier only
         if: env.RUN_GEMINI == 'true'
         shell: bash
         run: |
           set -euo pipefail
-          if [[ "${ALLOW_PAID_APIS:-false}" != "true" ]]; then
-            echo "::error::Gemini requested without allow_paid_apis=true. No provider calls were made."
+          if [[ "${GEMINI_FREE_TIER_CONFIRMED:-false}" != "true" ]]; then
+            echo "::error::Gemini is disabled unless the workflow input confirms a Free-tier project with no billing account attached."
             exit 1
           fi
-          if [[ -z "${GCP_SA_KEY:-}" || -z "${GCP_PROJECT_ID:-}" ]]; then
-            echo "::error::GCP_SA_KEY or GCP_PROJECT_ID is missing. Add repository secrets; no provider calls were made."
+          if [[ -z "${GEMINI_API_KEY:-}" ]]; then
+            echo "::error::GEMINI_API_KEY repository secret is missing. No provider calls were made."
             exit 1
           fi
-          python - <<'PY'
-          import math, os
-          cap = float(os.environ.get("GEMINI_ESTIMATED_COST_CAP_USD", "0"))
-          if not math.isfinite(cap) or cap <= 0:
-              raise SystemExit("Set gemini_estimated_cost_cap_usd to a positive USD allowance; no provider calls were made.")
-          print({"gemini_opt_in": True, "gcp_project_present": True, "service_account_secret_present": True, "estimated_cost_allowance_usd": cap})
-          PY
-          echo "Credential values were not displayed."
+          echo "Gemini Developer API Free-tier key is present; value not displayed."
+          echo "Only public FLEURS validation audio will be sent. Google states Free-tier content may be used to improve its products."
 
       - uses: actions/setup-python@v5
         with:
@@ -301,9 +293,7 @@ jobs:
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
-          GCP_SA_KEY: ${{ secrets.GCP_SA_KEY }}
-          GCP_PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
-          GCP_LOCATION: "us"
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
           set -euo pipefail
           set -- \
@@ -317,15 +307,9 @@ jobs:
           if [[ "$RUN_SARVAM" == "true" ]]; then set -- "$@" --run-sarvam; fi
           if [[ "$RUN_SARVAM_AUTO_LANGUAGE" == "true" ]]; then set -- "$@" --saaras-auto-language; fi
           if [[ "$RUN_GEMINI" == "true" ]]; then
-            set -- "$@" --run-gemini --gemini-estimated-cost-cap-usd "$GEMINI_ESTIMATED_COST_CAP_USD"
+            set -- "$@" --run-gemini --gemini-free-tier-confirmed
           fi
           if [[ "$ALLOW_PAID_APIS" == "true" ]]; then set -- "$@" --allow-paid-apis; fi
-
-          if [[ -n "$GCP_SA_KEY" && -n "$GCP_PROJECT_ID" ]]; then
-            printf '%s' "$GCP_SA_KEY" > "$RUNNER_TEMP/gcp-service-account.json"
-            chmod 600 "$RUNNER_TEMP/gcp-service-account.json"
-            export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/gcp-service-account.json"
-          fi
 
           python experiments/benchmark_indic_competitors.py "$@"
 
