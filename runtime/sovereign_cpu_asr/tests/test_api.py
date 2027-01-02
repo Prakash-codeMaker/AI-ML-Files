@@ -1,11 +1,19 @@
 from __future__ import annotations
 
 import sys
+import types
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
+
+# API contract tests mock inference and do not load the native model bridge.
+# Provide a lightweight import-only stub because the distributable bundle
+# stages tinyasr_capi.py next to the runtime at packaging time.
+_native_binding = types.ModuleType("sovereign_fast.tinyasr_capi")
+_native_binding.TinyASRPack = type("TinyASRPack", (), {})
+sys.modules.setdefault("sovereign_fast.tinyasr_capi", _native_binding)
 
 RUNTIME_DIR = Path(__file__).resolve().parents[1]
 if str(RUNTIME_DIR) not in sys.path:
