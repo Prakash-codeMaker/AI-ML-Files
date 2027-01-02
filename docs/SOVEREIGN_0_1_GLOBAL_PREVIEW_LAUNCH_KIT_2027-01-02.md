@@ -19,7 +19,7 @@ The strongest defensible story today is:
 - Quality evidence is small and uneven. Three exposed languages have runtime smoke tests but no project-specific accuracy benchmark.
 - Direct Gemini Transcribe 1 comparison is still unrun.
 
-**Release gate:** `LICENSE-SOVEREIGN` now licenses only the enumerated original runtime package files under Apache-2.0; it does not license the whole mixed repository. Separate TinyASR Apache-2.0 and Silero VAD MIT notices are added to the bundle workflows. Fresh Linux/Windows/Docker CI after this hardening, independent clean-machine installs, and a durable versioned release are still pending. This remains a launch-preparation kit, not a green light to announce a distributable release.
+**Release gate:** `LICENSE-SOVEREIGN` now licenses only the enumerated original runtime package files under Apache-2.0; it does not license the whole mixed repository. Separate TinyASR Apache-2.0 and Silero VAD MIT notices are now included in both bundles and the Docker image. Fresh CI passed on commit `8f8ea1e3bf42bb66b513deefd22bb52b4d78e075`: Linux + Docker [#53252777798](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53252777798), Windows [#53252777735](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53252777735). Independent clean-machine installs and a durable versioned release are still pending. This remains a launch-preparation kit, not a green light to announce a distributable release.
 
 ## 2. Public positioning
 
@@ -143,7 +143,7 @@ I’m especially interested in feedback from Indic-language researchers and deve
 
 - [x] Add a project-scoped Apache-2.0 license for the enumerated original runtime bundle files; keep the mixed repository and third-party sources outside its scope.
 - [ ] Reconcile and ship all third-party model/runtime notices and attribution.
-- [ ] Re-run Linux, Windows and Docker CI on the exact release commit/tag after the license/provenance hardening.
+- [x] Re-run Linux, Windows and Docker CI after license/provenance hardening (runs #53252777798 and #53252777735; green on feature commit `8f8ea1e3bf42bb66b513deefd22bb52b4d78e075`).
 - [ ] Test clean installs on independent Linux and Windows machines.
 - [ ] Publish durable GitHub Release assets with SHA-256 checksums; do not rely on expiring Actions artifacts.
 - [ ] Publish a model card and per-language benchmark card with dataset/split, manifest, scoring, confidence intervals, hardware and known limitations.
@@ -164,11 +164,11 @@ I’m especially interested in feedback from Indic-language researchers and deve
 
 | Route | Current state | Public wording |
 |---|---|---|
-| Linux x86_64 ZIP | CI build and seven-language smoke tests passed; artifact verified | “Linux x86_64 preview bundle” |
-| Windows x64 ZIP | CI build and seven-language smoke tests passed; artifact verified | “Windows x64 preview bundle” |
+| Linux x86_64 ZIP | Hardened CI build, seven-language smoke, model checksums and Docker HTTP smoke passed; artifact verified | “Linux x86_64 preview bundle” |
+| Windows x64 ZIP | Hardened CI build, seven-language smoke and model checksums passed; artifact verified | “Windows x64 preview bundle” |
 | Python integration | Function exists; no stable PyPI wheel | “Python function available in source bundle” |
 | Local HTTP API | Localhost API implementation exists and CI smoke-tested | “Local HTTP API preview” |
-| Docker | Build and HTTP smoke checks passed in the recorded CI run; still require independent clean-host verification | “Experimental Docker path” |
+| Docker | Hardened image build and HTTP smoke checks passed on GitHub CI; independent clean-host verification remains | “Experimental Docker path” |
 | macOS / ARM64 / mobile / browser | Not qualified | Do not advertise as supported |
 | Web demo / hosted Space | Not shipped | Roadmap only |
 
@@ -183,4 +183,4 @@ I’m especially interested in feedback from Indic-language researchers and deve
 
 ---
 
-**Maintainer decision required:** confirm that the named copyright holder is authorized to license every file in the enumerated scope, review the scoped Apache-2.0 grant, and authorize any durable public release/PR landing. This kit does not publish new external model assets, merge PR #18 or alter protected runtime routes.
+**Maintainer decision required:** confirm that the named copyright holder is authorized to license every file in the enumerated scope and review the scoped Apache-2.0 grant. Independent clean-machine tests and authorization for a durable public release/PR landing remain outstanding. This kit does not publish new external model assets, merge PR #18 or alter protected runtime routes.
