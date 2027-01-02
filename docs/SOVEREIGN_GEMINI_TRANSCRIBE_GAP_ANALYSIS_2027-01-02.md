@@ -9,13 +9,11 @@
 
 Google's current Gemini Developer API pricing page confirms **Gemini Transcribe 1 has a Free tier**: input and output are free of charge, with documented limits of 30 requests/minute, 100,000 input tokens/minute and 300 requests/day. Free-tier content may be used by Google to improve its products. See the official [pricing table](https://ai.google.dev/gemini-api/docs/pricing#gemini-transcribe-1) and [rate-limit table](https://ai.google.dev/gemini-api/docs/rate-limits#gemini-transcribe-1).
 
-The benchmark has now been changed from Vertex AI / GCP credentials to the **Gemini Developer API v1beta Free tier only**:
-- Uses `GEMINI_API_KEY`, never a GCP service-account key, project ID or Vertex endpoint.
-- Uses the documented Files API plus Interactions API transcription flow and VERBATIM mode with explicit language hints.
-- Paces model requests at least 2.1 seconds apart to stay below the published 30 RPM Free-tier limit.
-- Deletes each uploaded audio file immediately after inference (best effort); Google documents automatic Files API deletion after 48 hours.
-- Sends only public FLEURS validation audio. Do not use this Free-tier path for private, customer or confidential recordings.
-- Requires manual confirmation that the API key belongs to a Free-tier project with no billing account attached. If that cannot be confirmed, Gemini remains disabled.
+The benchmark now supports **three separate Gemini Transcribe 1 routes**:
+- Developer API Free tier: `GEMINI_API_KEY` plus a manual no-billing confirmation; Free-tier content may be used by Google to improve its products.
+- Developer API Paid tier: the same `GEMINI_API_KEY` request path with billing enabled; Paid-tier content is not used to improve Google's products. This is now the simpler paid-key route and does not require Cloud WIF.
+- Google Cloud Paid: separate ADC / Workload Identity Federation route; it remains available if the project prefers Cloud controls.
+All routes use the documented Files API + Interactions API transcription flow, VERBATIM mode and explicit language hints for the matched FLEURS slice. The request pacing is conservative (at least 2.1 seconds between calls); each uploaded audio file is deleted immediately after inference on a best-effort basis. Only public FLEURS audio is sent. The Paid Developer API and Cloud routes both enforce a US$5 default estimated run cap plus 15% headroom before the first provider request.
 
 This does **not** prove that an API key is Free-tier; a key linked to a billed project could incur charges. Use a dedicated AI Studio project without a billing account. The workflow fails closed unless the Free-tier confirmation is checked and the `GEMINI_API_KEY` secret exists. Never paste a key into chat or commit it.
 
@@ -237,3 +235,10 @@ The 2 January matched FLEURS DEV comparison used the same 120 public clips acros
 The run is public FLEURS read speech and is not speaker-disjoint. It does not establish the best system for conversational or noisy Indian speech.
 
 Gemini Transcribe 1 remains unmeasured on this exact audio. Google's published global WER is not an apples-to-apples comparison. The repository's paid Cloud workflow has a US$5 estimated cap and checks the required Workload Identity Federation variables before sending audio; the separate Free-tier route requires a manually verified no-billing project and must not be used for private recordings.
+
+
+## Paid Gemini Developer API now available without Cloud WIF
+
+Google's current official Developer API documentation shows an API key can authenticate Interactions API requests, billing can be enabled from AI Studio, and Gemini Transcribe 1 has a Paid tier. Google reports an effective blended price of approximately **US$0.0032 per audio minute**; Paid-tier content is not used to improve Google's products. The benchmark now has a separate `run_gemini_developer_paid` option using the repository's `GEMINI_API_KEY` secret, the explicit paid-API marker/input and a US$5 estimate cap with 15% headroom. No Cloud project ID, Workload Identity Provider or service-account email is needed for this route. Only public FLEURS validation audio is sent, and the paid call is skipped safely when the secret is absent.
+
+Sources: [Gemini Developer API setup](https://ai.google.dev/gemini-api/docs/get-started), [Gemini Transcribe 1 pricing](https://ai.google.dev/gemini-api/docs/pricing#gemini-transcribe-1), [audio transcription request guide](https://ai.google.dev/gemini-api/docs/transcribe).

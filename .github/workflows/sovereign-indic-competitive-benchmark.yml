@@ -1,10 +1,13 @@
 name: SOVEREIGN Indic ASR competitive benchmark
 
 # Paid provider requests require explicit commit markers on push:
-# [run-sarvam] and/or [run-gemini-enterprise], plus [allow-paid-apis].
+# [run-sarvam], [run-gemini-developer-paid], and/or [run-gemini-enterprise],
+# plus [allow-paid-apis] for every paid provider route.
 # When a combined Vistaar run is requested, its own Saaras call is kept separate
 # and this FLEURS workflow runs Gemini only (avoiding duplicate Saaras billing).
 # The Saaras pilot uses public four-language FLEURS DEV audio only; script-level cap: INR 500 ex GST.
+# Gemini Developer API paid-tier can use the same GEMINI_API_KEY without Cloud WIF;
+# its usage estimate plus 15% headroom is capped at USD 5 by default.
 # Provider-specific preflight checks abort before audio staging if credentials
 # or WIF configuration are absent. Default per-run caps remain enforced.
 on:
@@ -64,6 +67,11 @@ on:
         required: false
         type: boolean
         default: false
+      run_gemini_developer_paid:
+        description: "Run paid Gemini Transcribe 1 via Gemini Developer API key on public FLEURS audio (requires GEMINI_API_KEY and allow_paid_apis)"
+        required: false
+        type: boolean
+        default: false
       run_gemini_enterprise:
         description: "Run paid Gemini Transcribe 1 via Google Cloud Workload Identity Federation on public FLEURS audio"
         required: false
@@ -105,6 +113,7 @@ env:
   GCP_SERVICE_ACCOUNT_EMAIL: ${{ vars.GCP_SERVICE_ACCOUNT_EMAIL }}
   MAX_GEMINI_COST_USD: ${{ inputs.max_gemini_cost_usd || 5 }}
   MAX_SARVAM_COST_INR: ${{ inputs.max_sarvam_cost_inr || 500 }}
+  RUN_GEMINI_DEVELOPER_PAID: ${{ (github.event_name == 'workflow_dispatch' && inputs.run_gemini_developer_paid == true) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[run-gemini-developer-paid]')) }}
   RUN_GEMINI_ENTERPRISE: ${{ (github.event_name == 'workflow_dispatch' && inputs.run_gemini_enterprise == true) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[run-gemini-enterprise]')) }}
   GEMINI_FREE_TIER_CONFIRMED: ${{ inputs.confirm_gemini_free_tier_no_billing || false }}
   RUN_SRAVAANI: ${{ (github.event_name != 'workflow_dispatch' && !contains(github.event.head_commit.message, '[run-sarvam]') && !contains(github.event.head_commit.message, '[run-sarvam-auto]')) || (github.event_name == 'workflow_dispatch' && inputs.run_sravaani == true) }}
@@ -170,6 +179,24 @@ jobs:
           workload_identity_provider: ${{ env.GCP_WORKLOAD_IDENTITY_PROVIDER }}
           service_account: ${{ env.GCP_SERVICE_ACCOUNT_EMAIL }}
           project_id: ${{ env.GCP_PROJECT_ID }}
+
+      - name: Preflight paid Gemini Developer API key
+        if: env.RUN_GEMINI_DEVELOPER_PAID == 'true'
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${ALLOW_PAID_APIS:-false}" != "true" ]]; then
+            echo "::error::Paid Gemini Developer API requires the explicit allow-paid-apis opt-in. No audio was sent."
+            exit 1
+          fi
+          if [[ -z "${GEMINI_API_KEY:-}" ]]; then
+            echo "::error::GEMINI_API_KEY repository secret is missing. No audio was staged or sent."
+            exit 1
+          fi
+          echo "Paid Gemini Developer API key is present; key value hidden. Benchmark code will enforce the USD estimate cap before first file upload."
+          echo "Only public FLEURS validation audio will be sent."
 
       - name: Preflight Gemini Developer API Free tier only
         if: env.RUN_GEMINI == 'true'
@@ -372,6 +399,9 @@ jobs:
           if [[ "$RUN_SARVAM_AUTO_LANGUAGE" == "true" ]]; then set -- "$@" --saaras-auto-language; fi
           if [[ "$RUN_GEMINI" == "true" ]]; then
             set -- "$@" --run-gemini --gemini-free-tier-confirmed
+          fi
+          if [[ "$RUN_GEMINI_DEVELOPER_PAID" == "true" ]]; then
+            set -- "$@" --run-gemini-developer-paid --max-gemini-cost-usd "$MAX_GEMINI_COST_USD"
           fi
           if [[ "$RUN_GEMINI_ENTERPRISE" == "true" ]]; then
             set -- "$@" --run-gemini-enterprise \

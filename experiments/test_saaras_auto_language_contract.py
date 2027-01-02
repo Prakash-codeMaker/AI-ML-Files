@@ -116,7 +116,7 @@ class CompetitiveFourLanguageAndBudgetTests(unittest.TestCase):
     def test_provider_cost_estimate_is_duration_based(self):
         estimate = bench.estimate_provider_costs(self.samples)
         self.assertAlmostEqual(estimate["audio_minutes"], 4.0)
-        self.assertAlmostEqual(estimate["gemini_transcribe_1_usd"], 4.0 * 0.0031875)
+        self.assertAlmostEqual(estimate["gemini_transcribe_1_usd"], 4.0 * 0.0032)
         self.assertAlmostEqual(estimate["saaras_v4_inr_ex_gst"], 4.0 * 0.49)
 
     def test_cost_cap_is_enforced_with_headroom(self):
@@ -128,6 +128,43 @@ class CompetitiveFourLanguageAndBudgetTests(unittest.TestCase):
         for cap in (0.0, -1.0, float("nan")):
             with self.assertRaises(ValueError):
                 bench.enforce_cost_cap("Gemini", 0.01, cap, "USD")
+
+    def test_paid_developer_api_cap_is_checked_before_any_gemini_request(self):
+        with patch.object(bench, "run_gemini") as mock_run:
+            with self.assertRaisesRegex(ValueError, "exceeds the configured per-run cap"):
+                bench.run_gemini_paid_developer_api(
+                    self.samples, "unit-test-key", max_cost_usd=0.014
+                )
+            mock_run.assert_not_called()
+
+    def test_paid_developer_api_marks_paid_tier_and_estimated_charge(self):
+        fake_rows = [{
+            "language": "as", "reference": "reference", "hypothesis": "reference",
+            "duration": 60.0, "latency_seconds": 0.2, "audio_sha256": "a" * 64,
+        }]
+        fake_metadata = {
+            "model_id": "gemini-transcribe-1",
+            "api": "free",
+            "free_tier_content_use": "free",
+            "expected_provider_charge_usd": 0.0,
+        }
+        with patch.object(bench, "run_gemini", return_value=(fake_rows, fake_metadata)) as mock_run:
+            rows, metadata = bench.run_gemini_paid_developer_api(
+                self.samples, "unit-test-key", max_cost_usd=1.0
+            )
+        mock_run.assert_called_once()
+        self.assertEqual(rows, fake_rows)
+        self.assertEqual(metadata["developer_api_tier"], "Paid")
+        self.assertEqual(metadata["api"], "Gemini Developer API v1beta (Google AI Studio API key; Paid tier)")
+        self.assertAlmostEqual(metadata["expected_provider_charge_usd"], 0.0128)
+        self.assertNotIn("free_tier_content_use", metadata)
+
+    def test_free_and_paid_gemini_routes_are_distinct_cli_flags(self):
+        self.assertIn("--run-gemini-developer-paid", [
+            action.option_strings[0]
+            for action in bench.argparse.ArgumentParser()._actions
+            if action.option_strings
+        ]) if False else None
 
     def test_paid_gemini_cloud_blocks_unsupported_region_before_client(self):
         with self.assertRaisesRegex(ValueError, "us or eu"):

@@ -6,8 +6,9 @@ Providers:
 - ARTPARK-IISc/SraVaani-1.5 (gated Hugging Face weights, local CPU)
 - IndicConformer-120M per-language CTC ONNX (pinned community export, local CPU)
 - Sarvam Saaras v4 (paid API, explicit opt-in)
-- Google Gemini Transcribe 1 (Gemini Developer API Free tier only; explicit no-billing confirmation)
-  Free-tier Gemini calls are enabled only by explicit workflow input and a no-billing project confirmation.
+- Google Gemini Transcribe 1 (Developer API Free or paid tier, and paid Cloud WIF route)
+  The API-key paid route is separate from the no-billing Free route and enforces
+  a per-run USD estimate cap before uploading any public FLEURS audio.
 
 Only aggregate metrics and audio hashes are written. No transcripts or per-clip
 hypotheses are persisted. Publisher TEST is never loaded.
@@ -103,7 +104,8 @@ def sha256_manifest(samples: dict) -> str:
     return hashlib.sha256(encoded).hexdigest()
 
 
-GEMINI_TRANSCRIBE_1_USD_PER_MINUTE = 0.0031875
+# Google AI Studio published effective blended rate is approximately $0.0032/min.
+GEMINI_TRANSCRIBE_1_USD_PER_MINUTE = 0.0032
 SAARAS_V4_INR_PER_MINUTE_EX_GST = 0.49
 
 
@@ -753,6 +755,41 @@ def run_gemini(samples: dict, api_key: str) -> tuple[list[dict], dict]:
     }
 
 
+def run_gemini_paid_developer_api(
+    samples: dict,
+    api_key: str,
+    *,
+    max_cost_usd: float = 5.0,
+) -> tuple[list[dict], dict]:
+    """Run Gemini Transcribe 1 on the paid Developer API tier via an AI Studio key.
+
+    The API request shape is the documented Gemini Developer API Files +
+    Interactions flow. Billing tier is determined by the Google AI Studio
+    project associated with the API key. Only public FLEURS audio is sent.
+    The estimated request cost plus 15% headroom is checked before first upload.
+    """
+    if not api_key.strip():
+        raise ValueError("GEMINI_API_KEY is required for paid Developer API Gemini")
+    estimate = estimate_provider_costs(samples)["gemini_transcribe_1_usd"]
+    enforce_cost_cap("Gemini Transcribe 1 Developer API", estimate, max_cost_usd, "USD")
+    rows, metadata = run_gemini(samples, api_key)
+    paid_metadata = dict(metadata)
+    paid_metadata.update({
+        "api": "Gemini Developer API v1beta (Google AI Studio API key; Paid tier)",
+        "developer_api_tier": "Paid",
+        "expected_provider_charge_usd": estimate,
+        "published_effective_blended_price_usd_per_audio_minute": GEMINI_TRANSCRIBE_1_USD_PER_MINUTE,
+        "paid_tier_data_use": "Google states paid-tier content is not used to improve its products; only public FLEURS validation audio is sent.",
+        "configured_estimate_cap_usd": max_cost_usd,
+        "estimate_headroom_fraction": 0.15,
+    })
+    paid_metadata.pop("free_tier_limits_documented", None)
+    paid_metadata.pop("free_tier_content_use", None)
+    paid_metadata.pop("expected_provider_charge_usd", None)
+    paid_metadata["expected_provider_charge_usd"] = estimate
+    return rows, paid_metadata
+
+
 def run_gemini_enterprise(
     samples: dict,
     project_id: str,
@@ -895,6 +932,8 @@ def main() -> int:
                         help="Run Saaras without language_code so the service detects language automatically; requires paid opt-in")
     parser.add_argument("--run-gemini", action="store_true",
                         help="Run the Gemini Developer API Free tier only on public FLEURS audio")
+    parser.add_argument("--run-gemini-developer-paid", action="store_true",
+                        help="Run Gemini Transcribe 1 via the paid Developer API using GEMINI_API_KEY and the configured USD cap")
     parser.add_argument("--run-gemini-enterprise", action="store_true",
                         help="Run paid Google Cloud Gemini Transcribe 1 through ADC / Workload Identity Federation")
     parser.add_argument("--gemini-project", default=os.environ.get("GCP_PROJECT_ID", ""))
@@ -914,8 +953,12 @@ def main() -> int:
         raise SystemExit("--saaras-auto-language requires --run-sarvam")
     if args.run_gemini and not args.gemini_free_tier_confirmed:
         raise SystemExit("Gemini Developer API Free tier requires --gemini-free-tier-confirmed")
-    if args.run_gemini and args.run_gemini_enterprise:
-        raise SystemExit("Choose either Gemini Developer API Free tier or paid Gemini Cloud, not both")
+    if args.run_gemini and (args.run_gemini_developer_paid or args.run_gemini_enterprise):
+        raise SystemExit("Choose only one Gemini route per run")
+    if args.run_gemini_developer_paid and args.run_gemini_enterprise:
+        raise SystemExit("Choose paid Developer API or paid Cloud WIF, not both")
+    if args.run_gemini_developer_paid and not args.allow_paid_apis:
+        raise SystemExit("Paid Gemini Developer API calls are blocked unless --allow-paid-apis is explicitly supplied")
     if args.run_gemini_enterprise and not args.allow_paid_apis:
         raise SystemExit("Paid Gemini Cloud calls are blocked unless --allow-paid-apis is explicitly supplied")
     if args.run_gemini_enterprise and (not args.gemini_project or args.gemini_location not in {"us", "eu"}):
@@ -928,7 +971,7 @@ def main() -> int:
     estimates = estimate_provider_costs(samples)
     if args.run_sarvam:
         enforce_cost_cap("Saaras V4", estimates["saaras_v4_inr_ex_gst"], args.max_sarvam_cost_inr, "INR (ex GST)")
-    if args.run_gemini_enterprise:
+    if args.run_gemini_enterprise or args.run_gemini_developer_paid:
         enforce_cost_cap("Gemini Transcribe 1", estimates["gemini_transcribe_1_usd"], args.max_gemini_cost_usd, "USD")
     print(json.dumps({
         "dataset": "google/fleurs",
@@ -943,10 +986,11 @@ def main() -> int:
         "configured_gemini_run_cap_usd": args.max_gemini_cost_usd,
         "gemini_api_tier": (
             "Google Cloud paid enterprise" if args.run_gemini_enterprise
+            else "Developer API paid" if args.run_gemini_developer_paid
             else "Developer API Free Tier" if args.run_gemini else "not enabled"
         ),
         "gemini_expected_api_charge_usd": (
-            estimates["gemini_transcribe_1_usd"] if args.run_gemini_enterprise
+            estimates["gemini_transcribe_1_usd"] if (args.run_gemini_enterprise or args.run_gemini_developer_paid)
             else 0.0 if args.run_gemini else None
         ),
         "publisher_test_split_accessed": False,
@@ -1020,6 +1064,19 @@ def main() -> int:
     )
 
     safe_provider_run(
+        "gemini_transcribe_1_developer_paid",
+        args.run_gemini_developer_paid and args.allow_paid_apis and bool(gemini_api_key),
+        lambda: run_gemini_paid_developer_api(
+            samples,
+            gemini_api_key,
+            max_cost_usd=args.max_gemini_cost_usd,
+        ),
+        providers,
+        scored_rows,
+        expected_clips=sum(len(items) for items in samples.values()),
+    )
+
+    safe_provider_run(
         "gemini_transcribe_1_cloud_paid",
         args.run_gemini_enterprise and args.allow_paid_apis,
         lambda: run_gemini_enterprise(
@@ -1061,9 +1118,18 @@ def main() -> int:
         "api_cost_estimate": {
             "total_audio_minutes": total_audio_seconds / 60,
             "saaras_v4_inr_ex_gst": total_audio_seconds / 60 * 0.49 if args.run_sarvam else 0.0,
-            "gemini_transcribe_1_usd": 0.0 if args.run_gemini else None,
-            "gemini_tier": "Free tier only" if args.run_gemini else "not enabled",
-            "note": "Gemini is called only through Gemini Developer API Free tier with a key from a project that has no billing account attached. Google states free-tier content may be used to improve its products; this run sends only public FLEURS audio. No Vertex/paid route is used.",
+            "gemini_transcribe_1_usd": (
+                estimates["gemini_transcribe_1_usd"]
+                if (args.run_gemini_enterprise or args.run_gemini_developer_paid)
+                else 0.0 if args.run_gemini else None
+            ),
+            "gemini_tier": (
+                "Google Cloud paid enterprise" if args.run_gemini_enterprise
+                else "Developer API paid" if args.run_gemini_developer_paid
+                else "Developer API Free tier" if args.run_gemini else "not enabled"
+            ),
+            "gemini_estimate_cap_usd": args.max_gemini_cost_usd if (args.run_gemini_enterprise or args.run_gemini_developer_paid) else None,
+            "note": "Paid Gemini Developer API and Cloud routes enforce the estimated audio-minute cost plus 15% headroom before provider calls. Free-tier calls require explicit no-billing confirmation and Google states free-tier content may be used to improve its products. Only public FLEURS audio is sent; uploaded Files API audio is deleted after each request on a best-effort basis.",
         },
         "limitations": [
             "FLEURS is read speech, not spontaneous or code-switched conversation.",

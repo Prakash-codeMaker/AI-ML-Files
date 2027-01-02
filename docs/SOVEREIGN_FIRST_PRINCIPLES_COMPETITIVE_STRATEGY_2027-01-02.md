@@ -19,7 +19,7 @@ The central finding from the research history is that the project has learned a 
 - SOVEREIGN's natural-speech pilot is much worse than its read-speech results. The 80-clip Bengali/Odia pilot reached 45.467% macro WER and 34.088% macro CER.
 - Speaker-clustered contextual evaluation also showed TinyASR behind IndicConformer RNNT and Pravega on the evaluated Bengali/Hindi/Odia subset.
 - The attempted small CTC student collapsed to blank outputs. TinyASR fine-tuning and replay variants have not shown a reproducible, across-language native-runtime improvement over the pretrained INT4 baseline.
-- No same-audio SOVEREIGN-versus-Gemini Transcribe 1 or SOVEREIGN-versus-SraVaani 1.5 result exists.
+- No same-audio SOVEREIGN-versus-Gemini Transcribe 1 or SOVEREIGN-versus-SraVaani 1.5 result exists. Project Vaani's December 2026 release reports SraVaani 1.5 as a 458M-parameter, 67-language/dialect open model with all 22 Scheduled Languages; its own nine-set evaluation reports 20.1% average WER across 18 languages versus Saaras V4 20.9% and Gemini 3.5 Transcribe 35.7%. Those are same-suite provider-reported results for a different test suite, not scores that can be mixed with SOVEREIGN's FLEURS DEV figures.
 - No new SOVEREIGN-trained checkpoint is approved for distribution or production routing.
 
 **Recommended strategy:** preserve TinyASR INT4 as the fast offline baseline; run a rigorous teacher bake-off with SraVaani 1.5, IndicConformer-600M and (after license review) Indic-Transcribe Core; build a natural-speech training corpus with verified speaker separation; then distil the strongest lawful teacher system into a compact, streaming-capable multilingual student. Do not select the student architecture or claim an accuracy win before the teacher and data evidence exists.
@@ -166,7 +166,7 @@ The crucial lesson is that a successful training job, falling loss, positive sma
 | IndicConformer-600M | Separate project evaluation and external literature; not yet a full same-manifest bake-off against current SOVEREIGN | Important high-quality teacher and contextual reference; direct current benchmark still required. |
 | SraVaani 1.5 | No completed same-audio project comparison | Highest-priority open teacher candidate to benchmark. |
 | Indic-Transcribe Core/Flex | No completed same-audio project comparison | Strong publisher-reported candidate; license and deployment conditions require review. |
-| Gemini Transcribe 1 | No same-audio project comparison | No accuracy claim. Published scores are reference points only. |
+| SraVaani 1.5 | No same-audio project comparison yet | Most important open teacher target: 458M, 67 languages/dialects, 22 Scheduled Languages; reported 20.1% same-suite average WER across 18 languages. |\n| Gemini Transcribe 1 | No same-audio project comparison | No accuracy claim. Published scores are reference points only. |
 | Pravega | Several matched DEV/context comparisons; new FLEURS TEST run is not yet complete | Retain as a reproducible CPU and decoding baseline. |
 
 ### Current FLEURS TEST run
