@@ -11,11 +11,13 @@ class TranscriptAuditTests(unittest.TestCase):
         self.assertEqual(row["proposed_text_after_tag_removal"],row["raw_text"])
 
     def test_markup_is_flagged_and_proposed_strip_is_not_applied(self):
-        row=inspect_text("<unintelligible>")
+        row=inspect_text("हमनी <inhaling> गाँव में <unintelligible>")
         self.assertIn("annotation_markup",row["flags"])
-        self.assertIn("annotation_only_no_lexical_target",row["flags"])
+        self.assertNotIn("annotation_only_no_lexical_target",row["flags"])
         self.assertEqual(row["proposed_text_after_tag_removal"],"हमनी गाँव में")
         self.assertFalse(row["eligible_without_human_review"])
+        empty=inspect_text("<unintelligible>")
+        self.assertIn("annotation_only_no_lexical_target",empty["flags"])
 
     def test_latin_and_digits_are_flagged(self):
         row=inspect_text("हम school 2 बजे जइब")
