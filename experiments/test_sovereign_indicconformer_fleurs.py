@@ -67,6 +67,7 @@ class IndicConformerFleursContractTests(unittest.TestCase):
             first_quotas,
         )
 
+    # Regression: None-valued FLEURS IDs must be rejected, not stringified.
     def test_duplicate_or_missing_sample_ids_fail_closed(self):
         with self.assertRaisesRegex(ValueError, "duplicate"):
             choose_fleurs_sample(
