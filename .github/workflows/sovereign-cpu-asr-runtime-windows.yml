@@ -210,3 +210,109 @@ jobs:
             dist/sovereign-cpu-asr-windows-x64.zip.sha256
           if-no-files-found: error
           retention-days: 30
+
+  clean-install-windows:
+    name: Clean-install Windows x64 ZIP on a fresh runner
+    needs: build-windows-x64
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: sovereign-cpu-asr-windows-x64
+          path: ${{ runner.temp }}\download
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install FFmpeg required by the documented CLI
+        shell: pwsh
+        run: |
+          choco install ffmpeg --yes --no-progress
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) { throw "FFmpeg was not installed on the clean runner." }
+
+      - name: Verify archive checksum and extract the delivered ZIP
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $download = Join-Path $env:RUNNER_TEMP "download"
+          $zip = Join-Path $download "sovereign-cpu-asr-windows-x64.zip"
+          $sidecar = "$zip.sha256"
+          $expected = ((Get-Content $sidecar -Raw).Trim() -split "\s+")[0].ToLowerInvariant()
+          $actual = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actual -ne $expected) { throw "Windows ZIP checksum mismatch: $actual != $expected" }
+          $destination = Join-Path $env:RUNNER_TEMP "clean-install"
+          Expand-Archive -LiteralPath $zip -DestinationPath $destination -Force
+          $bundle = Join-Path $destination "sovereign-cpu-asr"
+          foreach ($file in @(
+            "lib\sovereign_tinyasr.dll",
+            "licenses\SOVEREIGN_CODE_LICENSE.txt",
+            "licenses\TINYASR_RUNTIME_LICENSE.txt",
+            "licenses\TINYASR_WEIGHTS_LICENSE.txt",
+            "licenses\SILERO_VAD_LICENSE.txt",
+            "licenses\SILERO_VAD_SOURCE.md",
+            "licenses\TINYASR_MODEL_CARD.md"
+          )) {
+            if (-not (Test-Path (Join-Path $bundle $file))) { throw "Missing packaged file: $file" }
+          }
+          foreach ($line in Get-Content (Join-Path $bundle "SHA256SUMS")) {
+            $parts = $line -split "  ", 2
+            $asset = Join-Path $bundle $parts[1].Replace("/", "\")
+            $hash = (Get-FileHash $asset -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($hash -ne $parts[0].ToLowerInvariant()) { throw "Model checksum mismatch: $($parts[1])" }
+          }
+          Get-Content (Join-Path $bundle "BUILD-INFO.txt")
+          "BUNDLE=$bundle" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Install dependencies from the extracted bundle
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          python -m pip install --disable-pip-version-check -r (Join-Path $env:BUNDLE "requirements-api.txt")
+          python -m py_compile (Join-Path $env:BUNDLE "run_sov_cpu_asr.py") (Join-Path $env:BUNDLE "serve_sov_cpu_asr.py") (Join-Path $env:BUNDLE "sovereign_fast\tinyasr_capi.py")
+
+      - name: Exercise installed CLI for all seven languages
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $audio = Join-Path $env:RUNNER_TEMP "clean-install-smoke.wav"
+          @'
+          import math, struct, sys, wave
+          with wave.open(sys.argv[1], "wb") as wav:
+              wav.setnchannels(1); wav.setsampwidth(2); wav.setframerate(16000)
+              samples = (int(3000 * math.sin(2 * math.pi * 440 * i / 16000)) for i in range(16000))
+              wav.writeframes(b"".join(struct.pack("<h", value) for value in samples))
+          '@ | python - $audio
+          foreach ($lang in @("as","bn","gu","hi","mr","or","pa")) {
+            Write-Host "Clean-install CLI smoke: $lang"
+            python (Join-Path $env:BUNDLE "run_sov_cpu_asr.py") --audio $audio --language $lang --threads 2 --beam 1
+            if ($LASTEXITCODE -ne 0) { throw "CLI inference failed for $lang" }
+          }
+
+      - name: Exercise installed localhost HTTP API and upload route
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $audio = Join-Path $env:RUNNER_TEMP "clean-install-smoke.wav"
+          $stdout = Join-Path $env:RUNNER_TEMP "sovereign-api.stdout.log"
+          $stderr = Join-Path $env:RUNNER_TEMP "sovereign-api.stderr.log"
+          $server = Start-Process -FilePath "python" -ArgumentList @("serve_sov_cpu_asr.py","--host","127.0.0.1","--port","18081") -WorkingDirectory $env:BUNDLE -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+          try {
+            $ready = $false
+            for ($i=0; $i -lt 40; $i++) {
+              try {
+                $health = Invoke-RestMethod -Uri "http://127.0.0.1:18081/healthz" -TimeoutSec 2
+                if ($health.status -eq "ok") { $ready = $true; break }
+              } catch { Start-Sleep -Seconds 1 }
+            }
+            if (-not $ready) { throw "Local API did not become healthy. See $stderr" }
+            $languages = Invoke-RestMethod -Uri "http://127.0.0.1:18081/v1/languages"
+            if ($languages.languages.Count -ne 7 -or $languages.automatic_language_detection -ne $false) { throw "Unexpected API language contract." }
+            $response = & curl.exe --silent --show-error --fail -F "file=@$audio;type=audio/wav" -F "language=hi" "http://127.0.0.1:18081/v1/transcribe"
+            if ($LASTEXITCODE -ne 0) { throw "API transcription upload failed." }
+            $result = $response | ConvertFrom-Json
+            if ($result.language -ne "hi" -or $result.runtime -ne "local-cpu") { throw "Unexpected transcription API response." }
+          } finally {
+            if ($server -and -not $server.HasExited) { Stop-Process -Id $server.Id -Force }
+          }
