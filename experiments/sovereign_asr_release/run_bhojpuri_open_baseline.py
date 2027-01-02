@@ -120,7 +120,18 @@ def load_model(revision: str):
     encoder = next((p for p in encoders if p.endswith("_int8.onnx")), encoders[0])
     decoder = next((p for p in decoders if p.endswith("_int8.onnx")), decoders[0])
     quantization = "int8" if encoder.endswith("_int8.onnx") and decoder.endswith("_int8.onnx") else None
-    chosen = [vocab_files[0], added_files[0], config_files[0], encoder, decoder]
+    variant_dir = posixpath.dirname(encoder)
+
+    def matching_variant(candidates: list[str], label: str) -> str:
+        exact = [p for p in candidates if posixpath.dirname(p) == variant_dir]
+        if exact:
+            return exact[0]
+        raise RuntimeError(f"No {label} file alongside selected {variant_dir} ONNX graphs: {candidates}")
+
+    vocab_file = matching_variant(vocab_files, "vocab.json")
+    added_file = matching_variant(added_files, "added_tokens.json")
+    config_file = matching_variant(config_files, "config.json")
+    chosen = [vocab_file, added_file, config_file, encoder, decoder]
     common_dir = posixpath.commonpath([posixpath.dirname(p) for p in chosen])
     subfolder = "" if common_dir in ("", ".") else common_dir
     print("MODEL_SELECTED_ENCODER=" + encoder)
