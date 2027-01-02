@@ -100,8 +100,11 @@ def choose_fleurs_sample(
     by_gender: dict[int, list[tuple[int, str]]] = {}
     seen_ids: set[str] = set()
     for row_index, row in enumerate(metadata_rows):
-        sample_id = str(row.get("id", "")).strip()
-        if not sample_id:
+        raw_sample_id = row.get("id")
+        if raw_sample_id is None:
+            raise ValueError(f"{language}: FLEURS metadata has an empty sample ID")
+        sample_id = str(raw_sample_id).strip()
+        if not sample_id or sample_id.lower() in {"none", "null"}:
             raise ValueError(f"{language}: FLEURS metadata has an empty sample ID")
         if sample_id in seen_ids:
             raise ValueError(f"{language}: duplicate FLEURS sample ID")
