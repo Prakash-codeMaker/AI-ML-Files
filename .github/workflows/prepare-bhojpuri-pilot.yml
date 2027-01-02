@@ -1,0 +1,102 @@
+name: SOVEREIGN Bhojpuri 500-example data pilot
+
+on:
+  push:
+    branches:
+      - sovereign-asr-saaras-challenge-2027-01-02
+    paths:
+      - .github/workflows/prepare-bhojpuri-pilot.yml
+      - experiments/sovereign_asr_release/prepare_rural_bhojpuri.py
+      - experiments/sovereign_asr_release/tests/test_prepare_rural_bhojpuri.py
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sovereign-bhojpuri-pilot
+  cancel-in-progress: false
+
+env:
+  HF_HUB_DISABLE_TELEMETRY: "1"
+  HF_HUB_DISABLE_PROGRESS_BARS: "1"
+  PYTHONUNBUFFERED: "1"
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Compile exporter and run offline tests
+        run: |
+          python -m py_compile experiments/sovereign_asr_release/prepare_rural_bhojpuri.py
+          python -m unittest discover -s experiments/sovereign_asr_release/tests -p 'test_prepare_rural_bhojpuri.py' -v
+      - name: Install streaming dataset dependencies
+        run: |
+          python -m pip install --disable-pip-version-check "datasets[audio]==4.1.1" "soundfile>=0.13,<1"
+      - name: Export bounded Bhojpuri sample with source attribution
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/rural-women-bhojpuri-pilot"
+          COUNT=500
+          python experiments/sovereign_asr_release/prepare_rural_bhojpuri.py \
+            --output-dir "$OUT" \
+            --max-samples "$COUNT"
+          python - "$OUT" "$COUNT" <<'PY'
+          import json, pathlib, sys
+          root = pathlib.Path(sys.argv[1])
+          expected = int(sys.argv[2])
+          info = json.loads((root / "inventory.json").read_text(encoding="utf-8"))
+          if info["accepted_rows"] != expected:
+              raise SystemExit(f"Expected {expected} accepted rows; got {info['accepted_rows']}")
+          if info["unique_speakers"] < 10:
+              raise SystemExit(f"Too few unique speakers for a pilot: {info['unique_speakers']}")
+          if info["total_audio_hours"] <= 0:
+              raise SystemExit("No valid audio duration recorded")
+          print(json.dumps(info, ensure_ascii=False, indent=2))
+          PY
+          cat > "$OUT/ATTRIBUTION.txt" <<'EOF'
+          Dataset: AI4Bharat Rural Women ASR Dataset v2
+          Source: https://huggingface.co/datasets/ai4bharat/Rural_Women_ASR_v2
+          License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+          Required paper: Joshi et al. (2025), "Recognizing Every Voice: Towards Inclusive ASR for Rural Bhojpuri Women"
+          Paper: https://arxiv.org/abs/2506.09653
+          Source split: Bhojpuri
+          Exporter preserves speaker_id and the selected transcript field; inspect rejects.csv and inventory.json before training.
+          EOF
+          tar -czf "$RUNNER_TEMP/rural-women-bhojpuri-pilot.tar.gz" -C "$RUNNER_TEMP" rural-women-bhojpuri-pilot
+          SIZE="$(stat -c '%s' "$RUNNER_TEMP/rural-women-bhojpuri-pilot.tar.gz")"
+          echo "Prepared archive size: $SIZE bytes"
+          if (( SIZE > 350000000 )); then
+            echo "archive_too_large=true" >> "$GITHUB_ENV"
+            mkdir -p "$RUNNER_TEMP/pilot-metadata-only"
+            cp "$OUT/inventory.json" "$OUT/rejects.csv" "$OUT/manifest.jsonl" "$OUT/ATTRIBUTION.txt" "$RUNNER_TEMP/pilot-metadata-only/"
+            tar -czf "$RUNNER_TEMP/rural-women-bhojpuri-metadata.tar.gz" -C "$RUNNER_TEMP" pilot-metadata-only
+            echo "::warning::Audio archive exceeds the 350 MB safety limit; only metadata will be uploaded."
+          else
+            echo "archive_too_large=false" >> "$GITHUB_ENV"
+          fi
+      - name: Upload one-day pilot artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SOVEREIGN-Rural-Women-Bhojpuri-Pilot
+          path: |
+            \${{ runner.temp }}/rural-women-bhojpuri-pilot.tar.gz
+            \${{ runner.temp }}/rural-women-bhojpuri-metadata.tar.gz
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+      - name: Summarize
+        if: always()
+        run: |
+          echo "The export uses public CC-BY-4.0 data. No model API or paid GPU was called." >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$archive_too_large" == "true" ]]; then
+            echo "The full audio archive exceeded 350 MB; metadata only was uploaded." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "The bounded Bhojpuri pilot archive was uploaded with one-day retention." >> "$GITHUB_STEP_SUMMARY"
+          fi
