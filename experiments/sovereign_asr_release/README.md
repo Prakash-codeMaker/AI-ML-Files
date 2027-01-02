@@ -88,3 +88,15 @@ The Gemini comparison runner is separate and opt-in. Google's Gemini API Free Ti
 - Docker image build + container health/browser/API smoke test: added to CI; initial run caught and fixed a build-context path error, corrected run is queued.
 - Real model-backed CLI inference: passed on an actual Hindi FLEURS recording using a free CPU runner (112 transcript characters; 6.03 seconds model inference in that CI measurement). A rerun against the currently pinned dependency set is in progress.
 - Full three-model benchmark: separate 200-utterance job still in progress at last verification.
+
+## Saaras v4 challenge: stronger open model and Bhojpuri track
+
+The separate [Saaras challenge branch](https://github.com/Prakash-codeMaker/AI-ML-Files/tree/sovereign-asr-saaras-challenge-2027-01-02) keeps the original release branch unchanged and adds:
+
+- [Indic-Transcribe Core paired evaluator](indic_transcribe_core_eval.py) for the same frozen FLEURS cohort (Assamese, Bengali, Gujarati, Hindi). It verifies every source audio hash, appends predictions without altering the original predictions, and requires explicit acknowledgements before loading the gated checkpoint and its custom code.
+- [Core evaluation instructions](INDIC_TRANSCRIBE_CORE_EVAL.md), including the model's own reported comparison caveat: Saaras V3 figures are not Saaras V4 measurements.
+- [Rural Women Bhojpuri streaming exporter](prepare_rural_bhojpuri.py) and [itdb recipe](recipes/rural_women_bhojpuri_core.yaml). The exporter preserves speaker IDs and original transcript provenance, saves WAVs locally and produces a QA manifest for AI4Bharat's official fine-tuning toolkit.
+- [Bhojpuri data preparation guide](BHOJPURI_DATA_PREPARATION.md) and [speaker-aware adaptation plan](BHOJPURI_DOMAIN_PLAN.md).
+- [Saaras v4 opt-in comparison runner](saaras_v4_eval.py), with a zero-call budget preflight and an explicit paid-usage acknowledgement.
+
+**Validation status:** CPU-only syntax and unit checks for both local runners pass in GitHub Actions. The existing frozen FLEURS cohort has 200/200 source audio SHA-256 checks passing locally. No Core checkpoint inference or fine-tuning has run yet: the model is gated and this working environment has no CUDA GPU. No Sarvam or GPU API calls were made.
