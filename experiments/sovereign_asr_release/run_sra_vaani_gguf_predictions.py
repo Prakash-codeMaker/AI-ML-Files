@@ -72,8 +72,10 @@ def read_manifest(path: Path, corpus: str) -> list[dict[str, Any]]:
             "language": row.get("language", ""),
             "speaker_id": row.get("speaker_id", "unknown"),
             "reference": row.get("reference", ""),
-            "audio_path": row.get("audio_path", ""),
-            "source_audio_path": row.get("source_audio_path", ""),
+            # The raw dataset WAV stays at audio_path for source-hash checks;
+            # the model runner reads only the separate PCM16 inference copy.
+            "audio_path": row.get("inference_audio_path") or row.get("audio_path", ""),
+            "source_audio_path": row.get("audio_path", ""),
             "audio_sha256": row.get("audio_sha256", ""),
             "source_sample_rate": "",
             "audio_preprocessing": row.get("audio_preprocessing", ""),
