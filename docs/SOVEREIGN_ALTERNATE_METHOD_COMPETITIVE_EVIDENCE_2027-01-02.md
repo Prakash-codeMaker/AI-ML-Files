@@ -281,3 +281,17 @@ GitHub Actions run [#53305146744](https://github.com/Prakash-codeMaker/AI-ML-Fil
 - IndicConformer checkpoint SHA-256: `5d33cd4c21b5ec60c51e292b9d8af065b67ad1e80135266a0546ec5c60148426`.
 
 This is a useful result: the small SOVEREIGN runtime is close to the 600M baseline on this particular read-speech sample while substantially faster on CPU. It is not proof of model parity or leadership. The sample comes from public FLEURS TEST; the pinned schema does not provide speaker IDs; both models receive known language labels; and FLEURS does not measure spontaneous conversation, field noise, telephony, code-switching or speaker-disjoint generalization. No Gemini Transcribe 1 call or Saaras V4 call was made in this run. See the dedicated result document for full metrics, confidence intervals and interpretation.
+
+
+## 12. Four-language FLEURS DEV comparison with Hima-ASR Q4
+
+GitHub Actions run [#53306595428](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53306595428) successfully materialized 30 public FLEURS validation clips per language (Assamese, Bengali, Hindi and Odia) and evaluated both the SOVEREIGN TinyASR INT4 runtime and Hima-ASR Q4 ONNX on the same 120 clips. The TEST split remained excluded.
+
+- SOVEREIGN macro WER: **16.080%**; Hima-ASR Q4 macro WER: **15.529%**.
+- Paired utterance-level delta (Hima minus SOVEREIGN): **−0.571 pp**, 95% CI **[−1.940, +0.787]**; includes zero.
+- Macro CER: SOVEREIGN **4.391%**; Hima **4.014%**; paired 95% interval also includes zero.
+- CPU mean clip latency: SOVEREIGN **0.358 s**, Hima **1.293 s**; SOVEREIGN was about **3.6× faster**.
+- Hima's strongest per-language difference was Odia (18.739% vs SOVEREIGN 22.067%); SOVEREIGN was numerically better on Assamese and Hindi in this sample.
+- Hima model revision: `18fa854f8ecaf2f48fe7416035643f86da3834d8`. Its model metadata includes Gemma Terms of Use for the derived text decoder; review before any teacher/distillation/commercial use.
+
+This is a DEV diagnostic with 30 clips per language, not speaker-disjoint and not a final leader board. See [SOVEREIGN_FLEURS_DEV_120CLIP_HIMA_COMPARISON_2027-01-02.md](SOVEREIGN_FLEURS_DEV_120CLIP_HIMA_COMPARISON_2027-01-02.md). Saaras and Gemini were not run in this workflow.

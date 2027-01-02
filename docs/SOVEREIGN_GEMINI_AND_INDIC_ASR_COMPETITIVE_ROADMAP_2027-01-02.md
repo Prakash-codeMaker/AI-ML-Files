@@ -160,7 +160,7 @@ No paid API calls or paid GPU jobs have been initiated by this strategy document
 
 ## Immediate next steps
 
-1. Run the official Vistaar scorer against SOVEREIGN and available reference systems; the FLEURS result shows near-parity with IndicConformer but is too small and too read-speech-heavy to guide the whole roadmap.
+1. Inspect [the 120-clip DEV comparison with Hima-ASR Q4](SOVEREIGN_FLEURS_DEV_120CLIP_HIMA_COMPARISON_2027-01-02.md) and [the 160-clip TEST comparison with IndicConformer-600M](SOVEREIGN_FLEURS_160CLIP_INDICCONFORMER_RESULT_2027-01-02.md), then run the official Vistaar scorer against SOVEREIGN and available reference systems; the FLEURS result shows near-parity with IndicConformer but is too small and too read-speech-heavy to guide the whole roadmap.
 2. Complete the matched four-language FLEURS DEV comparison with Hima-ASR, SraVaani when gated access is configured, Saaras V4 when its API secret is configured, and Gemini Transcribe 1 Cloud when Google Workload Identity Federation is configured.
 3. Secure IndicVoices access and run the speaker-disjoint natural-speech gate; this remains the main blocker for claims about real-world Indian conversational speech.
 4. Build error buckets from the exact per-language failure modes, particularly Hindi, before changing the model. Keep the tiny Edge line separate from Foundation experiments.
