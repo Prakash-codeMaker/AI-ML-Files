@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   train:
-    if: \${{ inputs.confirm_start == true }}
+    if: ${{ inputs.confirm_start == true }}
     runs-on: [self-hosted, linux, x64, gpu]
     timeout-minutes: 720
     env:
@@ -69,16 +69,19 @@ jobs:
             experiments/sovereign_asr_release/tests/test_bhojpuri_transcript_audit.py -v
           python -m unittest \
             experiments/sovereign_asr_release/tests/test_bhojpuri_lora_helpers.py -v
-      - name: Download original pilot metadata
-        uses: actions/download-artifact@v4
-        with:
-          name: SOVEREIGN-Rural-Women-Bhojpuri-Pilot
-          github-token: \${{ github.token }}
-          run-id: 53256895622
-          path: \${{ runner.temp }}/pilot
-      - name: Unpack pilot metadata
+      - name: Recreate original 500-clip pilot deterministically
         run: |
-          tar -xzf "$RUNNER_TEMP/pilot/rural-women-bhojpuri-pilot.tar.gz" -C "$RUNNER_TEMP"
+          python experiments/sovereign_asr_release/prepare_rural_bhojpuri.py \
+            --output-dir "$RUNNER_TEMP/rural-women-bhojpuri-pilot" \
+            --max-samples 500 --shuffle-buffer-size 5000 --seed 20270102
+          python - "$RUNNER_TEMP/rural-women-bhojpuri-pilot/inventory.json" <<'PY'
+          import json, sys
+          with open(sys.argv[1],encoding="utf-8") as handle:
+              inv=json.load(handle)
+          if inv["accepted_rows"] != 500 or inv["unique_speakers"] != 214:
+              raise SystemExit(f"Original pilot reproducibility check failed: {inv}")
+          print("Original pilot verified:",inv["accepted_rows"],"clips;",inv["unique_speakers"],"speakers")
+          PY
       - name: Recreate deterministic 5k speaker-independent source
         run: |
           python experiments/sovereign_asr_release/prepare_rural_bhojpuri_excluding_speakers.py \
@@ -120,7 +123,7 @@ jobs:
         with:
           name: SOVEREIGN-Bhojpuri-LoRA-Adapter
           path: |
-            \${{ runner.temp }}/bhojpuri-lora-output/adapter/
-            \${{ runner.temp }}/bhojpuri-lora-output/training_summary.json
+            ${{ runner.temp }}/bhojpuri-lora-output/adapter/
+            ${{ runner.temp }}/bhojpuri-lora-output/training_summary.json
           if-no-files-found: error
           retention-days: 14
