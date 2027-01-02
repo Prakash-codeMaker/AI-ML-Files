@@ -1,0 +1,27 @@
+name: SOVEREIGN Saaras v4 evaluator safety checks
+
+on:
+  push:
+    branches:
+      - sovereign-asr-saaras-challenge-2027-01-02
+    paths:
+      - experiments/sovereign_asr_release/saaras_v4_eval.py
+      - experiments/sovereign_asr_release/SAARAS_V4_EVAL.md
+      - .github/workflows/sovereign-saaras-runner-check.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  syntax-and-cli:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Compile the evaluator (no model or API access)
+        run: python -m py_compile experiments/sovereign_asr_release/saaras_v4_eval.py
+      - name: Verify CLI help is available without credentials
+        run: python experiments/sovereign_asr_release/saaras_v4_eval.py --help
