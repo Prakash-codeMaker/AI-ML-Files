@@ -217,9 +217,11 @@ Do not say “beats Gemini”, “best Indian ASR”, “all 22 languages”, �
 - The Gemini comparison path now uses Developer API Free tier only. It still requires a private `GEMINI_API_KEY` secret from a project with no billing account attached and a workflow confirmation. Google says Free-tier content may be used to improve its products; only public FLEURS audio is in scope.
 - A scoped Apache-2.0 runtime license has been added; the whole mixed repository remains intentionally unlicensed by a root-level blanket grant.
 - Linux/Windows preview artifacts are temporary Actions artifacts, not durable GitHub Releases.
-- No Gemini call has been performed by this branch yet. The Free-tier-only workflow is prepared, but still needs the repository `GEMINI_API_KEY` secret from a project without billing and the no-billing manual confirmation.
+- The first paid Developer API attempt (workflow [#53316951286](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53316951286)) stopped at preflight because the repository `GEMINI_API_KEY` secret was absent. No audio was staged or sent, and no Gemini usage was incurred.
+- The paid Gemini Developer API route is configured to use the same AI Studio API key flow, with a US$5 estimated cost cap plus 15% headroom enforced before upload. It does not require Cloud WIF. Add the key privately at GitHub repository Settings → Secrets and variables → Actions → Secrets, with name `GEMINI_API_KEY`; never paste it in chat.
+- The separate paid Google Cloud route still requires `GCP_PROJECT_ID`, `GCP_WORKLOAD_IDENTITY_PROVIDER` and `GCP_SERVICE_ACCOUNT_EMAIL`. The no-billing Free-tier route remains separate and requires both the key and explicit no-billing confirmation.
 
-**Decision:** do not launch a “Gemini competitor” accuracy campaign yet. Launch transparently as an offline local-runtime preview only after licence and build gates pass; in parallel, run the matched Gemini experiment only through a verified no-billing Developer API Free-tier project.
+**Decision:** do not launch a “Gemini competitor” accuracy campaign or claim that SOVEREIGN beats Gemini until a same-audio matched result exists. The API route is ready for the public FLEURS comparison once the private key is configured.
 
 
 ## Current measured position after the 120-clip Saaras run

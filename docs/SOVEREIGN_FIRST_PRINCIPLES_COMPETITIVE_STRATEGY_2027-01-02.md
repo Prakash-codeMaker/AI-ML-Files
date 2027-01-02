@@ -15,6 +15,7 @@ The central finding from the research history is that the project has learned a 
 
 - The baseline is fast on local CPU and competitive on some clean read-speech samples.
 - Saaras v4 beat the baseline on all three languages in the completed matched 90-clip FLEURS validation comparison. A later 120-clip four-language FLEURS DEV run measured SOVEREIGN at 16.080% macro WER versus Saaras v4 at 12.954%; Saaras' paired advantage was 3.131 pp (95% CI [−4.340, −1.869]), while SOVEREIGN was about 3.77× faster in that specific local-versus-hosted run. This is a small public read-speech DEV result, not a natural-speech ranking.
+- The completed 160-clip public FLEURS TEST comparison against IndicConformer-600M found a near tie: SOVEREIGN 16.890% macro WER / 5.900% macro CER versus IndicConformer-600M CTC 16.676% / 5.135%. The paired macro-WER delta was +0.220 pp (95% utterance-bootstrap CI [−1.075, +1.605]), so no accuracy winner is established. On the same CI runner, SOVEREIGN averaged 0.381 s/clip and IndicConformer 1.412 s/clip (about 3.7× faster for SOVEREIGN). This is read speech only, has no speaker-disjoint guarantee and is not a generalization claim.
 - Hima-ASR Q4 and IndicConformer-120M are close on that read-speech slice; neither has a statistically decisive overall improvement, while SOVEREIGN was faster in that runner.
 - SOVEREIGN's natural-speech pilot is much worse than its read-speech results. The 80-clip Bengali/Odia pilot reached 45.467% macro WER and 34.088% macro CER.
 - Speaker-clustered contextual evaluation also showed TinyASR behind IndicConformer RNNT and Pravega on the evaluated Bengali/Hindi/Odia subset.
@@ -118,6 +119,21 @@ Earlier pinned FLEURS validation work measured:
 
 These results suggest that TinyASR can be a strong small CPU read-speech baseline. They do not establish superiority on conversational speech, nor do they resolve conflicts between different datasets.
 
+#### Completed public FLEURS TEST: SOVEREIGN vs IndicConformer-600M (160 clips)
+
+GitHub Actions run [#53315827279](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53315827279) completed on 2 January 2027. Both systems processed the same 40 selected utterances per language (Assamese, Bengali, Hindi and Odia), with the publisher's known language label supplied to both. The pinned public FLEURS TEST revision was byte-pinned; speaker IDs were absent in the actual streamed schema.
+
+| System | Macro WER | Macro CER | Micro WER | Mean inference latency/clip |
+|---|---:|---:|---:|---:|
+| SOVEREIGN upstream TinyASR INT4 | 16.890% | 5.900% | 16.623% | **0.381 s** |
+| IndicConformer-600M NeMo CTC | **16.676%** | **5.135%** | **16.247%** | 1.412 s |
+
+Paired utterance bootstrap, stratified by language and publisher gender label (2,000 replicates), gives a SOVEREIGN-minus-IndicConformer macro-WER delta of **+0.220 percentage points** with 95% interval **[−1.075, +1.605]**; the interval crosses zero. Macro-CER delta is +0.772 pp with 95% interval [−0.417, +2.157], also crossing zero. There is no statistically decisive accuracy winner on this sample. The point estimate slightly favours IndicConformer; SOVEREIGN is about **3.7× faster** in this same hosted CPU runner, not a controlled consumer-device benchmark.
+
+Per-language WER: Assamese SOVEREIGN 20.290% vs IndicConformer 22.266% (SOVEREIGN lower); Bengali 16.141% vs 15.637%; Hindi 14.463% vs 12.777%; Odia 16.667% vs 16.026% (IndicConformer lower in the latter three).
+
+**Interpretation limits:** this is public read speech, not spontaneous conversation; the pinned FLEURS revision exposes no stable speaker ID, so the uncertainty interval is utterance-level rather than speaker-clustered; the sample comes from a public TEST split, not a hidden/private gold set; both systems receive known language codes. It cannot establish natural-speech quality or “best in India” status. Aggregate report artifact was uploaded by the workflow; no hypotheses, references, IDs or audio were exported.
+
 ### 3.3 Natural conversational speech: the critical weakness
 
 The 80-clip Bengali/Odia Indic DiarBench pilot used a published test split and 20 recording clusters per language:
@@ -163,15 +179,15 @@ The crucial lesson is that a successful training job, falling loss, positive sma
 | Saaras v4 | Yes, 90 FLEURS validation clips | Saaras better WER/CER; SOVEREIGN faster local-vs-hosted operational path. |
 | Hima-ASR Q4 | Yes, 90 FLEURS validation and exploratory 80-clip natural speech | Near-tie/uncertain aggregate WER on FLEURS; Hima CER better in natural pilot; no promotion. |
 | IndicConformer-120M | Yes, 90 FLEURS validation | Near tie; no decisive quality gain. Provenance/license of this conversion remains unresolved. |
-| IndicConformer-600M | Separate project evaluation and external literature; not yet a full same-manifest bake-off against current SOVEREIGN | Important high-quality teacher and contextual reference; direct current benchmark still required. |
-| SraVaani 1.5 | No completed same-audio project comparison | Highest-priority open teacher candidate to benchmark. |
+| IndicConformer-600M | Yes, 160 FLEURS TEST utterances across four languages | Near accuracy tie; paired macro-WER interval crosses zero. SOVEREIGN about 3.7× faster in the same CI CPU runner. |
+| SraVaani 1.5 | No completed same-audio project comparison | Highest-priority open teacher candidate. Project Vaani reports 67 languages/dialects and all 22 Scheduled Languages; its own nine-set average WER is 20.1% across 18 languages. |
 | Indic-Transcribe Core/Flex | No completed same-audio project comparison | Strong publisher-reported candidate; license and deployment conditions require review. |
-| SraVaani 1.5 | No same-audio project comparison yet | Most important open teacher target: 458M, 67 languages/dialects, 22 Scheduled Languages; reported 20.1% same-suite average WER across 18 languages. |\n| Gemini Transcribe 1 | No same-audio project comparison | No accuracy claim. Published scores are reference points only. |
+| Gemini Transcribe 1 | No same-audio project comparison | No accuracy claim. Paid Developer API route is implemented but blocked until the repository GEMINI_API_KEY secret is added. |
 | Pravega | Several matched DEV/context comparisons; new FLEURS TEST run is not yet complete | Retain as a reproducible CPU and decoding baseline. |
 
 ### Current FLEURS TEST run
 
-GitHub Actions run #53276335405 builds the SOVEREIGN native CPU runtime and downloads a pinned Pravega model plus Assamese/Bengali/Odia language-model files. At the last repository check, setup, tests, native build and asset checks had passed, but the full held-out TEST inference step was still running and no aggregate artifact existed. Do not quote a score until the artifact is actually produced.
+GitHub Actions run [#53315827279](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53315827279) completed the matched four-language SOVEREIGN vs IndicConformer-600M FLEURS TEST comparison. Its aggregate-only report was retrieved and inspected; the 16.890% vs 16.676% macro-WER point estimates and paired interval are listed in §3.2 above. This does not make the public TEST sample speaker-disjoint or promotion-eligible.
 
 ---
 
@@ -245,7 +261,7 @@ For every system: pin revision/hash, input waveform, sample rate, language hint,
 
 ### B. Data layer: make natural speech the centre of gravity
 
-As of the latest run review, a same-audio Gemini Transcribe 1 result still does not exist. The paid Cloud workflow fails before any audio request unless the repository's Workload Identity Federation variables are present; if they are present, the benchmark applies a US$5 estimated-usage cap per run. The no-billing Free-tier route remains separate and requires a verified project with no billing account. The current evidence gap is not solved by more FLEURS clips. Build a legally auditable, speaker-diverse speech mixture:
+As of the latest run review, a same-audio Gemini Transcribe 1 result still does not exist. The paid Gemini Developer API route is now implemented using GEMINI_API_KEY, with a US$5 estimated-usage cap plus 15% headroom; the first run stopped at preflight because that repository secret was absent, before any audio was staged or sent. The separate Cloud WIF route also remains available, and the no-billing Free-tier route must only be used with a verified project without billing. The current evidence gap is not solved by more FLEURS clips. Build a legally auditable, speaker-diverse speech mixture:
 
 - Use permitted IndicVoices TRAIN after account-owner gate acceptance and schema/speaker/license verification. Make speaker-HMAC and recording-level separation global across language configurations.
 - Keep publisher VALID/DEV for development only and any true TEST split sealed. Do not fabricate an IndicVoices publisher TEST if the release does not provide one.
