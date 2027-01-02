@@ -15,7 +15,7 @@ permissions:
 
 concurrency:
   group: sovereign-bhojpuri-pilot
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 env:
   HF_HUB_DISABLE_TELEMETRY: "1"
@@ -37,7 +37,7 @@ jobs:
           python -m unittest discover -s experiments/sovereign_asr_release/tests -p 'test_prepare_rural_bhojpuri.py' -v
       - name: Install streaming dataset dependencies
         run: |
-          python -m pip install --disable-pip-version-check "datasets[audio]==4.1.1" "soundfile>=0.13,<1"
+          python -m pip install --disable-pip-version-check "datasets==4.1.1"
       - name: Export bounded Bhojpuri sample with source attribution
         shell: bash
         run: |
