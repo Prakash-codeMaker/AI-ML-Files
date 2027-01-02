@@ -9,7 +9,7 @@ import soundfile as sf
 import torch
 from scipy.signal import resample_poly
 from huggingface_hub import HfApi, snapshot_download
-from transformers import WhisperForConditionalGeneration, WhisperProcessor
+from transformers import WhisperFeatureExtractor, WhisperForConditionalGeneration, WhisperProcessor, WhisperTokenizer
 from run_bhojpuri_open_baseline import normalize, read_jsonl, score, speaker_cluster_bootstrap_ci
 
 MODEL_ID = "Aditya109/whisper-small-bhojpuri-merged"
@@ -135,13 +135,23 @@ def main() -> int:
     print(f"TEST_ROWS={len(test)} TEST_SPEAKERS={len(test_speakers)}")
     print("DEVICE=cpu")
 
-    # Older Whisper checkpoints may store extra_special_tokens as a list,
-    # while recent Transformers expects a name->token mapping. These are
-    # convenience metadata: vocabulary and token IDs remain in vocab.json
-    # and added_tokens.json. Remove only the malformed legacy metadata field
-    # in this local cached snapshot; do not alter model weights or vocabulary.
-    model_dir = Path(snapshot_download(repo_id=MODEL_ID, revision=revision))
-    tokenizer_config = model_dir / "tokenizer_config.json"
+    # Discover the tokenizer assets instead of assuming they live at repo root.
+    repo_files = HfApi().list_repo_files(repo_id=MODEL_ID, revision=revision)
+    vocab_paths = [x for x in repo_files if Path(x).name == "vocab.json"]
+    merge_paths = [x for x in repo_files if Path(x).name == "merges.txt"]
+    tokenizer_dir_names = sorted(
+        set(str(Path(x).parent) for x in vocab_paths)
+        & set(str(Path(x).parent) for x in merge_paths)
+    )
+    if not tokenizer_dir_names:
+        raise RuntimeError(
+            "Could not find a matching vocab.json + merges.txt pair in the pinned model snapshot; "
+            f"vocab={vocab_paths}, merges={merge_paths}"
+        )
+    tokenizer_subdir = tokenizer_dir_names[0]
+    tokenizer_dir = model_dir if tokenizer_subdir in ("", ".") else model_dir / tokenizer_subdir
+    print(f"TOKENIZER_SUBDIR={tokenizer_subdir or '<repo-root>'}")
+    tokenizer_config = tokenizer_dir / "tokenizer_config.json"
     if tokenizer_config.is_file():
         config = json.loads(tokenizer_config.read_text(encoding="utf-8"))
         extra = config.get("extra_special_tokens")
@@ -152,8 +162,18 @@ def main() -> int:
                 encoding="utf-8",
             )
             print(f"REMOVED_LEGACY_EXTRA_SPECIAL_TOKENS_LIST={len(extra)}")
-    processor = WhisperProcessor.from_pretrained(
-        model_dir, language="hi", task="transcribe", use_fast=False
+    feature_extractor = WhisperFeatureExtractor.from_pretrained(
+        model_dir, local_files_only=True
+    )
+    tokenizer = WhisperTokenizer.from_pretrained(
+        tokenizer_dir,
+        language="hi",
+        task="transcribe",
+        local_files_only=True,
+    )
+    processor = WhisperProcessor(
+        feature_extractor=feature_extractor,
+        tokenizer=tokenizer,
     )
     model = WhisperForConditionalGeneration.from_pretrained(
         model_dir, use_safetensors=True,
