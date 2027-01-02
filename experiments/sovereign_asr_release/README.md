@@ -117,3 +117,13 @@ A separate Transformers/PyTorch sweep on the different `Aditya109/whisper-small-
 
 **Current limit:** no SOVEREIGN Bhojpuri weights have been fine-tuned. The verified new train partition contains about 10.01 hours; human review of markup, mixed-script text and dialect orthography plus CUDA training and another sealed test evaluation are still required. The official gated Indic-Transcribe Core `itdb` process remains NOT RUN.
 
+### Bhojpuri transcript QA and GPU-only adaptation handoff
+
+- [Conservative train/dev transcript auditor](audit_bhojpuri_transcripts.py) preserves raw references, withholds markup/mixed-script/numeric/ambiguous targets, and accepts only explicit human APPROVE/REJECT decisions.
+- [Transcript review and LoRA handoff](BHOJPURI_LORA_TRAINING_HANDOFF.md) documents the 5k cohort, decision CSV format, licensing and training gates.
+- [GPU-only LoRA trainer](finetune_bhojpuri_lora.py) uses the pinned Aditya109 Whisper-small Bhojpuri checkpoint and accepts only train/dev manifests. It refuses CPU-only execution and requires at least 16 GiB GPU VRAM.
+- [Self-hosted training workflow](../../.github/workflows/bhojpuri-lora-finetune-self-hosted.yml) is manual-only, has an explicit confirmation input, and targets a self-hosted NVIDIA GPU runner. No paid GPU job is launched by the repository.
+- [Separate paired test evaluator](evaluate_bhojpuri_lora_adapter.py) and [post-training evaluation workflow](../../.github/workflows/bhojpuri-lora-posttrain-test-eval.yml) compare the exact frozen base checkpoint and the adapter on the sealed test speakers only after training.
+
+**Status:** transcript-audit implementation and unit tests are in place. The data audit is still running; no adapter has been trained. The current environment has no active Hugging Face compute job, and the GPU workflows are not started. The test set has not been opened by transcript QA or fine-tuning.
+
