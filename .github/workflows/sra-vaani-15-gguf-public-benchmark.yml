@@ -77,6 +77,7 @@ jobs:
         run: |
           python -m py_compile \
             experiments/sovereign_asr_release/run_sra_vaani_gguf_predictions.py \
+            experiments/sovereign_asr_release/fetch_frozen_bhojpuri_test_audio.py \
             experiments/sovereign_asr_release/prepare_rural_bhojpuri_excluding_speakers.py \
             experiments/sovereign_asr_release/split_bhojpuri_by_speaker.py \
             experiments/sovereign_asr_release/prepare_sra_vaani_fleurs_200.py \
@@ -108,31 +109,30 @@ jobs:
           echo "481eef11594ddc04934834f7609eff35fb297e1575700bb5fb559d4b29bb2fd7  $MODEL" | sha256sum --check
           ls -lh "$MODEL"
 
-      - name: Recreate exact 5000-clip speaker-independent Bhojpuri cohort
+      - name: Retrieve only the exact 507 frozen Bhojpuri test WAVs
         run: |
-          python experiments/sovereign_asr_release/prepare_rural_bhojpuri_excluding_speakers.py \
+          python -m py_compile experiments/sovereign_asr_release/fetch_frozen_bhojpuri_test_audio.py
+          python experiments/sovereign_asr_release/fetch_frozen_bhojpuri_test_audio.py \
+            --test-manifest "$RUNNER_TEMP/bhojpuri-baseline/test_manifest.jsonl" \
             --pilot-metadata "$RUNNER_TEMP/rural-women-bhojpuri-pilot/metadata.jsonl" \
-            --output-dir "$RUNNER_TEMP/rural-women-bhojpuri-scaled" \
-            --max-samples 5000 --shuffle-buffer-size 20000 --seed 20270103
-          ROOT="$RUNNER_TEMP/rural-women-bhojpuri-scaled"
-          python experiments/sovereign_asr_release/split_bhojpuri_by_speaker.py \
-            --manifest "$ROOT/manifest.jsonl" \
-            --metadata "$ROOT/metadata.jsonl" \
-            --output-dir "$ROOT/splits" --seed 20270103
+            --speaker-split "$RUNNER_TEMP/bhojpuri-baseline/speaker_split.json" \
+            --output-dir "$RUNNER_TEMP/bhojpuri-data" \
+            --expected-count 507
 
-      - name: Verify Bhojpuri IDs, speakers and references match the frozen Whisper baseline
+      - name: Verify every fetched Bhojpuri audio hash and frozen manifest match
         run: |
-          python - "$RUNNER_TEMP/rural-women-bhojpuri-scaled/splits/test.jsonl" "$RUNNER_TEMP/bhojpuri-baseline/test_manifest.jsonl" <<'PY'
+          python - "$RUNNER_TEMP/bhojpuri-baseline/test_manifest.jsonl" "$RUNNER_TEMP/bhojpuri-data/test_manifest.jsonl" "$RUNNER_TEMP/bhojpuri-data/audio_fetch_metadata.json" <<'PY'
           import json, pathlib, sys
           def load(path):
               return [json.loads(line) for line in pathlib.Path(path).read_text(encoding="utf-8").splitlines() if line.strip()]
-          current, frozen = map(load, sys.argv[1:])
-          key = lambda rows: [(r["id"], r["speaker_id"], r["text"]) for r in rows]
-          if key(current) != key(frozen):
-              raise SystemExit("Recreated Bhojpuri test set differs from frozen Whisper baseline")
-          if len(current) != 507 or len({r["speaker_id"] for r in current}) != 30:
-              raise SystemExit("Unexpected Bhojpuri held-out sample/speaker count")
-          print("Exact Bhojpuri same-audio cohort verified: 507 clips, 30 held-out speakers.")
+          baseline, fetched = map(load, sys.argv[1:3])
+          key = lambda rows: [(r["id"], r["speaker_id"], r["text"], r["duration"], r["audio_filepath"]) for r in rows]
+          if key(baseline) != key(fetched):
+              raise SystemExit("Fetched Bhojpuri manifest differs from frozen baseline")
+          meta = json.loads(pathlib.Path(sys.argv[3]).read_text(encoding="utf-8"))
+          if meta["audio_files_verified"] != 507 or meta["pilot_test_speaker_overlap"] != 0:
+              raise SystemExit(f"Audio identity/speaker independence validation failed: {meta}")
+          print("Exact 507 audio files verified by SHA256-derived IDs, frozen reference text, speakers and durations.")
           PY
 
       - name: Recreate the frozen 200-clip FLEURS cohort
@@ -167,8 +167,8 @@ jobs:
           mkdir -p "$OUT/bhojpuri" "$OUT/fleurs"
           python experiments/sovereign_asr_release/run_sra_vaani_gguf_predictions.py \
             --corpus bhojpuri \
-            --root "$RUNNER_TEMP/rural-women-bhojpuri-scaled" \
-            --manifest "$RUNNER_TEMP/rural-women-bhojpuri-scaled/splits/test.jsonl" \
+            --root "$RUNNER_TEMP/bhojpuri-data" \
+            --manifest "$RUNNER_TEMP/bhojpuri-data/test_manifest.jsonl" \
             --model "$MODEL" --cli "$CLI" \
             --output "$OUT/bhojpuri/smoke_predictions.csv" --max-samples 12 --threads 4
           python experiments/sovereign_asr_release/run_sra_vaani_gguf_predictions.py \
@@ -182,8 +182,8 @@ jobs:
           OUT="$RUNNER_TEMP/sravaani-gguf-evaluation"
           python experiments/sovereign_asr_release/run_sra_vaani_gguf_predictions.py \
             --corpus bhojpuri \
-            --root "$RUNNER_TEMP/rural-women-bhojpuri-scaled" \
-            --manifest "$RUNNER_TEMP/rural-women-bhojpuri-scaled/splits/test.jsonl" \
+            --root "$RUNNER_TEMP/bhojpuri-data" \
+            --manifest "$RUNNER_TEMP/bhojpuri-data/test_manifest.jsonl" \
             --model "$RUNNER_TEMP/sravaani-1.5-Q8_0.gguf" \
             --cli "$RUNNER_TEMP/transcribe.cpp/build/bin/transcribe-cli" \
             --output "$OUT/bhojpuri/predictions.csv" --threads 4
@@ -203,7 +203,7 @@ jobs:
           python experiments/sovereign_asr_release/compare_bhojpuri_models_paired.py \
             --baseline-predictions "$RUNNER_TEMP/bhojpuri-baseline/predictions.csv" \
             --candidate-predictions "$RUNNER_TEMP/sravaani-gguf-evaluation/bhojpuri/predictions.csv" \
-            --test-manifest "$RUNNER_TEMP/rural-women-bhojpuri-scaled/splits/test.jsonl" \
+            --test-manifest "$RUNNER_TEMP/bhojpuri-data/test_manifest.jsonl" \
             --output-dir "$RUNNER_TEMP/sravaani-gguf-evaluation/bhojpuri/paired-comparison" \
             --bootstrap-resamples 10000
 
