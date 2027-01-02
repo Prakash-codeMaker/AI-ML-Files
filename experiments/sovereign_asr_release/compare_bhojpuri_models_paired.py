@@ -13,6 +13,11 @@ import random
 import statistics
 from pathlib import Path
 from typing import Any
+import sys
+
+SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
 
 from run_bhojpuri_open_baseline import score
 
