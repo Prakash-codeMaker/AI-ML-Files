@@ -48,21 +48,35 @@ def _is_devanagari(ch: str) -> bool:
 def inspect_text(text: str) -> dict[str, Any]:
     raw = text if isinstance(text, str) else ""
     tags = TAG_RE.findall(raw)
-    proposed = WHITESPACE_RE.sub(" ", TAG_RE.sub(" ", raw)).strip()
+    text_without_tags = TAG_RE.sub(" ", raw)
+    proposed = WHITESPACE_RE.sub(" ", text_without_tags).strip()
+
+    # Separate bracketed Latin renderings from Latin outside square brackets.
+    # The dataset documentation does not define this convention, so both are
+    # withheld for review; neither is removed or assumed to be spoken.
+    bracketed_terms = re.findall(r"\[([^\]]*)\]", text_without_tags)
+    bracketed_latin_count = sum(len(LATIN_RE.findall(term)) for term in bracketed_terms)
+    text_without_bracketed_terms = re.sub(r"\[[^\]]*\]", " ", text_without_tags)
+    latin_outside_brackets = LATIN_RE.findall(text_without_bracketed_terms)
+
     flags: list[str] = []
     if not raw.strip():
         flags.append("empty_text")
     if tags:
         flags.append("annotation_markup")
-    latin = LATIN_RE.findall(raw)
-    if latin:
+    if bracketed_latin_count:
+        flags.append("bracketed_latin_gloss")
+    if latin_outside_brackets:
         flags.append("latin_script_or_code_switch")
-    digits = DIGIT_RE.findall(raw)
+    digits = DIGIT_RE.findall(text_without_tags)
     if digits:
         flags.append("numeric_token")
-    letters = [ch for ch in raw if unicodedata.category(ch).startswith("L")]
+    letters = [
+        ch for ch in text_without_bracketed_terms
+        if unicodedata.category(ch).startswith("L")
+    ]
     other_script_letters = [ch for ch in letters if not _is_devanagari(ch)]
-    if other_script_letters and not latin:
+    if other_script_letters and not latin_outside_brackets:
         flags.append("non_devanagari_script")
     if not proposed:
         flags.append("annotation_only_no_lexical_target")
@@ -78,7 +92,9 @@ def inspect_text(text: str) -> dict[str, Any]:
         "raw_text": raw,
         "proposed_text_after_tag_removal": proposed,
         "annotation_tags": tags,
-        "latin_char_count": len(latin),
+        "bracketed_latin_terms": [term for term in bracketed_terms if LATIN_RE.search(term)],
+        "bracketed_latin_char_count": bracketed_latin_count,
+        "latin_outside_brackets_char_count": len(latin_outside_brackets),
         "digit_char_count": len(digits),
         "non_devanagari_letters": sorted(set(other_script_letters)),
         "flags": sorted(set(flags)),
@@ -152,6 +168,19 @@ def audit_split(
         elif decision and decision["decision"] == "REJECT":
             include = False
 
+        focus = []
+        if "annotation_only_no_lexical_target" in flags:
+            focus.append("ANNOTATION_ONLY_CHECK_AUDIO_OR_REJECT")
+        if "annotation_markup" in flags:
+            focus.append("ANGLE_TAGS_REVIEW")
+        if "bracketed_latin_gloss" in flags:
+            focus.append("BRACKETED_LATIN_TERMS_REVIEW_POLICY_AND_AUDIO")
+        if "latin_script_or_code_switch" in flags:
+            focus.append("LATIN_OUTSIDE_BRACKETS_VERIFY_SPOKEN_CONTENT")
+        if "numeric_token" in flags:
+            focus.append("NUMERIC_RENDERING_REVIEW")
+        if "very_short_target" in flags:
+            focus.append("VERY_SHORT_TARGET_CHECK_AUDIO")
         audit_row = {
             "sample_id": sample_id,
             "split": split_name,
@@ -159,7 +188,12 @@ def audit_split(
             "district": str(meta.get("district") or "unknown"),
             "scenario": str(meta.get("scenario") or "unknown"),
             "duration_seconds": row.get("duration"),
+            "audio_filepath": str(row.get("audio_filepath") or ""),
             "flags": "|".join(flags),
+            "review_focus": "|".join(focus),
+            "annotation_tags": "|".join(result["annotation_tags"]),
+            "bracketed_latin_terms": "|".join(result["bracketed_latin_terms"]),
+            "latin_outside_brackets_char_count": result["latin_outside_brackets_char_count"],
             "decision": decision_value,
             "raw_text": row["text"],
             "proposed_text_after_tag_removal": result["proposed_text_after_tag_removal"],
@@ -175,7 +209,12 @@ def audit_split(
                 "district": str(meta.get("district") or "unknown"),
                 "scenario": str(meta.get("scenario") or "unknown"),
                 "duration_seconds": row.get("duration"),
+                "audio_filepath": str(row.get("audio_filepath") or ""),
                 "flags": "|".join(flags),
+                "review_focus": "|".join(focus),
+                "annotation_tags": "|".join(result["annotation_tags"]),
+                "bracketed_latin_terms": "|".join(result["bracketed_latin_terms"]),
+                "latin_outside_brackets_char_count": result["latin_outside_brackets_char_count"],
                 "raw_text": row["text"],
                 "proposed_text_after_tag_removal": result["proposed_text_after_tag_removal"],
                 "decision": decision_value if decision else "",
@@ -229,11 +268,15 @@ def main() -> int:
     write_jsonl(output / "dev_reviewed_candidates.jsonl", dev_ready)
     review_fields = [
         "sample_id", "split", "speaker_id", "district", "scenario", "duration_seconds",
-        "flags", "raw_text", "proposed_text_after_tag_removal", "decision", "approved_text"
+        "audio_filepath", "flags", "review_focus", "annotation_tags",
+        "bracketed_latin_terms", "latin_outside_brackets_char_count",
+        "raw_text", "proposed_text_after_tag_removal", "decision", "approved_text"
     ]
     audit_fields = [
         "sample_id", "split", "speaker_id", "district", "scenario", "duration_seconds",
-        "flags", "decision", "raw_text", "proposed_text_after_tag_removal",
+        "audio_filepath", "flags", "review_focus", "annotation_tags",
+        "bracketed_latin_terms", "latin_outside_brackets_char_count",
+        "decision", "raw_text", "proposed_text_after_tag_removal",
         "approved_text", "included_in_manifest"
     ]
     write_csv(output / "review_queue.csv", all_review, review_fields)
