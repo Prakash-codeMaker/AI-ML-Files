@@ -211,6 +211,28 @@ def attach_speaker_hmacs(
     return scored_rows
 
 
+def extract_nemo_transcript(predictions: Any) -> str:
+    """Normalize NeMo hybrid-CTC transcribe return (best, nbest) to text."""
+    if isinstance(predictions, tuple):
+        predictions = predictions[0] if predictions else []
+    if isinstance(predictions, list):
+        hypothesis = predictions[0] if predictions else ""
+    else:
+        hypothesis = predictions
+    if isinstance(hypothesis, dict):
+        text = (
+            hypothesis.get("text")
+            or hypothesis.get("transcription")
+            or hypothesis.get("prediction")
+            or ""
+        )
+    else:
+        text = getattr(hypothesis, "text", None)
+        if text is None:
+            text = str(hypothesis or "")
+    return str(text).strip()
+
+
 def run_indicconformer_nemo(
     samples: dict[str, list[dict[str, Any]]],
     checkpoint: Path,
@@ -256,14 +278,11 @@ def run_indicconformer_nemo(
                     language_id=language,
                 )
             latency = time.perf_counter() - started
-            if isinstance(predictions, (list, tuple)):
-                hypothesis = predictions[0] if predictions else ""
-            else:
-                hypothesis = predictions
+            hypothesis = extract_nemo_transcript(predictions)
             rows.append({
                 "language": language,
                 "reference": item["text"],
-                "hypothesis": str(hypothesis or "").strip(),
+                "hypothesis": hypothesis,
                 "duration": item["duration"],
                 "latency_seconds": latency,
                 "audio_sha256": item["audio_sha256"],
