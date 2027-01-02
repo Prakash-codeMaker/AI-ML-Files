@@ -145,6 +145,7 @@ def run() -> int:
     started = time.time()
     proc = subprocess.run(command, capture_output=True, text=True, check=False)
     elapsed = time.time() - started
+    file_list.unlink(missing_ok=True)
     if proc.stderr:
         print(proc.stderr[-12000:])
     if proc.returncode != 0:
