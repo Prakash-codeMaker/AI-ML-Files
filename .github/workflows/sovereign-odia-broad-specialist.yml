@@ -1,0 +1,49 @@
+name: SOVEREIGN Odia broad vs specialist INT8 comparison
+
+on:
+  push:
+    branches:
+      - sovereign-cpu-real-speech-pilot-2026-12-28
+    paths:
+      - "sovereign_fast/benchmark_odia_broad_vs_specialist.py"
+      - ".github/workflows/sovereign-odia-broad-specialist.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sovereign-odia-broad-specialist
+  cancel-in-progress: false
+
+jobs:
+  compare-odia-models:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      OMP_NUM_THREADS: "4"
+      MKL_NUM_THREADS: "4"
+      HF_HUB_DISABLE_TELEMETRY: "1"
+    steps:
+      - name: Checkout isolated pilot branch
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install CPU-only PyTorch
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.6,<3"
+      - name: Install benchmark dependencies
+        run: python -m pip install -r requirements.txt "onnxruntime>=1.20,<2" "sherpa-onnx==1.13.0"
+      - name: Compare broad and Odia-specialist INT8 models on exact matched audio
+        run: python sovereign_fast/benchmark_odia_broad_vs_specialist.py
+      - name: Upload report only (no source audio)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sovereign-odia-broad-specialist
+          path: reports/odia_broad_vs_specialist.json
+          if-no-files-found: warn
+          retention-days: 7

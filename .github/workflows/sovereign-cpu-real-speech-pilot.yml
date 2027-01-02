@@ -1,0 +1,50 @@
+name: SOVEREIGN real-speech CPU pilot
+
+on:
+  push:
+    branches:
+      - sovereign-cpu-real-speech-pilot-2026-12-28
+    paths:
+      - "sovereign_speech_lab/run_cpu_pilot.py"
+      - "requirements.txt"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sovereign-cpu-real-speech-pilot-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  cpu-real-speech:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      OMP_NUM_THREADS: "4"
+      MKL_NUM_THREADS: "4"
+      TOKENIZERS_PARALLELISM: "false"
+      HF_HUB_DISABLE_TELEMETRY: "1"
+    steps:
+      - name: Checkout isolated pilot branch
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install CPU-only PyTorch
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.6,<3"
+      - name: Install speech and dataset dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Run matched FLEURS validation pilot
+        run: python sovereign_speech_lab/run_cpu_pilot.py --samples-per-language 30
+      - name: Upload metrics and predictions (no source audio)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sovereign-real-speech-cpu-evidence-${{ github.run_id }}
+          path: reports/
+          if-no-files-found: warn
+          retention-days: 7
