@@ -14,7 +14,7 @@ The deployable preview currently wraps pinned upstream TinyASR INT4 packs. Seven
 The central finding from the research history is that the project has learned a lot about the problem, but the student-model experiments have not yet earned promotion:
 
 - The baseline is fast on local CPU and competitive on some clean read-speech samples.
-- Saaras v4 beat the baseline on all three languages in the completed matched 90-clip FLEURS validation comparison.
+- Saaras v4 beat the baseline on all three languages in the completed matched 90-clip FLEURS validation comparison. A later 120-clip four-language FLEURS DEV run measured SOVEREIGN at 16.080% macro WER versus Saaras v4 at 12.954%; Saaras' paired advantage was 3.131 pp (95% CI [−4.340, −1.869]), while SOVEREIGN was about 3.77× faster in that specific local-versus-hosted run. This is a small public read-speech DEV result, not a natural-speech ranking.
 - Hima-ASR Q4 and IndicConformer-120M are close on that read-speech slice; neither has a statistically decisive overall improvement, while SOVEREIGN was faster in that runner.
 - SOVEREIGN's natural-speech pilot is much worse than its read-speech results. The 80-clip Bengali/Odia pilot reached 45.467% macro WER and 34.088% macro CER.
 - Speaker-clustered contextual evaluation also showed TinyASR behind IndicConformer RNNT and Pravega on the evaluated Bengali/Hindi/Odia subset.
@@ -245,7 +245,7 @@ For every system: pin revision/hash, input waveform, sample rate, language hint,
 
 ### B. Data layer: make natural speech the centre of gravity
 
-The current evidence gap is not solved by more FLEURS clips. Build a legally auditable, speaker-diverse speech mixture:
+As of the latest run review, a same-audio Gemini Transcribe 1 result still does not exist. The paid Cloud workflow fails before any audio request unless the repository's Workload Identity Federation variables are present; if they are present, the benchmark applies a US$5 estimated-usage cap per run. The no-billing Free-tier route remains separate and requires a verified project with no billing account. The current evidence gap is not solved by more FLEURS clips. Build a legally auditable, speaker-diverse speech mixture:
 
 - Use permitted IndicVoices TRAIN after account-owner gate acceptance and schema/speaker/license verification. Make speaker-HMAC and recording-level separation global across language configurations.
 - Keep publisher VALID/DEV for development only and any true TEST split sealed. Do not fabricate an IndicVoices publisher TEST if the release does not provide one.

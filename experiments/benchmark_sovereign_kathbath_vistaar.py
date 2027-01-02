@@ -33,9 +33,11 @@ from benchmark_indic_competitors import native_sovereign, edit_distance
 ARCHIVE_URL = "https://indicwhisper.objectstore.e2enetworks.net/vistaar_benchmarks/kathbath.zip"
 EXPECTED_ETAG = '"bab49044464c3d44b500ec4258894da7-207"'
 ARCHIVE_MAX_BYTES = 5_000_000_000
-REMOTE_RANGE_BLOCK_BYTES = 1_048_576
-REMOTE_RANGE_CACHE_BLOCKS = 32
+# 256 KiB blocks avoid fetching ~1 MiB for every short selected WAV.
+REMOTE_RANGE_BLOCK_BYTES = 256 * 1024
+REMOTE_RANGE_CACHE_BLOCKS = 64
 MAX_RANGE_FETCH_BYTES = 750_000_000
+REMOTE_RANGE_METADATA_HEADROOM_BYTES = 16 * 1024 * 1024
 
 LANGUAGES = {
     "bn": ("bengali", "bn", "bn-IN"),
@@ -147,7 +149,8 @@ class HttpRangeFile:
         self.requested_bytes += len(data)
         if self.requested_bytes > MAX_RANGE_FETCH_BYTES:
             raise RuntimeError(
-                f"range inspection exceeded {MAX_RANGE_FETCH_BYTES} bytes; stopping safely"
+                "range inspection exceeded the bounded "
+                f"{MAX_RANGE_FETCH_BYTES}-byte safety budget; stopping safely"
             )
         self.cache[block_index] = data
         self.cache.move_to_end(block_index)
@@ -311,6 +314,41 @@ def read_audio_to_16khz(raw_audio: bytes) -> np.ndarray:
     return np.ascontiguousarray(np.clip(mono, -1.0, 1.0), dtype=np.float32)
 
 
+def estimate_selected_member_range_bytes(
+    infos: list[zipfile.ZipInfo],
+    *,
+    block_bytes: int = REMOTE_RANGE_BLOCK_BYTES,
+) -> int:
+    """Estimate distinct range blocks needed for selected ZIP local headers and payloads.
+
+    Entries are read in ascending local-header order. This estimate includes each
+    local header, filename, central-directory extra-field length, and compressed
+    payload; materialization separately reserves metadata headroom.
+    """
+    if block_bytes <= 0:
+        raise ValueError("block_bytes must be positive")
+    needed_blocks: set[int] = set()
+    for info in infos:
+        if info.header_offset < 0 or info.compress_size < 0:
+            raise ValueError("ZIP member has a negative offset or compressed size")
+        encoding = "utf-8" if (info.flag_bits & 0x800) else "cp437"
+        filename_bytes = info.filename.encode(encoding)
+        member_end = (
+            info.header_offset
+            + 30
+            + len(filename_bytes)
+            + len(info.extra)
+            + info.compress_size
+        )
+        first_block = info.header_offset // block_bytes
+        if member_end > info.header_offset:
+            last_block = (member_end - 1) // block_bytes
+            needed_blocks.update(range(first_block, last_block + 1))
+        else:
+            needed_blocks.add(first_block)
+    return len(needed_blocks) * block_bytes
+
+
 def materialize_samples(
     archive: zipfile.ZipFile,
     remote: HttpRangeFile,
@@ -349,6 +387,28 @@ def materialize_samples(
 
     # Read selected WAVs in physical ZIP order to reduce network range churn.
     selected_all.sort(key=lambda item: item[2].header_offset)
+    selected_infos = [item[2] for item in selected_all]
+    estimated_member_bytes = estimate_selected_member_range_bytes(
+        selected_infos,
+        block_bytes=remote.block_bytes,
+    )
+    estimated_range_bytes = estimated_member_bytes + REMOTE_RANGE_METADATA_HEADROOM_BYTES
+    compressed_audio_bytes = sum(info.compress_size for info in selected_infos)
+    print(
+        "Vistaar range preflight: "
+        f"{len(selected_infos)} members, "
+        f"{compressed_audio_bytes / 1_000_000:.1f} MB compressed audio, "
+        f"{estimated_range_bytes / 1_000_000:.1f} MB estimated range fetch "
+        f"against {MAX_RANGE_FETCH_BYTES / 1_000_000:.0f} MB cap "
+        f"using {remote.block_bytes // 1024} KiB blocks.",
+        flush=True,
+    )
+    if estimated_range_bytes > MAX_RANGE_FETCH_BYTES:
+        raise RuntimeError(
+            "selected Vistaar sample exceeds the bounded remote-range budget before "
+            f"audio materialization: estimate={estimated_range_bytes}, "
+            f"cap={MAX_RANGE_FETCH_BYTES}; reduce block size or sample count"
+        )
     audio_root.mkdir(parents=True, exist_ok=True)
     rows_by_language: dict[str, list[dict[str, Any]]] = {
         language: [] for language in LANGUAGES
@@ -654,6 +714,12 @@ def main() -> int:
     archive_etag = remote.etag
     archive_size = remote.size
     remote.close()
+    print(
+        f"Vistaar remote ZIP read complete: {range_requests} range requests, "
+        f"{range_bytes / 1_000_000:.1f} MB fetched in {archive_seconds:.1f}s; "
+        "full archive was not downloaded.",
+        flush=True,
+    )
 
     total_clips = sum(len(rows) for rows in samples.values())
     audio_minutes = sum(

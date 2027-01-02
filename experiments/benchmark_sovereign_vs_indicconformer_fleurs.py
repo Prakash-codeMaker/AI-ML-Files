@@ -90,6 +90,20 @@ def allocate_gender_quotas(counts: dict[int, int], total: int) -> dict[int, int]
     return {key: quotas.get(key, 0) for key in sorted(positive)}
 
 
+def normalize_observed_gender_counts(
+    observed_counts: dict[int, int],
+    expected_quotas: dict[int, int],
+) -> dict[int, int]:
+    """Represent missing zero-quota strata explicitly and reject unexpected classes."""
+    unexpected = set(observed_counts) - set(expected_quotas)
+    if unexpected:
+        raise ValueError(f"Unexpected FLEURS gender strata in audio pass: {sorted(unexpected)}")
+    return {
+        gender: int(observed_counts.get(gender, 0))
+        for gender in expected_quotas
+    }
+
+
 def choose_fleurs_sample(
     metadata_rows: list[dict[str, Any]],
     *,
@@ -244,10 +258,10 @@ def load_fleurs_utterance_sample(
             raise RuntimeError(
                 f"{config}: materialized {len(rows)} clips; expected {clips_per_language}"
             )
-        normalized_observed_gender_counts = {
-            gender: observed_gender_counts.get(gender, 0)
-            for gender in quotas
-        }
+        normalized_observed_gender_counts = normalize_observed_gender_counts(
+            observed_gender_counts,
+            quotas,
+        )
         if normalized_observed_gender_counts != quotas:
             raise RuntimeError(
                 f"{config}: gender strata changed between metadata and audio passes "

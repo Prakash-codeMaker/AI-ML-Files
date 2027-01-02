@@ -101,3 +101,10 @@ The workflow report is aggregate-only: aggregate WER/CER, per-language metrics, 
 - \`.github/workflows/sovereign-vistaar-kathbath-benchmark.yml\`
 
 The first matched run is [GitHub Actions run #53310368872](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53310368872).
+
+
+## First execution result and correction
+
+The first full attempt (GitHub Actions run [#53310368872](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53310368872)) passed credential preflight, benchmark contract tests, the pinned native runtime build and all TinyASR checksum checks. It stopped during remote ZIP materialization when the 750 MB range budget was exceeded. The failure occurred before SOVEREIGN inference and before any Saaras request; no provider audio request or Saaras benchmark charge was incurred in that run.
+
+The cause was excessive block overfetch: the original reader fetched 1 MiB for a selected WAV even when the compressed member occupied much less. The corrected reader now uses 256 KiB blocks, a 64-block cache, a selected-member range estimate with metadata headroom, and a fail-closed 750 MB cap. The next run must still prove that the selected sample fits the cap and that the archive remains byte-range stable. No WER/CER score exists from the failed attempt.

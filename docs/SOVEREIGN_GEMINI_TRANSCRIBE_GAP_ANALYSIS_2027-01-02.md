@@ -3,7 +3,7 @@
 **Research date:** 2 January 2027  
 **Repository:** `Prakash-codeMaker/AI-ML-Files`  
 **Branch:** `sovereign-tinyasr-student-distill-2026-12-30`  
-**Status:** Research and release plan only. No Gemini API calls, no paid spend, no checkpoint promotion, no production routing change.
+**Status:** Research and release plan. A matched Saaras V4 FLEURS DEV run completed with an estimated ₹11.84 ex-GST provider usage; no same-audio Gemini Transcribe 1 result exists, no model has been promoted, and no production routing has changed.
 
 ## Free-only execution update — 2 January 2027
 
@@ -222,3 +222,18 @@ Do not say “beats Gemini”, “best Indian ASR”, “all 22 languages”, �
 - No Gemini call has been performed by this branch yet. The Free-tier-only workflow is prepared, but still needs the repository `GEMINI_API_KEY` secret from a project without billing and the no-billing manual confirmation.
 
 **Decision:** do not launch a “Gemini competitor” accuracy campaign yet. Launch transparently as an offline local-runtime preview only after licence and build gates pass; in parallel, run the matched Gemini experiment only through a verified no-billing Developer API Free-tier project.
+
+
+## Current measured position after the 120-clip Saaras run
+
+The 2 January matched FLEURS DEV comparison used the same 120 public clips across Assamese, Bengali, Hindi and Odia:
+
+- SOVEREIGN upstream TinyASR INT4: **16.080% macro WER**, **4.391% macro CER**.
+- Sarvam Saaras V4: **12.954% macro WER**, **3.032% macro CER**.
+- Saaras' paired macro-WER advantage: **3.131 percentage points**, 95% utterance-bootstrap interval **[−4.340, −1.869] pp** (Saaras minus SOVEREIGN).
+- Mean clip latency: SOVEREIGN **0.550 s**, Saaras **2.071 s**; this was a local CPU versus hosted API comparison and is not a same-hardware speed test.
+- Estimated Saaras usage: **₹11.84 ex GST**; actual invoice-level billing was not available in the benchmark artifact.
+
+The run is public FLEURS read speech and is not speaker-disjoint. It does not establish the best system for conversational or noisy Indian speech.
+
+Gemini Transcribe 1 remains unmeasured on this exact audio. Google's published global WER is not an apples-to-apples comparison. The repository's paid Cloud workflow has a US$5 estimated cap and checks the required Workload Identity Federation variables before sending audio; the separate Free-tier route requires a manually verified no-billing project and must not be used for private recordings.

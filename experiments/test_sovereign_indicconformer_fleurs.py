@@ -17,6 +17,7 @@ from benchmark_sovereign_vs_indicconformer_fleurs import (
     DATASET_REVISION,
     LANGUAGES,
     METADATA_COLUMNS,
+    normalize_observed_gender_counts,
     SAMPLE_RATE,
     allocate_gender_quotas,
     choose_fleurs_sample,
@@ -40,8 +41,10 @@ class IndicConformerFleursContractTests(unittest.TestCase):
         quotas = allocate_gender_quotas({0: 100, 1: 100, 2: 1}, 2)
         self.assertEqual(quotas, {0: 1, 1: 1, 2: 0})
         observed = {0: 1, 1: 1}
-        normalized = {gender: observed.get(gender, 0) for gender in quotas}
+        normalized = normalize_observed_gender_counts(observed, quotas)
         self.assertEqual(normalized, quotas)
+        with self.assertRaisesRegex(ValueError, "Unexpected"):
+            normalize_observed_gender_counts({0: 1, 1: 1, 3: 1}, quotas)
 
     def test_hindi_uses_its_own_tinyasr_pack(self):
         self.assertEqual(tinyasr_pack_for_language("hi"), "hi-mr-ur")

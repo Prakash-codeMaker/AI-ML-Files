@@ -2,12 +2,15 @@ from __future__ import annotations
 
 import sys
 import unittest
+import zipfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from benchmark_sovereign_kathbath_vistaar import (
     LANGUAGES,
     parse_manifest,
+    estimate_selected_member_range_bytes,
+    REMOTE_RANGE_BLOCK_BYTES,
     resolve_archive_audio_path,
     select_manifest_rows,
     paired_bootstrap,
@@ -73,6 +76,32 @@ class VistaarBenchmarkContractTests(unittest.TestCase):
                 records, language="hi", language_name="hindi", archive_names=names,
                 archive_etag="other-etag", clips_per_language=50,
             )
+
+    def test_range_estimator_deduplicates_members_in_the_same_block(self):
+        first = zipfile.ZipInfo("kathbath/hindi/a.wav")
+        first.header_offset = 100
+        first.compress_size = 8_000
+        second = zipfile.ZipInfo("kathbath/hindi/b.wav")
+        second.header_offset = 20_000
+        second.compress_size = 8_000
+
+        estimated = estimate_selected_member_range_bytes(
+            [first, second], block_bytes=REMOTE_RANGE_BLOCK_BYTES
+        )
+        self.assertEqual(estimated, REMOTE_RANGE_BLOCK_BYTES)
+
+    def test_range_estimator_accounts_for_boundary_crossing_and_headers(self):
+        entry = zipfile.ZipInfo("kathbath/hindi/long.wav")
+        entry.header_offset = REMOTE_RANGE_BLOCK_BYTES - 16
+        entry.compress_size = 128
+        estimated = estimate_selected_member_range_bytes(
+            [entry], block_bytes=REMOTE_RANGE_BLOCK_BYTES
+        )
+        self.assertEqual(estimated, 2 * REMOTE_RANGE_BLOCK_BYTES)
+
+    def test_range_estimator_rejects_invalid_block_size(self):
+        with self.assertRaisesRegex(ValueError, "positive"):
+            estimate_selected_member_range_bytes([], block_bytes=0)
 
     def test_paired_bootstrap_is_reproducible_and_paired(self):
         baseline, candidate = [], []
