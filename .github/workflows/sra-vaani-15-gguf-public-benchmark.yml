@@ -111,6 +111,8 @@ jobs:
 
       - name: Retrieve only the exact 507 frozen Bhojpuri test WAVs
         run: |
+          command -v ffmpeg >/dev/null
+          ffmpeg -version | head -n 1
           python -m py_compile experiments/sovereign_asr_release/fetch_frozen_bhojpuri_test_audio.py
           python experiments/sovereign_asr_release/fetch_frozen_bhojpuri_test_audio.py \
             --test-manifest "$RUNNER_TEMP/bhojpuri-baseline/test_manifest.jsonl" \
@@ -130,7 +132,7 @@ jobs:
           if key(baseline) != key(fetched):
               raise SystemExit("Fetched Bhojpuri manifest differs from frozen baseline")
           meta = json.loads(pathlib.Path(sys.argv[3]).read_text(encoding="utf-8"))
-          if meta["audio_files_verified"] != 507 or meta["pilot_test_speaker_overlap"] != 0:
+          if meta["original_audio_files_sha_verified"] != 507 or meta["resampled_inference_files_verified"] != 507 or meta["pilot_test_speaker_overlap"] != 0:
               raise SystemExit(f"Audio identity/speaker independence validation failed: {meta}")
           print("Exact 507 audio files verified by SHA256-derived IDs, frozen reference text, speakers and durations.")
           PY
@@ -235,6 +237,7 @@ jobs:
           Bhojpuri dataset: AI4Bharat Rural Women ASR Dataset v2, CC-BY-4.0.
           FLEURS dataset: Google FLEURS pinned revision 70bb2e84b976b7e960aa89f1c648e09c59f894dd, CC-BY-4.0.
           Both full cohorts are exact same-audio held-out comparisons with existing baselines.
+          Original Bhojpuri source WAV bytes are SHA-256 verified against the frozen content-addressed sample IDs, then separately converted with ffmpeg to mono 16 kHz PCM for the C++ runtime. Both source and processed audio are excluded from the final artifact.
           Local CPU inference only. No source audio is uploaded in the artifact; no GPU rental, hosted ASR API, fine-tuning or test-set tuning.
           Results must be described as Q8_0 GGUF conversion results, not as official SraVaani FP16 results.
           EOF
