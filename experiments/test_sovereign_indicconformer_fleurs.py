@@ -49,7 +49,7 @@ class IndicConformerFleursContractTests(unittest.TestCase):
 
     def test_fleurs_sampling_is_deterministic_and_gender_stratified(self):
         rows = [
-            {"id": index, "gender": 0 if index < 50 else 1 if index < 90 else 2}
+            {"id": index // 2, "gender": 0 if index < 50 else 1 if index < 90 else 2}
             for index in range(100)
         ]
         first, first_quotas = choose_fleurs_sample(
@@ -63,18 +63,43 @@ class IndicConformerFleursContractTests(unittest.TestCase):
         self.assertEqual(first_quotas, {0: 20, 1: 16, 2: 4})
         self.assertEqual(len(first), 40)
         self.assertEqual(
-            {gender: sum(value == gender for value in first.values()) for gender in first_quotas},
+            {
+                gender: sum(value[0] == gender for value in first.values())
+                for gender in first_quotas
+            },
             first_quotas,
         )
-
-    # Regression: None-valued FLEURS IDs must be rejected, not stringified.
-    def test_duplicate_or_missing_sample_ids_fail_closed(self):
-        with self.assertRaisesRegex(ValueError, "duplicate"):
-            choose_fleurs_sample(
-                [{"id": 1, "gender": 0}, {"id": 1, "gender": 1}],
-                language="as",
-                clips_per_language=1,
+        for row_index, (gender, sample_id) in first.items():
+            self.assertEqual(int(rows[row_index]["id"]), int(sample_id))
+            self.assertEqual(
+                gender,
+                0 if row_index < 50 else 1 if row_index < 90 else 2,
             )
+
+    # Regression: repeated source IDs are disambiguated by pinned row ordinal;
+    # empty IDs still fail closed rather than being stringified.
+    def test_repeated_ids_are_deterministic_and_missing_ids_fail_closed(self):
+        rows = [
+            {"id": 1, "gender": 0},
+            {"id": 1, "gender": 0},
+            {"id": 1, "gender": 1},
+            {"id": 2, "gender": 1},
+        ]
+        first, quotas = choose_fleurs_sample(
+            rows, language="as", clips_per_language=2
+        )
+        second, second_quotas = choose_fleurs_sample(
+            rows, language="as", clips_per_language=2
+        )
+        self.assertEqual(first, second)
+        self.assertEqual(quotas, second_quotas)
+        self.assertEqual(len(first), 2)
+        self.assertEqual(
+            {gender: sum(value[0] == gender for value in first.values()) for gender in quotas},
+            quotas,
+        )
+        self.assertEqual(len(set(first.keys())), 2)
+
         with self.assertRaisesRegex(ValueError, "empty"):
             choose_fleurs_sample(
                 [{"id": None, "gender": 0}],

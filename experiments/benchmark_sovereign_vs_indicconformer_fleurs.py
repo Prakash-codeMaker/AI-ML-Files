@@ -95,10 +95,14 @@ def choose_fleurs_sample(
     *,
     language: str,
     clips_per_language: int,
-) -> tuple[dict[int, int], dict[int, int]]:
-    """Select deterministic TEST utterances using sample ID + gender only."""
+) -> tuple[dict[int, tuple[int, str]], dict[int, int]]:
+    """Select deterministic TEST rows using pinned stream ordinal + source ID + gender.
+
+    The pinned FLEURS stream contains repeated values in its id field. The
+    zero-based row ordinal within this exact dataset revision disambiguates
+    records; the second audio pass verifies the selected ID and gender again.
+    """
     by_gender: dict[int, list[tuple[int, str]]] = {}
-    seen_ids: set[str] = set()
     for row_index, row in enumerate(metadata_rows):
         raw_sample_id = row.get("id")
         if raw_sample_id is None:
@@ -106,24 +110,24 @@ def choose_fleurs_sample(
         sample_id = str(raw_sample_id).strip()
         if not sample_id or sample_id.lower() in {"none", "null"}:
             raise ValueError(f"{language}: FLEURS metadata has an empty sample ID")
-        if sample_id in seen_ids:
-            raise ValueError(f"{language}: duplicate FLEURS sample ID")
-        seen_ids.add(sample_id)
         gender = normalize_gender(row.get("gender"))
         by_gender.setdefault(gender, []).append((row_index, sample_id))
 
     counts = {gender: len(items) for gender, items in by_gender.items()}
     quotas = allocate_gender_quotas(counts, clips_per_language)
-    selected: dict[int, int] = {}
+    selected: dict[int, tuple[int, str]] = {}
     for gender, items in by_gender.items():
         ranked = sorted(
             items,
             key=lambda item: hashlib.sha256(
-                f"{DATASET_ID}|{DATASET_REVISION}|{language}|{gender}|{item[1]}".encode("utf-8")
+                (
+                    f"{DATASET_ID}|{DATASET_REVISION}|{language}|{gender}|"
+                    f"{item[0]}|{item[1]}"
+                ).encode("utf-8")
             ).digest(),
         )
-        for row_index, _sample_id in ranked[:quotas.get(gender, 0)]:
-            selected[row_index] = gender
+        for row_index, sample_id in ranked[:quotas.get(gender, 0)]:
+            selected[row_index] = (gender, sample_id)
     if len(selected) != clips_per_language:
         raise RuntimeError(f"{language}: selected sample size does not match requested total")
     return selected, quotas
@@ -200,9 +204,22 @@ def load_fleurs_utterance_sample(
         seen_hashes: set[str] = set()
         observed_gender_counts: dict[int, int] = {}
         for row_index, row in enumerate(dataset):
-            gender = selected.get(row_index)
-            if gender is None:
+            selection = selected.get(row_index)
+            if selection is None:
                 continue
+            gender, expected_sample_id = selection
+            raw_sample_id = row.get("id")
+            if raw_sample_id is None:
+                raise ValueError(f"{config}: selected audio row has an empty sample ID")
+            observed_sample_id = str(raw_sample_id).strip()
+            if observed_sample_id != expected_sample_id:
+                raise RuntimeError(
+                    f"{config}: stream order or sample ID changed between metadata and audio passes"
+                )
+            if normalize_gender(row.get("gender")) != gender:
+                raise RuntimeError(
+                    f"{config}: gender label changed between metadata and audio passes"
+                )
             waveform = read_audio_object(row.get("audio"))
             audio_hash = hashlib.sha256(waveform.tobytes()).hexdigest()
             if audio_hash in seen_hashes:

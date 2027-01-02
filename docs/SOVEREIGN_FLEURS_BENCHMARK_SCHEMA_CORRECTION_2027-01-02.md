@@ -35,7 +35,7 @@ The updated implementation uses the pinned public FLEURS TEST split and makes no
 
 - Languages: Assamese (\`as_in\`), Bengali (\`bn_in\`), Hindi (\`hi_in\`) and Odia (\`or_in\`).
 - Sample: 40 utterances per language, 160 total.
-- Selection: deterministic selection by hashed FLEURS sample ID, stratified proportionally across the publisher's available gender labels. The source sample ID remains local and is not exported.
+- Selection: deterministic selection by a hash of the pinned TEST stream's zero-based row ordinal, source sample ID and gender, stratified proportionally across the publisher's available gender labels. The pinned stream contains repeated values in its id field, so the row ordinal disambiguates records within this exact revision. The source ID and row ordinal remain local and are not exported. The second audio pass must match the selected ID and gender at each selected ordinal.
 - Model comparison: SOVEREIGN's pinned upstream TinyASR INT4 native CPU runtime versus the official public IndicConformer-600M NeMo checkpoint using CTC on CPU.
 - Matching: both models receive the same selected local audio and known language code. Each audio waveform is paired by its SHA-256.
 - Uncertainty: paired utterance-level bootstrap, stratified within language by the publisher's gender label, with 2,000 replicates. It is not a speaker-cluster bootstrap.
@@ -62,10 +62,10 @@ Implementation:
 The new contract tests cover:
 - the actual FLEURS metadata columns used by this protocol;
 - deterministic sample selection and proportional gender-stratum quotas;
-- fail-closed duplicate/missing sample IDs;
+- deterministic row-ordinal disambiguation for repeated source IDs, fail-closed missing IDs, and cross-pass ID/gender consistency;
 - paired utterance-level bootstrap and identical-audio matching;
 - Hindi's separate TinyASR pack;
 - audio conversion and NeMo hypothesis unwrapping.
 
-**Status at this document revision:** corrected code committed to the isolated research branch; the corrected GitHub Actions rerun has not yet produced a score. Until a completed report artifact is inspected, there is no new WER/CER comparison to report.
+**Status at this document revision:** the first corrected full run passed environment setup, code contracts, native runtime build, pinned model-pack verification and IndicConformer checkpoint SHA-256 verification, then exposed repeated source IDs during sample selection. The sampler and workflow hardening are now being corrected; no inference or score was produced by that failed run.
 
