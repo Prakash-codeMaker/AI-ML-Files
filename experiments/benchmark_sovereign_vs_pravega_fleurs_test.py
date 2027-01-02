@@ -424,7 +424,6 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
     model_root = args.pravega_model.resolve()
 
     sov_metrics, sov_scores, sov_load, sov_peak = run_sov(samples, bundle, threads=args.threads)
-    del sov_metrics  # report summary is rebuilt after competitor evaluation
     pravega_metrics, pravega_scores, pravega_load, pravega_peak, pravega_meta = run_pravega(
         samples, model_root, threads=args.threads
     )
