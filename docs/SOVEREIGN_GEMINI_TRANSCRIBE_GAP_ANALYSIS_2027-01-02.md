@@ -135,9 +135,9 @@ This experiment can add a first direct result for Assamese/Bengali/Odia. The exi
 
 ### Budget preflight now implemented (2 January 2027)
 
-The benchmark CLI and manual GitHub Actions workflow now require a positive `gemini_estimated_cost_cap_usd` allowance whenever `run_gemini=true`. The code checks the exact materialized FLEURS audio duration against Google's published blended estimate **before any provider request** and stops if the allowance is too low. The workflow also checks paid-API opt-in and the presence of `GCP_SA_KEY` and `GCP_PROJECT_ID` without printing either secret.
+The benchmark CLI and manual GitHub Actions workflow now use Gemini Developer API Free tier only. When `run_gemini=true`, the runner requires `--gemini-free-tier-confirmed`, and the workflow requires the `confirm_gemini_free_tier_no_billing=true` input plus a private `GEMINI_API_KEY` secret. Paid Vertex AI credentials, GCP project IDs and service-account JSON are not used.
 
-For the pinned 90-clip duration (18.243 minutes), the current published estimate is approximately **US$0.05815**. A US$0.10 allowance would provide a small estimate buffer, but it is not a hard billing cap: actual token output, taxes, currency conversion and account settings may differ. Do not start the run until the maintainer has explicitly selected the allowance and added the two GitHub Actions secrets securely. No Gemini request has been made by this change.
+Google lists Gemini Transcribe 1 as Free of charge on the Developer API Free tier, subject to the published request/token quotas and project eligibility. The project must have no billing account attached. This is not a guarantee that any arbitrary key is free: keys associated with billing-enabled projects must not be used. No Gemini request has been made by this change.
 
 ### Stage 2 — real-world speaker-disjoint qualification
 - Build a private, consented evaluation set across all seven languages with regional speakers and multiple recording conditions.
@@ -201,6 +201,6 @@ Do not say “beats Gemini”, “best Indian ASR”, “all 22 languages”, �
 - The Gemini comparison path now uses Developer API Free tier only. It still requires a private `GEMINI_API_KEY` secret from a project with no billing account attached and a workflow confirmation. Google says Free-tier content may be used to improve its products; only public FLEURS audio is in scope.
 - The SOVEREIGN wrapper's root code license is still missing.
 - Linux/Windows preview artifacts are temporary Actions artifacts, not durable GitHub Releases.
-- No paid Gemini benchmark has been performed. No GCP credentials or secrets were put in source control or chat.
+- No Gemini call has been performed by this branch yet. The Free-tier-only workflow is prepared, but still needs the repository `GEMINI_API_KEY` secret from a project without billing and the no-billing manual confirmation.
 
-**Decision:** do not launch a “Gemini competitor” accuracy campaign yet. Launch transparently as an offline local-runtime preview only after licence and build gates pass; in parallel, run the matched Gemini experiment once its secure credentials and spend are explicitly authorized.
+**Decision:** do not launch a “Gemini competitor” accuracy campaign yet. Launch transparently as an offline local-runtime preview only after licence and build gates pass; in parallel, run the matched Gemini experiment only through a verified no-billing Developer API Free-tier project.
