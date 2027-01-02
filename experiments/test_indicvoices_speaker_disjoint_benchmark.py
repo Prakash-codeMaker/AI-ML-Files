@@ -10,12 +10,28 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import prepare_indicvoices_speaker_disjoint_eval as prep  # noqa: E402
 import run_indicvoices_speaker_disjoint_benchmark as bench  # noqa: E402
+from benchmark_indic_competitors import tinyasr_pack_for_language  # noqa: E402
 
 
 SECRET = "synthetic-hmac-key-for-tests-only-0123456789"
 
 
 class IndicVoicesSpeakerDisjointTests(unittest.TestCase):
+    def test_four_language_scope_and_hindi_dataset_config(self):
+        self.assertEqual(
+            prep.LANGUAGES,
+            {"assamese": "as", "bengali": "bn", "hindi": "hi", "odia": "or"},
+        )
+        self.assertEqual(bench.LANGUAGES, ("as", "bn", "hi", "or"))
+
+    def test_tinyasr_hindi_uses_separate_hindi_pack(self):
+        self.assertEqual(tinyasr_pack_for_language("hi"), "hi-mr-ur")
+        self.assertEqual(tinyasr_pack_for_language("as"), "gu-bn-pa-si-or-as")
+        self.assertEqual(tinyasr_pack_for_language("bn"), "gu-bn-pa-si-or-as")
+        self.assertEqual(tinyasr_pack_for_language("or"), "gu-bn-pa-si-or-as")
+        with self.assertRaisesRegex(ValueError, "exactly one TinyASR pack"):
+            tinyasr_pack_for_language("zz")
+
     def test_selector_excludes_train_speakers_and_is_deterministic(self):
         train = {prep.speaker_hmac("assamese", "train-speaker", SECRET)}
         rows = []
@@ -135,7 +151,32 @@ class IndicVoicesSpeakerDisjointTests(unittest.TestCase):
                     output_path=root / "results.json",
                     hf_token="",
                     run_sravaani_model=False,
+                    run_indicconformer_600m_model=False,
                     run_sarvam_model=True,
+                    api_key="",
+                    allow_paid_apis=False,
+                    max_saaras_cost_inr=50.0,
+                    expected_speakers_per_language=20,
+                    expected_clips_per_speaker=2,
+                    bootstrap_replicates=100,
+                )
+
+    def test_indicconformer_requires_token_before_dataset_or_audio_access(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            with self.assertRaisesRegex(
+                bench.NaturalBenchmarkError, "HF_TOKEN is required"
+            ):
+                bench.run(
+                    manifest_path=root / "missing-manifest.jsonl",
+                    train_speaker_manifest_path=root / "missing-train.jsonl",
+                    audio_root=root,
+                    native_root=root,
+                    output_path=root / "results.json",
+                    hf_token="",
+                    run_sravaani_model=False,
+                    run_indicconformer_600m_model=True,
+                    run_sarvam_model=False,
                     api_key="",
                     allow_paid_apis=False,
                     max_saaras_cost_inr=50.0,
@@ -149,7 +190,7 @@ class IndicVoicesSpeakerDisjointTests(unittest.TestCase):
             language: [{"duration": 60.0}]
             for language in bench.LANGUAGES
         }
-        self.assertAlmostEqual(bench.estimate_saaras_cost_inr(samples), 1.47)
+        self.assertAlmostEqual(bench.estimate_saaras_cost_inr(samples), 1.96)
 
     def test_bootstrap_rejects_unpaired_audio_sets(self):
         with self.assertRaisesRegex(bench.NaturalBenchmarkError, "identical audio hashes"):
