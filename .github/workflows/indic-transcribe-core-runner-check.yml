@@ -38,8 +38,10 @@ jobs:
           python -m py_compile experiments/sovereign_asr_release/split_bhojpuri_by_speaker.py
           python -m py_compile experiments/sovereign_asr_release/sra_vaani_15_bhojpuri_eval.py
           python -m py_compile experiments/sovereign_asr_release/compare_bhojpuri_models_paired.py
-      - name: Install lightweight scoring dependency
-        run: python -m pip install --disable-pip-version-check regex numpy soundfile
+      - name: Install CPU-only test dependencies
+        run: |
+          python -m pip install --disable-pip-version-check --index-url https://download.pytorch.org/whl/cpu torch
+          python -m pip install --disable-pip-version-check regex numpy soundfile
       - name: Validate CLI without gated model access
         run: python experiments/sovereign_asr_release/indic_transcribe_core_eval.py --help
       - name: Run CPU-only runner and exporter unit tests
