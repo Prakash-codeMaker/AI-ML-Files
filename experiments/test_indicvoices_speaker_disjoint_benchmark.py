@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -94,6 +95,54 @@ class IndicVoicesSpeakerDisjointTests(unittest.TestCase):
         self.assertEqual(interval["upper_95"], 10.0)
         self.assertEqual(interval["mean"], 10.0)
         self.assertIn("speaker HMAC cluster", result["bootstrap_unit"])
+
+    def test_bootstrap_names_the_candidate_without_changing_pairing(self):
+        baseline, candidate = [], []
+        for language in bench.LANGUAGES:
+            for speaker in range(20):
+                speaker_hmac = f"{language}-{speaker:02d}".ljust(64, "a")[:64]
+                for clip in range(2):
+                    audio_hash = f"{language}-{speaker:02d}-{clip}".encode().hex().ljust(64, "b")[:64]
+                    baseline.append({
+                        "language": language, "speaker_hmac": speaker_hmac,
+                        "audio_sha256": audio_hash, "word_errors": 1,
+                        "reference_words": 10, "char_errors": 1,
+                        "reference_characters": 10,
+                    })
+                    candidate.append({
+                        "language": language, "speaker_hmac": speaker_hmac,
+                        "audio_sha256": audio_hash, "word_errors": 0,
+                        "reference_words": 10, "char_errors": 0,
+                        "reference_characters": 10,
+                    })
+        result = bench.paired_speaker_bootstrap(
+            baseline, candidate, candidate_name="SraVaani 1.5", replicates=100, seed=9
+        )
+        self.assertIn("SraVaani 1.5", result["metric"])
+        self.assertIn("positive values favour SraVaani 1.5", result["metric"])
+
+    def test_paid_saaras_cannot_run_without_explicit_opt_in(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            with self.assertRaisesRegex(
+                bench.NaturalBenchmarkError, "explicit --allow-paid-apis"
+            ):
+                bench.run(
+                    manifest_path=root / "missing-manifest.jsonl",
+                    train_speaker_manifest_path=root / "missing-train.jsonl",
+                    audio_root=root,
+                    native_root=root,
+                    output_path=root / "results.json",
+                    hf_token="",
+                    run_sravaani_model=False,
+                    run_sarvam_model=True,
+                    api_key="",
+                    allow_paid_apis=False,
+                    max_saaras_cost_inr=50.0,
+                    expected_speakers_per_language=20,
+                    expected_clips_per_speaker=2,
+                    bootstrap_replicates=100,
+                )
 
     def test_saaras_cost_estimate_uses_actual_selected_duration(self):
         samples = {
