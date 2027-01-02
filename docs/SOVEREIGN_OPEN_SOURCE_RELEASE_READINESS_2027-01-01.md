@@ -2,6 +2,15 @@
 
 ## Release decision
 
+## Verification update — 2 January 2027
+
+The Linux and Windows x86_64 distribution workflows both passed on the corrected packaging commit:
+- Linux workflow [#53247806407](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53247806407) passed native compilation, model checksum checks, all-seven-language inference smoke tests, archive creation, artifact upload, Docker image build, HTTP server startup, `/healthz`, and seven-language `/v1/languages` response check.
+- Windows workflow [#53247806391](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53247806391) passed native compilation, DLL linking, model/licence staging, all-seven-language inference smoke tests and archive creation.
+- Current workflow artifacts: Linux `18445408095`; Windows `18444683605`. These are temporary Actions artifacts (30-day retention), not a durable GitHub Release.
+
+This closes the technical Linux Docker and Windows/Linux bundle smoke-test gates for the tested CI environment. It does **not** close the separate code-licensing gate: the SOVEREIGN wrapper still requires an explicit root `LICENSE` before public redistribution as open source. Clean-machine testing across independent hardware remains recommended.
+
 Prepare a transparent 0.1 preview around the pinned upstream TinyASR INT4 runtime. The scratch-trained SOVEREIGN Micro student has not passed native-runtime quality gates and must not be presented as the released model.
 
 ## Language scope
@@ -49,7 +58,7 @@ This repository branch currently has no root `LICENSE` file. The upstream TinyAS
 - Linux and Windows workflows pass on the exact release commit, including native loader/inference smoke checks for every exposed language.
 - Re-run the four-language quality benchmark and publish aggregate-only metrics with language-level breakdown.
 - Add a separate Gujarati/Marathi/Punjabi benchmark using authorized, speaker-disjoint data before describing their accuracy as validated.
-- Build and smoke-test Docker in CI; test clean installation on fresh Linux and Windows machines.
+- Build and smoke-test Docker in CI (**passed 2 Jan 2027**); still test clean installation on fresh independent Linux and Windows machines.
 - Publish SHA-256 checksums, container digest, provenance, security policy and a support path.
 - Create a durable GitHub Release only after review/authorized landing and exact-tag CI. Existing GitHub Actions artifacts are temporary 30-day build outputs, not durable public release assets.
 
