@@ -237,9 +237,13 @@ def main() -> int:
             )
         pending = [row for row in rows if (PREDICTION_MODEL_KEY, row["sample_id"]) not in completed]
 
+        language_counts = {
+            lang: sum(row["language"] == lang for row in rows)
+            for lang in LANGUAGES
+        }
         print(
             f"Validated {len(rows)} frozen {args.split} utterances "
-            f"(language counts: { {lang: sum(r[\"language\"] == lang for r in rows) for lang in LANGUAGES} }); "
+            f"(language counts: {language_counts}); "
             f"{len(pending)} Core predictions remain.",
             flush=True,
         )
