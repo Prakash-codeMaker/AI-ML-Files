@@ -10,7 +10,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import prepare_indicvoices_speaker_disjoint_eval as prep  # noqa: E402
 import run_indicvoices_speaker_disjoint_benchmark as bench  # noqa: E402
-from benchmark_indic_competitors import tinyasr_pack_for_language  # noqa: E402
+from benchmark_indic_competitors import sha256_manifest, tinyasr_pack_for_language  # noqa: E402
 
 
 SECRET = "synthetic-hmac-key-for-tests-only-0123456789"
@@ -23,6 +23,18 @@ class IndicVoicesSpeakerDisjointTests(unittest.TestCase):
             {"assamese": "as", "bengali": "bn", "hindi": "hi", "odia": "or"},
         )
         self.assertEqual(bench.LANGUAGES, ("as", "bn", "hi", "or"))
+
+    def test_manifest_hash_includes_hindi_and_is_order_independent(self):
+        samples = {
+            "as": [{"audio_sha256": "a" * 64, "duration": 1.0}],
+            "bn": [{"audio_sha256": "b" * 64, "duration": 2.0}],
+            "hi": [{"audio_sha256": "c" * 64, "duration": 3.0}],
+            "or": [{"audio_sha256": "d" * 64, "duration": 4.0}],
+        }
+        reordered = {key: samples[key] for key in ("or", "hi", "bn", "as")}
+        without_hindi = {key: value for key, value in samples.items() if key != "hi"}
+        self.assertEqual(sha256_manifest(samples), sha256_manifest(reordered))
+        self.assertNotEqual(sha256_manifest(samples), sha256_manifest(without_hindi))
 
     def test_tinyasr_hindi_uses_separate_hindi_pack(self):
         self.assertEqual(tinyasr_pack_for_language("hi"), "hi-mr-ur")
