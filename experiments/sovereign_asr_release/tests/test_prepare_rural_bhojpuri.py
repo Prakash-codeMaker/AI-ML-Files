@@ -53,7 +53,7 @@ class RuralBhojpuriExportTests(unittest.TestCase):
             root = Path(tmp)
             rows = [
                 make_row("speaker-a", "भोजपुरी खंड वाक्य"),
-                make_row("speaker-a", "दूसर खंड वाक्य", scenario="Read"),
+                make_row("speaker-a", "दूसर खंड वाक्य", duration=1.1, scenario="Read"),
             ]
             inventory = convert_rows(rows, root)
             manifest = [json.loads(line) for line in (root / "manifest.jsonl").read_text().splitlines()]
@@ -98,7 +98,7 @@ class RuralBhojpuriExportTests(unittest.TestCase):
     def test_max_samples_limits_successful_exports(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            rows = [make_row(f"speaker-{i}", f"वाक्य {i}") for i in range(5)]
+            rows = [make_row(f"speaker-{i}", f"वाक्य {i}", duration=1.0 + i * 0.1) for i in range(5)]
             inventory = convert_rows(rows, root, max_samples=2)
             self.assertEqual(inventory["accepted_rows"], 2)
 
