@@ -9,7 +9,7 @@
 
 SOVEREIGN has become a working local-first ASR runtime and research programme. It has not yet become a newly trained speech model that leads the Indian-language frontier.
 
-The deployable preview currently wraps pinned upstream TinyASR INT4 packs. Seven language routes (Assamese, Bengali, Gujarati, Hindi, Marathi, Odia and Punjabi) pass runtime smoke checks on Linux x86_64 and Windows x64. Only Assamese, Bengali, Hindi and Odia have project-specific quality evidence, and that evidence is mostly small read-speech evaluation. Three routes therefore prove execution, not language-level accuracy.
+The deployable preview currently wraps pinned upstream TinyASR INT4 packs; it is not yet a newly trained SOVEREIGN checkpoint. Seven language routes (Assamese, Bengali, Gujarati, Hindi, Marathi, Odia and Punjabi) pass runtime smoke checks on Linux x86_64 and Windows x64. Project-specific matched quality evidence now covers all seven routes through public FLEURS (Assamese, Bengali, Hindi, Odia) and a six-language Vistaar Kathbath subset (Bengali, Gujarati, Hindi, Marathi, Odia, Punjabi). This broadens coverage evidence, but it is still limited public-sample evaluation rather than speaker-disjoint, spontaneous or field-speech proof.
 
 The central finding from the research history is that the project has learned a lot about the problem, but the student-model experiments have not yet earned promotion:
 
