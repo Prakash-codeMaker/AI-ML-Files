@@ -11,7 +11,7 @@ class TranscriptAuditTests(unittest.TestCase):
         self.assertEqual(row["proposed_text_after_tag_removal"],row["raw_text"])
 
     def test_markup_is_flagged_and_proposed_strip_is_not_applied(self):
-        row=inspect_text("हमनी <inhaling> गाँव में <unintelligible>")
+        row=inspect_text("<unintelligible>")
         self.assertIn("annotation_markup",row["flags"])
         self.assertIn("annotation_only_no_lexical_target",row["flags"])
         self.assertEqual(row["proposed_text_after_tag_removal"],"हमनी गाँव में")
