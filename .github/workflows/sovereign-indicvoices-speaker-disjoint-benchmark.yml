@@ -18,15 +18,25 @@ on:
         required: false
         type: boolean
         default: false
+      run_sravaani:
+        description: "Run SraVaani 1.5 locally on CPU (requires HF_TOKEN with model access; no API fee)"
+        required: false
+        type: boolean
+        default: true
+      run_sarvam:
+        description: "Run the paid Saaras v4 comparison (requires separate paid opt-in and SARVAM_API_KEY)"
+        required: false
+        type: boolean
+        default: false
       allow_paid_apis:
-        description: "Authorize Saaras v4 transcription API calls (estimated cost calculated from selected audio)"
+        description: "Explicitly authorize paid Saaras v4 transcription API calls"
         required: false
         type: boolean
         default: false
       speakers_per_language:
-        description: "Number of non-overlapping validation speakers per language (minimum 20)"
+        description: "Number of non-overlapping validation speakers per language (minimum 20; default 64)"
         required: false
-        default: "32"
+        default: "64"
         type: string
       clips_per_speaker:
         description: "Selected validation clips per speaker"
@@ -49,8 +59,10 @@ jobs:
     env:
       HF_TOKEN: ${{ secrets.HF_TOKEN }}
       SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
+      RUN_SRAVAANI: ${{ (github.event_name != 'workflow_dispatch') || (inputs.run_sravaani == true) }}
+      RUN_SARVAM: ${{ (github.event_name == 'workflow_dispatch' && inputs.run_sarvam == true && inputs.allow_paid_apis == true) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[run-sarvam]') && contains(github.event.head_commit.message, '[allow-paid-apis]')) }}
       ALLOW_PAID_APIS: ${{ (github.event_name == 'workflow_dispatch' && inputs.allow_paid_apis == true) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[allow-paid-apis]')) }}
-      SPEAKERS_PER_LANGUAGE: ${{ inputs.speakers_per_language || '32' }}
+      SPEAKERS_PER_LANGUAGE: ${{ inputs.speakers_per_language || '64' }}
       CLIPS_PER_SPEAKER: ${{ inputs.clips_per_speaker || '2' }}
       MAX_SAARAS_COST_INR: "50"
       OMP_NUM_THREADS: "2"
@@ -66,35 +78,57 @@ jobs:
         with:
           ref: sovereign-tinyasr-student-distill-2026-12-30
 
-      - name: Preflight dataset access, HMAC privacy key and explicit paid API opt-in
+      - name: Preflight gated dataset/model access and paid-provider isolation
         shell: bash
         run: |
           set -euo pipefail
-          if [[ -z "${HF_TOKEN:-}" ]]; then
+          if [[ -z "\${HF_TOKEN:-}" ]]; then
             echo "::error::HF_TOKEN is missing. No IndicVoices metadata or audio was accessed."
             exit 1
           fi
-          if [[ "${ALLOW_PAID_APIS:-false}" != "true" ]]; then
-            echo "::error::Paid Saaras API opt-in is absent. No dataset audio was prepared or sent."
-            exit 1
+          if [[ "\${RUN_SARVAM:-false}" == "true" ]]; then
+            if [[ "\${ALLOW_PAID_APIS:-false}" != "true" ]]; then
+              echo "::error::Saaras requested without explicit paid-API authorization."
+              exit 1
+            fi
+            if [[ -z "\${SARVAM_API_KEY:-}" ]]; then
+              echo "::error::SARVAM_API_KEY is missing. No provider audio was sent."
+              exit 1
+            fi
+            echo "Saaras paid opt-in and secret-presence checks passed; secret value was not displayed."
+          else
+            echo "Saaras disabled. No paid API audio requests will be made."
           fi
-          if [[ -z "${SARVAM_API_KEY:-}" ]]; then
-            echo "::error::SARVAM_API_KEY is missing. No dataset audio was prepared or sent."
-            exit 1
+          if [[ "\${RUN_SRAVAANI:-false}" == "true" ]]; then
+            echo "SraVaani local CPU comparison is enabled; the same HF_TOKEN must have accepted model access."
+          else
+            echo "SraVaani local CPU comparison is disabled by workflow input."
           fi
-          echo "All required secret-presence checks passed; secret values were not displayed."
 
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.10"
+          python-version: "3.11"
           cache: pip
 
       - name: Install pinned CPU benchmark and dataset dependencies
         run: |
           set -euo pipefail
           python -m pip install --upgrade pip
-          python -m pip install             "numpy==1.26.4"             "scipy==1.13.1"             "soundfile==0.12.1"             "datasets==2.19.2"             "pyarrow==15.0.2"             "pyarrow-hotfix==0.7"             "fsspec==2024.3.1"             "huggingface_hub==0.36.0"             "requests==2.32.5"
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch==2.6.0"
+          python -m pip install \
+            "numpy==1.26.4" \
+            "scipy==1.13.1" \
+            "soundfile==0.12.1" \
+            "librosa==0.10.2.post1" \
+            "datasets==2.19.2" \
+            "pyarrow==15.0.2" \
+            "pyarrow-hotfix==0.7" \
+            "fsspec==2024.3.1" \
+            "huggingface_hub==0.36.0" \
+            "transformers==4.57.3" \
+            "sentencepiece==0.2.1" \
+            "requests==2.32.5"
 
       - name: Validate Python syntax and speaker-cluster contracts
         run: |
@@ -187,13 +221,28 @@ jobs:
           })
           PY
 
-      - name: Run SOVEREIGN vs Saaras v4 on identical speaker-disjoint clips
+      - name: Run speaker-disjoint local CPU and optional paid provider comparisons
         env:
-          PRIVATE_DIR: ${{ runner.temp }}/indicvoices-private
-          NATIVE_ROOT: ${{ runner.temp }}/native-bundle/sovereign-cpu-asr
+          PRIVATE_DIR: \${{ runner.temp }}/indicvoices-private
+          NATIVE_ROOT: \${{ runner.temp }}/native-bundle/sovereign-cpu-asr
         run: |
           set -euo pipefail
-          python experiments/run_indicvoices_speaker_disjoint_benchmark.py             --manifest "$PRIVATE_DIR/dev_manifest.jsonl"             --train-speaker-manifest "$PRIVATE_DIR/train_speaker_manifest.jsonl"             --audio-root "$PRIVATE_DIR"             --native-root "$NATIVE_ROOT"             --output "$RUNNER_TEMP/indicvoices-speaker-disjoint-results.json"             --allow-paid-apis             --max-saaras-cost-inr "$MAX_SAARAS_COST_INR"             --speakers-per-language "$SPEAKERS_PER_LANGUAGE"             --clips-per-speaker "$CLIPS_PER_SPEAKER"             --bootstrap-replicates 5000
+          set -- \
+            --manifest "$PRIVATE_DIR/dev_manifest.jsonl" \
+            --train-speaker-manifest "$PRIVATE_DIR/train_speaker_manifest.jsonl" \
+            --audio-root "$PRIVATE_DIR" \
+            --native-root "$NATIVE_ROOT" \
+            --output "$RUNNER_TEMP/indicvoices-speaker-disjoint-results.json" \
+            --speakers-per-language "$SPEAKERS_PER_LANGUAGE" \
+            --clips-per-speaker "$CLIPS_PER_SPEAKER" \
+            --bootstrap-replicates 5000
+          if [[ "$RUN_SRAVAANI" == "true" ]]; then
+            set -- "$@" --run-sravaani
+          fi
+          if [[ "$RUN_SARVAM" == "true" ]]; then
+            set -- "$@" --run-sarvam --allow-paid-apis --max-saaras-cost-inr "$MAX_SAARAS_COST_INR"
+          fi
+          python experiments/run_indicvoices_speaker_disjoint_benchmark.py "$@"
 
       - name: Upload aggregate metrics only
         if: always()
