@@ -2,6 +2,7 @@ name: SOVEREIGN Indic ASR competitive benchmark
 
 # Paid provider requests require explicit commit markers on push:
 # [run-sarvam] and/or [run-gemini-enterprise], plus [allow-paid-apis].
+# The Saaras pilot uses public four-language FLEURS DEV audio only; script-level cap: INR 500 ex GST.
 # Provider-specific preflight checks abort before audio staging if credentials
 # or WIF configuration are absent. Default per-run caps remain enforced.
 on:
