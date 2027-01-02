@@ -1,0 +1,204 @@
+name: SOVEREIGN SraVaani 1.5 Bhojpuri same-audio benchmark
+
+on:
+  workflow_dispatch:
+    inputs:
+      acknowledge_gated_model_access:
+        description: "I accepted the SraVaani 1.5 Hugging Face model conditions on my account"
+        required: true
+        default: false
+        type: boolean
+      acknowledge_model_code:
+        description: "I reviewed and trust the SraVaani 1.5 custom Python code"
+        required: true
+        default: false
+        type: boolean
+      allow_cpu_inference:
+        description: "I approve CPU inference on the full held-out Bhojpuri test set"
+        required: true
+        default: false
+        type: boolean
+      max_samples:
+        description: "0 = full 507-clip test set; a positive number = smoke subset only"
+        required: true
+        default: "0"
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: sovereign-sravaani-15-bhojpuri-heldout
+  cancel-in-progress: false
+
+env:
+  HF_HUB_DISABLE_TELEMETRY: "1"
+  HF_HUB_DISABLE_PROGRESS_BARS: "1"
+  TOKENIZERS_PARALLELISM: "false"
+  OMP_NUM_THREADS: "2"
+  MKL_NUM_THREADS: "2"
+  PYTHONUNBUFFERED: "1"
+
+jobs:
+  paired-evaluation:
+    if: ${{ inputs.acknowledge_gated_model_access && inputs.acknowledge_model_code && inputs.allow_cpu_inference }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    env:
+      HF_TOKEN: ${{ secrets.HF_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: sovereign-asr-saaras-challenge-2027-01-02
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Download original 500-clip pilot for exact speaker exclusion
+        uses: actions/download-artifact@v4
+        with:
+          name: SOVEREIGN-Rural-Women-Bhojpuri-Pilot
+          github-token: ${{ github.token }}
+          run-id: 53256895622
+          path: ${{ runner.temp }}/pilot-export
+
+      - name: Unpack original pilot
+        run: |
+          tar -xzf "$RUNNER_TEMP/pilot-export/rural-women-bhojpuri-pilot.tar.gz" -C "$RUNNER_TEMP"
+          test -f "$RUNNER_TEMP/rural-women-bhojpuri-pilot/metadata.jsonl"
+
+      - name: Download frozen Whisper-small baseline predictions and test registry
+        uses: actions/download-artifact@v4
+        with:
+          name: SOVEREIGN-Bhojpuri-5k-Speaker-Independent-Evaluation
+          github-token: ${{ github.token }}
+          run-id: 53279222473
+          path: ${{ runner.temp }}/whisper-small-baseline
+
+      - name: Install public dataset and CPU-only ASR dependencies
+        run: |
+          python -m pip install --disable-pip-version-check --upgrade pip
+          python -m pip install --disable-pip-version-check \
+            --index-url https://download.pytorch.org/whl/cpu torch
+          python -m pip install --disable-pip-version-check \
+            "datasets==4.1.1" regex transformers sentencepiece huggingface_hub
+
+      - name: Compile and test evaluators
+        run: |
+          python -m py_compile \
+            experiments/sovereign_asr_release/prepare_rural_bhojpuri_excluding_speakers.py \
+            experiments/sovereign_asr_release/split_bhojpuri_by_speaker.py \
+            experiments/sovereign_asr_release/run_bhojpuri_open_baseline.py \
+            experiments/sovereign_asr_release/sra_vaani_15_bhojpuri_eval.py \
+            experiments/sovereign_asr_release/compare_bhojpuri_models_paired.py
+          python -m unittest \
+            experiments/sovereign_asr_release/tests/test_sra_vaani_15_bhojpuri_eval.py -v
+          python -m unittest \
+            experiments/sovereign_asr_release/tests/test_compare_bhojpuri_models_paired.py -v
+
+      - name: Recreate the exact 5000-clip speaker-independent Bhojpuri cohort
+        run: |
+          python experiments/sovereign_asr_release/prepare_rural_bhojpuri_excluding_speakers.py \
+            --pilot-metadata "$RUNNER_TEMP/rural-women-bhojpuri-pilot/metadata.jsonl" \
+            --output-dir "$RUNNER_TEMP/rural-women-bhojpuri-scaled" \
+            --max-samples 5000 \
+            --shuffle-buffer-size 20000 \
+            --seed 20270103
+
+      - name: Recreate speaker-disjoint train/dev/test registry
+        run: |
+          ROOT="$RUNNER_TEMP/rural-women-bhojpuri-scaled"
+          python experiments/sovereign_asr_release/split_bhojpuri_by_speaker.py \
+            --manifest "$ROOT/manifest.jsonl" \
+            --metadata "$ROOT/metadata.jsonl" \
+            --output-dir "$ROOT/splits" \
+            --seed 20270103
+
+      - name: Verify test IDs and references match the frozen Whisper baseline exactly
+        run: |
+          python - "$RUNNER_TEMP/rural-women-bhojpuri-scaled/splits/test.jsonl" "$RUNNER_TEMP/whisper-small-baseline/test_manifest.jsonl" <<'PY'
+          import json, pathlib, sys
+          def load(path):
+              return [json.loads(x) for x in pathlib.Path(path).read_text(encoding="utf-8").splitlines() if x.strip()]
+          current, frozen = map(load, sys.argv[1:])
+          key = lambda rows: [(r["id"], r["speaker_id"], r["text"]) for r in rows]
+          assert key(current) == key(frozen), "Recreated test cohort differs from the frozen baseline manifest"
+          assert len(current) == 507, f"Expected 507 test rows, got {len(current)}"
+          assert len({r["speaker_id"] for r in current}) == 30, "Expected 30 held-out speakers"
+          print(f"Exact match confirmed: {len(current)} same test utterances and {len({r['speaker_id'] for r in current})} speakers.")
+          PY
+
+      - name: Preflight all requested WAVs without loading the model
+        run: |
+          python experiments/sovereign_asr_release/sra_vaani_15_bhojpuri_eval.py \
+            --root "$RUNNER_TEMP/rural-women-bhojpuri-scaled" \
+            --test-manifest "$RUNNER_TEMP/rural-women-bhojpuri-scaled/splits/test.jsonl" \
+            --output-dir "$RUNNER_TEMP/sravaani-15-evaluation" \
+            --max-samples "${{ inputs.max_samples }}" \
+            --dry-run
+
+      - name: Run SraVaani 1.5 on the identical held-out test audio (CPU)
+        run: |
+          if [[ -z "$HF_TOKEN" ]]; then
+            echo "HF_TOKEN repository secret is missing. Add it after accepting SraVaani model access." >&2
+            exit 2
+          fi
+          python experiments/sovereign_asr_release/sra_vaani_15_bhojpuri_eval.py \
+            --root "$RUNNER_TEMP/rural-women-bhojpuri-scaled" \
+            --test-manifest "$RUNNER_TEMP/rural-women-bhojpuri-scaled/splits/test.jsonl" \
+            --output-dir "$RUNNER_TEMP/sravaani-15-evaluation" \
+            --max-samples "${{ inputs.max_samples }}" \
+            --allow-cpu \
+            --acknowledge-gated-model-access \
+            --acknowledge-model-code
+
+      - name: Compute paired same-audio WER/CER and speaker-cluster confidence intervals
+        run: |
+          python experiments/sovereign_asr_release/compare_bhojpuri_models_paired.py \
+            --baseline-predictions "$RUNNER_TEMP/whisper-small-baseline/predictions.csv" \
+            --candidate-predictions "$RUNNER_TEMP/sravaani-15-evaluation/predictions.csv" \
+            --test-manifest "$RUNNER_TEMP/rural-women-bhojpuri-scaled/splits/test.jsonl" \
+            --output-dir "$RUNNER_TEMP/sravaani-15-evaluation/paired-comparison" \
+            --bootstrap-resamples 10000
+
+      - name: Package model metadata and attribution (no audio)
+        if: always()
+        run: |
+          OUT="$RUNNER_TEMP/sravaani-15-evaluation"
+          mkdir -p "$OUT"
+          cat > "$OUT/ATTRIBUTION.txt" <<'EOF'
+          Dataset: AI4Bharat Rural Women ASR Dataset v2
+          Source: https://huggingface.co/datasets/ai4bharat/Rural_Women_ASR_v2
+          License: CC-BY-4.0
+          Paper: Joshi et al. (2025), https://arxiv.org/abs/2506.09653
+          Model: ARTPARK-IISc/SraVaani-1.5
+          Model page: https://huggingface.co/ARTPARK-IISc/SraVaani-1.5
+          Model license: MIT, subject to the model repository's gated access conditions.
+          SraVaani is an external comparator; no SOVEREIGN weights were trained.
+          Inference is local CPU-only. Audio was not uploaded to a hosted API.
+          No model tuning, training or checkpoint selection used the test set.
+          EOF
+
+      - name: Upload predictions, paired metrics and reproducibility metadata (no WAV audio)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: SOVEREIGN-SraVaani-15-Bhojpuri-Same-Audio-Comparison
+          path: ${{ runner.temp }}/sravaani-15-evaluation/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Summarize
+        if: always()
+        run: |
+          echo "SraVaani 1.5 is evaluated as an external comparator on the exact same Bhojpuri test IDs, speakers and references used for the historical Whisper-small result." >> "$GITHUB_STEP_SUMMARY"
+          echo "CPU-only local inference; no hosted speech API, GPU rental, training or test-set tuning." >> "$GITHUB_STEP_SUMMARY"
+          if [[ -f "$RUNNER_TEMP/sravaani-15-evaluation/summary.json" ]]; then
+            cat "$RUNNER_TEMP/sravaani-15-evaluation/summary.json" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [[ -f "$RUNNER_TEMP/sravaani-15-evaluation/paired-comparison/paired_comparison_summary.json" ]]; then
+            cat "$RUNNER_TEMP/sravaani-15-evaluation/paired-comparison/paired_comparison_summary.json" >> "$GITHUB_STEP_SUMMARY"
+          fi
