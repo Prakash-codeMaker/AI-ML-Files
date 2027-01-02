@@ -12,6 +12,8 @@ import argparse
 import hashlib
 import io
 import json
+import shutil
+import subprocess
 import time
 import wave
 from pathlib import Path
@@ -152,7 +154,12 @@ def main() -> int:
 
     out = args.output_dir.resolve()
     audio_dir = out / "audio"
+    source_audio_dir = out / "source_audio"
     audio_dir.mkdir(parents=True, exist_ok=True)
+    source_audio_dir.mkdir(parents=True, exist_ok=True)
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        raise RuntimeError("ffmpeg is required to create the 16 kHz mono inference copy")
     for row in targets:
         rel = Path(str(row.get("audio_filepath") or ""))
         if rel.is_absolute() or ".." in rel.parts or len(rel.parts) != 2 or rel.parts[0] != "audio":
@@ -163,6 +170,7 @@ def main() -> int:
     unresolved = set(target_by_id)
     completed = set()
     candidate_downloads = 0
+    source_sample_rates: dict[str, int] = {}
     rows_scanned = 0
     pages_scanned = 0
     total_rows: int | None = None
@@ -234,12 +242,49 @@ def main() -> int:
                         f"WAV duration mismatch for {sample_id}: "
                         f"{wav_duration:.4f}s vs {expected_duration:.4f}s"
                     )
-                if sample_rate != 16000:
-                    raise ValueError(f"unexpected source sample rate for {sample_id}: {sample_rate}")
+                # Preserve the original bytes exactly: the frozen sample ID is
+                # content-addressed from this WAV. Create a separate model-input
+                # copy because transcribe.cpp requires 16 kHz mono PCM.
                 rel = Path(str(target["audio_filepath"]))
                 dest = out / rel
                 dest.parent.mkdir(parents=True, exist_ok=True)
-                dest.write_bytes(audio)
+                source_rel = Path("source_audio") / f"{sample_id}.wav"
+                source_dest = out / source_rel
+                source_dest.parent.mkdir(parents=True, exist_ok=True)
+                source_dest.write_bytes(audio)
+
+                proc = subprocess.run(
+                    [
+                        ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
+                        "-i", str(source_dest),
+                        "-map_metadata", "-1",
+                        "-ac", "1", "-ar", "16000",
+                        "-c:a", "pcm_s16le",
+                        str(dest),
+                    ],
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                if proc.returncode != 0:
+                    raise RuntimeError(
+                        f"ffmpeg resampling failed for {sample_id}: {proc.stderr[-2000:]}"
+                    )
+                with wave.open(str(dest), "rb") as converted:
+                    if converted.getnframes() <= 0 or converted.getframerate() != 16000 or converted.getnchannels() != 1:
+                        raise ValueError(f"converted WAV is not 16 kHz mono PCM for {sample_id}")
+                    converted_duration = converted.getnframes() / converted.getframerate()
+                if abs(converted_duration - expected_duration) > max(0.25, expected_duration * 0.01):
+                    raise ValueError(
+                        f"resampled WAV duration mismatch for {sample_id}: "
+                        f"{converted_duration:.4f}s vs {expected_duration:.4f}s"
+                    )
+
+                target["source_audio_filepath"] = source_rel.as_posix()
+                target["audio_sha256"] = digest
+                target["source_sample_rate"] = sample_rate
+                target["audio_preprocessing"] = "ffmpeg PCM S16LE, mono, 16000 Hz; original source bytes preserved separately"
+                source_sample_rates[str(sample_rate)] = source_sample_rates.get(str(sample_rate), 0) + 1
                 unresolved.remove(sample_id)
                 completed.add(sample_id)
 
@@ -277,14 +322,17 @@ def main() -> int:
         "dataset_viewer_partial": partial,
         "pages_scanned": pages_scanned,
         "frozen_test_samples": len(targets),
-        "audio_files_verified": len(completed),
+        "original_audio_files_sha_verified": len(completed),
+        "resampled_inference_files_verified": len(completed),
+        "original_sample_rate_distribution_hz": source_sample_rates,
         "candidate_audio_downloads": candidate_downloads,
         "test_speakers": len(test_speakers),
         "pilot_speakers": len(pilot_speakers),
         "pilot_test_speaker_overlap": 0,
         "id_verification": "SHA256(WAV bytes) prefix must equal frozen bhojpuri-<first20hex> ID",
         "reference_and_speaker_verification": "exact text and speaker_id equality against frozen test manifest",
-        "audio_sample_rate_hz": 16000,
+        "inference_audio_format": "PCM S16LE, mono, 16000 Hz",
+        "preprocessing": "ffmpeg resampling/downmix; original WAV bytes retained and SHA-256 checked before conversion",
         "audio_included_in_final_artifact": False,
     }
     (out / "audio_fetch_metadata.json").write_text(
