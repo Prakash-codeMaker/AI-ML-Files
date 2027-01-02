@@ -83,7 +83,7 @@ jobs:
       - name: Upload baseline predictions and metrics (no audio)
         uses: actions/upload-artifact@v4
         with:
-          path: \${{ runner.temp }}/bhojpuri-open-baseline/
+          path: ${{ runner.temp }}/bhojpuri-open-baseline/
           name: SOVEREIGN-Bhojpuri-Open-Baseline
           if-no-files-found: error
           retention-days: 7
