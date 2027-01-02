@@ -70,3 +70,17 @@ No WAV audio is uploaded into the artifact.
 - This new evaluation will add a SraVaani 1.5 candidate on the exact same held-out test audio. The result has **not** been produced yet; it must not be guessed from the model card's published Vaani score.
 - Even if SraVaani 1.5 outperforms Whisper-small on this Bhojpuri split, that would only be a Bhojpuri result on this domain/corpus. It would not establish a SOVEREIGN-trained model or pan-Indian performance.
 - The broader Vaani Benchmark V1.0 is a separate gated test set and needs its own access approval before multi-language evaluation.
+
+
+## Harness validation
+
+- CPU-only static validation: passed.
+- SraVaani manifest/audio/speaker-split tests: 3 passed.
+- Paired scorer and speaker-bootstrap tests: 3 passed.
+- Indic-Transcribe manifest safeguards: 4 passed.
+- Bhojpuri export tests: 5 passed.
+- Speaker split tests: 3 passed.
+- Pilot-speaker exclusion tests: 2 passed.
+- GitHub Actions validation: https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53304629775
+
+This validates the evaluator and its data-safety checks only. It does **not** mean SraVaani weights were downloaded or inference was performed. The same-audio performance result remains pending the operator's gated Hugging Face acceptance and protected GitHub Actions token.
