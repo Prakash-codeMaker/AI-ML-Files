@@ -242,7 +242,7 @@ The IndicVoices route was dispatched as run 53297690722 and stopped at preflight
 The first fallback workflow execution (#53298098951) was created before a GitHub expression escaping issue was corrected. It failed at native linking because the temporary output path was literal rather than runner-resolved; it is not a valid benchmark result. The workflow expressions were fixed and checked, and the corrected workflow was triggered explicitly as run #53298523389:
 https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53298523389
 
-The corrected run has passed system tools, PyTorch and the pinned NeMo source checkout; it is currently installing the pinned NeMo dependencies. No inference score or artifact is available yet. Treat only this corrected run and its eventual artifact as valid benchmark evidence.
+The corrected run has passed system tools, CPU PyTorch setup, pinned NeMo source checkout and dependency installation, the benchmark contract tests, TinyASR native compilation, and all three TinyASR archive SHA/gzip checks. It is currently downloading the public IndicConformer-600M checkpoint and will verify its pinned SHA-256 before inference. No inference score or artifact is available yet. Treat only this corrected run and its eventual artifact as valid benchmark evidence.
 
 ### How to interpret the fallback
 
