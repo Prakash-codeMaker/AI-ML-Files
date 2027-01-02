@@ -6,7 +6,7 @@ Providers:
 - ARTPARK-IISc/SraVaani-1.5 (gated Hugging Face weights, local CPU)
 - IndicConformer-120M per-language CTC ONNX (pinned community export, local CPU)
 - Sarvam Saaras v4 (paid API, explicit opt-in)
-- Google Gemini Transcribe 1 (paid Vertex API, explicit opt-in)
+- Google Gemini Transcribe 1 (Gemini Developer API Free tier only; explicit no-billing confirmation)
 
 Only aggregate metrics and audio hashes are written. No transcripts or per-clip
 hypotheses are persisted. Publisher TEST is never loaded.
@@ -641,8 +641,8 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    if (args.run_sarvam or args.run_gemini) and not args.allow_paid_apis:
-        raise SystemExit("Paid API calls are blocked unless --allow-paid-apis is explicitly supplied")
+    if args.run_sarvam and not args.allow_paid_apis:
+        raise SystemExit("Paid Saaras API calls are blocked unless --allow-paid-apis is explicitly supplied")
     if args.saaras_auto_language and not args.run_sarvam:
         raise SystemExit("--saaras-auto-language requires --run-sarvam")
     if args.run_gemini and not args.gemini_free_tier_confirmed:
