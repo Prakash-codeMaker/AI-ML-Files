@@ -10,6 +10,8 @@ This read-speech fallback is not the gated IndicVoices natural-speech study.
 """
 from __future__ import annotations
 
+# Corrected FLEURS protocol: utterance-level only
+
 import argparse
 import hashlib
 import json
