@@ -53,3 +53,30 @@ jobs:
         run: |
           python -m pip install build
           python -m build
+      - name: Build CPU-first Docker image
+        run: |
+          docker build -t sovereign-asr:ci ./experiments/sovereign_asr_release/python
+      - name: Smoke-test local browser and API inside Docker
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run -d --rm --name sovereign-asr-ci -p 127.0.0.1:8000:8000 sovereign-asr:ci
+          cleanup() { docker stop sovereign-asr-ci >/dev/null 2>&1 || true; }
+          trap cleanup EXIT
+          for attempt in $(seq 1 40); do
+            if curl -fsS http://127.0.0.1:8000/health >/tmp/sovereign-health.json; then
+              break
+            fi
+            sleep 2
+          done
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          health = json.loads(Path("/tmp/sovereign-health.json").read_text())
+          assert health["status"] == "ok"
+          assert health["loaded"] is False
+          assert health["supported_languages"] == 22
+          print("Docker health endpoint passed.")
+          PY
+          curl -fsS http://127.0.0.1:8000/ | grep -q "SOVEREIGN ASR"
+          curl -fsS http://127.0.0.1:8000/openapi.json | python -c 'import json,sys; spec=json.load(sys.stdin); assert "/v1/audio/transcriptions" in spec["paths"]; print("Docker browser + transcription API routes passed.")'
