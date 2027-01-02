@@ -221,11 +221,14 @@ def build_pack(
     audio_root.mkdir()
 
     train_speaker_sets: dict[str, set[str]] = {}
+    train_speakers_global: set[str] = set()
     train_speaker_rows: list[dict[str, str]] = []
     selected_by_language: dict[str, list[dict[str, Any]]] = {}
     diagnostics: dict[str, Any] = {}
 
-    # Full TRAIN metadata scan. Audio/transcript columns are not selected.
+    # Scan every language's full TRAIN speaker metadata before selecting any
+    # VALID speaker. HMACs are corpus-global, so cross-language speaker-ID
+    # reuse is also excluded rather than only checking within each config.
     for language in LANGUAGES:
         train_stream = _load_dataset(language, "train", token, metadata_only=True)
         train_set: set[str] = set()
@@ -236,13 +239,18 @@ def build_pack(
         if not train_set:
             raise EvaluationPackError(f"{language}: full TRAIN scan found no speaker IDs")
         train_speaker_sets[language] = train_set
+        train_speakers_global.update(train_set)
         train_speaker_rows.extend(
             {"language": LANGUAGES[language], "language_name": language,
              "speaker_hmac": digest, "split": "train"}
             for digest in sorted(train_set)
         )
 
+    # Only after the global TRAIN scan is complete do we select speaker-
+    # disjoint VALID rows. Every language is checked against the global set.
+    for language in LANGUAGES:
         valid_stream = _load_dataset(language, "valid", token, metadata_only=True)
+
         def indexed_rows():
             for row_index, row in enumerate(valid_stream):
                 yield {
@@ -251,10 +259,11 @@ def build_pack(
                     "text": row.get("text"),
                     "duration": row.get("duration"),
                 }
+
         selected, diag = select_valid_rows(
             indexed_rows(),
             language=language,
-            train_speakers=train_set,
+            train_speakers=train_speakers_global,
             secret=speaker_secret,
             speakers_per_language=speakers_per_language,
             clips_per_speaker=clips_per_speaker,
@@ -318,8 +327,8 @@ def build_pack(
     overlaps = {
         language: sorted({
             row["speaker_hmac"] for row in manifest_rows
-            if row["language"] == language
-        } & train_speaker_sets[language])
+            if row["language"] == LANGUAGES[language]
+        } & train_speakers_global)
         for language in LANGUAGES
     }
     if any(overlaps.values()):
@@ -349,6 +358,7 @@ def build_pack(
             for language in LANGUAGES
         },
         "speaker_disjoint_from_full_train_scan": True,
+        "speaker_disjoint_scope": "corpus-global HMAC across all four TRAIN language configurations",
         "publisher_test_accessed": False,
         "audio_exported_to_artifact": False,
         "transcripts_exported_to_artifact": False,
