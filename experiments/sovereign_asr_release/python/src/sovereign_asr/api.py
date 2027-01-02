@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import PlainTextResponse
+from fastapi.responses import HTMLResponse, PlainTextResponse
 from pydantic import BaseModel
 
 from .engine import (
@@ -66,6 +66,13 @@ def create_app(
                 decoder=app.state.decoder,
             )
         return app.state.recognizer
+
+    @app.get("/", response_class=HTMLResponse)
+    def home() -> HTMLResponse:
+        page = Path(__file__).parent / "static" / "index.html"
+        if not page.is_file():
+            raise HTTPException(status_code=500, detail="Local browser interface is missing.")
+        return HTMLResponse(page.read_text(encoding="utf-8"))
 
     @app.get("/health", response_model=HealthResponse)
     def health() -> HealthResponse:
