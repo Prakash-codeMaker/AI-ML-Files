@@ -36,13 +36,12 @@ COPY --from=native-builder /out/libsovereign_tinyasr.so ./lib/libsovereign_tinya
 
 RUN set -eux; \
     mkdir -p models licenses; \
-    BASE="https://huggingface.co/TelegramMessenger/TinyASR/resolve/0b8ad96c026b7e960aa89f1c648e09c59f894dd"; \
-    curl --fail --location --retry 4 "$BASE/models/gu-bn-pa-si-or-as.tzf.gz?download=true" -o models/gu-bn-pa-si-or-as.tzf.gz; \
-    curl --fail --location --retry 4 "$BASE/models/hi-mr-ur.tzf.gz?download=true" -o models/hi-mr-ur.tzf.gz; \
-    curl --fail --location --retry 4 "$BASE/models/silero_vad.onnx.gz?download=true" -o models/silero_vad.onnx.gz; \
-    curl --fail --location --retry 4 "$BASE/LICENSE?download=true" -o licenses/TINYASR_WEIGHTS_LICENSE.txt; \
-    curl --fail --location --retry 4 "$BASE/README.md?download=true" -o licenses/TINYASR_MODEL_CARD.md; \
-    curl --fail --location --retry 4 "https://raw.githubusercontent.com/dkaraush/tinyasr/c2e03f26442ab2e4b9e14c3919a85eede2f86d84/LICENSE" -o licenses/TINYASR_RUNTIME_LICENSE.txt; \
+    cp /src/tinyasr/models/gu-bn-pa-si-or-as.tzf.gz models/; \
+    cp /src/tinyasr/models/hi-mr-ur.tzf.gz models/; \
+    cp /src/tinyasr/models/silero_vad.onnx.gz models/; \
+    cp /src/tinyasr/LICENSE licenses/TINYASR_WEIGHTS_LICENSE.txt; \
+    cp /src/tinyasr/LICENSE licenses/TINYASR_RUNTIME_LICENSE.txt; \
+    cp /src/tinyasr/README.md licenses/TINYASR_MODEL_CARD.md; \
     echo "5199fb8981ed019731d7baa1b078043607814b9c10ee76f0ef741a4583d9c83d  models/gu-bn-pa-si-or-as.tzf.gz" | sha256sum -c -; \
     echo "e3e961db0dfb0fc7508b70015280a1e7aae97d5a458840ca08b7d475e59a94ed  models/hi-mr-ur.tzf.gz" | sha256sum -c -; \
     gzip -t models/gu-bn-pa-si-or-as.tzf.gz; \
