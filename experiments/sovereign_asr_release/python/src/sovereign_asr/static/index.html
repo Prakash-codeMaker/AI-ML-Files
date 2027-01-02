@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b1220">
+  <title>SOVEREIGN ASR · Local speech recognition</title>
+  <style>
+    :root { color-scheme: dark; font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; background:#0b1220; color:#e7eefb; }
+    * { box-sizing:border-box; }
+    body { margin:0; min-height:100vh; background:radial-gradient(900px 500px at 15% -5%, #1d3657 0%, transparent 65%), #0b1220; }
+    main { max-width:900px; margin:0 auto; padding:48px 22px 72px; }
+    header { display:flex; justify-content:space-between; gap:20px; align-items:center; margin-bottom:42px; }
+    .brand { font-weight:800; letter-spacing:.14em; font-size:14px; }
+    .local { color:#99f6d0; border:1px solid #286e5d; padding:7px 11px; border-radius:999px; font-size:12px; }
+    h1 { font-size:clamp(34px,6vw,58px); line-height:1.02; letter-spacing:-.045em; margin:0 0 16px; max-width:730px; }
+    .sub { color:#a9bad2; line-height:1.65; max-width:680px; font-size:16px; }
+    .panel { margin-top:34px; background:rgba(17,28,46,.92); border:1px solid #293a54; border-radius:22px; padding:26px; box-shadow:0 24px 70px #0005; }
+    label { display:block; font-size:13px; color:#b9c8dc; margin:0 0 9px; }
+    .grid { display:grid; grid-template-columns:1fr 1fr; gap:18px; }
+    input,select,button { font:inherit; }
+    input[type=file],select { width:100%; border:1px solid #3a4c65; background:#0b1627; color:#e7eefb; border-radius:12px; padding:13px; }
+    input[type=file] { padding:11px; }
+    .row { margin-bottom:20px; }
+    button { border:0; border-radius:12px; padding:13px 20px; font-weight:750; color:#061320; background:#9cf4d2; cursor:pointer; }
+    button:disabled { opacity:.55; cursor:wait; }
+    .hint { color:#8398b5; font-size:12px; margin-top:8px; line-height:1.5; }
+    .actions { display:flex; align-items:center; gap:14px; flex-wrap:wrap; }
+    #status { color:#b9c8dc; font-size:13px; }
+    #result { display:none; margin-top:22px; }
+    #transcript { white-space:pre-wrap; overflow-wrap:anywhere; font-size:20px; line-height:1.8; color:#f5f8ff; background:#0a1423; border:1px solid #2e415e; border-radius:14px; padding:22px; min-height:100px; direction:auto; }
+    .meta { color:#8094af; font-size:12px; margin-top:12px; line-height:1.6; }
+    footer { color:#788ba6; font-size:12px; line-height:1.7; margin-top:32px; }
+    a { color:#9cf4d2; }
+    @media(max-width:620px) { main{padding:28px 16px 54px} .panel{padding:18px} .grid{grid-template-columns:1fr} header{margin-bottom:34px} }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <div class="brand">SOVEREIGN ASR</div>
+      <div class="local">● LOCAL INFERENCE</div>
+    </header>
+    <h1>Let your language be heard.</h1>
+    <p class="sub">Transcribe Indian-language audio on your own machine. Choose a language, add a short recording and run the local IndicConformer model. Your audio is sent only to the local server you started.</p>
+
+    <section class="panel" aria-label="Transcription form">
+      <form id="form">
+        <div class="grid">
+          <div class="row">
+            <label for="language">Language</label>
+            <select id="language" name="language" required>
+              <option value="as">Assamese · অসমীয়া</option>
+              <option value="bn">Bengali · বাংলা</option>
+              <option value="brx">Bodo · बड़ो</option>
+              <option value="doi">Dogri · डोगरी</option>
+              <option value="gu">Gujarati · ગુજરાતી</option>
+              <option value="hi" selected>Hindi · हिन्दी</option>
+              <option value="kn">Kannada · ಕನ್ನಡ</option>
+              <option value="kok">Konkani · कोंकणी</option>
+              <option value="ks">Kashmiri · कॉशुर</option>
+              <option value="mai">Maithili · मैथिली</option>
+              <option value="ml">Malayalam · മലയാളം</option>
+              <option value="mni">Manipuri · মৈতৈলোন্</option>
+              <option value="mr">Marathi · मराठी</option>
+              <option value="ne">Nepali · नेपाली</option>
+              <option value="or">Odia · ଓଡ଼ିଆ</option>
+              <option value="pa">Punjabi · ਪੰਜਾਬੀ</option>
+              <option value="sa">Sanskrit · संस्कृतम्</option>
+              <option value="sat">Santali · संताली</option>
+              <option value="sd">Sindhi · سنڌي</option>
+              <option value="ta">Tamil · தமிழ்</option>
+              <option value="te">Telugu · తెలుగు</option>
+              <option value="ur">Urdu · اردو</option>
+            </select>
+          </div>
+          <div class="row">
+            <label for="decoder">Decoder</label>
+            <select id="decoder" name="decoder">
+              <option value="ctc" selected>CTC</option>
+              <option value="rnnt">RNNT</option>
+            </select>
+          </div>
+        </div>
+        <div class="row">
+          <label for="audio">Audio file</label>
+          <input id="audio" name="file" type="file" accept=".wav,.flac,.ogg,audio/wav,audio/flac,audio/ogg" required>
+          <div class="hint">WAV, FLAC or OGG · up to 25 MiB. For the first test, use a short clip (under 15 seconds). Convert MP3/M4A with ffmpeg first.</div>
+        </div>
+        <div class="actions">
+          <button id="submit" type="submit">Transcribe audio</button>
+          <span id="status" role="status" aria-live="polite">Ready when you are.</span>
+        </div>
+      </form>
+      <div id="result">
+        <label>Transcript</label>
+        <div id="transcript" dir="auto"></div>
+        <div class="meta" id="meta"></div>
+      </div>
+    </section>
+
+    <footer>
+      This is an early local preview using the existing AI4Bharat IndicConformer checkpoint, not a newly trained model. First run downloads model files from Hugging Face; inference then runs locally. Review the model's code and licence notices before use. Accuracy and language readiness vary; no claim of Gemini-level performance is made.
+      <br><br>
+      API documentation: <a href="/docs">Open local API docs</a> · Health: <a href="/health">Check model service</a>
+    </footer>
+  </main>
+  <script>
+    const form = document.getElementById("form");
+    const button = document.getElementById("submit");
+    const status = document.getElementById("status");
+    const result = document.getElementById("result");
+    const transcript = document.getElementById("transcript");
+    const meta = document.getElementById("meta");
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const file = document.getElementById("audio").files[0];
+      if (!file) return;
+      const payload = new FormData();
+      payload.append("file", file);
+      payload.append("language", document.getElementById("language").value);
+      payload.append("decoder", document.getElementById("decoder").value);
+      payload.append("response_format", "json");
+      button.disabled = true;
+      status.textContent = "Transcribing locally…";
+      result.style.display = "none";
+      try {
+        const response = await fetch("/v1/audio/transcriptions", { method: "POST", body: payload });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.detail || "Transcription failed");
+        transcript.textContent = data.text || "";
+        meta.textContent = [
+          data.language_name + " · " + data.model_id,
+          "Audio " + Number(data.duration_seconds).toFixed(2) + "s",
+          "Inference " + Number(data.inference_seconds).toFixed(2) + "s",
+          "Device " + data.device
+        ].join(" · ");
+        if (Array.isArray(data.warnings) && data.warnings.length) {
+          meta.textContent += " · " + data.warnings.join(" ");
+        }
+        result.style.display = "block";
+        status.textContent = "Complete.";
+      } catch (error) {
+        status.textContent = error instanceof Error ? error.message : "Transcription failed.";
+      } finally {
+        button.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
