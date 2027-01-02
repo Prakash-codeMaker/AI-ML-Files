@@ -7,6 +7,8 @@ on:
     paths:
       - experiments/sovereign_asr_release/indic_transcribe_core_eval.py
       - experiments/sovereign_asr_release/prepare_rural_bhojpuri.py
+      - experiments/sovereign_asr_release/split_bhojpuri_by_speaker.py
+      - experiments/sovereign_asr_release/tests/test_split_bhojpuri_by_speaker.py
       - experiments/sovereign_asr_release/recipes/rural_women_bhojpuri_core.yaml
       - experiments/sovereign_asr_release/tests/test_indic_transcribe_core_eval.py
       - experiments/sovereign_asr_release/tests/test_prepare_rural_bhojpuri.py
@@ -28,6 +30,7 @@ jobs:
         run: |
           python -m py_compile experiments/sovereign_asr_release/indic_transcribe_core_eval.py
           python -m py_compile experiments/sovereign_asr_release/prepare_rural_bhojpuri.py
+          python -m py_compile experiments/sovereign_asr_release/split_bhojpuri_by_speaker.py
       - name: Validate CLI without gated model access
         run: python experiments/sovereign_asr_release/indic_transcribe_core_eval.py --help
       - name: Run CPU-only runner and exporter unit tests
