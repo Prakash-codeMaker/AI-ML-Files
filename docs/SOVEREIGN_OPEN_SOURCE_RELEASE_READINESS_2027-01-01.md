@@ -24,6 +24,20 @@ Both latest archives were downloaded and inspected again after the clean-install
 
 **Boundary:** these are clean installs on fresh hosted runner VMs, not tests on independent physical consumer laptops/desktops. The Linux ZIP was also extracted and exercised in the current local Linux container, but that environment is not a substitute for a user device. No durable release tag or GitHub Release has been created.
 
+## Physical-device diagnostic — 2 January 2027
+
+A user-runnable diagnostic is now included in both distribution bundles:
+- Windows: `VERIFY_INSTALL.bat` launches `verify_install.py`.
+- Linux: `VERIFY_INSTALL.sh` launches the same Python diagnostic.
+
+The diagnostic verifies required bundle files and all three model/VAD hashes, checks x86_64/Python/FFmpeg, runs one real local transcription, and writes a JSON report containing hardware/runtime metadata, audio duration, model hashes and latency. It does not print or save the transcript, and it does not upload audio or call a hosted inference endpoint. The Windows launcher installs the small NumPy runtime dependency from the bundle's requirements file before starting.
+
+The same diagnostic ran successfully from the extracted ZIP in fresh hosted runners:
+- Windows clean-install job `164921380657`, in [workflow #53254939178](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53254939178).
+- Linux clean-install job `164922014540`, in [workflow #53255021923](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53255021923). Docker checks also passed in this Linux workflow.
+
+The CI diagnostic input is a generated one-second tone used only to verify the installation/runtime path. It is **not** a speech accuracy or recognition-quality sample. A real 10–60 second speech recording in the intended language must still be tested on the user's physical computer to measure that device's speed and confirm audio compatibility.
+
 ## Release decision
 
 Prepare a transparent 0.1 preview around the pinned upstream TinyASR INT4 runtime. The scratch-trained SOVEREIGN Micro student has not passed native-runtime quality gates and must not be presented as the released model.
