@@ -14,11 +14,15 @@ A second hardening pass is now verified on feature-branch commit `8f8ea1e3bf42bb
 - Pinned the CI Rust toolchain to 1.101.0, made checkout use the triggering commit SHA, added per-bundle build metadata and model checksums, and added portable Linux/Windows ZIP checksum sidecars.
 - Added six no-model HTTP API contract tests for language metadata, input validation and temporary-upload deletion.
 
-Fresh CI results on that exact commit:
-- Linux + Docker: [workflow #53252777798](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53252777798) — **success**. This includes unit tests, native compile, asset checksum verification, all-seven-language smoke tests, archive creation, and Docker build + `/healthz` + seven-language `/v1/languages` checks. Artifact: `18447243262`.
-- Windows x64: [workflow #53252777735](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53252777735) — **success**. This includes unit tests, native static library/DLL build, asset checksum verification, all-seven-language smoke tests and archive creation. Artifact: `18447311765`.
+Fresh hardening CI and package-install validation:
+- Linux + Docker: [workflow #53253768935](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53253768935) — **success**. Source commit: `b1caf67c919e7c4735801ef6a2043f07fed5e53b`. It passed API contract tests, native compile, asset checksum verification, seven-language runtime smoke, archive creation, Docker build, `/healthz`, and seven-language `/v1/languages` checks. Artifact: `18447857638`.
+- Linux clean install: same workflow, job `164917934561` — **success** on a separate fresh Ubuntu runner. The job downloaded the actual ZIP artifact, verified the outer ZIP checksum, extracted it, installed the packaged requirements, ran CLI smoke inference for all seven language codes, started the localhost API, and tested health, language metadata and audio-upload transcription.
+- Windows x64: [workflow #53253774435](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53253774435) — **success**. Source commit: `5666ba9aa7156336caad0f33a5f35bca67163162`. It passed API contract tests, native static library/DLL build, asset checksum verification, seven-language runtime smoke and archive creation. Artifact: `18447708027`.
+- Windows clean install: same workflow, job `164917445112` — **success** on a separate fresh Windows runner. The job verified the ZIP sidecar checksum, extracted the archive, installed dependencies, ran all seven CLI routes, started the localhost API, and tested health, language metadata and audio-upload transcription.
 
-Both latest archives were downloaded and independently inspected in this session. They contain the scoped SOVEREIGN license, TinyASR runtime and weights license texts, model card attribution, Silero MIT notice and provenance, build metadata, and a three-asset SHA256SUMS manifest. The outer Actions artifacts have 30-day retention. Independent clean-machine installation on separate physical hardware has not been performed. No durable release tag or GitHub Release has been created.
+Both latest archives were downloaded and inspected again after the clean-install tests. They contain the scoped SOVEREIGN license, TinyASR runtime and weights license texts, model-card attribution, Silero MIT notice and provenance, build metadata, and a three-asset SHA256SUMS manifest. Model hashes and outer archive hashes verified. GitHub Actions artifacts have 30-day retention.
+
+**Boundary:** these are clean installs on fresh hosted runner VMs, not tests on independent physical consumer laptops/desktops. The Linux ZIP was also extracted and exercised in the current local Linux container, but that environment is not a substitute for a user device. No durable release tag or GitHub Release has been created.
 
 ## Release decision
 
@@ -75,14 +79,17 @@ This resolves the **declared code-license scope for the enumerated SOVEREIGN run
 
 ## Release gates
 
-- [x] Fresh Linux x86_64 build passes on commit `8f8ea1e3bf42bb66b513deefd22bb52b4d78e075` (run #53252777798).
-- [x] Fresh Windows x64 build passes on the same commit (run #53252777735).
-- [x] Docker image rebuild and HTTP smoke test pass with the updated Docker context and license files (run #53252777798).
+- [x] Hardened Linux x86_64 build and Docker HTTP smoke pass (run #53253768935).
+- [x] Hardened Windows x64 build and native smoke pass (run #53253774435).
+- [x] Actual Linux ZIP passes fresh-runner install, all-seven-language CLI and HTTP upload tests (job `164917934561`).
+- [x] Actual Windows ZIP passes fresh-runner install, all-seven-language CLI and HTTP upload tests (job `164917445112`).
+- [ ] Independent physical consumer Linux/Windows machine testing (hosted CI VMs do not satisfy this).
 - [x] Original SOVEREIGN runtime files have an explicit scoped Apache-2.0 license notice.
 - [x] TinyASR runtime/model and Silero VAD license texts/attributions are identified and added to the packaging workflow.
 - [x] Runtime API contract tests are added for the HTTP surface, validation and temporary-upload cleanup.
 - [x] Model asset checksums and build metadata are generated inside platform bundles.
-- [ ] Test clean installation on fresh independent Linux and Windows machines.
+- [x] Test the actual extracted Linux and Windows ZIP packages on fresh GitHub-hosted runner VMs (CLI all seven languages + localhost API upload).
+- [ ] Test installation on independent physical consumer Linux and Windows machines.
 - [ ] Publish SHA-256 checksums, container digest, provenance, SBOM/dependency inventory, security reporting path and versioned changelog.
 - [ ] Create a durable GitHub Release only after review/authorized landing and exact-tag CI. Existing GitHub Actions artifacts are temporary 30-day build outputs, not durable public release assets.
 
