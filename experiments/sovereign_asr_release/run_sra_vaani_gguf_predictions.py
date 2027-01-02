@@ -73,11 +73,11 @@ def read_manifest(path: Path, corpus: str) -> list[dict[str, Any]]:
             "speaker_id": row.get("speaker_id", "unknown"),
             "reference": row.get("reference", ""),
             "audio_path": row.get("audio_path", ""),
-            "source_audio_path": "",
-            "audio_sha256": "",
+            "source_audio_path": row.get("source_audio_path", ""),
+            "audio_sha256": row.get("audio_sha256", ""),
             "source_sample_rate": "",
-            "audio_preprocessing": "",
-            "reference_duration": 0.0,
+            "audio_preprocessing": row.get("audio_preprocessing", ""),
+            "reference_duration": float(row.get("reference_duration") or 0.0),
         })
     return rows
 
@@ -166,9 +166,38 @@ def run() -> int:
             row["__source_audio_sha256"] = original_digest
             row["__audio_preprocessing"] = row.get("audio_preprocessing") or ""
 
+        elif args.corpus == "fleurs":
+            source_relative = Path(row.get("source_audio_path") or "")
+            if not row.get("source_audio_path") or source_relative.is_absolute() or ".." in source_relative.parts:
+                raise ValueError(f"missing or unsafe original FLEURS source path for {sid}")
+            source_wav = (root / source_relative).resolve()
+            if root not in source_wav.parents or not source_wav.is_file():
+                raise ValueError(f"missing or unsafe original FLEURS source audio for {sid}: {source_wav}")
+            original_digest = sha256_file(source_wav)
+            expected_digest = str(row.get("audio_sha256") or "")
+            if not expected_digest or original_digest != expected_digest:
+                raise ValueError(f"original FLEURS source SHA-256 mismatch for {sid}")
+            import soundfile as sf
+            source_info = sf.info(str(source_wav))
+            if source_info.frames <= 0 or source_info.samplerate <= 0 or source_info.channels <= 0:
+                raise ValueError(f"invalid original FLEURS source audio metadata for {sid}")
+            source_duration = float(source_info.duration)
+            expected_source_duration = float(row.get("reference_duration") or 0.0)
+            if expected_source_duration <= 0 or abs(source_duration - expected_source_duration) > max(0.25, expected_source_duration * 0.01):
+                raise ValueError(f"original FLEURS source duration mismatch for {sid}")
+            row["__source_audio_sha256"] = original_digest
+            row["__source_sample_rate"] = int(source_info.samplerate)
+            row["__audio_preprocessing"] = row.get("audio_preprocessing") or ""
+
         with wave.open(str(wav), "rb") as audio:
-            if audio.getnframes() <= 0 or audio.getframerate() != 16000 or audio.getnchannels() != 1:
-                raise ValueError(f"inference WAV must be 16 kHz mono PCM for {sid}")
+            if (
+                audio.getnframes() <= 0
+                or audio.getframerate() != 16000
+                or audio.getnchannels() != 1
+                or audio.getsampwidth() != 2
+                or audio.getcomptype() != "NONE"
+            ):
+                raise ValueError(f"inference WAV must be 16 kHz mono PCM S16LE for {sid}")
             row["__audio_seconds"] = audio.getnframes() / audio.getframerate()
             row["__wav"] = str(wav)
         expected_duration = float(row.get("reference_duration") or row["__audio_seconds"])
@@ -283,7 +312,7 @@ def run() -> int:
         "runtime_revision": RUNTIME_REVISION,
         "command": command,
         "audio_included_in_output": False,
-        "bhojpuri_audio_policy": "Original dataset WAV retained byte-for-byte and verified against the content-addressed sample ID; separate ffmpeg-resampled mono 16 kHz PCM copy used for transcribe.cpp inference.",
+        "audio_preprocessing_policy": "Original source bytes are preserved and SHA-256 checked against the manifest; a separate ffmpeg-resampled mono 16 kHz PCM S16LE copy is used for transcribe.cpp inference.",
     }
     args.output.with_suffix(".metadata.json").write_text(
         json.dumps(metadata, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
