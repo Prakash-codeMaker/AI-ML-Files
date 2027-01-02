@@ -17,6 +17,7 @@ from benchmark_sovereign_vs_indicconformer_fleurs import (
     DATASET_REVISION,
     LANGUAGES,
     SAMPLE_RATE,
+    extract_nemo_transcript,
     read_audio_object,
     speaker_digest,
 )
@@ -53,6 +54,20 @@ class IndicConformerFleursContractTests(unittest.TestCase):
             self.assertEqual(audio.ndim, 1)
             self.assertEqual(len(audio), SAMPLE_RATE)
             self.assertTrue(np.isfinite(audio).all())
+
+    def test_nemo_ctc_tuple_is_unwrapped_to_hypothesis_text(self):
+        class Hypothesis:
+            text = " नमस्ते "
+
+        self.assertEqual(
+            extract_nemo_transcript(([Hypothesis()], [Hypothesis()])),
+            "नमस्ते",
+        )
+        self.assertEqual(
+            extract_nemo_transcript({"text": "  नमस्ते  "}),
+            "नमस्ते",
+        )
+        self.assertEqual(extract_nemo_transcript(([], [])), "")
 
     def test_invalid_audio_object_fails_closed(self):
         with self.assertRaisesRegex(ValueError, "not a mapping"):
