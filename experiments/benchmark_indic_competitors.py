@@ -17,6 +17,7 @@ import argparse
 import gzip
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import time
@@ -616,16 +617,32 @@ def main() -> int:
                         help="Run Saaras without language_code so the service detects language automatically; requires paid opt-in")
     parser.add_argument("--run-gemini", action="store_true")
     parser.add_argument("--allow-paid-apis", action="store_true")
+    parser.add_argument(
+        "--gemini-estimated-cost-cap-usd", type=float, default=0.0,
+        help="Required preflight allowance for estimated Gemini Transcribe 1 spend; not a guarantee of final billed spend",
+    )
     args = parser.parse_args()
 
     if (args.run_sarvam or args.run_gemini) and not args.allow_paid_apis:
         raise SystemExit("Paid API calls are blocked unless --allow-paid-apis is explicitly supplied")
     if args.saaras_auto_language and not args.run_sarvam:
         raise SystemExit("--saaras-auto-language requires --run-sarvam")
+    if args.run_gemini and (
+        not math.isfinite(args.gemini_estimated_cost_cap_usd)
+        or args.gemini_estimated_cost_cap_usd <= 0
+    ):
+        raise SystemExit("Gemini requires a positive --gemini-estimated-cost-cap-usd allowance")
 
     samples = load_samples(args.validation_dir.resolve(), args.validation_summary.resolve())
     durations = [row["duration"] for language in LANGUAGES for row in samples[language]]
     total_audio_seconds = float(sum(durations))
+    estimated_gemini_cost_usd = total_audio_seconds / 60 * 0.0031875
+    if args.run_gemini and estimated_gemini_cost_usd > args.gemini_estimated_cost_cap_usd + 1e-9:
+        raise SystemExit(
+            "Gemini estimate exceeds the supplied allowance: "
+            f"estimated_usd={estimated_gemini_cost_usd:.6f}, "
+            f"allowance_usd={args.gemini_estimated_cost_cap_usd:.6f}; no provider calls were made"
+        )
     manifest_hash = sha256_manifest(samples)
     print(json.dumps({
         "dataset": "google/fleurs",
@@ -635,7 +652,9 @@ def main() -> int:
         "manifest_sha256": manifest_hash,
         "total_audio_minutes": round(total_audio_seconds / 60, 3),
         "estimated_saaras_cost_inr_ex_gst": round(total_audio_seconds / 60 * 0.49, 2),
-        "estimated_gemini_cost_usd": round(total_audio_seconds / 60 * 0.0031875, 4),
+        "estimated_gemini_cost_usd": round(estimated_gemini_cost_usd, 6),
+        "gemini_estimated_cost_cap_usd": args.gemini_estimated_cost_cap_usd if args.run_gemini else 0.0,
+        "gemini_estimated_cost_allowance_passed": bool(args.run_gemini and estimated_gemini_cost_usd <= args.gemini_estimated_cost_cap_usd + 1e-9),
         "publisher_test_split_accessed": False,
     }), flush=True)
 
@@ -727,8 +746,9 @@ def main() -> int:
         "api_cost_estimate": {
             "total_audio_minutes": total_audio_seconds / 60,
             "saaras_v4_inr_ex_gst": total_audio_seconds / 60 * 0.49 if args.run_sarvam else 0.0,
-            "gemini_transcribe_1_usd": total_audio_seconds / 60 * 0.0031875 if args.run_gemini else 0.0,
-            "note": "Estimates only; actual provider billing and any minimums/taxes may differ. Paid calls require explicit workflow opt-in.",
+            "gemini_transcribe_1_usd": estimated_gemini_cost_usd if args.run_gemini else 0.0,
+            "gemini_estimated_cost_cap_usd": args.gemini_estimated_cost_cap_usd if args.run_gemini else 0.0,
+            "note": "The cap gates the published blended estimate before provider calls; it is not a hard billing cap. Actual token usage, output length, billing, currency conversion, taxes and account settings may differ. Paid calls require explicit workflow opt-in.",
         },
         "limitations": [
             "FLEURS is read speech, not spontaneous or code-switched conversation.",
