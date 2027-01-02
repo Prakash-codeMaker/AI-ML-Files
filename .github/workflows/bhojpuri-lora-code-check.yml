@@ -1,0 +1,52 @@
+name: SOVEREIGN Bhojpuri LoRA pipeline static checks
+
+on:
+  push:
+    branches:
+      - sovereign-asr-saaras-challenge-2027-01-02
+    paths:
+      - experiments/sovereign_asr_release/finetune_bhojpuri_lora.py
+      - experiments/sovereign_asr_release/evaluate_bhojpuri_lora_adapter.py
+      - .github/workflows/bhojpuri-lora-finetune-self-hosted.yml
+      - .github/workflows/bhojpuri-lora-posttrain-test-eval.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  static-checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: sovereign-asr-saaras-challenge-2027-01-02
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Compile scripts
+        run: |
+          python -m py_compile \
+            experiments/sovereign_asr_release/finetune_bhojpuri_lora.py \
+            experiments/sovereign_asr_release/evaluate_bhojpuri_lora_adapter.py
+      - name: Verify hard safety and separation gates
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          trainer=Path("experiments/sovereign_asr_release/finetune_bhojpuri_lora.py").read_text(encoding="utf-8")
+          evaluator=Path("experiments/sovereign_asr_release/evaluate_bhojpuri_lora_adapter.py").read_text(encoding="utf-8")
+          train_workflow=Path(".github/workflows/bhojpuri-lora-finetune-self-hosted.yml").read_text(encoding="utf-8")
+          test_workflow=Path(".github/workflows/bhojpuri-lora-posttrain-test-eval.yml").read_text(encoding="utf-8")
+          assert '"--test-manifest"' not in trainer, "Trainer must not accept test manifest"
+          assert "if not torch.cuda.is_available()" in trainer, "Trainer must fail closed without CUDA"
+          assert "train_speakers & dev_speakers" in trainer, "Train/dev speaker-leak check missing"
+          assert "paired_speaker_bootstrap" in evaluator, "Paired speaker bootstrap missing"
+          assert "self-hosted, linux, x64, gpu" in train_workflow
+          assert "default: false" in train_workflow
+          assert "confirm_start == true" in train_workflow
+          assert "self-hosted, linux, x64, gpu" in test_workflow
+          assert "confirm_evaluation == true" in test_workflow
+          assert "test_data_accessed" in trainer
+          print("GPU-only training, no-test-input, speaker separation and paired test gates verified.")
+          PY
