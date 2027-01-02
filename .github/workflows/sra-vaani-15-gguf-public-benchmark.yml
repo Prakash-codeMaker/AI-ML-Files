@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - sovereign-asr-saaras-challenge-2027-01-02
+      - sovereign-sra-fetch-filter-2027-01-02
     paths:
       - .github/workflows/sra-vaani-15-gguf-public-benchmark.yml
       - experiments/sovereign_asr_release/run_sra_vaani_gguf_predictions.py
@@ -29,7 +30,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: sovereign-asr-saaras-challenge-2027-01-02
+          ref: ${{ github.ref_name }}
 
       - uses: actions/setup-python@v5
         with:
