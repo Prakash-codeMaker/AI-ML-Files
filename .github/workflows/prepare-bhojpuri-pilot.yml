@@ -48,6 +48,7 @@ jobs:
           python experiments/sovereign_asr_release/prepare_rural_bhojpuri.py \
             --output-dir "$OUT" \
             --max-samples "$COUNT" \
+            --transcript-field text \
             --shuffle-buffer-size 5000 \
             --seed 20270102
           EXPORT_RC=$?
@@ -59,10 +60,13 @@ jobs:
           exporter_rc = int(sys.argv[3])
           info = json.loads((root / "inventory.json").read_text(encoding="utf-8"))
           rows = [json.loads(line) for line in (root / "manifest.jsonl").read_text(encoding="utf-8").splitlines() if line.strip()]
+          metadata = [json.loads(line) for line in (root / "metadata.jsonl").read_text(encoding="utf-8").splitlines() if line.strip()]
           audio_dir = root / "audio"
           audio_files = sorted(audio_dir.glob("*.wav"))
-          if info["accepted_rows"] != expected or len(rows) != expected or len(audio_files) != expected:
-              raise SystemExit(f"Incomplete export: accepted={info['accepted_rows']}, manifest={len(rows)}, audio_files={len(audio_files)}, expected={expected}")
+          if info["transcript_field"] != "text":
+              raise SystemExit(f"Training target must be chunk-aligned text, not {info['transcript_field']}")
+          if info["accepted_rows"] != expected or len(rows) != expected or len(metadata) != expected or len(audio_files) != expected:
+              raise SystemExit(f"Incomplete export: accepted={info['accepted_rows']}, manifest={len(rows)}, metadata={len(metadata)}, audio_files={len(audio_files)}, expected={expected}")
           if info["unique_speakers"] < 30:
               raise SystemExit(f"Too few unique speakers for a pilot: {info['unique_speakers']}")
           if info["total_audio_hours"] <= 0:
@@ -83,6 +87,10 @@ jobs:
               print("::warning::Python aborted during native-extension shutdown after all audio files were written and verified.")
           if len(info["district_row_counts"]) < 3:
               print("::warning::Sample covers fewer than three districts; treat as a pilot, not a representative dialect set.")
+          if any(row.get("text", "").lstrip().startswith("[{") for row in rows):
+              raise SystemExit("Found a serialized full-recording transcript in the chunk-level text manifest")
+          if any(row.get("speaker_id") != meta.get("speaker_id") for row, meta in zip(rows, metadata)):
+              raise SystemExit("Speaker ID mismatch between training manifest and metadata sidecar")
           print(json.dumps(info, ensure_ascii=False, indent=2))
           PY
           cat > "$OUT/ATTRIBUTION.txt" <<'EOF'
@@ -92,7 +100,7 @@ jobs:
           Required paper: Joshi et al. (2025), "Recognizing Every Voice: Towards Inclusive ASR for Rural Bhojpuri Women"
           Paper: https://arxiv.org/abs/2506.09653
           Source split: Bhojpuri
-          Transcript field: verbatim
+          Transcript field: text (audio-chunk aligned)
           Speaker IDs retained for speaker-disjoint splitting. Review rejects.csv and inventory.json before training.
           EOF
           tar -czf "$RUNNER_TEMP/rural-women-bhojpuri-pilot.tar.gz" -C "$RUNNER_TEMP" rural-women-bhojpuri-pilot
@@ -102,7 +110,7 @@ jobs:
             echo "archive_too_large=true" >> "$GITHUB_ENV"
             rm -f "$RUNNER_TEMP/rural-women-bhojpuri-pilot.tar.gz"
             mkdir -p "$RUNNER_TEMP/pilot-metadata-only"
-            cp "$OUT/inventory.json" "$OUT/rejects.csv" "$OUT/manifest.jsonl" "$OUT/ATTRIBUTION.txt" "$RUNNER_TEMP/pilot-metadata-only/"
+            cp "$OUT/inventory.json" "$OUT/rejects.csv" "$OUT/manifest.jsonl" "$OUT/metadata.jsonl" "$OUT/ATTRIBUTION.txt" "$RUNNER_TEMP/pilot-metadata-only/"
             tar -czf "$RUNNER_TEMP/rural-women-bhojpuri-metadata.tar.gz" -C "$RUNNER_TEMP" pilot-metadata-only
             echo "::warning::Audio archive exceeds the 350 MB safety limit; only metadata will be uploaded."
           else
