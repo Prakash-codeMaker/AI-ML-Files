@@ -7,6 +7,7 @@ Providers:
 - IndicConformer-120M per-language CTC ONNX (pinned community export, local CPU)
 - Sarvam Saaras v4 (paid API, explicit opt-in)
 - Google Gemini Transcribe 1 (Gemini Developer API Free tier only; explicit no-billing confirmation)
+  Free-tier Gemini calls are enabled only by explicit workflow input and a no-billing project confirmation.
 
 Only aggregate metrics and audio hashes are written. No transcripts or per-clip
 hypotheses are persisted. Publisher TEST is never loaded.
