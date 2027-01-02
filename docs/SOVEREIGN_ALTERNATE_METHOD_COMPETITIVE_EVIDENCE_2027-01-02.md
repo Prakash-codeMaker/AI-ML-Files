@@ -239,10 +239,10 @@ The IndicVoices route was dispatched as run 53297690722 and stopped at preflight
 - Privacy: only aggregate metrics, model details and hashes are uploaded; no audio, references, hypotheses, raw IDs or HMACs.
 - Cost: no hosted speech API; standard public GitHub-hosted Ubuntu runner; no HF_TOKEN is needed.
 
-The first fallback workflow execution (#53298098951) was created before a GitHub expression escaping issue was corrected. It is therefore not the trusted benchmark run. The workflow expressions were fixed and checked; a clean run with an explicit trigger marker is queued as #53298332512:
-https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53298332512
+The first fallback workflow execution (#53298098951) was created before a GitHub expression escaping issue was corrected. It failed at native linking because the temporary output path was literal rather than runner-resolved; it is not a valid benchmark result. The workflow expressions were fixed and checked, and the corrected workflow was triggered explicitly as run #53298523389:
+https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53298523389
 
-The initial older run was still installing the pinned NeMo dependency stack when last checked. The clean run shares its concurrency group and is queued behind it, avoiding duplicate concurrent CPU/model installs. Treat only the corrected run and its artifact as valid benchmark evidence.
+The corrected run has passed system tools, PyTorch and the pinned NeMo source checkout; it is currently installing the pinned NeMo dependencies. No inference score or artifact is available yet. Treat only this corrected run and its eventual artifact as valid benchmark evidence.
 
 ### How to interpret the fallback
 
