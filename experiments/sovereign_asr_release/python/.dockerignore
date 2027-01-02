@@ -1,0 +1,10 @@
+.git
+.venv
+__pycache__
+*.pyc
+dist
+build
+.pytest_cache
+*.wav
+*.flac
+*.ogg
