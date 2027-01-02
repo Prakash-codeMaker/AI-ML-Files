@@ -7,6 +7,8 @@ on:
     paths:
       - ".github/workflows/sovereign-cpu-asr-runtime-windows.yml"
       - "runtime/sovereign_cpu_asr/**"
+      - "LICENSE-SOVEREIGN"
+      - "third_party/silero-vad/**"
       - "sovereign_fast/tinyasr_capi.py"
       - "third_party/tinyasr/sovereign_tinyasr_bridge.c"
   workflow_dispatch:
