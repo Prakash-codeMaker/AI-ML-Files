@@ -7,6 +7,10 @@ on:
     paths:
       - experiments/sovereign_asr_release/finetune_bhojpuri_lora.py
       - experiments/sovereign_asr_release/evaluate_bhojpuri_lora_adapter.py
+      - experiments/sovereign_asr_release/audit_bhojpuri_transcripts.py
+      - experiments/sovereign_asr_release/analyze_bhojpuri_bracket_glosses.py
+      - experiments/sovereign_asr_release/tests/test_bhojpuri_transcript_audit.py
+      - experiments/sovereign_asr_release/tests/test_bhojpuri_bracket_gloss_sensitivity.py
       - .github/workflows/bhojpuri-lora-finetune-self-hosted.yml
       - .github/workflows/bhojpuri-lora-posttrain-test-eval.yml
   workflow_dispatch:
@@ -25,6 +29,18 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+      - name: Install small analysis test dependency
+        run: |
+          python -m pip install --disable-pip-version-check regex
+      - name: Run transcript QA and bracket-gloss tests
+        run: |
+          python -m py_compile \
+            experiments/sovereign_asr_release/audit_bhojpuri_transcripts.py \
+            experiments/sovereign_asr_release/analyze_bhojpuri_bracket_glosses.py
+          python -m unittest \
+            experiments/sovereign_asr_release/tests/test_bhojpuri_transcript_audit.py -v
+          python -m unittest \
+            experiments/sovereign_asr_release/tests/test_bhojpuri_bracket_gloss_sensitivity.py -v
       - name: Compile scripts
         run: |
           python -m py_compile \
