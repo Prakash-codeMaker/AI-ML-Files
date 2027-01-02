@@ -19,9 +19,24 @@ Official references:
 - REST endpoint: https://docs.sarvam.ai/api/api-guides-tutorials/speech-to-text/rest-api
 - Pricing: https://docs.sarvam.ai/api/getting-started/pricing
 
+## Zero-cost preflight (recommended first)
+
+The preflight reads only the local manifest/audio metadata. It does not require an API key and makes no network calls:
+
+```bash
+python experiments/sovereign_asr_release/saaras_v4_eval.py \\
+  --manifest path/to/fleurs-200/manifest.csv \\
+  --output artifacts/saaras-v4.csv \\
+  --max-rows 2 \\
+  --max-cost-inr 1.00 \\
+  --dry-run
+```
+
+It prints the estimated charge and exits without contacting Sarvam. The ceiling must exceed the estimate plus the 10% safety margin.
+
 ## Install and configure
 
-Run from the repository root:
+Only after deciding to approve paid use, install from the repository root:
 
 ```bash
 python -m pip install sarvamai soundfile
