@@ -169,3 +169,40 @@ The public reproduction repository's IndicConformer-600M summary reports **20.02
 Source files:
 - https://github.com/suman-15/indic-asr-lalm-benchmark/blob/main/results/finetuned/indicconformer_600m/metrics_summary.json
 - https://github.com/suman-15/indic-asr-lalm-benchmark/blob/main/results/finetuned/indicconformer_600m/per_language_summary.csv
+
+
+## 9. Superseding implementation update — four-language bake-off
+
+The previous Section 8 describes the earlier three-language, 384-clip design. That limitation has now been addressed in code on the same isolated research branch. The superseding protocol is docs/SOVEREIGN_INDICVOICES_SPEAKER_DISJOINT_BENCHMARK_2027-01-02.md.
+
+### What is now implemented
+
+- IndicVoices preparation now includes Assamese, Bengali, Hindi and Odia, and still scans all TRAIN speaker metadata before selecting speaker-disjoint publisher VALID clips.
+- Default sample size is 64 speakers per language × 2 clips, yielding 512 clips and 256 speakers.
+- SOVEREIGN TinyASR uses separate pinned model packs: gu-bn-pa-si-or-as for Assamese/Bengali/Odia and hi-mr-ur for Hindi. The Hindi pack has a separate verified archive SHA-256; it is not falsely routed through the former pack.
+- SraVaani 1.5 is supported through the official local CPU adapter; model revision is resolved to an immutable Hub commit and recorded.
+- Official IndicConformer-600M is added through its Hugging Face AutoModel CTC path on CPU. Its model revision is resolved to an immutable Hub commit and recorded.
+- Scoring and paired bootstrap remain speaker-HMAC clustered and paired by identical audio SHA-256.
+- Contract tests cover four-language configuration, Hindi pack selection, gated-model token preflight, speaker isolation, paired cluster bootstrap and paid Saaras isolation.
+
+The synthetic contract-test workflow completed successfully after the Python changes. This verifies code contracts and syntax, not model inference or accuracy.
+
+### What is still blocked
+
+The actual dataset/model benchmark has **not** run. GitHub Actions run 53274178268 confirmed that HF_TOKEN was empty at preflight, so its data access and inference stages were skipped. The current workflow now checks read access to the requested gated repositories before materializing audio. The account holder must still accept the relevant gated access conditions and add a Hugging Face read token as the GitHub Actions repository secret named HF_TOKEN.
+
+### Exact next run
+
+Use the workflow .github/workflows/sovereign-indicvoices-speaker-disjoint-benchmark.yml on branch sovereign-tinyasr-student-distill-2026-12-30:
+
+- run_benchmark = true
+- run_sravaani = true
+- run_indicconformer_600m = true
+- run_sarvam = false
+- allow_paid_apis = false
+- speakers_per_language = 64
+- clips_per_speaker = 2
+
+The workflow timeout is six hours to accommodate the two local teacher evaluations. Saaras remains disabled. No paid API calls are part of this run.
+
+This is still a publisher VALID development-split study, not the AACL paper's 4,041-utterance TEST reproduction or an independent field benchmark. Its result must be reported separately, per language and with speaker-cluster confidence intervals. Do not claim a model win before the artifact exists.
