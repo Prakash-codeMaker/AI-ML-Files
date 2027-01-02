@@ -88,11 +88,16 @@ def run() -> int:
     parser.add_argument("--cli", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--max-samples", type=int, default=0, help="0 means all manifest rows")
+    parser.add_argument("--max-per-language", type=int, default=0, help="FLEURS smoke cap applied independently to each language")
     parser.add_argument("--threads", type=int, default=4)
     args = parser.parse_args()
 
-    if args.max_samples < 0 or args.threads < 1:
-        raise ValueError("max-samples must be >= 0 and threads must be >= 1")
+    if args.max_samples < 0 or args.max_per_language < 0 or args.threads < 1:
+        raise ValueError("sample caps must be >= 0 and threads must be >= 1")
+    if args.max_samples and args.max_per_language:
+        raise ValueError("use only one sample cap")
+    if args.max_per_language and args.corpus != "fleurs":
+        raise ValueError("--max-per-language is only supported for FLEURS")
     root = args.root.resolve()
     model = args.model.resolve()
     cli = args.cli.resolve()
@@ -128,7 +133,12 @@ def run() -> int:
             row["__audio_seconds"] = audio.getnframes() / audio.getframerate()
             row["__wav"] = str(wav)
 
-    requested = rows[:args.max_samples] if args.max_samples else rows
+    if args.max_per_language:
+        requested = []
+        for language in sorted({r["language"] for r in rows}):
+            requested.extend([r for r in rows if r["language"] == language][:args.max_per_language])
+    else:
+        requested = rows[:args.max_samples] if args.max_samples else rows
     by_path = {Path(r["__wav"]).resolve(): r for r in requested}
     if len(by_path) != len(requested):
         raise ValueError("two manifest rows resolve to the same audio path")
