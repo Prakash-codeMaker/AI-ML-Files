@@ -22,6 +22,7 @@ DATASET_REVISION = "c96f9088f138cf89d419da7e8e643e1f05c00a87"
 LANGUAGES = {
     "assamese": "as",
     "bengali": "bn",
+    "hindi": "hi",
     "odia": "or",
 }
 LICENSE = "CC-BY-4.0"
