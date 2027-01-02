@@ -518,37 +518,44 @@ def run_sarvam(
     }
 
 
-def run_gemini(samples: dict, project_id: str, location: str = "us") -> tuple[list[dict], dict]:
-    from google import genai
-    from google.genai import types
+def run_gemini(samples: dict, api_key: str) -> tuple[list[dict], dict]:
+    """Run Gemini Transcribe 1 through the Gemini Developer API Free tier.
 
-    client = genai.Client(enterprise=True, project=project_id, location=location)
+    This path deliberately uses an AI Studio API key, not Vertex AI credentials.
+    Only public FLEURS validation audio is sent; Google states Free-tier content
+    may be used to improve its products. Calls are paced below 30 RPM.
+    """
+    from google import genai
+
+    client = genai.Client(api_key=api_key, http_options={"api_version": "v1beta"})
     rows = []
+    last_request_started = None
     for language in LANGUAGES:
         for item in samples[language]:
+            # Stay below the documented 30 requests/minute Free-tier limit.
+            if last_request_started is not None:
+                elapsed = time.monotonic() - last_request_started
+                if elapsed < 2.1:
+                    time.sleep(2.1 - elapsed)
             started = time.perf_counter()
-            audio_bytes = item["audio_path"].read_bytes()
-            response = client.models.generate_content(
+            last_request_started = time.monotonic()
+            audio_file = client.files.upload(file=str(item["audio_path"]))
+            response = client.interactions.create(
                 model="gemini-transcribe-1",
-                contents=[types.Part.from_bytes(data=audio_bytes, mime_type="audio/wav")],
-                config=types.GenerateContentConfig(
-                    audio_transcription_config=types.AudioTranscriptionConfig(
-                        mode="VERBATIM",
-                        language_codes=[GEMINI_CODES[language]],
-                    )
-                ),
+                input=[{
+                    "type": "audio",
+                    "uri": audio_file.uri,
+                    "mime_type": audio_file.mime_type,
+                }],
+                generation_config={
+                    "transcription_config": {
+                        "language_codes": [GEMINI_CODES[language]],
+                        "mode": {"type": "verbatim"},
+                    }
+                },
             )
             latency = time.perf_counter() - started
-            pieces = []
-            for part in getattr(response, "parts", []) or []:
-                audio_tx = getattr(part, "audio_transcription", None)
-                if audio_tx is not None and getattr(audio_tx, "text", None):
-                    pieces.append(str(audio_tx.text))
-                elif getattr(part, "text", None):
-                    pieces.append(str(part.text))
-            if not pieces and getattr(response, "text", None):
-                pieces.append(str(response.text))
-            hypothesis = " ".join(pieces).strip()
+            hypothesis = str(getattr(response, "output_text", "") or "").strip()
             if not hypothesis:
                 raise RuntimeError("Gemini response did not contain transcription text")
             rows.append({
@@ -561,9 +568,12 @@ def run_gemini(samples: dict, project_id: str, location: str = "us") -> tuple[li
             })
     return rows, {
         "model_id": "gemini-transcribe-1",
-        "decode": "GenerateContent VERBATIM; explicit BCP-47 language hint; no custom vocabulary",
-        "location": location,
-        "public_estimated_price_usd_per_audio_minute": 0.0031875,
+        "api": "Gemini Developer API v1beta (Google AI Studio API key; Free tier only)",
+        "decode": "Interactions API VERBATIM; explicit BCP-47 language hint; no custom vocabulary",
+        "rate_limit_pacing_seconds_between_requests": 2.1,
+        "free_tier_limits_documented": {"requests_per_minute": 30, "tokens_per_minute": 100000, "requests_per_day": 300},
+        "free_tier_content_use": "Google states Free-tier content may be used to improve its products; only public FLEURS audio is sent by this benchmark",
+        "expected_provider_charge_usd": 0.0,
     }
 
 
@@ -618,8 +628,8 @@ def main() -> int:
     parser.add_argument("--run-gemini", action="store_true")
     parser.add_argument("--allow-paid-apis", action="store_true")
     parser.add_argument(
-        "--gemini-estimated-cost-cap-usd", type=float, default=0.0,
-        help="Required preflight allowance for estimated Gemini Transcribe 1 spend; not a guarantee of final billed spend",
+        "--gemini-free-tier-confirmed", action="store_true",
+        help="Confirm GEMINI_API_KEY belongs to a Gemini Developer API Free-tier project with no billing account attached",
     )
     args = parser.parse_args()
 
@@ -627,22 +637,12 @@ def main() -> int:
         raise SystemExit("Paid API calls are blocked unless --allow-paid-apis is explicitly supplied")
     if args.saaras_auto_language and not args.run_sarvam:
         raise SystemExit("--saaras-auto-language requires --run-sarvam")
-    if args.run_gemini and (
-        not math.isfinite(args.gemini_estimated_cost_cap_usd)
-        or args.gemini_estimated_cost_cap_usd <= 0
-    ):
-        raise SystemExit("Gemini requires a positive --gemini-estimated-cost-cap-usd allowance")
+    if args.run_gemini and not args.gemini_free_tier_confirmed:
+        raise SystemExit("Gemini requires --gemini-free-tier-confirmed; paid Vertex access is not used")
 
     samples = load_samples(args.validation_dir.resolve(), args.validation_summary.resolve())
     durations = [row["duration"] for language in LANGUAGES for row in samples[language]]
     total_audio_seconds = float(sum(durations))
-    estimated_gemini_cost_usd = total_audio_seconds / 60 * 0.0031875
-    if args.run_gemini and estimated_gemini_cost_usd > args.gemini_estimated_cost_cap_usd + 1e-9:
-        raise SystemExit(
-            "Gemini estimate exceeds the supplied allowance: "
-            f"estimated_usd={estimated_gemini_cost_usd:.6f}, "
-            f"allowance_usd={args.gemini_estimated_cost_cap_usd:.6f}; no provider calls were made"
-        )
     manifest_hash = sha256_manifest(samples)
     print(json.dumps({
         "dataset": "google/fleurs",
@@ -652,9 +652,8 @@ def main() -> int:
         "manifest_sha256": manifest_hash,
         "total_audio_minutes": round(total_audio_seconds / 60, 3),
         "estimated_saaras_cost_inr_ex_gst": round(total_audio_seconds / 60 * 0.49, 2),
-        "estimated_gemini_cost_usd": round(estimated_gemini_cost_usd, 6),
-        "gemini_estimated_cost_cap_usd": args.gemini_estimated_cost_cap_usd if args.run_gemini else 0.0,
-        "gemini_estimated_cost_allowance_passed": bool(args.run_gemini and estimated_gemini_cost_usd <= args.gemini_estimated_cost_cap_usd + 1e-9),
+        "gemini_api_tier": "Developer API Free Tier" if args.run_gemini else "not enabled",
+        "gemini_expected_api_charge_usd": 0.0 if args.run_gemini else None,
         "publisher_test_split_accessed": False,
     }), flush=True)
 
@@ -708,12 +707,11 @@ def main() -> int:
         scored_rows,
     )
 
-    gcp_project = os.environ.get("GCP_PROJECT_ID", "").strip()
-    gcp_credentials = os.environ.get("GOOGLE_APPLICATION_CREDENTIALS", "").strip()
+    gemini_api_key = os.environ.get("GEMINI_API_KEY", "").strip()
     safe_provider_run(
-        "gemini_transcribe_1",
-        args.run_gemini and args.allow_paid_apis and bool(gcp_project and gcp_credentials and Path(gcp_credentials).is_file()),
-        lambda: run_gemini(samples, gcp_project, os.environ.get("GCP_LOCATION", "us")),
+        "gemini_transcribe_1_free_tier",
+        args.run_gemini and args.gemini_free_tier_confirmed and bool(gemini_api_key),
+        lambda: run_gemini(samples, gemini_api_key),
         providers,
         scored_rows,
     )
@@ -746,15 +744,16 @@ def main() -> int:
         "api_cost_estimate": {
             "total_audio_minutes": total_audio_seconds / 60,
             "saaras_v4_inr_ex_gst": total_audio_seconds / 60 * 0.49 if args.run_sarvam else 0.0,
-            "gemini_transcribe_1_usd": estimated_gemini_cost_usd if args.run_gemini else 0.0,
-            "gemini_estimated_cost_cap_usd": args.gemini_estimated_cost_cap_usd if args.run_gemini else 0.0,
-            "note": "The cap gates the published blended estimate before provider calls; it is not a hard billing cap. Actual token usage, output length, billing, currency conversion, taxes and account settings may differ. Paid calls require explicit workflow opt-in.",
+            "gemini_transcribe_1_usd": 0.0 if args.run_gemini else None,
+            "gemini_tier": "Free tier only" if args.run_gemini else "not enabled",
+            "note": "Gemini is called only through Gemini Developer API Free tier with a key from a project that has no billing account attached. Google states free-tier content may be used to improve its products; this run sends only public FLEURS audio. No Vertex/paid route is used.",
         },
         "limitations": [
             "FLEURS is read speech, not spontaneous or code-switched conversation.",
             "Gemini Transcribe 1 lists Assamese, Bengali, Gujarati and Oriya as Experimental language readiness in current Google documentation.",
             "Provider-native decoding differs; this compares complete transcription systems, not identical decoder implementations.",
             "90 clips is a useful controlled diagnostic, not a statistically definitive benchmark.",
+            "Gemini Free-tier content may be used by Google to improve its products; only public FLEURS validation audio is sent.",
         ],
         "promotion_eligible": False,
         "raw_transcripts_or_per_utterance_hypotheses_saved": False,
