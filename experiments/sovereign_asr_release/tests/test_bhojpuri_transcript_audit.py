@@ -24,6 +24,18 @@ class TranscriptAuditTests(unittest.TestCase):
         self.assertIn("latin_script_or_code_switch",row["flags"])
         self.assertIn("numeric_token",row["flags"])
 
+    def test_bracketed_latin_gloss_is_distinct_from_spoken_latin(self):
+        row=inspect_text("फ्रीचार्ज [Freecharge] के कार्ड [Card] से भुगतान")
+        self.assertIn("bracketed_latin_gloss",row["flags"])
+        self.assertNotIn("latin_script_or_code_switch",row["flags"])
+        self.assertEqual(row["bracketed_latin_terms"],["Freecharge","Card"])
+        self.assertGreater(row["bracketed_latin_char_count"],0)
+
+    def test_latin_inside_angle_annotation_is_not_code_switch(self):
+        row=inspect_text("हमनी <Persistent-noise-start> गाँव में <Persistent-noise-end>")
+        self.assertIn("annotation_markup",row["flags"])
+        self.assertNotIn("latin_script_or_code_switch",row["flags"])
+
     def test_other_script_letters_are_flagged(self):
         row=inspect_text("हमನಿ ગામમાં")
         self.assertIn("non_devanagari_script",row["flags"])
