@@ -195,7 +195,7 @@ jobs:
           print({"checkpoint_bytes": received, "sha256": observed})
           PY
 
-      - name: Run matched four-language FLEURS TEST comparison
+      - name: Run matched four-language FLEURS TEST utterance comparison
         env:
           NATIVE_ROOT: ${{ runner.temp }}/native-bundle/sovereign-cpu-asr
           CHECKPOINT: ${{ runner.temp }}/indicconformer_600m.nemo
@@ -205,8 +205,7 @@ jobs:
             --native-root "$NATIVE_ROOT" \
             --checkpoint "$CHECKPOINT" \
             --output sovereign-indicconformer-fleurs-report.json \
-            --speakers-per-language 20 \
-            --clips-per-speaker 2 \
+            --clips-per-language 40 \
             --bootstrap-replicates 2000
 
       - name: Upload aggregate-only report
@@ -226,16 +225,16 @@ jobs:
           import json
           from pathlib import Path
           result=json.loads(Path("sovereign-indicconformer-fleurs-report.json").read_text())
-          print("# SOVEREIGN vs IndicConformer-600M — FLEURS TEST")
+          print("# SOVEREIGN vs IndicConformer-600M — FLEURS TEST utterance sample")
           print()
           print(f"- Clips: **{result['dataset']['clips']}**")
           for name, metrics in result["metrics"].items():
               print(f"- {name}: macro WER **{metrics['macro_wer']:.3%}**, macro CER **{metrics['macro_cer']:.3%}**")
-          paired=result["paired_speaker_bootstrap"]
+          paired=result["paired_utterance_bootstrap"]
           ci=paired["macro_wer_improvement_pp"]
-          print(f"- Paired speaker-cluster WER delta (SOVEREIGN minus IndicConformer): **{ci['mean']:.3f} pp**, 95% CI [{ci['lower_95']:.3f}, {ci['upper_95']:.3f}]")
+          print(f"- Paired utterance-level WER delta (SOVEREIGN minus IndicConformer): **{ci['mean']:.3f} pp**, 95% CI [{ci['lower_95']:.3f}, {ci['upper_95']:.3f}]")
           print()
-          print("> Public FLEURS TEST read speech only; not the gated IndicVoices natural-speech evaluation.")
+          print("> Public FLEURS TEST read speech only; utterance-level uncertainty because speaker IDs are not published; not the gated IndicVoices natural-speech evaluation.")
           PY
           else
             echo "No aggregate report was produced; inspect the benchmark job logs." >> "$GITHUB_STEP_SUMMARY"
