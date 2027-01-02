@@ -221,3 +221,31 @@ A second code review found two issues before the real model run: the shared mani
 [GitHub Actions run 53297295530](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53297295530) completed successfully. This is a code-contract result only, not an ASR accuracy result.
 
 The prior failed preflight still shows that the GitHub Actions HF_TOKEN secret was empty at that time. The connector cannot create or inspect repository secret values. The Hugging Face identity endpoint was rate-limited during the latest permission re-check, so no new gated-access confirmation is available from this turn.
+
+
+## 10. Public no-token fallback: FLEURS + official IndicConformer checkpoint
+
+The IndicVoices route was dispatched as run 53297690722 and stopped at preflight because the GitHub Actions HF_TOKEN secret was empty. Its logs explicitly confirm that no IndicVoices metadata/audio was accessed. To keep progress moving without gated Hugging Face account access, a separate public read-speech benchmark has been added:
+
+- Script: experiments/benchmark_sovereign_vs_indicconformer_fleurs.py
+- Tests: experiments/test_sovereign_indicconformer_fleurs.py
+- Workflow: .github/workflows/sovereign-indicconformer-fleurs-public-checkpoint.yml
+- Contract CI: run 53298011883, passed.
+- Public checkpoint: AI4Bharat official IndicConformer 600M NeMo checkpoint, pinned SHA-256 5d33cd4c21b5ec60c51e292b9d8af065b67ad1e80135266a0546ec5c60148426. This checkpoint already passed the repository's restore + synthetic RNNT/CTC forward smoke.
+- Dataset: public FLEURS TEST, pinned revision 70bb2e84b976b7e960aa89f1c648e09c59f894dd, using Assamese, Bengali, Hindi and Odia.
+- Sample: 20 stable speaker clusters × 2 clips per language = 160 clips across 80 speaker clusters.
+- Systems: SOVEREIGN upstream INT4 through its two pinned model packs, and official IndicConformer-600M NeMo CTC on CPU; both get the known language label.
+- Confidence intervals: 2,000 paired bootstrap replicates over whole speaker clusters within language.
+- Privacy: only aggregate metrics, model details and hashes are uploaded; no audio, references, hypotheses, raw IDs or HMACs.
+- Cost: no hosted speech API; standard public GitHub-hosted Ubuntu runner; no HF_TOKEN is needed.
+
+The first fallback workflow execution (#53298098951) was created before a GitHub expression escaping issue was corrected. It is therefore not the trusted benchmark run. The workflow expressions were fixed and checked; a clean run with an explicit trigger marker is queued as #53298332512:
+https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53298332512
+
+The initial older run was still installing the pinned NeMo dependency stack when last checked. The clean run shares its concurrency group and is queued behind it, avoiding duplicate concurrent CPU/model installs. Treat only the corrected run and its artifact as valid benchmark evidence.
+
+### How to interpret the fallback
+
+This is a matched four-language **read-speech** benchmark. FLEURS TEST is public, may have appeared in published benchmark results and does not replace the gated IndicVoices speaker-disjoint natural-speech evaluation. It can establish whether SOVEREIGN's current compact INT4 system is competitive with a strong official 600M checkpoint on the same speech, but not whether SOVEREIGN is the best model for noisy conversational audio, telephone calls, code-switching or regional field speech.
+
+The natural-speech teacher bake-off remains the next step once the account holder adds a valid HF_TOKEN repository secret after accepting IndicVoices and model access conditions.
