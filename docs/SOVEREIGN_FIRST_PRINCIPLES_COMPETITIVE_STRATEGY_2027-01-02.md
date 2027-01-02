@@ -15,6 +15,7 @@ The central finding from the research history is that the project has learned a 
 
 - The baseline is fast on local CPU and competitive on some clean read-speech samples.
 - Saaras v4 beat the baseline on all three languages in the completed matched 90-clip FLEURS validation comparison. A later 120-clip four-language FLEURS DEV run measured SOVEREIGN at 16.080% macro WER versus Saaras v4 at 12.954%; Saaras' paired advantage was 3.131 pp (95% CI [−4.340, −1.869]), while SOVEREIGN was about 3.77× faster in that specific local-versus-hosted run. This is a small public read-speech DEV result, not a natural-speech ranking.
+- The completed 900-clip Vistaar Kathbath matched comparison across Bengali, Gujarati, Hindi, Marathi, Odia and Punjabi measured SOVEREIGN at 16.959% macro WER / 5.290% macro CER versus Saaras V4 at 13.237% / 3.398%. Saaras' paired advantage was 3.720 pp macro WER (95% utterance-bootstrap CI [−4.412, −3.050]) and 1.892 pp macro CER (95% CI [−2.288, −1.542]); Saaras had lower WER in all six languages. SOVEREIGN averaged 0.170 s/clip vs 0.399 s for Saaras (about 2.35× faster in this runner). Estimated Saaras usage was ₹44.54 ex GST, below the ₹500 cap; invoice-level billing was unavailable. This is a 150-clips/language public Kathbath subset, not speaker-disjoint conversational evidence.
 - The completed 160-clip public FLEURS TEST comparison against IndicConformer-600M found a near tie: SOVEREIGN 16.890% macro WER / 5.900% macro CER versus IndicConformer-600M CTC 16.676% / 5.135%. The paired macro-WER delta was +0.220 pp (95% utterance-bootstrap CI [−1.075, +1.605]), so no accuracy winner is established. On the same CI runner, SOVEREIGN averaged 0.381 s/clip and IndicConformer 1.412 s/clip (about 3.7× faster for SOVEREIGN). This is read speech only, has no speaker-disjoint guarantee and is not a generalization claim.
 - Hima-ASR Q4 and IndicConformer-120M are close on that read-speech slice; neither has a statistically decisive overall improvement, while SOVEREIGN was faster in that runner.
 - SOVEREIGN's natural-speech pilot is much worse than its read-speech results. The 80-clip Bengali/Odia pilot reached 45.467% macro WER and 34.088% macro CER.
@@ -134,7 +135,31 @@ Per-language WER: Assamese SOVEREIGN 20.290% vs IndicConformer 22.266% (SOVEREIG
 
 **Interpretation limits:** this is public read speech, not spontaneous conversation; the pinned FLEURS revision exposes no stable speaker ID, so the uncertainty interval is utterance-level rather than speaker-clustered; the sample comes from a public TEST split, not a hidden/private gold set; both systems receive known language codes. It cannot establish natural-speech quality or “best in India” status. Aggregate report artifact was uploaded by the workflow; no hypotheses, references, IDs or audio were exported.
 
-### 3.3 Natural conversational speech: the critical weakness
+### 3.3 Public Vistaar Kathbath: six-language matched Saaras V4 comparison (900 clips)
+
+GitHub Actions run [#53315827299](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53315827299) completed on 2 January 2027. The benchmark sampled 150 clips per overlapping SOVEREIGN language (Bengali, Gujarati, Hindi, Marathi, Odia and Punjabi), used the official AI4Bharat Vistaar normalizer/scorer logic, and sent identical resampled mono 16 kHz waveforms to SOVEREIGN and Saaras V4.
+
+| System | Macro WER | Macro CER | Micro WER | Mean inference latency/clip |
+|---|---:|---:|---:|---:|
+| SOVEREIGN upstream TinyASR INT4 | 16.959% | 5.290% | 16.917% | **0.170 s** |
+| Sarvam Saaras V4 | **13.237%** | **3.398%** | **13.158%** | 0.399 s |
+
+Paired utterance bootstrap (2,000 replicates), stratified by language and paired by waveform SHA-256, defines delta as Saaras minus SOVEREIGN. Saaras' macro-WER advantage is **−3.720 pp** (95% interval **[−4.412, −3.050]**); its macro-CER advantage is **−1.892 pp** (95% interval **[−2.288, −1.542]**). Both intervals exclude zero. Saaras has lower WER in all six tested languages:
+
+| Language | SOVEREIGN WER | Saaras V4 WER |
+|---|---:|---:|
+| Bengali | 12.168% | 11.550% |
+| Gujarati | 18.847% | 14.566% |
+| Hindi | 13.900% | 8.041% |
+| Marathi | 19.652% | 14.919% |
+| Odia | 21.791% | 18.785% |
+| Punjabi | 15.398% | 11.563% |
+
+SOVEREIGN averaged **0.170 s/clip** versus Saaras' **0.399 s/clip** (about **2.35× faster** in this particular CPU-versus-hosted benchmark path). This confirms a meaningful local-latency advantage, but it does not offset the statistically clear WER/CER gap on the sampled Kathbath audio. Estimated Saaras usage was **₹44.54 ex GST** under a **₹500** cap with 15% cost headroom; actual provider invoice data was unavailable.
+
+**Interpretation limits:** the matched sample is only 150 clips per language, not the full Vistaar suite; the Kathbath manifests contain no speaker IDs, so the bootstrap is utterance-level and cannot establish speaker-disjoint generalisation; both systems receive the known language hint; audio was resampled to mono 16 kHz, so this is not an exact reproduction of every original Vistaar system's preprocessing. The archive contains 12 language manifests but current SOVEREIGN routes overlap only six of them. This is evaluation-only and does not authorize training from the source audio.
+
+### 3.4 Natural conversational speech: the critical weakness
 
 The 80-clip Bengali/Odia Indic DiarBench pilot used a published test split and 20 recording clusters per language:
 
@@ -149,7 +174,7 @@ This does **not** qualify Hima for routing or prove population-level superiority
 
 A separate 60-clip Humyn multi-speaker experiment contained only two source recordings per language for Assamese, Bengali and Hindi, with no Odia. IndicConformer RNNT had the best three-language macro WER point estimate (35.96%), while Pravega beam+LM was 37.34% and IndicConformer CTC 37.04%. The recording-cluster count was too small for a broad generalisation claim, and SOVEREIGN was not the matched baseline in that report. Treat it as contextual evidence, not a SOVEREIGN win/loss.
 
-### 3.4 Speaker-disjoint contextual speech
+### 3.5 Speaker-disjoint contextual speech
 
 On the 228-segment / 79-speaker IndicContextEval evaluation (Bengali, Hindi and Odia; Assamese absent), the reported macro native-script WER was:
 
@@ -161,7 +186,7 @@ On the 228-segment / 79-speaker IndicContextEval evaluation (Bengali, Hindi and 
 
 TinyASR was 2.68 points worse than Pravega; its speaker-clustered 95% interval for the difference was 0.98 to 4.62 points worse. This is a more important counter-signal than an isolated read-speech win because it uses speaker-grouped contextual recordings. It still does not represent every Indian-language domain.
 
-### 3.5 Student-model experiments: what failed and what was learned
+### 3.6 Student-model experiments: what failed and what was learned
 
 | Experiment | Observed result | Decision |
 |---|---|---|
@@ -172,11 +197,11 @@ TinyASR was 2.68 points worse than Pravega; its speaker-clustered 95% interval f
 
 The crucial lesson is that a successful training job, falling loss, positive small Python smoke, model export or clean CI test is not a speech-quality result. Use the official native decoder and the exact deployment export to evaluate every candidate. The current upstream INT4 package remains the only validated release baseline.
 
-### 3.6 Direct comparison status
+### 3.7 Direct comparison status
 
 | Competitor | Same-audio SOVEREIGN result? | Current conclusion |
 |---|---|---|
-| Saaras v4 | Yes, 90 FLEURS validation clips | Saaras better WER/CER; SOVEREIGN faster local-vs-hosted operational path. |
+| Saaras v4 | Yes, 90-clip FLEURS validation, 120-clip four-language FLEURS DEV, and 900-clip six-language Vistaar Kathbath | Saaras has a statistically clear WER/CER advantage on the 120-clip FLEURS DEV and 900-clip Kathbath matched samples; SOVEREIGN is faster in local-vs-hosted CPU latency. |
 | Hima-ASR Q4 | Yes, 90 FLEURS validation and exploratory 80-clip natural speech | Near-tie/uncertain aggregate WER on FLEURS; Hima CER better in natural pilot; no promotion. |
 | IndicConformer-120M | Yes, 90 FLEURS validation | Near tie; no decisive quality gain. Provenance/license of this conversion remains unresolved. |
 | IndicConformer-600M | Yes, 160 FLEURS TEST utterances across four languages | Near accuracy tie; paired macro-WER interval crosses zero. SOVEREIGN about 3.7× faster in the same CI CPU runner. |
@@ -205,6 +230,14 @@ The landscape is not limited to TinyASR, Pravega and the two local ONNX challeng
 - It is much closer to the desired deployment profile than a multi-billion-parameter API-only system.
 - It still needs to be evaluated on exactly the same waveforms and references. Published averages are not our own head-to-head result.
 
+**Indic-Transcribe Core/Flex — highest-priority next in-domain benchmark after licence acceptance**
+
+- The official Core card describes a 1.2B-parameter FastConformer/Transformer system built on Canary-1B-v2, 25 languages, native-script output, code-mixing and automatic language ID. AI4Bharat's IndicConformer model card now explicitly directs users to Indic-Transcribe as the newer, higher-quality system.
+- The publisher's Voice of India comparison reports 8.7 OIWER for Core and 11.3 for Flex, versus 17.8 for IndicConformer; OIWER uses orthographic variants and multiple references, so do not compare these figures directly with our plain Vistaar/FLEURS WER.
+- Access is gated and requires accepting the Indic Open Model License v1.0. The publisher says quantisation, distillation and modification are permitted, but derivatives must remain under the same license; hosting it as an API for third parties needs prior written permission unless the stated exceptions apply; and the Canary-1B-v2 base-model licence must also be checked. Accept those terms before downloading or integrating.
+- The model card says its single-pass path refuses audio longer than 45 seconds (use its chunking helper), it is trained for single-speaker input, and automatic LID is uneven for Hindi-belt languages. Our first comparison should supply explicit language hints and score single-speaker clips, then test LID/code-switching separately.
+- It is a promising teacher and distillation target, not an automatic production choice or a released SOVEREIGN component.
+
 **IndicConformer-600M — essential in-domain reference**
 
 - 600M multilingual hybrid CTC+RNNT model for 22 scheduled languages, with MIT metadata on the official model card.
@@ -229,7 +262,9 @@ The landscape is not limited to TinyASR, Pravega and the two local ONNX challeng
 
 ### Tier 2 — API and general multilingual comparators
 
-**Sarvam Saaras v4** already beat SOVEREIGN on our small matched FLEURS slice. It remains a useful commercial quality ceiling, but API calls should be opt-in and cost-recorded.
+**Sarvam Saaras v4** has now beaten SOVEREIGN on both the small matched FLEURS DEV slice and the 900-clip six-language Vistaar Kathbath sample, with paired intervals excluding zero on the latter. It remains a useful commercial quality ceiling, but API calls should be opt-in and cost-recorded.
+
+**Gnani Prisma v3.0** is another essential commercial comparator. Gnani's published provider benchmark reports 17.05% macro WER over seven datasets and nine languages, just behind Saaras V4 at 16.62%; it also publishes Kathbath and Kathbath-noisy results. These are provider-published suite results, not directly comparable to our six-language 900-clip subset.
 
 **Gemini Transcribe 1** is a different generation from Gemini 3.5 Transcribe. Google's December 2026 model card describes batch transcription up to eight hours, word-level timestamps, up to eight speakers on recordings under 15 minutes, and a separate Live model for real-time/8 kHz telephony. It supports more than 85 languages according to current documentation. There is no SOVEREIGN head-to-head result. The project's Free-tier experiment must remain limited to public data and a confirmed no-billing project because free-tier content may be used to improve Google's products.
 

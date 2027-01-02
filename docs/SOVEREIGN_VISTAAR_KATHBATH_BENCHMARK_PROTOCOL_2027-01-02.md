@@ -1,7 +1,7 @@
 # SOVEREIGN Vistaar Kathbath Benchmark Protocol
 
 **Date:** 2 January 2027  
-**Status:** First matched six-language evaluation is running; no score should be reported until its aggregate artifact is inspected.
+**Status:** First corrected six-language matched evaluation completed successfully on 2 January 2027. Aggregate artifact was retrieved and inspected; the 900-clip result and interpretation limits are recorded below.
 
 ## Why Vistaar
 
@@ -108,3 +108,36 @@ The first matched run is [GitHub Actions run #53310368872](https://github.com/Pr
 The first full attempt (GitHub Actions run [#53310368872](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53310368872)) passed credential preflight, benchmark contract tests, the pinned native runtime build and all TinyASR checksum checks. It stopped during remote ZIP materialization when the 750 MB range budget was exceeded. The failure occurred before SOVEREIGN inference and before any Saaras request; no provider audio request or Saaras benchmark charge was incurred in that run.
 
 The cause was excessive block overfetch: the original reader fetched 1 MiB for a selected WAV even when the compressed member occupied much less. The corrected reader now uses 256 KiB blocks, a 64-block cache, a selected-member range estimate with metadata headroom, and a fail-closed 750 MB cap. The next run must still prove that the selected sample fits the cap and that the archive remains byte-range stable. No WER/CER score exists from the failed attempt.
+
+
+## Completed matched benchmark result — 2 January 2027
+
+The corrected range-reader run [#53315827299](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53315827299) completed successfully and uploaded an aggregate-only report. It used 900 clips (150 per language) across Bengali, Gujarati, Hindi, Marathi, Odia and Punjabi. Both models received identical mono 16 kHz waveforms and the published Vistaar normalisation/scoring logic.
+
+| System | Macro WER | Macro CER | Micro WER | Mean latency/clip |
+|---|---:|---:|---:|---:|
+| SOVEREIGN upstream TinyASR INT4 | 16.959% | 5.290% | 16.917% | **0.170 s** |
+| Saaras V4 | **13.237%** | **3.398%** | **13.158%** | 0.399 s |
+
+Paired utterance bootstrap, 2,000 replicates, stratified by language and paired by waveform SHA-256:
+- Saaras minus SOVEREIGN macro-WER delta: **−3.720 pp**, 95% CI **[−4.412, −3.050]**.
+- Saaras minus SOVEREIGN macro-CER delta: **−1.892 pp**, 95% CI **[−2.288, −1.542]**.
+- Saaras has lower WER in all six languages in the sample.
+- SOVEREIGN average inference latency is about **2.35× lower** on the benchmark runner.
+
+Cost accounting: 90.894 audio minutes, estimated Saaras usage **₹44.54 ex GST**, configured cap **₹500 ex GST** with 15% headroom. Actual provider invoice data was not available to the run.
+
+Per-language WER:
+
+| Language | SOVEREIGN | Saaras V4 |
+|---|---:|---:|
+| Bengali | 12.168% | 11.550% |
+| Gujarati | 18.847% | 14.566% |
+| Hindi | 13.900% | 8.041% |
+| Marathi | 19.652% | 14.919% |
+| Odia | 21.791% | 18.785% |
+| Punjabi | 15.398% | 11.563% |
+
+No speaker ID exists in the inspected Kathbath manifests, so the paired bootstrap is utterance-level and no speaker-disjoint claim is made. This is a matched public Kathbath subset, not the full seven-dataset/nine-language Vistaar suite and not a private conversational benchmark. No audio, references, hypotheses, paths or source IDs were exported. No training, model promotion or production routing change was performed.
+
+The original first attempt [#53310368872](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53310368872) failed before provider requests because 1 MiB range blocks exceeded the 750 MB materialisation budget. The corrected 256 KiB range-reader is the one used by the completed run.
