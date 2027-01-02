@@ -1,0 +1,177 @@
+name: SOVEREIGN SraVaani 1.5 — four-language FLEURS comparison
+
+on:
+  workflow_dispatch:
+    inputs:
+      acknowledge_gated_model_access:
+        description: "I accepted the SraVaani 1.5 Hugging Face model conditions"
+        required: true
+        default: false
+        type: boolean
+      acknowledge_model_code:
+        description: "I reviewed and trust the model repository's custom Python code"
+        required: true
+        default: false
+        type: boolean
+      allow_cpu_inference:
+        description: "I approve local CPU inference over the selected public FLEURS clips"
+        required: true
+        default: false
+        type: boolean
+      samples_per_language:
+        description: "50 = full 200-row cohort; use 2–5 per language for a smoke run"
+        required: true
+        default: "50"
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: sovereign-sravaani-15-fleurs-four-language
+  cancel-in-progress: false
+
+env:
+  HF_HUB_DISABLE_TELEMETRY: "1"
+  HF_HUB_DISABLE_PROGRESS_BARS: "1"
+  TOKENIZERS_PARALLELISM: "false"
+  OMP_NUM_THREADS: "2"
+  MKL_NUM_THREADS: "2"
+  PYTHONUNBUFFERED: "1"
+
+jobs:
+  paired-evaluation:
+    if: ${{ inputs.acknowledge_gated_model_access && inputs.acknowledge_model_code && inputs.allow_cpu_inference }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    env:
+      HF_TOKEN: ${{ secrets.HF_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: sovereign-asr-saaras-challenge-2027-01-02
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Download the frozen FLEURS 200 manifest and original predictions
+        uses: actions/download-artifact@v4
+        with:
+          name: SOVEREIGN-FLEURS-200-benchmark-results
+          github-token: ${{ github.token }}
+          run-id: 53246132368
+          path: ${{ runner.temp }}/fleurs-baseline
+
+      - name: Install CPU-only dataset and ASR dependencies
+        run: |
+          python -m pip install --disable-pip-version-check --upgrade pip
+          python -m pip install --disable-pip-version-check --index-url https://download.pytorch.org/whl/cpu "torch>=2.6,<2.16"
+          python -m pip install --disable-pip-version-check \
+            "datasets==4.1.1" \
+            "transformers==5.27.1" \
+            "sentencepiece>=0.2,<1" \
+            "huggingface_hub>=0.27,<3" \
+            "numpy>=2,<3" \
+            "soundfile>=0.13,<1" \
+            "regex>=2024.11"
+
+      - name: Compile and test the cohort exporter and evaluator
+        run: |
+          python -m py_compile \
+            experiments/sovereign_asr_release/prepare_sra_vaani_fleurs_200.py \
+            experiments/sovereign_asr_release/sra_vaani_15_fleurs_eval.py \
+            experiments/sovereign_asr_release/compare_sra_vaani_fleurs_200.py
+          python -m unittest discover -s experiments/sovereign_asr_release/tests -p 'test_sra_vaani_fleurs_200.py' -v
+
+      - name: Recreate the exact frozen parallel FLEURS cohort locally
+        run: |
+          python experiments/sovereign_asr_release/prepare_sra_vaani_fleurs_200.py \
+            --output-dir "$RUNNER_TEMP/fleurs-data" \
+            --per-language 50 --seed 20270101 \
+            --revision 70bb2e84b976b7e960aa89f1c648e09c59f894dd
+
+      - name: Verify every sample, transcript and audio hash against the frozen baseline manifest
+        run: |
+          python - "$RUNNER_TEMP/fleurs-baseline/data/fleurs-200/manifest.csv" "$RUNNER_TEMP/fleurs-data/manifest.csv" <<'PY'
+          import csv, pathlib, sys
+          def load(path):
+              with pathlib.Path(path).open(encoding="utf-8-sig",newline="") as handle:
+                  return list(csv.DictReader(handle))
+          old,new=map(load,sys.argv[1:])
+          fields=("sample_id","language","split","speaker_id","reference","audio_path","audio_sha256","source","dataset_version","license")
+          key=lambda rows:[tuple(r[k] for k in fields) for r in rows]
+          if key(old)!=key(new):
+              raise SystemExit("Rebuilt FLEURS cohort differs from the frozen manifest; refusing comparison.")
+          if len(new)!=200 or {r["language"] for r in new}!={"as","bn","gu","hi"}:
+              raise SystemExit("Unexpected FLEURS cohort size or language set.")
+          print("Exact frozen cohort verified: 200 clips, 50 each in Assamese, Bengali, Gujarati and Hindi; all transcript and audio hashes match.")
+          PY
+
+      - name: Validate audio and manifest with a no-model preflight
+        run: |
+          if [[ -z "$HF_TOKEN" ]]; then
+            echo "HF_TOKEN repository secret is missing. Add it after accepting model access." >&2
+            exit 2
+          fi
+          python experiments/sovereign_asr_release/sra_vaani_15_fleurs_eval.py \
+            --root "$RUNNER_TEMP/fleurs-data" \
+            --manifest "$RUNNER_TEMP/fleurs-data/manifest.csv" \
+            --output-dir "$RUNNER_TEMP/sra-vaani-fleurs" \
+            --max-per-language "${{ inputs.samples_per_language }}" \
+            --dry-run
+
+      - name: Run SraVaani 1.5 locally on the identical FLEURS clips (CPU)
+        run: |
+          python experiments/sovereign_asr_release/sra_vaani_15_fleurs_eval.py \
+            --root "$RUNNER_TEMP/fleurs-data" \
+            --manifest "$RUNNER_TEMP/fleurs-data/manifest.csv" \
+            --output-dir "$RUNNER_TEMP/sra-vaani-fleurs" \
+            --max-per-language "${{ inputs.samples_per_language }}" \
+            --allow-cpu --acknowledge-gated-model-access --acknowledge-model-code
+
+      - name: Recompute paired results against IndicConformer, Whisper-small and Whisper-base
+        run: |
+          python experiments/sovereign_asr_release/compare_sra_vaani_fleurs_200.py \
+            --manifest "$RUNNER_TEMP/fleurs-data/manifest.csv" \
+            --baseline-predictions "$RUNNER_TEMP/fleurs-baseline/data/fleurs-200/predictions.csv" \
+            --candidate-predictions "$RUNNER_TEMP/sra-vaani-fleurs/predictions.csv" \
+            --output-dir "$RUNNER_TEMP/sra-vaani-fleurs/paired-comparison" \
+            --bootstrap-resamples 10000
+
+      - name: Add attribution and scope
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/sra-vaani-fleurs"
+          cat > "$RUNNER_TEMP/sra-vaani-fleurs/ATTRIBUTION.txt" <<'EOF'
+          Dataset: Google FLEURS test split, pinned revision 70bb2e84b976b7e960aa89f1c648e09c59f894dd
+          Dataset license: CC-BY-4.0
+          Model: ARTPARK-IISc/SraVaani-1.5
+          Model page: https://huggingface.co/ARTPARK-IISc/SraVaani-1.5
+          Model license: MIT, subject to gated repository access conditions.
+          Evaluated languages: Assamese, Bengali, Gujarati, Hindi.
+          Existing comparator predictions: IndicConformer, Whisper-small, Whisper-base.
+          All model predictions are scored on the same frozen audio IDs and references.
+          FLEURS does not provide stable speaker IDs; confidence intervals use utterance bootstrap.
+          Inference is local CPU-only. Audio is not uploaded to a hosted ASR API and is not included in the artifact.
+          No training, fine-tuning or test-set checkpoint selection was performed.
+          EOF
+
+      - name: Upload predictions and paired metrics only (no source audio)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: SOVEREIGN-SraVaani-15-FLEURS-200-Comparison
+          path: ${{ runner.temp }}/sra-vaani-fleurs/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Summarize
+        if: always()
+        run: |
+          echo "Same-audio comparison on the frozen FLEURS test cohort; no audio upload, GPU rental, training or hosted ASR API." >> "$GITHUB_STEP_SUMMARY"
+          if [[ -f "$RUNNER_TEMP/sra-vaani-fleurs/paired-comparison/summary.json" ]]; then
+            cat "$RUNNER_TEMP/sra-vaani-fleurs/paired-comparison/summary.json" >> "$GITHUB_STEP_SUMMARY"
+          fi
