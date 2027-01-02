@@ -50,6 +50,7 @@ jobs:
             soundfile==0.13.1 \
             scipy==1.15.2 \
             numpy==2.2.3 \
+            protobuf==5.29.3 \
             regex
 
       - name: Run offline evaluator tests
