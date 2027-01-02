@@ -133,6 +133,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path $licenses | Out-Null
           Copy-Item LICENSE-SOVEREIGN (Join-Path $licenses "SOVEREIGN_CODE_LICENSE.txt")
           Copy-Item third_party/silero-vad/LICENSE (Join-Path $licenses "SILERO_VAD_LICENSE.txt")
+          Copy-Item third_party/silero-vad/SOURCE.md (Join-Path $licenses "SILERO_VAD_SOURCE.md")
           "source_commit=$((git rev-parse HEAD).Trim())" | Set-Content (Join-Path $out "BUILD-INFO.txt")
           "source_ref=$env:GITHUB_REF" | Add-Content (Join-Path $out "BUILD-INFO.txt")
           "tinyasr_runtime_commit=c2e03f26442ab2e4b9e14c3919a85eede2f86d84" | Add-Content (Join-Path $out "BUILD-INFO.txt")
