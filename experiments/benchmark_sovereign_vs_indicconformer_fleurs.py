@@ -244,8 +244,15 @@ def load_fleurs_utterance_sample(
             raise RuntimeError(
                 f"{config}: materialized {len(rows)} clips; expected {clips_per_language}"
             )
-        if observed_gender_counts != quotas:
-            raise RuntimeError(f"{config}: gender strata changed between metadata and audio passes")
+        normalized_observed_gender_counts = {
+            gender: observed_gender_counts.get(gender, 0)
+            for gender in quotas
+        }
+        if normalized_observed_gender_counts != quotas:
+            raise RuntimeError(
+                f"{config}: gender strata changed between metadata and audio passes "
+                f"(observed={normalized_observed_gender_counts}, expected={quotas})"
+            )
         samples[language] = rows
         gender_names = {0: "male", 1: "female", 2: "other"}
         gender_counts[language] = {

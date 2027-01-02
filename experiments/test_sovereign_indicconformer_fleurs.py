@@ -36,6 +36,13 @@ class IndicConformerFleursContractTests(unittest.TestCase):
         self.assertEqual(METADATA_COLUMNS, ("id", "gender"))
         self.assertNotIn("speaker_id", METADATA_COLUMNS)
 
+    def test_zero_quota_gender_strata_compare_as_zero_not_missing(self):
+        quotas = allocate_gender_quotas({0: 100, 1: 100, 2: 1}, 2)
+        self.assertEqual(quotas, {0: 1, 1: 1, 2: 0})
+        observed = {0: 1, 1: 1}
+        normalized = {gender: observed.get(gender, 0) for gender in quotas}
+        self.assertEqual(normalized, quotas)
+
     def test_hindi_uses_its_own_tinyasr_pack(self):
         self.assertEqual(tinyasr_pack_for_language("hi"), "hi-mr-ur")
         self.assertEqual(tinyasr_pack_for_language("as"), "gu-bn-pa-si-or-as")

@@ -67,5 +67,5 @@ The new contract tests cover:
 - Hindi's separate TinyASR pack;
 - audio conversion and NeMo hypothesis unwrapping.
 
-**Status at this document revision:** the first corrected full run passed environment setup, code contracts, native runtime build, pinned model-pack verification and IndicConformer checkpoint SHA-256 verification, then exposed repeated source IDs during sample selection. The sampler and workflow hardening are now being corrected; no inference or score was produced by that failed run.
+**Status at this document revision:** the repeated-ID sampler fix passed contract tests. The subsequent full run passed setup, native runtime build, model-pack verification and checkpoint SHA-256 verification, selected the requested 40 clips in Assamese, Bengali and Hindi, then exposed an output-validation bug when an Odia gender stratum had a zero quota. The check is being corrected to normalize absent observed strata to zero; no inference or score was produced by that failed run.
 
