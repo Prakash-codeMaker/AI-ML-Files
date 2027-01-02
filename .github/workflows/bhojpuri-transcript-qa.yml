@@ -78,11 +78,16 @@ jobs:
       - name: Audit train and dev transcripts only
         run: |
           ROOT="$RUNNER_TEMP/rural-women-bhojpuri-scaled"
-          python experiments/sovereign_asr_release/audit_bhojpuri_transcripts.py \
-            --train-manifest "$ROOT/splits/train.jsonl" \
-            --dev-manifest "$ROOT/splits/dev.jsonl" \
-            --metadata "$ROOT/metadata.jsonl" \
+          QA_ARGS=(
+            --train-manifest "$ROOT/splits/train.jsonl"
+            --dev-manifest "$ROOT/splits/dev.jsonl"
+            --metadata "$ROOT/metadata.jsonl"
             --output-dir "$RUNNER_TEMP/bhojpuri-transcript-qa"
+          )
+          if [[ -f data/bhojpuri_qa/review_decisions.csv ]]; then
+            QA_ARGS+=(--decisions-csv data/bhojpuri_qa/review_decisions.csv)
+          fi
+          python experiments/sovereign_asr_release/audit_bhojpuri_transcripts.py "${QA_ARGS[@]}"
       - name: Package non-audio manifests and audit outputs
         run: |
           ROOT="$RUNNER_TEMP/rural-women-bhojpuri-scaled"
