@@ -1,5 +1,17 @@
 # SOVEREIGN ASR — Public Release Plan
 
+## Implementation status (2027-01-02)
+
+- [x] Local Python package and command-line interface implemented on the release branch.
+- [x] Nine utility tests pass in GitHub Actions.
+- [x] CLI smoke test validates all 22 advertised model language codes.
+- [x] Source compilation and wheel build pass.
+- [ ] Model-backed one-sample CPU smoke test: running; await verified result.
+- [ ] Full 200-utterance three-model benchmark: running; await predictions, metrics and paired intervals.
+- [ ] Publish a tagged release or PyPI package only after model-backed inference and license/readme review.
+
+The local package test job is separate from model inference: passing package tests does not by itself prove that checkpoint loading or transcription works on a user's machine.
+
 **Status:** preparation / benchmark in progress  
 **Release principle:** free to download and run locally; no claim of unlimited free hosted inference.  
 **Current repository:** https://github.com/Prakash-codeMaker/AI-ML-Files
