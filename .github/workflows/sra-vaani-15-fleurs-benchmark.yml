@@ -133,6 +133,7 @@ jobs:
             --allow-cpu --acknowledge-gated-model-access --acknowledge-model-code
 
       - name: Recompute paired results against IndicConformer, Whisper-small and Whisper-base
+        if: ${{ inputs.samples_per_language == '50' }}
         run: |
           python experiments/sovereign_asr_release/compare_sra_vaani_fleurs_200.py \
             --manifest "$RUNNER_TEMP/fleurs-data/manifest.csv" \
@@ -140,6 +141,11 @@ jobs:
             --candidate-predictions "$RUNNER_TEMP/sra-vaani-fleurs/predictions.csv" \
             --output-dir "$RUNNER_TEMP/sra-vaani-fleurs/paired-comparison" \
             --bootstrap-resamples 10000
+
+      - name: Mark smoke run as inference-only validation
+        if: ${{ inputs.samples_per_language != '50' }}
+        run: |
+          echo "SMOKE RUN ONLY: model loading and a small per-language prediction subset were checked. Paired benchmark scoring is intentionally skipped because the candidate does not contain all 200 frozen FLEURS utterances." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Add attribution and scope
         if: always()
