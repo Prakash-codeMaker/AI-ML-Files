@@ -1,0 +1,44 @@
+# Bhojpuri adaptation data pipeline for Indic-Transcribe Core.
+# First export a bounded pilot:
+#   python experiments/sovereign_asr_release/prepare_rural_bhojpuri.py \
+#     --output-dir data/rural-women-bhojpuri-pilot --max-samples 500
+# Review inventory.json and rejects.csv before running itdb.
+#
+# CPU-only data preparation is supported by the upstream toolkit; Core tokenizer
+# access is gated and requires accepting the model terms on Hugging Face.
+schema_version: itdb.pipeline/v1
+run:
+  name: rural-women-bhojpuri-core
+  seed: 20270102
+  hard_fail_policy: quarantine_rows
+  chunk_size: 64
+models:
+  tokenizer: {model: core, require_zero_unk: true}
+  vad: {backend: webrtcvad, aggressiveness: 2}
+sources:
+  - id: rural_women_bhojpuri
+    format: jsonl
+    path: data/rural-women-bhojpuri-pilot/manifest.jsonl
+    audio_root: data/rural-women-bhojpuri-pilot
+    language: bho
+    license_id: CC-BY-4.0
+    redistribution_allowed: true
+audio:
+  channel_policy: select_or_safe_downmix
+qa:
+  budgets: {profile: default}
+  warn_outside_ideal_duration: true
+text:
+  max_tokens: 1013
+processors:
+  - {id: ingest, _target_: itdb.processors.Ingest}
+  - {id: audio_canonicalize, _target_: itdb.processors.AudioCanonicalizer}
+  - {id: text_normalize, _target_: itdb.processors.ScriptAwareNormalizer}
+  - {id: qa_score, _target_: itdb.processors.QualityGate}
+  - {id: finalize, _target_: itdb.processors.Finalize}
+  - id: backhalf
+    _target_: itdb.processors.BackHalf
+    registry: work/rural-women-bhojpuri.split_registry.json
+    near_dedup: true
+    split_ratios: {train: 0.8, dev: 0.1, test: 0.1}
+    formats: [flat]
