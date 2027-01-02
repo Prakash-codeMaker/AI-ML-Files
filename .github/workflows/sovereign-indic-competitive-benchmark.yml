@@ -1,5 +1,9 @@
 name: SOVEREIGN Indic ASR competitive benchmark
 
+# Paid provider requests require explicit commit markers on push:
+# [run-sarvam] and/or [run-gemini-enterprise], plus [allow-paid-apis].
+# Provider-specific preflight checks abort before audio staging if credentials
+# or WIF configuration are absent. Default per-run caps remain enforced.
 on:
   push:
     branches:
@@ -98,7 +102,7 @@ env:
   GCP_SERVICE_ACCOUNT_EMAIL: ${{ vars.GCP_SERVICE_ACCOUNT_EMAIL }}
   MAX_GEMINI_COST_USD: ${{ inputs.max_gemini_cost_usd || 5 }}
   MAX_SARVAM_COST_INR: ${{ inputs.max_sarvam_cost_inr || 500 }}
-  RUN_GEMINI_ENTERPRISE: ${{ github.event_name == 'workflow_dispatch' && inputs.run_gemini_enterprise == true }}
+  RUN_GEMINI_ENTERPRISE: ${{ (github.event_name == 'workflow_dispatch' && inputs.run_gemini_enterprise == true) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[run-gemini-enterprise]')) }}
   GEMINI_FREE_TIER_CONFIRMED: ${{ inputs.confirm_gemini_free_tier_no_billing || false }}
   RUN_SRAVAANI: ${{ (github.event_name != 'workflow_dispatch' && !contains(github.event.head_commit.message, '[run-sarvam]') && !contains(github.event.head_commit.message, '[run-sarvam-auto]')) || (github.event_name == 'workflow_dispatch' && inputs.run_sravaani == true) }}
   RUN_HIMA: ${{ (github.event_name != 'workflow_dispatch' && !contains(github.event.head_commit.message, '[run-sarvam]') && !contains(github.event.head_commit.message, '[run-sarvam-auto]')) || (github.event_name == 'workflow_dispatch' && inputs.run_hima == true) }}
