@@ -9,7 +9,7 @@ import soundfile as sf
 import torch
 from scipy.signal import resample_poly
 from huggingface_hub import HfApi, snapshot_download
-from transformers import WhisperFeatureExtractor, WhisperForConditionalGeneration, WhisperProcessor, WhisperTokenizer
+from transformers import WhisperFeatureExtractor, WhisperForConditionalGeneration, WhisperProcessor, WhisperTokenizer, WhisperTokenizerFast
 from run_bhojpuri_open_baseline import normalize, read_jsonl, score, speaker_cluster_bootstrap_ci
 
 MODEL_ID = "Aditya109/whisper-small-bhojpuri-merged"
@@ -135,21 +135,31 @@ def main() -> int:
     print(f"TEST_ROWS={len(test)} TEST_SPEAKERS={len(test_speakers)}")
     print("DEVICE=cpu")
 
-    # Discover the tokenizer assets instead of assuming they live at repo root.
+    # Discover tokenizer assets instead of assuming a repo-root layout.
     repo_files = HfApi().list_repo_files(repo_id=MODEL_ID, revision=revision)
+    fast_paths = [x for x in repo_files if Path(x).name == "tokenizer.json"]
     vocab_paths = [x for x in repo_files if Path(x).name == "vocab.json"]
     merge_paths = [x for x in repo_files if Path(x).name == "merges.txt"]
-    tokenizer_dir_names = sorted(
+    fast_dirs = sorted(set(str(Path(x).parent) for x in fast_paths))
+    slow_dirs = sorted(
         set(str(Path(x).parent) for x in vocab_paths)
         & set(str(Path(x).parent) for x in merge_paths)
     )
-    if not tokenizer_dir_names:
+    if fast_dirs:
+        tokenizer_subdir = fast_dirs[0]
+        tokenizer_dir = model_dir if tokenizer_subdir in ("", ".") else model_dir / tokenizer_subdir
+        tokenizer_kind = "fast-json"
+    elif slow_dirs:
+        tokenizer_subdir = slow_dirs[0]
+        tokenizer_dir = model_dir if tokenizer_subdir in ("", ".") else model_dir / tokenizer_subdir
+        tokenizer_kind = "slow-vocab-merges"
+    else:
         raise RuntimeError(
-            "Could not find a matching vocab.json + merges.txt pair in the pinned model snapshot; "
-            f"vocab={vocab_paths}, merges={merge_paths}"
+            "No usable tokenizer asset set in pinned model snapshot: "
+            f"tokenizer_json={fast_paths}, vocab={vocab_paths}, merges={merge_paths}; "
+            f"repo_files={repo_files}"
         )
-    tokenizer_subdir = tokenizer_dir_names[0]
-    tokenizer_dir = model_dir if tokenizer_subdir in ("", ".") else model_dir / tokenizer_subdir
+    print(f"TOKENIZER_KIND={tokenizer_kind}")
     print(f"TOKENIZER_SUBDIR={tokenizer_subdir or '<repo-root>'}")
     tokenizer_config = tokenizer_dir / "tokenizer_config.json"
     if tokenizer_config.is_file():
@@ -165,12 +175,20 @@ def main() -> int:
     feature_extractor = WhisperFeatureExtractor.from_pretrained(
         model_dir, local_files_only=True
     )
-    tokenizer = WhisperTokenizer.from_pretrained(
-        tokenizer_dir,
-        language="hi",
-        task="transcribe",
-        local_files_only=True,
-    )
+    if tokenizer_kind == "fast-json":
+        tokenizer = WhisperTokenizerFast.from_pretrained(
+            tokenizer_dir,
+            language="hi",
+            task="transcribe",
+            local_files_only=True,
+        )
+    else:
+        tokenizer = WhisperTokenizer.from_pretrained(
+            tokenizer_dir,
+            language="hi",
+            task="transcribe",
+            local_files_only=True,
+        )
     processor = WhisperProcessor(
         feature_extractor=feature_extractor,
         tokenizer=tokenizer,
