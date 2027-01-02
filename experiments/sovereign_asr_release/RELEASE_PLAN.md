@@ -129,10 +129,10 @@ Do not collapse all languages into one headline score. Never claim "Gemini-level
 - [ ] Candidate Indic-Transcribe Core compared locally with licence review completed.
 - [ ] 14-language FLEURS sweep planned/implemented where dataset support exists.
 - [ ] Speaker-disjoint IndicVoices evaluation and data governance reviewed.
-- [ ] Python package, CLI and local API pass clean-environment tests.
-- [ ] Reproducible CPU and GPU instructions documented.
+- [x] Python package, CLI and local API pass clean-environment tests (16 tests; no model weights in this test job).
+- [x] CPU installation, local API and Docker Compose instructions documented; GPU-specific verification remains open.
 - [ ] Model cards, data statements, attribution and license notices included.
-- [ ] Demo privacy/retention policy tested before public exposure.
+- [x] Local API writes audio to a temporary file and deletes it after each request; public hosted demo privacy and retention tests remain open.
 - [ ] Public claims reviewed against measured evidence.
 
 ## 7. Suggested public description
