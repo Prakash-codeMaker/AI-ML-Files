@@ -55,7 +55,7 @@ Keep these false:
 - `run_sarvam_auto_language`
 - `allow_paid_apis`
 
-The runner uses `GEMINI_API_KEY` with the Gemini Developer API v1beta Interactions API. It does not use Vertex AI or GCP service-account credentials. It sends the explicit per-language BCP-47 hint and uses VERBATIM transcription without custom vocabulary.
+The runner uses `GEMINI_API_KEY` with the Gemini Developer API v1beta Interactions API and pins `google-genai==3.12.0`, which includes the documented Interactions API SDK. It does not use Vertex AI or GCP service-account credentials. It sends the explicit per-language BCP-47 hint and uses VERBATIM transcription without custom vocabulary.
 
 The workflow aborts before any Gemini request if the checkbox is not confirmed or the secret is absent. The runner separately checks the confirmation flag before creating a Gemini client. No key value is written to logs or benchmark artifacts.
 
