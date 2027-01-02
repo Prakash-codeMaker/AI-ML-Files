@@ -131,3 +131,5 @@ A separate Transformers/PyTorch sweep on the different `Aditya109/whisper-small-
 - [Bracket-gloss scoring sensitivity analysis](analyze_bhojpuri_bracket_glosses.py) keeps strict WER/CER as primary and computes an explicitly diagnostic alternative that removes bracketed spans from both references and hypotheses; it does not rewrite transcripts.
 - [Held-out bracket-gloss sensitivity report](BHOJPURI_BRACKET_GLOSS_SENSITIVITY_2027-01-02.md) records strict versus bracket-gloss-free diagnostic WER/CER and explains why the strict score remains primary.
 - [Refined transcript-QA results](BHOJPURI_TRANSCRIPT_QA_RESULTS_2027-01-02.md) documents the exact train/dev low-risk and review counts, corrected classification and remaining gates.
+- [P1 review analysis](BHOJPURI_P1_REVIEW_ANALYSIS_2027-01-02.md) summarizes 1,025 P1 rows, term frequencies and exploratory review buckets.
+- [P1 audio batch exporter](prepare_bhojpuri_p1_audio_review.py) selects a 30-clip district/speaker-diverse audio sample for human adjudication; no transcripts are approved automatically.
