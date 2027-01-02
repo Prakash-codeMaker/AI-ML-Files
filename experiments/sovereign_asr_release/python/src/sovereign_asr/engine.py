@@ -212,10 +212,11 @@ class SovereignASR:
             self.model.eval()
         except Exception as exc:
             raise RuntimeError(
-                f"Could not load {model_id}@{revision}. Check model access, "
-                "internet/cache availability, and the pinned Transformers/PyTorch "
-                "versions. The upstream AI4Bharat model repository may require "
-                "accepting its Hugging Face access conditions."
+                f"Could not load {model_id}@{revision}: {type(exc).__name__}: {exc}. "
+                "Check model access, internet/cache availability, and the pinned "
+                "Transformers/PyTorch/ONNX Runtime versions. The upstream "
+                "AI4Bharat model repository may require accepting its Hugging Face "
+                "access conditions."
             ) from exc
 
     def transcribe(
