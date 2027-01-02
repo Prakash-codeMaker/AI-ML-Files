@@ -19,7 +19,7 @@ permissions:
 
 jobs:
   paired-test:
-    if: \${{ inputs.confirm_evaluation == true }}
+    if: ${{ inputs.confirm_evaluation == true }}
     runs-on: [self-hosted, linux, x64, gpu]
     timeout-minutes: 360
     env:
@@ -75,9 +75,9 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: SOVEREIGN-Bhojpuri-LoRA-Adapter
-          github-token: \${{ github.token }}
-          run-id: \${{ inputs.training_run_id }}
-          path: \${{ runner.temp }}/adapter-artifact
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.training_run_id }}
+          path: ${{ runner.temp }}/adapter-artifact
       - name: Verify adapter training metadata
         run: |
           python - "$RUNNER_TEMP/adapter-artifact/training_summary.json" <<'PY'
@@ -136,7 +136,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: SOVEREIGN-Bhojpuri-LoRA-Paired-Test-Evaluation
-          path: \${{ runner.temp }}/bhojpuri-adapter-test-eval/
+          path: ${{ runner.temp }}/bhojpuri-adapter-test-eval/
           if-no-files-found: error
           retention-days: 30
       - name: Summary
