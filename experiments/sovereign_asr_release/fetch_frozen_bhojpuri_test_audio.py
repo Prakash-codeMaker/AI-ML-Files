@@ -27,7 +27,7 @@ CONFIG = "default"
 SPLIT = "Bhojpuri"
 ROWS_URL = "https://datasets-server.huggingface.co/rows"
 PAGE_SIZE = 100
-MAX_RETRIES = 6
+MAX_RETRIES = 12
 
 
 def read_jsonl(path: Path) -> list[dict[str, Any]]:
@@ -43,11 +43,27 @@ def read_jsonl(path: Path) -> list[dict[str, Any]]:
     return rows
 
 
+def retry_delay(exc: Exception, attempt: int) -> float:
+    """Respect Retry-After and back off long enough for HF viewer rate limits."""
+    response = getattr(exc, "response", None)
+    status = getattr(response, "status_code", None)
+    if response is not None:
+        retry_after = response.headers.get("Retry-After")
+        if retry_after:
+            try:
+                return min(max(float(retry_after), 5.0), 900.0)
+            except ValueError:
+                pass
+    if status == 429:
+        return min(60.0 * (2 ** attempt), 900.0)
+    return min(2.0 ** attempt, 60.0)
+
+
 def fetch_json(session: requests.Session, params: dict[str, Any]) -> dict[str, Any]:
     last_error: Exception | None = None
     for attempt in range(MAX_RETRIES):
         try:
-            response = session.get(ROWS_URL, params=params, timeout=(20, 90))
+            response = session.get(ROWS_URL, params=params, timeout=(20, 120))
             if response.status_code in {429, 500, 502, 503, 504}:
                 raise requests.HTTPError(
                     f"transient dataset-viewer status {response.status_code}",
@@ -62,7 +78,15 @@ def fetch_json(session: requests.Session, params: dict[str, Any]) -> dict[str, A
             last_error = exc
             if attempt + 1 >= MAX_RETRIES:
                 break
-            time.sleep(min(2 ** attempt, 30))
+            delay = retry_delay(exc, attempt)
+            status = getattr(getattr(exc, "response", None), "status_code", None)
+            if status == 429:
+                print(
+                    f"dataset viewer returned HTTP 429; retry {attempt + 2}/{MAX_RETRIES} "
+                    f"after {delay:.0f}s (offset={params.get('offset')})",
+                    flush=True,
+                )
+            time.sleep(delay)
     raise RuntimeError(f"dataset viewer rows request failed: {last_error}") from last_error
 
 
@@ -80,7 +104,7 @@ def download_bytes(session: requests.Session, url: str) -> bytes:
     last_error: Exception | None = None
     for attempt in range(MAX_RETRIES):
         try:
-            response = session.get(url, timeout=(20, 120))
+            response = session.get(url, timeout=(20, 180))
             if response.status_code in {429, 500, 502, 503, 504}:
                 raise requests.HTTPError(
                     f"transient audio status {response.status_code}",
@@ -95,7 +119,7 @@ def download_bytes(session: requests.Session, url: str) -> bytes:
             last_error = exc
             if attempt + 1 >= MAX_RETRIES:
                 break
-            time.sleep(min(2 ** attempt, 30))
+            time.sleep(retry_delay(exc, attempt))
     raise RuntimeError(f"audio download failed: {last_error}") from last_error
 
 
