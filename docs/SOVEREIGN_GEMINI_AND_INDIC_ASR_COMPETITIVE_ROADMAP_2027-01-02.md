@@ -8,7 +8,7 @@
 
 SOVEREIGN is not currently close enough to claim parity with Gemini Transcribe 1 or the best India-focused systems. We do not yet have a valid matched benchmark against Gemini Transcribe 1. The current public FLEURS fallback has reached model setup but has not completed inference; the latest run is being checked after a zero-quota validation fix.
 
-The most relevant India-focused reference is Sarvam Saaras V4. A third-party Vistaar results page, last modified 30 December 2026, reports Saaras V4 at **16.62% macro WER** over seven datasets and nine Indian languages (66,133 clips), ahead of the other providers in that table. This is a provider-comparison page from Gnani, not an independently audited leaderboard, but it is substantially more useful than comparing unlike global averages.
+The most relevant India-focused reference is Sarvam Saaras V4. A third-party Vistaar results page, last modified 30 December 2026, reports Saaras V4 at **16.62% macro WER** over seven datasets and nine Indian languages (66,133 clips). More directly, our matched 120-clip, four-language FLEURS DEV run measured **12.954% macro WER for Saaras V4 versus 16.080% for SOVEREIGN**, a 3.131 pp paired difference with 95% CI [−4.340, −1.869]. Saaras was about 3.77× slower on the CPU-based service-latency comparison, measured per clip end-to-end. This is a provider-comparison page from Gnani, not an independently audited leaderboard, but it is substantially more useful than comparing unlike global averages.
 
 Google's newest dedicated ASR release is **Gemini Transcribe 1**, launched on 10 December 2026. Google's announcement reports 2.2% non-streaming WER and 2.6% streaming WER on Artificial Analysis, and the product supports 93 languages. These are global aggregate numbers, not a published India-only 22-language result. Google's support table marks Hindi as Supported but Assamese, Bengali, Gujarati, Kannada, Malayalam, Marathi, Oriya, Punjabi and Telugu as Experimental. This distinction matters: the goal should be the best dependable ASR for Indian speech, not merely an impressive global English-heavy number.
 
@@ -161,7 +161,7 @@ No paid API calls or paid GPU jobs have been initiated by this strategy document
 ## Immediate next steps
 
 1. Inspect [the 120-clip DEV comparison with Hima-ASR Q4](SOVEREIGN_FLEURS_DEV_120CLIP_HIMA_COMPARISON_2027-01-02.md) and [the 160-clip TEST comparison with IndicConformer-600M](SOVEREIGN_FLEURS_160CLIP_INDICCONFORMER_RESULT_2027-01-02.md), then run the official Vistaar scorer against SOVEREIGN and available reference systems; the FLEURS result shows near-parity with IndicConformer but is too small and too read-speech-heavy to guide the whole roadmap.
-2. Complete the matched four-language FLEURS DEV comparison with Hima-ASR, SraVaani when gated access is configured, Saaras V4 when its API secret is configured, and Gemini Transcribe 1 Cloud when Google Workload Identity Federation is configured.
+2. Use the completed four-language FLEURS DEV results (SOVEREIGN, Hima and Saaras V4) as a preliminary error baseline; complete SraVaani when gated access is configured and Gemini Transcribe 1 Cloud when Google Workload Identity Federation is configured.
 3. Secure IndicVoices access and run the speaker-disjoint natural-speech gate; this remains the main blocker for claims about real-world Indian conversational speech.
 4. Build error buckets from the exact per-language failure modes, particularly Hindi, before changing the model. Keep the tiny Edge line separate from Foundation experiments.
 5. Use a rights-cleared multilingual training mix and run controlled encoder/decoder adaptation and teacher distillation. Do not train on benchmark test audio.
@@ -179,3 +179,17 @@ No paid API calls or paid GPU jobs have been initiated by this strategy document
 - IndicVoices dataset card (23 Dec 2025 update): https://huggingface.co/datasets/ai4bharat/IndicVoices
 - Shrutilipi dataset card: https://huggingface.co/datasets/ai4bharat/Shrutilipi
 - Sarvam API pricing: https://www.sarvam.ai/api-pricing
+
+
+## Latest matched India-provider result (2 January 2027)
+
+The paid provider workflow [#53307600790](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53307600790) successfully compared SOVEREIGN with Sarvam Saaras V4 on the same 120 FLEURS DEV clips (Assamese, Bengali, Hindi and Odia).
+
+- SOVEREIGN macro WER: **16.080%**; Saaras V4: **12.954%**.
+- Saaras WER advantage: **3.131 pp**, paired utterance-bootstrap 95% CI [−4.340, −1.869] pp (Saaras minus SOVEREIGN); excludes zero.
+- Saaras macro CER: **3.032%** vs SOVEREIGN **4.391%**.
+- SOVEREIGN mean clip latency: **0.550 s**; Saaras: **2.071 s**; SOVEREIGN was ~3.77× faster on this comparison.
+- Estimated API usage: **₹11.84 ex GST** (24.165 audio minutes at ₹0.49/min); the workflow cap was ₹500 ex GST. Check provider billing for the actual invoice.
+- Gemini was not run because the Google Cloud Workload Identity Federation repository variables are missing. No Gemini audio was sent.
+
+Full metrics and limitations: [SOVEREIGN_FLEURS_DEV_120CLIP_SAARAS_V4_COMPARISON_2027-01-02.md](SOVEREIGN_FLEURS_DEV_120CLIP_SAARAS_V4_COMPARISON_2027-01-02.md).

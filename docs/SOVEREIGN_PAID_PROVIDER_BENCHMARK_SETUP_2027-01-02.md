@@ -70,3 +70,10 @@ These are application-level preflight controls, not hard provider billing caps. 
 ## Interpretation warning
 
 FLEURS is read speech. This controlled 120-clip development comparison is for debugging coverage and establishing an initial matched provider baseline. It is not a final Indian-language leaderboard and does not establish performance on dialects, noisy conversational speech, telephony, code-switching or low-resource districts.
+
+
+## Latest paid pilot actually executed
+
+On 2 January 2027, workflow run [#53307600790](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53307600790) completed the public 120-clip FLEURS DEV Saaras V4 comparison. The artifact estimates API usage at **₹11.84 ex GST** for 24.165 audio minutes (₹0.49/audio minute); the workflow estimate cap was ₹500 ex GST with 15% headroom. This is an estimate from the report, not a provider invoice. Check Sarvam billing for the exact charge.
+
+The same run deliberately skipped Gemini: the required `GCP_PROJECT_ID`, `GCP_WORKLOAD_IDENTITY_PROVIDER` and `GCP_SERVICE_ACCOUNT_EMAIL` repository variables are not configured. No Gemini audio was sent. Complete the Workload Identity Federation setup above before attempting that route.

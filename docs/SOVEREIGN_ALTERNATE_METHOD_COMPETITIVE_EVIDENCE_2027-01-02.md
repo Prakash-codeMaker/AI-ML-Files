@@ -295,3 +295,17 @@ GitHub Actions run [#53306595428](https://github.com/Prakash-codeMaker/AI-ML-Fil
 - Hima model revision: `18fa854f8ecaf2f48fe7416035643f86da3834d8`. Its model metadata includes Gemma Terms of Use for the derived text decoder; review before any teacher/distillation/commercial use.
 
 This is a DEV diagnostic with 30 clips per language, not speaker-disjoint and not a final leader board. See [SOVEREIGN_FLEURS_DEV_120CLIP_HIMA_COMPARISON_2027-01-02.md](SOVEREIGN_FLEURS_DEV_120CLIP_HIMA_COMPARISON_2027-01-02.md). Saaras and Gemini were not run in this workflow.
+
+
+## 13. Completed paid Saaras V4 comparison on the common four-language DEV manifest
+
+GitHub Actions run [#53307600790](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53307600790) successfully ran Saaras V4 on the same public 120-clip FLEURS DEV manifest used by the SOVEREIGN/Hima diagnostic. The manifest hash was `e6661165d901d2e1fd112aa2da6608a21132295125849aef73901cbf2b8f90c0`.
+
+- SOVEREIGN macro WER: **16.080%**; Saaras V4: **12.954%**.
+- Saaras-minus-SOVEREIGN paired macro WER difference: **−3.131 pp**, 95% CI **[−4.340, −1.869]**; excludes zero.
+- Macro CER: SOVEREIGN **4.391%**, Saaras **3.032%**.
+- Mean clip latency: SOVEREIGN **0.550 s**, Saaras **2.071 s**; SOVEREIGN was ~3.77× faster on this CPU/local vs hosted API comparison.
+- Estimated Saaras use: **₹11.84 ex GST**; no invoice-level billing data was captured.
+- The run used public FLEURS DEV only; Gemini and SraVaani were skipped.
+
+This is a significant measured accuracy gap on a small read-speech DEV set, not a generalization result for spontaneous Indian speech. See [the result report](SOVEREIGN_FLEURS_DEV_120CLIP_SAARAS_V4_COMPARISON_2027-01-02.md).
