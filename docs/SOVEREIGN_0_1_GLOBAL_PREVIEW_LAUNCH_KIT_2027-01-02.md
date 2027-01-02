@@ -19,7 +19,7 @@ The strongest defensible story today is:
 - Quality evidence is small and uneven. Three exposed languages have runtime smoke tests but no project-specific accuracy benchmark.
 - Direct Gemini Transcribe 1 comparison is still unrun.
 
-**Release gate:** `LICENSE-SOVEREIGN` now licenses only the enumerated original runtime package files under Apache-2.0; it does not license the whole mixed repository. Separate TinyASR Apache-2.0 and Silero VAD MIT notices are now included in both bundles and the Docker image. Fresh CI passed on commit `8f8ea1e3bf42bb66b513deefd22bb52b4d78e075`: Linux + Docker [#53252777798](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53252777798), Windows [#53252777735](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53252777735). Independent clean-machine installs and a durable versioned release are still pending. This remains a launch-preparation kit, not a green light to announce a distributable release.
+**Release gate:** `LICENSE-SOVEREIGN` now licenses only the enumerated original runtime package files under Apache-2.0; it does not license the whole mixed repository. Separate TinyASR Apache-2.0 and Silero VAD MIT notices are now included in both bundles and the Docker image. Fresh hardening builds and package installs now pass: Linux + Docker [#53253768935](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53253768935), including the clean Linux ZIP job; Windows [#53253774435](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53253774435), including the clean Windows ZIP job. Both clean-runner jobs install the actual extracted ZIP, exercise all seven CLI routes, and test the local API upload path. Independent physical consumer-machine installs and a durable versioned release are still pending. This remains a launch-preparation kit, not a green light to announce a distributable release.
 
 ## 2. Public positioning
 
@@ -107,7 +107,7 @@ There is no same-audio SOVEREIGN-versus-Gemini Transcribe 1 result. Google's pub
 
 ## 6. Draft public announcement
 
-Use this only after the fresh CI, independent-install, durable-artifact and release gates are closed.
+Use this only after the independent physical-device, durable-artifact and release gates are closed; the fresh hosted-runner ZIP installation gates now pass.
 
 > **Introducing SOVEREIGN 0.1 preview — local-first speech recognition for seven Indian languages.**
 >
@@ -164,8 +164,8 @@ I’m especially interested in feedback from Indic-language researchers and deve
 
 | Route | Current state | Public wording |
 |---|---|---|
-| Linux x86_64 ZIP | Hardened CI build, seven-language smoke, model checksums and Docker HTTP smoke passed; artifact verified | “Linux x86_64 preview bundle” |
-| Windows x64 ZIP | Hardened CI build, seven-language smoke and model checksums passed; artifact verified | “Windows x64 preview bundle” |
+| Linux x86_64 ZIP | Hardened build + Docker passed; actual ZIP installed and tested on a fresh Ubuntu runner, all seven CLI routes and HTTP upload passed | “Linux x86_64 preview bundle” |
+| Windows x64 ZIP | Hardened build passed; actual ZIP installed and tested on a fresh Windows runner, all seven CLI routes and HTTP upload passed | “Windows x64 preview bundle” |
 | Python integration | Function exists; no stable PyPI wheel | “Python function available in source bundle” |
 | Local HTTP API | Localhost API implementation exists and CI smoke-tested | “Local HTTP API preview” |
 | Docker | Hardened image build and HTTP smoke checks passed on GitHub CI; independent clean-host verification remains | “Experimental Docker path” |
@@ -183,4 +183,4 @@ I’m especially interested in feedback from Indic-language researchers and deve
 
 ---
 
-**Maintainer decision required:** confirm that the named copyright holder is authorized to license every file in the enumerated scope and review the scoped Apache-2.0 grant. Independent clean-machine tests and authorization for a durable public release/PR landing remain outstanding. This kit does not publish new external model assets, merge PR #18 or alter protected runtime routes.
+**Maintainer decision required:** confirm that the named copyright holder is authorized to license every file in the enumerated scope and review the scoped Apache-2.0 grant. Physical consumer-device installation, a durable public release, and authorization for PR landing remain outstanding. This kit does not publish new external model assets, merge PR #18 or alter protected runtime routes.
