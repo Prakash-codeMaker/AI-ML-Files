@@ -135,6 +135,8 @@ def main() -> int:
     print(f"TEST_ROWS={len(test)} TEST_SPEAKERS={len(test_speakers)}")
     print("DEVICE=cpu")
 
+    model_dir = Path(snapshot_download(repo_id=MODEL_ID, revision=revision))
+
     # Discover tokenizer assets instead of assuming a repo-root layout.
     repo_files = HfApi().list_repo_files(repo_id=MODEL_ID, revision=revision)
     fast_paths = [x for x in repo_files if Path(x).name == "tokenizer.json"]
