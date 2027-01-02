@@ -1,7 +1,7 @@
 # Bhojpuri adaptation data pipeline for Indic-Transcribe Core.
-# First export a bounded pilot:
+# First export a bounded pilot using audio-chunk-aligned `text`, never recording-level `verbatim`:
 #   python experiments/sovereign_asr_release/prepare_rural_bhojpuri.py \
-#     --output-dir data/rural-women-bhojpuri-pilot --max-samples 500
+#     --output-dir data/rural-women-bhojpuri-pilot --transcript-field text --max-samples 500
 # Review inventory.json and rejects.csv before running itdb.
 #
 # CPU-only data preparation is supported by the upstream toolkit; Core tokenizer
