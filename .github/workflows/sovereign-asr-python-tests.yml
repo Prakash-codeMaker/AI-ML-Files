@@ -55,7 +55,7 @@ jobs:
           python -m build
       - name: Build CPU-first Docker image
         run: |
-          docker build -t sovereign-asr:ci ./experiments/sovereign_asr_release/python
+          docker build -t sovereign-asr:ci .
       - name: Smoke-test local browser and API inside Docker
         shell: bash
         run: |
