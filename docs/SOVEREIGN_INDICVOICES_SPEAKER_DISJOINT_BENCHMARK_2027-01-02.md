@@ -7,6 +7,8 @@
 
 **Contract-test evidence:** [GitHub Actions run 53284701032](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53284701032) completed successfully. Python compilation, speaker-HMAC/paired-bootstrap tests, Saaras auto-language request tests, and Indic DiarBench selection/bootstrap tests passed. This does not execute model inference or establish ASR accuracy.
 
+**Latest regression checks:** [GitHub Actions run 53297295530](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53297295530) also passed after fixing four-language manifest hashing and corpus-global speaker exclusion across all four TRAIN configurations. The tests verify code contracts only; no audio/model inference ran.
+
 ## Objective
 
 Compare the current SOVEREIGN upstream TinyASR INT4 runtime against two strong Indian-language ASR systems on identical natural-speech audio:
