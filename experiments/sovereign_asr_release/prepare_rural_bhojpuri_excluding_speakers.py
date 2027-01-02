@@ -4,7 +4,19 @@ from __future__ import annotations
 import argparse, json, sys
 from pathlib import Path
 from datasets import Audio, load_dataset
-from prepare_rural_bhojpuri import DATASET_ID, DATASET_SPLIT, convert_rows, read_jsonl
+from prepare_rural_bhojpuri import DATASET_ID, DATASET_SPLIT, convert_rows
+
+def read_jsonl(path: Path):
+    rows=[]
+    with path.open("r",encoding="utf-8") as handle:
+        for line_no,line in enumerate(handle,1):
+            if not line.strip():
+                continue
+            row=json.loads(line)
+            if not isinstance(row,dict):
+                raise ValueError(f"{path}:{line_no}: expected JSON object")
+            rows.append(row)
+    return rows
 
 def main() -> int:
     p=argparse.ArgumentParser(description=__doc__)
