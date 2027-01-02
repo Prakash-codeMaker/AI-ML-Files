@@ -9,6 +9,8 @@ on:
       - experiments/sovereign_asr_release/audit_bhojpuri_transcripts.py
       - experiments/sovereign_asr_release/prepare_rural_bhojpuri_excluding_speakers.py
       - experiments/sovereign_asr_release/tests/test_bhojpuri_transcript_audit.py
+      - experiments/sovereign_asr_release/prepare_bhojpuri_p1_audio_review.py
+      - experiments/sovereign_asr_release/tests/test_bhojpuri_p1_audio_review.py
   workflow_dispatch:
 
 permissions:
@@ -45,9 +47,12 @@ jobs:
         run: |
           python -m py_compile \
             experiments/sovereign_asr_release/audit_bhojpuri_transcripts.py \
-            experiments/sovereign_asr_release/prepare_rural_bhojpuri_excluding_speakers.py
+            experiments/sovereign_asr_release/prepare_rural_bhojpuri_excluding_speakers.py \
+            experiments/sovereign_asr_release/prepare_bhojpuri_p1_audio_review.py
           python -m unittest \
             experiments/sovereign_asr_release/tests/test_bhojpuri_transcript_audit.py -v
+          python -m unittest \
+            experiments/sovereign_asr_release/tests/test_bhojpuri_p1_audio_review.py -v
       - name: Recreate original 500-clip pilot deterministically
         run: |
           OUT="$RUNNER_TEMP/rural-women-bhojpuri-pilot"
@@ -132,6 +137,15 @@ jobs:
           Model used only for baseline context: OpenVoiceOS Bhojpuri Whisper-small ONNX.
           No training or fine-tuning was run by this workflow.
           EOF
+      - name: Export 30-clip speaker-diverse P1 audio review batch
+        run: |
+          ROOT="$RUNNER_TEMP/rural-women-bhojpuri-scaled"
+          OUT="$RUNNER_TEMP/bhojpuri-transcript-qa"
+          python experiments/sovereign_asr_release/prepare_bhojpuri_p1_audio_review.py \
+            --review-queue "$OUT/review_queue.csv" \
+            --audio-root "$ROOT" \
+            --output-dir "$OUT/p1_audio_review_batch" \
+            --max-samples 30
       - name: Upload transcript audit and train/dev manifest candidates (no WAV audio)
         uses: actions/upload-artifact@v4
         with:
