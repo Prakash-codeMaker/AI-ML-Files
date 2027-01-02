@@ -127,3 +127,4 @@ A separate Transformers/PyTorch sweep on the different `Aditya109/whisper-small-
 
 **Status:** transcript-audit implementation and unit tests are in place. The data audit is still running; no adapter has been trained. The current environment has no active Hugging Face compute job, and the GPU workflows are not started. The test set has not been opened by transcript QA or fine-tuning.
 
+- [Bhojpuri transcript reviewer guide](BHOJPURI_TRANSCRIPT_REVIEWER_GUIDE.md) explains how to adjudicate angle-bracket tags, bracketed Latin glosses, spoken code-switches, numbers and short targets without changing transcripts automatically.
