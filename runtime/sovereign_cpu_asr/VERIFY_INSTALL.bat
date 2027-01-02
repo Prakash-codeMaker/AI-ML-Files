@@ -14,6 +14,12 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
+python -m pip install --disable-pip-version-check -r requirements.txt
+if errorlevel 1 (
+  echo ERROR: Could not install the runtime dependency. Check your Python/pip setup.
+  pause
+  exit /b 1
+)
 
 set /p AUDIO=Enter the full audio file path (do not add quotes): 
 if not defined AUDIO (
