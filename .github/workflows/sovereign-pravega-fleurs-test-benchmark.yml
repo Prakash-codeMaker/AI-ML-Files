@@ -8,6 +8,7 @@ on:
       - ".github/workflows/sovereign-pravega-fleurs-test-benchmark.yml"
       - "experiments/benchmark_sovereign_vs_pravega_fleurs_test.py"
       - "experiments/test_sovereign_pravega_fleurs_test.py"
+      - "docs/SOVEREIGN_PRAVEGA_FLEURS_TEST_BENCHMARK_2027-01-02.md"
   workflow_dispatch:
 
 permissions:
