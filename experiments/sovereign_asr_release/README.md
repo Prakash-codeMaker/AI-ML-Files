@@ -101,8 +101,10 @@ The separate [Saaras challenge branch](https://github.com/Prakash-codeMaker/AI-M
 
 **Validation status:** CPU-only syntax and unit checks for both local runners pass in GitHub Actions. The existing frozen FLEURS cohort has 200/200 source audio SHA-256 checks passing locally. No Core checkpoint inference or fine-tuning has run yet: the model is gated and this working environment has no CUDA GPU. No Sarvam or GPU API calls were made.
 
-### Bhojpuri data pilot completed (2027-01-02)
+### Corrected Bhojpuri data pilot (2027-01-02)
 
-A free standard public GitHub Actions runner exported and verified a 500-utterance pilot from AI4Bharat Rural Women ASR v2: 214 speakers, five districts, 1.1989 audio hours, one rejected empty-transcript row, and 500/500 audio hashes passing. The one-day artifact is `SOVEREIGN-Rural-Women-Bhojpuri-Pilot` (310.7 MB). See the [full pilot results and attribution](BHOJPURI_PILOT_RESULTS_2027-01-02.md) and [successful workflow run](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53254770052).
+The first pilot used recording-level `verbatim` text against chunk-level audio and is **invalid for ASR training**. Do not use its old archive. The corrected exporter now uses the dataset's chunk-aligned `text` field and checks the decoded WAV duration against `audio_chunk_duration`.
 
-This is a data-preparation result only. The official Core QA/attestation gates and any model fine-tuning are still pending; no new weights were trained.
+The corrected free public-runner export contains 500 chunk/audio pairs, 214 speakers, five districts and 1.1989 audio hours. All 500 WAVs, IDs and duration metadata checks passed; one row was rejected. A reproducible **provisional** speaker-disjoint split contains train 400 / dev 51 / test 49 (zero speaker overlap; every sample appears exactly once). The corrected artifact and split manifests are available in the conversation's deliverables. See the [corrected pilot results](BHOJPURI_PILOT_RESULTS_2027-01-02.md), [data preparation guide](BHOJPURI_DATA_PREPARATION.md), [corrected export workflow](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53256895622), and [CPU unit-test run](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53257063676).
+
+This is alignment and metadata preflight plus an independent provisional split, **not** an official AI4Bharat `itdb` PASS attestation. The upstream runner verifies the gated Core tokenizer before any stage; no Core inference or fine-tuning has run and no new weights were trained.
