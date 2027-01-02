@@ -100,3 +100,9 @@ The separate [Saaras challenge branch](https://github.com/Prakash-codeMaker/AI-M
 - [Saaras v4 opt-in comparison runner](saaras_v4_eval.py), with a zero-call budget preflight and an explicit paid-usage acknowledgement.
 
 **Validation status:** CPU-only syntax and unit checks for both local runners pass in GitHub Actions. The existing frozen FLEURS cohort has 200/200 source audio SHA-256 checks passing locally. No Core checkpoint inference or fine-tuning has run yet: the model is gated and this working environment has no CUDA GPU. No Sarvam or GPU API calls were made.
+
+### Bhojpuri data pilot completed (2027-01-02)
+
+A free standard public GitHub Actions runner exported and verified a 500-utterance pilot from AI4Bharat Rural Women ASR v2: 214 speakers, five districts, 1.1989 audio hours, one rejected empty-transcript row, and 500/500 audio hashes passing. The one-day artifact is `SOVEREIGN-Rural-Women-Bhojpuri-Pilot` (310.7 MB). See the [full pilot results and attribution](BHOJPURI_PILOT_RESULTS_2027-01-02.md) and [successful workflow run](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53254770052).
+
+This is a data-preparation result only. The official Core QA/attestation gates and any model fine-tuning are still pending; no new weights were trained.
