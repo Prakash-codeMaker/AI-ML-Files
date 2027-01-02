@@ -5,6 +5,8 @@
 **Implementation status:** committed and covered by passing synthetic contract tests  
 **Inference status:** not run yet; gated dataset/model access and the GitHub Actions HF_TOKEN secret are required. No benchmark result is claimed in this protocol.
 
+**Contract-test evidence:** [GitHub Actions run 53284701032](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53284701032) completed successfully. Python compilation, speaker-HMAC/paired-bootstrap tests, Saaras auto-language request tests, and Indic DiarBench selection/bootstrap tests passed. This does not execute model inference or establish ASR accuracy.
+
 ## Objective
 
 Compare the current SOVEREIGN upstream TinyASR INT4 runtime against two strong Indian-language ASR systems on identical natural-speech audio:
