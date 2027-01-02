@@ -2,7 +2,7 @@
 
 **Prepared:** 2 January 2027  
 **Target branch:** `sovereign-tinyasr-student-distill-2026-12-30`  
-**Purpose:** Review-ready positioning and launch material. This document does not authorize a public release, license selection, PR merge, checkpoint promotion or production routing change.
+**Purpose:** Review-ready positioning and launch material. A SOVEREIGN-specific Apache-2.0 license has been added with an explicit scope; this document does not authorize a public release, PR merge, checkpoint promotion or production routing change.
 
 ---
 
@@ -19,7 +19,7 @@ The strongest defensible story today is:
 - Quality evidence is small and uneven. Three exposed languages have runtime smoke tests but no project-specific accuracy benchmark.
 - Direct Gemini Transcribe 1 comparison is still unrun.
 
-**Release gate:** The repository root still has no SOVEREIGN project LICENSE. Do not call the wrapper open source or invite redistribution until the maintainer chooses and adds a license. The Linux/Windows CI ZIPs are temporary workflow artifacts, not durable versioned releases. Therefore this is a launch-preparation kit, not a green light to announce a distributable release.
+**Release gate:** `LICENSE-SOVEREIGN` now licenses only the enumerated original runtime package files under Apache-2.0; it does not license the whole mixed repository. Separate TinyASR Apache-2.0 and Silero VAD MIT notices are added to the bundle workflows. Fresh Linux/Windows/Docker CI after this hardening, independent clean-machine installs, and a durable versioned release are still pending. This remains a launch-preparation kit, not a green light to announce a distributable release.
 
 ## 2. Public positioning
 
@@ -102,12 +102,12 @@ There is no same-audio SOVEREIGN-versus-Gemini Transcribe 1 result. Google's pub
 - “Conversation-ready,” “call-centre-ready,” “telephony-grade,” or “noise robust.”
 - “SOVEREIGN-trained model” or “20 MiB production model.”
 - “Works on mobile,” “ARM64,” “macOS,” “browser,” or “streaming” for the 0.1 preview.
-- “Open source” or “free to redistribute” until the SOVEREIGN root license and third-party notices are complete.
+- “The entire AI-ML-Files repository is Apache-2.0” or any statement that the scoped SOVEREIGN license overrides third-party model/source licenses.
 - Any general device-speed claim based solely on GitHub-hosted CI timings.
 
 ## 6. Draft public announcement
 
-Use this only after the license, durable-artifact and release gates are closed.
+Use this only after the fresh CI, independent-install, durable-artifact and release gates are closed.
 
 > **Introducing SOVEREIGN 0.1 preview — local-first speech recognition for seven Indian languages.**
 >
@@ -141,14 +141,14 @@ I’m especially interested in feedback from Indic-language researchers and deve
 
 ### Must close before a public distributable 0.1 release
 
-- [ ] Maintainer selects and adds a root LICENSE for original SOVEREIGN code.
+- [x] Add a project-scoped Apache-2.0 license for the enumerated original runtime bundle files; keep the mixed repository and third-party sources outside its scope.
 - [ ] Reconcile and ship all third-party model/runtime notices and attribution.
-- [ ] Re-run Linux and Windows CI on the exact release commit/tag.
+- [ ] Re-run Linux, Windows and Docker CI on the exact release commit/tag after the license/provenance hardening.
 - [ ] Test clean installs on independent Linux and Windows machines.
 - [ ] Publish durable GitHub Release assets with SHA-256 checksums; do not rely on expiring Actions artifacts.
 - [ ] Publish a model card and per-language benchmark card with dataset/split, manifest, scoring, confidence intervals, hardware and known limitations.
 - [ ] Add changelog, support/issue path, security reporting instructions and build provenance.
-- [ ] Verify the exact documentation and quick-start commands against a clean machine.
+- [ ] Verify the exact documentation and quick-start commands against clean independent Linux and Windows machines.
 
 ### Next evidence milestones
 
@@ -183,4 +183,4 @@ I’m especially interested in feedback from Indic-language researchers and deve
 
 ---
 
-**Maintainer decision required:** select the original-code license and authorize a durable public release. This kit deliberately does not make that decision, publish external model assets, merge PR #18 or alter protected runtime routes.
+**Maintainer decision required:** confirm that the named copyright holder is authorized to license every file in the enumerated scope, review the scoped Apache-2.0 grant, and authorize any durable public release/PR landing. This kit does not publish new external model assets, merge PR #18 or alter protected runtime routes.
