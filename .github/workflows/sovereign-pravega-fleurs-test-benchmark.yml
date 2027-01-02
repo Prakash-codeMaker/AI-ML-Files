@@ -63,7 +63,7 @@ jobs:
             "soundfile==0.12.1" \
             "sentencepiece==0.2.1" \
             "safetensors==0.5.3" \
-            "lhotse==1.31.0" \
+            "lhotse==1.31.1" \
             "huggingface_hub==0.36.0" \
             "psutil==6.1.1"
 
