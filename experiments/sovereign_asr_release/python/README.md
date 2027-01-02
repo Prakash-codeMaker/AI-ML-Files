@@ -85,6 +85,10 @@ print(result.text)
 print(result.to_dict())
 ```
 
+## Model-code security
+
+The model loader uses Transformers `trust_remote_code=True` because this checkpoint publishes custom model code. That means Python code from the model repository is executed on your computer when the model is first loaded. The default model revision is pinned to a commit to avoid silently following a moving branch, but a revision pin is not a security audit. Review the model repository and use only a model source you trust. You can override the model ID and revision explicitly with `--model-id` and `--revision`.
+
 ## Audio formats and duration
 
 The first version reads formats supported by SoundFile (commonly WAV and FLAC). Convert MP3/AAC/M4A to WAV with ffmpeg before running:
