@@ -38,7 +38,7 @@ does not override third-party licenses.
   is hash-checked by the build.
 - The Silero MIT license text is included in
   `licenses/SILERO_VAD_LICENSE.txt`; source and asset hashes are documented
-  in `third_party/silero-vad/SOURCE.md`.
+  in `licenses/SILERO_VAD_SOURCE.md` in this bundle.
 - The exact upstream Silero model revision embedded in the TinyASR snapshot
   is not identified by the TinyASR model card. The project pins the actual
   ONNX bytes by SHA-256 rather than guessing that revision.
