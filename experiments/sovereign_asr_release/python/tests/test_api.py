@@ -42,6 +42,12 @@ class ApiTests(unittest.TestCase):
         self.fake = FakeRecognizer()
         self.client = TestClient(create_app(recognizer=self.fake))
 
+    def test_browser_home_page_is_served(self):
+        response = self.client.get("/")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("SOVEREIGN ASR", response.text)
+        self.assertIn("Transcribe audio", response.text)
+
     def test_health_reports_local_model_state(self):
         response = self.client.get("/health")
         self.assertEqual(response.status_code, 200)
