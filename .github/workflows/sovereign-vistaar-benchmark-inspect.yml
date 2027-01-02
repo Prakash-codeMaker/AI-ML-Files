@@ -32,58 +32,179 @@ jobs:
             exit 1
           fi
 
-      - name: Probe public Vistaar Kathbath archive metadata without downloading
+      - name: Inspect Vistaar ZIP central directory through bounded HTTP ranges
         shell: bash
         env:
           ARCHIVE_URL: https://indicwhisper.objectstore.e2enetworks.net/vistaar_benchmarks/kathbath.zip
+          MAX_ARCHIVE_BYTES: "5000000000"
+          MAX_RANGE_BYTES: "33554432"
         run: |
           set -euo pipefail
-          headers="$RUNNER_TEMP/vistaar-kathbath-response-headers.txt"
-          curl --silent --show-error --fail --location --head \
-            --connect-timeout 30 --max-time 90 \
-            "$ARCHIVE_URL" -D "$headers" -o /dev/null
-          python - <<'PY' "$headers" "$RUNNER_TEMP/vistaar-kathbath-inspection.json"
-          import json, re, sys
-          raw = open(sys.argv[1], encoding="latin1").read()
-          blocks = re.split(r"\\r?\\n\\r?\\n", raw.strip())
-          final = blocks[-1] if blocks else raw
-          headers = {}
-          for line in final.splitlines()[1:]:
-              if ":" in line:
-                  key, value = line.split(":", 1)
-                  headers[key.strip().lower()] = value.strip()
-          result = {
-              "archive": "Vistaar Kathbath public benchmark",
-              "http_status_line": final.splitlines()[0] if final.splitlines() else None,
-              "content_length_bytes": int(headers["content-length"]) if headers.get("content-length","").isdigit() else None,
-              "content_type": headers.get("content-type"),
-              "accept_ranges": headers.get("accept-ranges"),
-              "etag": headers.get("etag"),
-              "last_modified": headers.get("last-modified"),
-              "downloaded_archive": False,
-              "audio_extracted": False,
-              "transcripts_extracted": False,
-              "next_step": "Use bounded HTTP range reads if the object store advertises byte ranges; otherwise review full archive size against disk, time and egress budget before downloading."
-          }
-          with open(sys.argv[2], "w", encoding="utf-8") as f:
+          python -m pip install "requests==2.32.3"
+          python - <<'PY' "$ARCHIVE_URL" "$MAX_ARCHIVE_BYTES" "$MAX_RANGE_BYTES" "$RUNNER_TEMP/vistaar-kathbath-inspection.json"
+          import collections
+          import json
+          import os
+          import re
+          import sys
+          import zipfile
+          from pathlib import PurePosixPath
+          import requests
+
+          url, max_bytes, max_range, output_path = sys.argv[1:]
+          max_bytes = int(max_bytes)
+          max_range = int(max_range)
+
+          session = requests.Session()
+          session.headers.update({"Accept-Encoding": "identity", "User-Agent": "SOVEREIGN-Vistaar-Range-Inspector/1.0"})
+          head = session.head(url, allow_redirects=True, timeout=(30, 60))
+          head.raise_for_status()
+          length = int(head.headers.get("Content-Length", "0"))
+          etag = head.headers.get("ETag", "")
+          accept_ranges = head.headers.get("Accept-Ranges", "").lower()
+          if length <= 0 or length > max_bytes:
+              raise SystemExit(f"Archive size {length} is invalid or exceeds {max_bytes} byte limit.")
+          if accept_ranges != "bytes":
+              raise SystemExit(f"Object store does not advertise byte ranges: {accept_ranges!r}")
+          if not etag:
+              raise SystemExit("Object store did not provide an ETag; refusing an unpinned remote ZIP.")
+
+          class HttpRangeFile:
+              def __init__(self):
+                  self.size = length
+                  self.position = 0
+                  self.closed = False
+                  self.if_match = etag
+                  self.requested_bytes = 0
+                  self.requests = 0
+
+              def seekable(self):
+                  return True
+
+              def readable(self):
+                  return True
+
+              def tell(self):
+                  return self.position
+
+              def seek(self, offset, whence=0):
+                  if whence == 0:
+                      new_position = offset
+                  elif whence == 1:
+                      new_position = self.position + offset
+                  elif whence == 2:
+                      new_position = self.size + offset
+                  else:
+                      raise ValueError("invalid whence")
+                  if new_position < 0:
+                      raise ValueError("negative seek position")
+                  self.position = min(new_position, self.size)
+                  return self.position
+
+              def read(self, size=-1):
+                  if self.closed:
+                      raise ValueError("I/O operation on closed range file")
+                  if size is None or size < 0:
+                      size = self.size - self.position
+                  size = min(size, self.size - self.position)
+                  output = bytearray()
+                  while size > 0:
+                      chunk_size = min(size, max_range)
+                      start = self.position
+                      end = start + chunk_size - 1
+                      headers = {
+                          "Range": f"bytes={start}-{end}",
+                          "If-Match": self.if_match,
+                          "Accept-Encoding": "identity",
+                      }
+                      response = session.get(
+                          url, headers=headers, allow_redirects=True,
+                          timeout=(30, 120), stream=False,
+                      )
+                      if response.status_code != 206:
+                          raise RuntimeError(
+                              f"Range request did not return HTTP 206 (got {response.status_code}); full-download fallback is forbidden."
+                          )
+                      content_range = response.headers.get("Content-Range", "")
+                      match = re.fullmatch(r"bytes (\d+)-(\d+)/(\d+)", content_range)
+                      if not match or tuple(map(int, match.groups())) != (start, end, self.size):
+                          raise RuntimeError(f"Unexpected Content-Range response: {content_range!r}")
+                      block = response.content
+                      if len(block) != chunk_size:
+                          raise RuntimeError(f"Short range response: got {len(block)}, expected {chunk_size}")
+                      output.extend(block)
+                      self.position += len(block)
+                      self.requested_bytes += len(block)
+                      self.requests += 1
+                      size -= len(block)
+                  return bytes(output)
+
+              def close(self):
+                  self.closed = True
+
+          remote = HttpRangeFile()
+          with zipfile.ZipFile(remote, "r") as archive:
+              infos = archive.infolist()
+              top_level = collections.Counter()
+              extensions = collections.Counter()
+              language_dirs = set()
+              metadata = []
+              audio_counts = collections.Counter()
+              audio_bytes = collections.Counter()
+              known_languages = {
+                  "bengali","gujarati","hindi","kannada","malayalam","marathi",
+                  "odia","punjabi","sanskrit","tamil","telugu","urdu"
+              }
+              for info in infos:
+                  name = info.filename.replace("\\", "/")
+                  path = PurePosixPath(name)
+                  if path.parts:
+                      top_level[path.parts[0]] += 1
+                  if path.suffix:
+                      extensions[path.suffix.lower()] += 1
+                  language_parts = [p.lower() for p in path.parts if p.lower() in known_languages]
+                  language_dirs.update(language_parts)
+                  ext = path.suffix.lower()
+                  if ext in {".wav",".flac",".mp3",".ogg",".m4a"}:
+                      key = language_parts[0] if language_parts else "unmapped"
+                      audio_counts[key] += 1
+                      audio_bytes[key] += info.file_size
+                  if any(term in name.lower() for term in ("transcript","manifest","metadata","readme","split")):
+                      metadata.append({
+                          "path": name[:300],
+                          "file_size_bytes": info.file_size,
+                          "compressed_bytes": info.compress_size,
+                      })
+              result = {
+                  "archive": "Vistaar Kathbath public benchmark",
+                  "content_length_bytes": length,
+                  "etag": etag,
+                  "accept_ranges": accept_ranges,
+                  "zip_entries": len(infos),
+                  "zip_uncompressed_bytes": sum(i.file_size for i in infos),
+                  "zip_compressed_bytes": sum(i.compress_size for i in infos),
+                  "top_level_entries": top_level.most_common(80),
+                  "file_extensions": extensions.most_common(40),
+                  "language_directories": sorted(language_dirs),
+                  "audio_file_counts_by_language": dict(sorted(audio_counts.items())),
+                  "audio_uncompressed_bytes_by_language": dict(sorted(audio_bytes.items())),
+                  "manifest_transcript_metadata_candidates": metadata[:250],
+                  "range_request_count": remote.requests,
+                  "range_bytes_fetched": remote.requested_bytes,
+                  "full_archive_downloaded": False,
+                  "audio_extracted": False,
+                  "transcripts_extracted": False,
+                  "license_note": "Vistaar repository MIT license does not replace source-dataset license review.",
+              }
+          with open(output_path, "w", encoding="utf-8") as f:
               json.dump(result, f, ensure_ascii=False, indent=2)
           print(json.dumps(result, ensure_ascii=False, indent=2))
           PY
 
-      - name: Upload Vistaar archive metadata probe
+      - name: Upload sanitized Vistaar archive inspection
         uses: actions/upload-artifact@v4
         with:
           name: sovereign-vistaar-kathbath-archive-inspection
-          path: ${{ runner.temp }}/vistaar-kathbath-inspection.json
-          if-no-files-found: error
-          retention-days: 30
-
-      - name: Upload sanitized archive inspection
-        uses: actions/upload-artifact@v4
-        with:
-          name: sovereign-vistaar-kathbath-archive-inspection
-          path: |
-            \${{ runner.temp }}/vistaar-kathbath-inspection.json
-            \${{ runner.temp }}/vistaar-kathbath-sha256.txt
+          path: \${{ runner.temp }}/vistaar-kathbath-inspection.json
           if-no-files-found: error
           retention-days: 30
