@@ -85,7 +85,8 @@ jobs:
             experiments/sovereign_asr_release/compare_bhojpuri_models_paired.py \
             experiments/sovereign_asr_release/compare_sra_vaani_fleurs_200.py
           python -m unittest \
-            experiments/sovereign_asr_release/tests/test_sra_vaani_fleurs_200.py -v
+            experiments.sovereign_asr_release.tests.test_sra_vaani_fleurs_200 \\
+            experiments.sovereign_asr_release.tests.test_fetch_frozen_bhojpuri_test_audio -v
 
       - name: Build pinned CPU-only transcribe.cpp runtime
         run: |
