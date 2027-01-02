@@ -7,6 +7,7 @@ on:
     paths:
       - .github/workflows/sra-vaani-15-gguf-public-benchmark.yml
       - experiments/sovereign_asr_release/run_sra_vaani_gguf_predictions.py
+      - experiments/sovereign_asr_release/fetch_frozen_bhojpuri_test_audio.py
   workflow_dispatch:
 
 permissions:
