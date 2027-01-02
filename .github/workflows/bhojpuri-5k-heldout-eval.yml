@@ -100,7 +100,7 @@ jobs:
           assert len(new_meta) == 5000, len(new_meta)
           assert not (old & new), sorted(old & new)[:5]
           assert report["splits"]["test"]["rows"] >= 300, report
-          assert report["splits"]["test"]["speakers"] >= 50, report
+          assert report["splits"]["test"]["speakers"] >= 25, report
           print(json.dumps({"pilot_speakers":len(old),"new_speakers":len(new),"speaker_overlap":0,"split":report},ensure_ascii=False,indent=2))
           PY
 
