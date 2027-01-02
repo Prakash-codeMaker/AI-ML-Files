@@ -82,8 +82,9 @@ The Gemini comparison runner is separate and opt-in. Google's Gemini API Free Ti
 
 ## Current validation state
 
-- Package and API tests: 15 passing in GitHub Actions before the browser-root test; latest CI rerun is checking the new browser route.
+- Package and API tests: 16 passing in GitHub Actions, including the browser root, API routes, upload-size guard and temporary-audio cleanup.
 - CLI language listing: 22 codes verified.
-- Python source compilation and wheel build: passing.
+- Python source compilation, 22-language CLI smoke test and wheel build: passing.
+- Docker image build + container health/browser/API smoke test: newly added to CI; pending latest run.
 - Real model-backed CLI inference: separate one-sample CPU workflow running; do not treat it as passed until its final status is successful.
 - Full three-model benchmark: separate 200-utterance job still in progress at last verification.
