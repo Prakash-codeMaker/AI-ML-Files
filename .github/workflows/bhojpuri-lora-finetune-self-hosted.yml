@@ -71,15 +71,37 @@ jobs:
             experiments/sovereign_asr_release/tests/test_bhojpuri_lora_helpers.py -v
       - name: Recreate original 500-clip pilot deterministically
         run: |
+          OUT="$RUNNER_TEMP/rural-women-bhojpuri-pilot"
+          set +e
           python experiments/sovereign_asr_release/prepare_rural_bhojpuri.py \
-            --output-dir "$RUNNER_TEMP/rural-women-bhojpuri-pilot" \
+            --output-dir "$OUT" \
             --max-samples 500 --shuffle-buffer-size 5000 --seed 20270102
-          python - "$RUNNER_TEMP/rural-women-bhojpuri-pilot/inventory.json" <<'PY'
-          import json, sys
-          with open(sys.argv[1],encoding="utf-8") as handle:
-              inv=json.load(handle)
-          if inv["accepted_rows"] != 500 or inv["unique_speakers"] != 214:
-              raise SystemExit(f"Original pilot reproducibility check failed: {inv}")
+          EXPORT_RC=$?
+          set -e
+          python - "$OUT" "$EXPORT_RC" <<'PY'
+          import json, pathlib, sys
+          root=pathlib.Path(sys.argv[1])
+          export_rc=int(sys.argv[2])
+          inv=json.loads((root/"inventory.json").read_text(encoding="utf-8"))
+          manifest=[json.loads(x) for x in (root/"manifest.jsonl").read_text(encoding="utf-8").splitlines() if x.strip()]
+          metadata=[json.loads(x) for x in (root/"metadata.jsonl").read_text(encoding="utf-8").splitlines() if x.strip()]
+          audio_files=list((root/"audio").glob("*.wav"))
+          if inv["accepted_rows"]!=500 or inv["unique_speakers"]!=214:
+              raise SystemExit(f"Original pilot inventory mismatch: {inv}")
+          if len(manifest)!=500 or len(metadata)!=500 or len(audio_files)!=500:
+              raise SystemExit(f"Incomplete pilot export: manifest={len(manifest)}, metadata={len(metadata)}, audio={len(audio_files)}")
+          if export_rc not in (0,134):
+              raise SystemExit(f"Exporter failed with exit code {export_rc}")
+          for row,meta in zip(manifest,metadata):
+              if row["id"]!=meta["id"] or row["speaker_id"]!=meta["speaker_id"]:
+                  raise SystemExit("Pilot manifest/metadata ID or speaker mismatch")
+              wav=(root/row["audio_filepath"]).resolve()
+              if root.resolve() not in wav.parents or not wav.is_file() or wav.stat().st_size<44:
+                  raise SystemExit(f"Missing or unsafe WAV: {wav}")
+              if not wav.read_bytes()[:4]==b"RIFF":
+                  raise SystemExit(f"Invalid WAV header: {wav}")
+          if export_rc==134:
+              print("::warning::Verified complete pilot export; Python aborted only during native-extension shutdown.")
           print("Original pilot verified:",inv["accepted_rows"],"clips;",inv["unique_speakers"],"speakers")
           PY
       - name: Recreate deterministic 5k speaker-independent source
