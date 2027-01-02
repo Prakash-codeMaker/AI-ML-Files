@@ -1,0 +1,90 @@
+name: SOVEREIGN ASR model-backed CPU smoke test
+
+on:
+  push:
+    branches:
+      - sovereign-asr-public-release-2027-01-02
+    paths:
+      - "experiments/sovereign_asr_release/python/**"
+      - ".github/workflows/sovereign-asr-model-smoke.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  model-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y ffmpeg
+      - name: Restore the already-published public FLEURS cohort
+        uses: actions/download-artifact@v4
+        with:
+          name: SOVEREIGN-FLEURS-200-benchmark-results
+          run-id: 53185944714
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: ${{ runner.temp }}/benchmark
+      - name: Extract one public Hindi test recording
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s "${RUNNER_TEMP}/benchmark/SOVEREIGN_FLEURS_200_results.zip"
+          unzip -oq "${RUNNER_TEMP}/benchmark/SOVEREIGN_FLEURS_200_results.zip" -d "${RUNNER_TEMP}/cohort"
+          python - <<'PY'
+          import csv
+          import os
+          from pathlib import Path
+
+          root = Path(os.environ["RUNNER_TEMP"]) / "cohort" / "sovereign-benchmark-patch" / "data" / "fleurs-200"
+          if not root.exists():
+              root = Path(os.environ["RUNNER_TEMP"]) / "cohort" / "data" / "fleurs-200"
+          rows = list(csv.DictReader((root / "manifest.csv").open(encoding="utf-8-sig", newline="")))
+          row = next(item for item in rows if item["language"] == "hi")
+          source = root / row["audio_path"]
+          if not source.is_file():
+              raise SystemExit(f"FLEURS Hindi smoke audio missing: {source}")
+          Path(os.environ["RUNNER_TEMP"], "source_audio_path.txt").write_text(str(source))
+          print(f"Selected public sample {row['sample_id']}")
+          PY
+          INPUT_AUDIO="$(cat "${RUNNER_TEMP}/source_audio_path.txt")"
+          ffmpeg -hide_banner -loglevel error -y -i "$INPUT_AUDIO" -ac 1 -ar 16000 -c:a pcm_s16le "${RUNNER_TEMP}/smoke.wav"
+          test -s "${RUNNER_TEMP}/smoke.wav"
+      - name: Install CPU PyTorch and SOVEREIGN package
+        working-directory: experiments/sovereign_asr_release/python
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.6,<2.16" "torchaudio>=2.6,<2.16"
+          python -m pip install -e . --no-deps
+          python -m pip install             "numpy>=2,<3"             "scipy>=1.12,<2"             "soundfile>=0.13,<1"             "transformers==5.27.1"             "accelerate>=1.2,<2"             "huggingface_hub>=0.27,<3"             "safetensors>=0.4,<1"             "sentencepiece>=0.2,<1"             "tiktoken>=0.7,<1"
+      - name: Run actual IndicConformer inference through the installed CLI
+        working-directory: experiments/sovereign_asr_release/python
+        env:
+          HF_HUB_DISABLE_TELEMETRY: "1"
+          OMP_NUM_THREADS: "3"
+          MKL_NUM_THREADS: "3"
+        run: |
+          set -euo pipefail
+          sovereign-asr "${RUNNER_TEMP}/smoke.wav"             --language hi             --device cpu             --format json             --output "${RUNNER_TEMP}/transcript.json"
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          path = Path(__import__("os").environ["RUNNER_TEMP"]) / "transcript.json"
+          result = json.loads(path.read_text(encoding="utf-8"))
+          assert result["model_id"] == "DictionLabs/indic-conformer-600m-multilingual"
+          assert result["language"] == "hi"
+          assert isinstance(result["text"], str) and result["text"].strip()
+          print("Model-backed CLI smoke test passed.")
+          print("Transcript character count:", len(result["text"]))
+          print("Inference seconds:", result["inference_seconds"])
+          PY
