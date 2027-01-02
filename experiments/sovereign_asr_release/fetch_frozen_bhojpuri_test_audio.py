@@ -429,7 +429,6 @@ def main() -> int:
                 unresolved.remove(sample_id)
                 completed.add(sample_id)
 
-            offset += len(batch)
             if pages_scanned % 20 == 0 or not unresolved:
                 print(
                     f"pages={pages_scanned} rows_scanned={rows_scanned}/{total_rows} "
