@@ -123,6 +123,7 @@ jobs:
           mkdir -p "$OUT/licenses" "$OUT/sovereign_fast"
           cp LICENSE-SOVEREIGN "$OUT/licenses/SOVEREIGN_CODE_LICENSE.txt"
           cp third_party/silero-vad/LICENSE "$OUT/licenses/SILERO_VAD_LICENSE.txt"
+          cp third_party/silero-vad/SOURCE.md "$OUT/licenses/SILERO_VAD_SOURCE.md"
           { echo "source_commit=$(git rev-parse HEAD)"; echo "source_ref=$GITHUB_REF"; echo "tinyasr_runtime_commit=c2e03f26442ab2e4b9e14c3919a85eede2f86d84"; echo "tinyasr_model_revision=0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239"; rustc --version; python --version; } > "$OUT/BUILD-INFO.txt"
           cp runtime/sovereign_cpu_asr/licenses/TINYASR_RUNTIME_LICENSE.txt "$OUT/licenses/"
           cp runtime/sovereign_cpu_asr/sovereign_fast/__init__.py "$OUT/sovereign_fast/"
