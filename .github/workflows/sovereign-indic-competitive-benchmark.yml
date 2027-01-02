@@ -76,7 +76,6 @@ env:
   CUDA_VISIBLE_DEVICES: ""
   HF_TOKEN: ${{ secrets.HF_TOKEN }}
   SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
-  GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
   GEMINI_FREE_TIER_CONFIRMED: ${{ inputs.confirm_gemini_free_tier_no_billing || false }}
   RUN_SRAVAANI: ${{ (github.event_name != 'workflow_dispatch' && !contains(github.event.head_commit.message, '[run-sarvam]') && !contains(github.event.head_commit.message, '[run-sarvam-auto]')) || (github.event_name == 'workflow_dispatch' && inputs.run_sravaani == true) }}
   RUN_HIMA: ${{ (github.event_name != 'workflow_dispatch' && !contains(github.event.head_commit.message, '[run-sarvam]') && !contains(github.event.head_commit.message, '[run-sarvam-auto]')) || (github.event_name == 'workflow_dispatch' && inputs.run_hima == true) }}
@@ -115,6 +114,8 @@ jobs:
 
       - name: Preflight Gemini Developer API Free tier only
         if: env.RUN_GEMINI == 'true'
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         shell: bash
         run: |
           set -euo pipefail
@@ -294,6 +295,7 @@ jobs:
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
           set -euo pipefail
