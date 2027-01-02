@@ -24,6 +24,11 @@ on:
         required: false
         type: boolean
         default: true
+      run_indicconformer_600m:
+        description: "Run official IndicConformer-600M CTC on local CPU (requires accepted gated HF model access)"
+        required: false
+        type: boolean
+        default: true
       run_sarvam:
         description: "Run the paid Saaras v4 comparison (requires separate paid opt-in and SARVAM_API_KEY)"
         required: false
@@ -56,11 +61,12 @@ jobs:
   natural-benchmark:
     if: ${{ (github.event_name == 'push' && contains(github.event.head_commit.message, '[run-indicvoices-speaker-disjoint]')) || (github.event_name == 'workflow_dispatch' && inputs.run_benchmark == true) }}
     runs-on: ubuntu-latest
-    timeout-minutes: 240
+    timeout-minutes: 360
     env:
       HF_TOKEN: ${{ secrets.HF_TOKEN }}
       SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
       RUN_SRAVAANI: ${{ (github.event_name != 'workflow_dispatch') || (inputs.run_sravaani == true) }}
+      RUN_INDICCONFORMER_600M: ${{ (github.event_name != 'workflow_dispatch') || (inputs.run_indicconformer_600m == true) }}
       RUN_SARVAM: ${{ (github.event_name == 'workflow_dispatch' && inputs.run_sarvam == true && inputs.allow_paid_apis == true) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[run-sarvam]') && contains(github.event.head_commit.message, '[allow-paid-apis]')) }}
       ALLOW_PAID_APIS: ${{ (github.event_name == 'workflow_dispatch' && inputs.allow_paid_apis == true) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[allow-paid-apis]')) }}
       SPEAKERS_PER_LANGUAGE: ${{ inputs.speakers_per_language || '64' }}
@@ -101,9 +107,22 @@ jobs:
             echo "Saaras disabled. No paid API audio requests will be made."
           fi
           if [[ "${RUN_SRAVAANI:-false}" == "true" ]]; then
-            echo "SraVaani local CPU comparison is enabled; the same HF_TOKEN must have accepted model access."
+            curl --silent --show-error --fail --location \
+              -H "Authorization: Bearer $HF_TOKEN" \
+              "https://huggingface.co/api/models/ARTPARK-IISc/SraVaani-1.5/revision/main" \
+              -o "$RUNNER_TEMP/sravaani-model-access.json"
+            echo "SraVaani gated repository read access passed."
           else
             echo "SraVaani local CPU comparison is disabled by workflow input."
+          fi
+          if [[ "${RUN_INDICCONFORMER_600M:-false}" == "true" ]]; then
+            curl --silent --show-error --fail --location \
+              -H "Authorization: Bearer $HF_TOKEN" \
+              "https://huggingface.co/api/models/ai4bharat/indic-conformer-600m-multilingual/revision/main" \
+              -o "$RUNNER_TEMP/indicconformer-model-access.json"
+            echo "IndicConformer-600M gated repository read access passed."
+          else
+            echo "IndicConformer-600M comparison is disabled by workflow input."
           fi
 
       - name: Set up Python
@@ -116,7 +135,7 @@ jobs:
         run: |
           set -euo pipefail
           python -m pip install --upgrade pip
-          python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch==2.6.0"
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch==2.6.0" "torchaudio==2.6.0"
           python -m pip install \
             "numpy==1.26.4" \
             "scipy==1.13.1" \
@@ -128,6 +147,8 @@ jobs:
             "fsspec==2024.3.1" \
             "huggingface_hub==0.36.0" \
             "transformers==4.57.3" \
+            "onnx==1.20.1" \
+            "onnxruntime==1.20.1" \
             "sentencepiece==0.2.1" \
             "requests==2.32.5"
 
@@ -173,20 +194,22 @@ jobs:
           cc -shared -fPIC             -I "$RUNNER_TEMP/tinyasr/include"             "$GITHUB_WORKSPACE/third_party/tinyasr/sovereign_tinyasr_bridge.c"             "$RUNNER_TEMP/tinyasr/target/release/libtinyasr.a"             -ldl -lpthread -lm             -o "$NATIVE_ROOT/lib/libsovereign_tinyasr.so"
           cp "$GITHUB_WORKSPACE/sovereign_fast/tinyasr_capi.py" "$NATIVE_ROOT/sovereign_fast/"
 
-      - name: Download and verify pinned SOVEREIGN INT4 model and VAD
+      - name: Download and verify pinned SOVEREIGN INT4 packs and VAD
         env:
-          TINYASR_WEIGHTS_REVISION: 0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239
+          TINYASR_WEIGHTS_REVISION: c9188f4fb1fc75333a4e3141d91e841c4d7965c9
           NATIVE_ROOT: ${{ runner.temp }}/native-bundle/sovereign-cpu-asr
         run: |
           set -euo pipefail
           BASE="https://huggingface.co/TelegramMessenger/TinyASR/resolve/$TINYASR_WEIGHTS_REVISION"
           curl --fail --location --retry 4 --retry-delay 3 "$BASE/models/gu-bn-pa-si-or-as.tzf.gz?download=true" -o "$NATIVE_ROOT/models/gu-bn-pa-si-or-as.tzf.gz"
+          curl --fail --location --retry 4 --retry-delay 3 "$BASE/models/hi-mr-ur.tzf.gz?download=true" -o "$NATIVE_ROOT/models/hi-mr-ur.tzf.gz"
           curl --fail --location --retry 4 --retry-delay 3 "$BASE/models/silero_vad.onnx.gz?download=true" -o "$NATIVE_ROOT/models/silero_vad.onnx.gz"
           echo "5199fb8981ed019731d7baa1b078043607814b9c10ee76f0ef741a4583d9c83d  $NATIVE_ROOT/models/gu-bn-pa-si-or-as.tzf.gz" | sha256sum --check -
+          echo "e3e961db0dfb0fc7508b70015280a1e7aae97d5a458840ca08b7d475e59a94ed  $NATIVE_ROOT/models/hi-mr-ur.tzf.gz" | sha256sum --check -
+          echo "4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13  $NATIVE_ROOT/models/silero_vad.onnx.gz" | sha256sum --check -
           gzip -t "$NATIVE_ROOT/models/gu-bn-pa-si-or-as.tzf.gz"
+          gzip -t "$NATIVE_ROOT/models/hi-mr-ur.tzf.gz"
           gzip -t "$NATIVE_ROOT/models/silero_vad.onnx.gz"
-          gzip -dc "$NATIVE_ROOT/models/gu-bn-pa-si-or-as.tzf.gz" > "$NATIVE_ROOT/models/gu-bn-pa-si-or-as-benchmark.tzf"
-          gzip -dc "$NATIVE_ROOT/models/silero_vad.onnx.gz" > "$NATIVE_ROOT/models/silero_vad-benchmark.onnx"
 
       - name: Generate ephemeral corpus-global speaker HMAC key
         shell: bash
@@ -211,6 +234,8 @@ jobs:
           assert x["audio_exported_to_artifact"] is False
           assert x["transcripts_exported_to_artifact"] is False
           assert x["raw_speaker_ids_exported"] is False
+          assert set(x["languages"]) == {"assamese", "bengali", "hindi", "odia"}
+          assert x["total_clips"] == 4 * int(os.environ["SPEAKERS_PER_LANGUAGE"]) * int(os.environ["CLIPS_PER_SPEAKER"])
           print({
             "status":x["status"],
             "clips":x["total_clips"],
@@ -239,6 +264,9 @@ jobs:
             --bootstrap-replicates 5000
           if [[ "$RUN_SRAVAANI" == "true" ]]; then
             set -- "$@" --run-sravaani
+          fi
+          if [[ "$RUN_INDICCONFORMER_600M" == "true" ]]; then
+            set -- "$@" --run-indicconformer-600m
           fi
           if [[ "$RUN_SARVAM" == "true" ]]; then
             set -- "$@" --run-sarvam --allow-paid-apis --max-saaras-cost-inr "$MAX_SAARAS_COST_INR"
