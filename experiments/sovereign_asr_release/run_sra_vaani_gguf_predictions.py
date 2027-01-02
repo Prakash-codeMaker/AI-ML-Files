@@ -28,6 +28,7 @@ FIELDS = [
     "model", "model_revision", "source_model", "source_model_revision",
     "quantization", "runtime", "runtime_revision", "sample_id", "language",
     "speaker_id", "reference_raw", "hypothesis", "audio_seconds",
+    "source_audio_sha256", "source_sample_rate_hz", "audio_preprocessing",
     "latency_seconds", "status", "error",
 ]
 
@@ -250,6 +251,9 @@ def run() -> int:
             "reference_raw": row["reference"],
             "hypothesis": hyp,
             "audio_seconds": f"{row['__audio_seconds']:.4f}",
+            "source_audio_sha256": row.get("__source_audio_sha256", ""),
+            "source_sample_rate_hz": row.get("__source_sample_rate", ""),
+            "audio_preprocessing": row.get("__audio_preprocessing", ""),
             "latency_seconds": f"{total_ms / 1000.0:.4f}",
             "status": status,
             "error": err or ("empty hypothesis" if not hyp else ""),
@@ -279,6 +283,7 @@ def run() -> int:
         "runtime_revision": RUNTIME_REVISION,
         "command": command,
         "audio_included_in_output": False,
+        "bhojpuri_audio_policy": "Original dataset WAV retained byte-for-byte and verified against the content-addressed sample ID; separate ffmpeg-resampled mono 16 kHz PCM copy used for transcribe.cpp inference.",
     }
     args.output.with_suffix(".metadata.json").write_text(
         json.dumps(metadata, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
