@@ -77,7 +77,7 @@ jobs:
 
       - name: Build pinned SOVEREIGN native Linux CPU runtime
         env:
-          NATIVE_ROOT: ${RUNNER_TEMP}/native-bundle/sovereign-cpu-asr
+          NATIVE_ROOT: ${{ runner.temp }}/native-bundle/sovereign-cpu-asr
         run: |
           set -euo pipefail
           RUNTIME_SRC="${RUNNER_TEMP}/tinyasr"
@@ -98,7 +98,7 @@ jobs:
 
       - name: Download and verify pinned SOVEREIGN INT4 model and VAD
         env:
-          NATIVE_ROOT: ${RUNNER_TEMP}/native-bundle/sovereign-cpu-asr
+          NATIVE_ROOT: ${{ runner.temp }}/native-bundle/sovereign-cpu-asr
         run: |
           set -euo pipefail
           BASE="https://huggingface.co/TelegramMessenger/TinyASR/resolve/0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239"
@@ -111,7 +111,7 @@ jobs:
 
       - name: Download Pravega v1 pinned multilingual CPU model and only three Indic LMs
         env:
-          PRAVEGA_ROOT: ${RUNNER_TEMP}/pravega-model
+          PRAVEGA_ROOT: ${{ runner.temp }}/pravega-model
           PRAVEGA_REVISION: 5c3ef886ca037b9b5d0df62348796ce2dcdca69c
         run: |
           set -euo pipefail
@@ -144,8 +144,8 @@ jobs:
 
       - name: Run full held-out FLEURS test comparison
         env:
-          NATIVE_ROOT: ${RUNNER_TEMP}/native-bundle/sovereign-cpu-asr
-          PRAVEGA_ROOT: ${RUNNER_TEMP}/pravega-model
+          NATIVE_ROOT: ${{ runner.temp }}/native-bundle/sovereign-cpu-asr
+          PRAVEGA_ROOT: ${{ runner.temp }}/pravega-model
         run: |
           set -euo pipefail
           python experiments/benchmark_sovereign_vs_pravega_fleurs_test.py \
