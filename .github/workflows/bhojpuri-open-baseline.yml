@@ -13,6 +13,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: sovereign-bhojpuri-open-baseline
@@ -44,14 +45,19 @@ jobs:
             "datasets==4.1.1" \
             "onnx-asr[cpu,hub]==0.14.0" \
             "regex"
-      - name: Export corrected chunk-aligned 500-clip corpus
+      - name: Download verified corrected 500-clip export
+        uses: actions/download-artifact@v4
+        with:
+          name: SOVEREIGN-Rural-Women-Bhojpuri-Pilot
+          github-token: ${{ github.token }}
+          run-id: 53256895622
+          path: ${{ runner.temp }}/pilot-export
+      - name: Unpack corrected corpus
         run: |
-          python experiments/sovereign_asr_release/prepare_rural_bhojpuri.py \
-            --output-dir "$RUNNER_TEMP/rural-women-bhojpuri-pilot" \
-            --transcript-field text \
-            --max-samples 500 \
-            --shuffle-buffer-size 5000 \
-            --seed 20270102
+          test -f "$RUNNER_TEMP/pilot-export/rural-women-bhojpuri-pilot.tar.gz"
+          tar -xzf "$RUNNER_TEMP/pilot-export/rural-women-bhojpuri-pilot.tar.gz" -C "$RUNNER_TEMP"
+          test -f "$RUNNER_TEMP/rural-women-bhojpuri-pilot/manifest.jsonl"
+          test -f "$RUNNER_TEMP/rural-women-bhojpuri-pilot/metadata.jsonl"
       - name: Recreate deterministic speaker-disjoint split
         run: |
           python experiments/sovereign_asr_release/split_bhojpuri_by_speaker.py \
