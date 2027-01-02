@@ -57,6 +57,18 @@ from run_sov_cpu_asr import transcribe_file
 text = transcribe_file("sample.wav", language="bn", threads=2, beam=4)
 ```
 
+## Physical-device diagnostic
+
+After extracting the ZIP and installing the runtime dependency (`python -m pip install -r requirements.txt`), run the included local checker:
+
+**Windows:** double-click `VERIFY_INSTALL.bat`, then enter the path to a clear 10–60 second speech recording and its known language code.
+
+**Linux:** run `./VERIFY_INSTALL.sh` from the extracted bundle folder.
+
+The diagnostic verifies required bundle files and all three model/VAD SHA-256 hashes, checks Python/FFmpeg and the native runtime, then performs one real local transcription. It prints hardware/runtime timing and writes `sovereign-device-report.json` in the bundle folder. The report excludes the transcript and full audio path. Audio remains on the device; inference does not call a hosted API.
+
+Use a recording in the language you select (`as`, `bn`, `gu`, `hi`, `mr`, `or` or `pa`). This is an installation/performance diagnostic, not an accuracy score. For meaningful accuracy evaluation, use a manually verified transcript and a representative held-out set.
+
 ## Local HTTP API
 
 Install `requirements-api.txt` and run `python serve_sov_cpu_asr.py`. The server defaults to `127.0.0.1:8000`; see `/docs`, `/healthz`, `/v1/languages` and POST multipart audio to `/v1/transcribe`. Uploads are capped at 25 MiB and temporary files are deleted after inference. Requests are serialized conservatively. Do not expose this API publicly without authentication, TLS, rate limits and deployment monitoring.
