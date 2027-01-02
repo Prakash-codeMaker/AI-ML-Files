@@ -32,84 +32,51 @@ jobs:
             exit 1
           fi
 
-      - name: Download public Vistaar Kathbath benchmark archive
+      - name: Probe public Vistaar Kathbath archive metadata without downloading
         shell: bash
         env:
           ARCHIVE_URL: https://indicwhisper.objectstore.e2enetworks.net/vistaar_benchmarks/kathbath.zip
-          MAX_ARCHIVE_BYTES: "3221225472"
         run: |
           set -euo pipefail
-          archive="$RUNNER_TEMP/vistaar-kathbath-benchmark.zip"
-          curl --fail --location --retry 3 --retry-delay 5 \
-            --connect-timeout 30 --max-time 900 \
-            --max-filesize "$MAX_ARCHIVE_BYTES" \
-            "$ARCHIVE_URL" -o "$archive"
-          bytes=$(stat -c '%s' "$archive")
-          if (( bytes <= 0 || bytes > MAX_ARCHIVE_BYTES )); then
-            echo "::error::Archive byte count is invalid or exceeds the 3 GiB inspection limit."
-            exit 1
-          fi
-          sha256sum "$archive" | tee "$RUNNER_TEMP/vistaar-kathbath-sha256.txt"
-          unzip -t "$archive" >/dev/null
-          echo "Archive download and integrity check passed; bytes=$bytes."
-
-      - name: Inspect archive schema without extracting audio
-        shell: bash
-        run: |
-          set -euo pipefail
-          archive="$RUNNER_TEMP/vistaar-kathbath-benchmark.zip"
-          listing="$RUNNER_TEMP/vistaar-kathbath-archive-list.txt"
-          unzip -Z1 "$archive" > "$listing"
-          python - <<'PY' "$listing" "$RUNNER_TEMP/vistaar-kathbath-inspection.json"
-          import collections
-          import json
-          import sys
-          from pathlib import PurePosixPath
-
-          listing_path, output_path = sys.argv[1:]
-          names = [
-              line.strip().replace("\\\\", "/")
-              for line in open(listing_path, encoding="utf-8")
-              if line.strip()
-          ]
-          top_level = collections.Counter()
-          extensions = collections.Counter()
-          language_dirs = set()
-          manifest_candidates = []
-          audio_entries = 0
-          known_languages = {
-              "bengali","gujarati","hindi","kannada","malayalam","marathi",
-              "odia","punjabi","sanskrit","tamil","telugu","urdu"
-          }
-          for name in names:
-              path = PurePosixPath(name)
-              if path.parts:
-                  top_level[path.parts[0]] += 1
-              if path.suffix:
-                  extensions[path.suffix.lower()] += 1
-              language_dirs.update(p.lower() for p in path.parts if p.lower() in known_languages)
-              low = name.lower()
-              if any(term in low for term in ("transcript","manifest","metadata")):
-                  manifest_candidates.append(name[:300])
-              if path.suffix.lower() in {".wav",".flac",".mp3",".ogg",".m4a"}:
-                  audio_entries += 1
+          headers="$RUNNER_TEMP/vistaar-kathbath-response-headers.txt"
+          curl --silent --show-error --fail --location --head \
+            --connect-timeout 30 --max-time 90 \
+            "$ARCHIVE_URL" -D "$headers" -o /dev/null
+          python - <<'PY' "$headers" "$RUNNER_TEMP/vistaar-kathbath-inspection.json"
+          import json, re, sys
+          raw = open(sys.argv[1], encoding="latin1").read()
+          blocks = re.split(r"\\r?\\n\\r?\\n", raw.strip())
+          final = blocks[-1] if blocks else raw
+          headers = {}
+          for line in final.splitlines()[1:]:
+              if ":" in line:
+                  key, value = line.split(":", 1)
+                  headers[key.strip().lower()] = value.strip()
           result = {
               "archive": "Vistaar Kathbath public benchmark",
-              "entry_count": len(names),
-              "audio_entry_count": audio_entries,
-              "top_level_entries": top_level.most_common(80),
-              "file_extensions": extensions.most_common(40),
-              "language_directories": sorted(language_dirs),
-              "manifest_transcript_metadata_candidates": manifest_candidates[:200],
-              "audio_files_extracted": False,
+              "http_status_line": final.splitlines()[0] if final.splitlines() else None,
+              "content_length_bytes": int(headers["content-length"]) if headers.get("content-length","").isdigit() else None,
+              "content_type": headers.get("content-type"),
+              "accept_ranges": headers.get("accept-ranges"),
+              "etag": headers.get("etag"),
+              "last_modified": headers.get("last-modified"),
+              "downloaded_archive": False,
+              "audio_extracted": False,
               "transcripts_extracted": False,
-              "archive_sha256_file": "vistaar-kathbath-sha256.txt",
-              "license_note": "Vistaar repository MIT license does not replace source-dataset license review.",
+              "next_step": "Use bounded HTTP range reads if the object store advertises byte ranges; otherwise review full archive size against disk, time and egress budget before downloading."
           }
-          with open(output_path, "w", encoding="utf-8") as f:
+          with open(sys.argv[2], "w", encoding="utf-8") as f:
               json.dump(result, f, ensure_ascii=False, indent=2)
           print(json.dumps(result, ensure_ascii=False, indent=2))
           PY
+
+      - name: Upload Vistaar archive metadata probe
+        uses: actions/upload-artifact@v4
+        with:
+          name: sovereign-vistaar-kathbath-archive-inspection
+          path: ${{ runner.temp }}/vistaar-kathbath-inspection.json
+          if-no-files-found: error
+          retention-days: 30
 
       - name: Upload sanitized archive inspection
         uses: actions/upload-artifact@v4
