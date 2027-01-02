@@ -74,3 +74,20 @@ This is a four-language evaluation, not an all-India or all-22-language claim. T
 FLEURS is a read-speech benchmark with limited domain/style diversity. It does not replace spontaneous, noisy, code-switched or dialect-heavy test corpora. Do not merge its scores with the Bhojpuri Rural Women score; report each test cohort separately.
 
 The benchmark is inference-only. SraVaani 1.5 is an external comparator; no SOVEREIGN model weights are trained or updated by this workflow.
+
+
+## Harness validation
+
+CPU-only validation passed in GitHub Actions: https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53305226633
+
+The passing run includes:
+- Python compile checks for the FLEURS exporter, SraVaani evaluator and paired comparator.
+- 3 FLEURS manifest/audio-hash tests.
+- 3 SraVaani Bhojpuri manifest/speaker-split tests.
+- 3 paired FLEURS bootstrap/comparator tests.
+- 4 Indic-Transcribe manifest-safety tests.
+- 5 Bhojpuri exporter tests.
+- 3 speaker-split tests.
+- 2 pilot-speaker exclusion tests.
+
+This validates code paths and safety checks only. It does not download the gated SraVaani weights and does not produce an inference result.
