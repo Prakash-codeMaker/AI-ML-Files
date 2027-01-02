@@ -86,15 +86,53 @@ def score(reference: str, hypothesis: str) -> dict[str, float | int]:
 
 
 def load_model(revision: str):
+    import os
+    import posixpath
     import onnx_asr
-    # The repository publishes both fp32 and int8 ONNX exports. The int8
-    # checkpoint is selected to keep CPU memory/runtime within a free runner.
+    from huggingface_hub import HfApi
+
+    # Discover actual published paths rather than assuming the export directory.
+    files = HfApi().list_repo_files(repo_id=MODEL_REPO, revision=revision)
+    print("MODEL_REPOSITORY_FILES_BEGIN")
+    for name in files:
+        print("MODEL_FILE=" + name)
+    print("MODEL_REPOSITORY_FILES_END")
+
+    vocab_files = [p for p in files if posixpath.basename(p) == "vocab.json"]
+    added_files = [p for p in files if posixpath.basename(p) == "added_tokens.json"]
+    config_files = [p for p in files if posixpath.basename(p) == "config.json"]
+    encoders = [p for p in files if posixpath.basename(p) in (
+        "encoder_model_int8.onnx", "encoder_model.onnx", "encoder_model_quantized.onnx"
+    )]
+    decoders = [p for p in files if posixpath.basename(p) in (
+        "decoder_model_merged_int8.onnx",
+        "decoder_model_merged.onnx",
+        "decoder_model_merged_quantized.onnx",
+    )]
+    if not vocab_files or not added_files or not config_files or not encoders or not decoders:
+        raise RuntimeError(
+            "Incomplete ONNX repo layout: "
+            f"vocab={vocab_files}, added_tokens={added_files}, config={config_files}, "
+            f"encoders={encoders}, decoders={decoders}"
+        )
+
+    # Pick the most compact complete pair and find a common model directory.
+    encoder = next((p for p in encoders if p.endswith("_int8.onnx")), encoders[0])
+    decoder = next((p for p in decoders if p.endswith("_int8.onnx")), decoders[0])
+    quantization = "int8" if encoder.endswith("_int8.onnx") and decoder.endswith("_int8.onnx") else None
+    chosen = [vocab_files[0], added_files[0], config_files[0], encoder, decoder]
+    common_dir = posixpath.commonpath([posixpath.dirname(p) for p in chosen])
+    subfolder = "" if common_dir in ("", ".") else common_dir
+    print("MODEL_SELECTED_ENCODER=" + encoder)
+    print("MODEL_SELECTED_DECODER=" + decoder)
+    print("MODEL_SELECTED_SUBFOLDER=" + (subfolder or "<repo-root>"))
+    print("MODEL_SELECTED_QUANTIZATION=" + str(quantization))
     return onnx_asr.load_model(
         "whisper",
         repo_id=MODEL_REPO,
         revision=revision,
-        subfolder="whisper-small-bhojpuri-merged",
-        quantization="int8",
+        subfolder=subfolder,
+        quantization=quantization,
     )
 
 
