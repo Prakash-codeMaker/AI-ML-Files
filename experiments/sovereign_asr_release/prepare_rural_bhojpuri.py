@@ -31,6 +31,10 @@ def parse_args() -> argparse.Namespace:
                         help="Bounded pilot export. Omit to stream the full Bhojpuri split.")
     parser.add_argument("--overwrite", action="store_true",
                         help="Allow writing into an existing output directory.")
+    parser.add_argument("--shuffle-buffer-size", type=int, default=5000,
+                        help="Streaming shuffle buffer; improves geographic/speaker mixing.")
+    parser.add_argument("--seed", type=int, default=20270102,
+                        help="Fixed streaming shuffle seed for reproducibility.")
     return parser.parse_args()
 
 
@@ -87,61 +91,67 @@ def convert_rows(
         reject_writer = csv.DictWriter(reject_handle, fieldnames=reject_fields)
         reject_writer.writeheader()
 
-        for row_number, row in enumerate(rows, start=1):
-            if max_samples is not None and accepted >= max_samples:
-                break
-            speaker_id = str(row.get("speaker_id") or "").strip()
-            transcript = str(row.get(transcript_field) or "").strip()
-            try:
-                if not speaker_id:
-                    raise ValueError("missing speaker_id; cannot guarantee speaker-disjoint splits")
-                if not transcript:
-                    raise ValueError(f"empty {transcript_field} transcript")
-                audio_bytes = extract_audio_bytes(row.get("audio_path"))
-                audio_hash = hashlib.sha256(audio_bytes).hexdigest()
-                if audio_hash in seen_audio:
-                    raise ValueError("duplicate audio bytes")
-                if not audio_bytes.startswith(b"RIFF"):
-                    raise ValueError("audio is not a RIFF/WAV file")
-                sample_id = f"bhojpuri-{audio_hash[:20]}"
-                if sample_id in seen_ids:
-                    raise ValueError("duplicate derived sample id")
-
-                filename = f"{sample_id}.wav"
-                target = audio_dir / filename
-                target.write_bytes(audio_bytes)
-                duration_value = row.get("audio_chunk_duration")
-                if duration_value in (None, ""):
-                    duration_value = row.get("audio_raw_duration")
-                duration = float(duration_value) if duration_value not in (None, "") else 0.0
-                if duration <= 0:
-                    raise ValueError("missing or invalid audio duration")
-
-                record = {
-                    "id": sample_id,
-                    "audio_filepath": f"audio/{filename}",
-                    "text": transcript,
-                    "lang": "bho",
-                    "speaker_id": speaker_id,
-                    "duration": duration,
-                }
-                manifest_handle.write(json.dumps(record, ensure_ascii=False) + "\n")
-                manifest_handle.flush()
-                seen_audio.add(audio_hash)
-                seen_ids.add(sample_id)
-                speakers.add(speaker_id)
-                districts[str(row.get("district") or "unknown")] += 1
-                scenarios[str(row.get("scenario") or "unknown")] += 1
-                accepted += 1
-                duration_total += duration
-            except Exception as exc:
-                rejected += 1
-                reject_writer.writerow({
-                    "row_number": row_number,
-                    "reason": f"{type(exc).__name__}: {exc}",
-                    "speaker_id": speaker_id,
-                })
-                reject_handle.flush()
+        iterator = iter(rows)
+        try:
+            for row_number, row in enumerate(iterator, start=1):
+                if max_samples is not None and accepted >= max_samples:
+                    break
+                speaker_id = str(row.get("speaker_id") or "").strip()
+                transcript = str(row.get(transcript_field) or "").strip()
+                try:
+                    if not speaker_id:
+                        raise ValueError("missing speaker_id; cannot guarantee speaker-disjoint splits")
+                    if not transcript:
+                        raise ValueError(f"empty {transcript_field} transcript")
+                    audio_bytes = extract_audio_bytes(row.get("audio_path"))
+                    audio_hash = hashlib.sha256(audio_bytes).hexdigest()
+                    if audio_hash in seen_audio:
+                        raise ValueError("duplicate audio bytes")
+                    if not audio_bytes.startswith(b"RIFF"):
+                        raise ValueError("audio is not a RIFF/WAV file")
+                    sample_id = f"bhojpuri-{audio_hash[:20]}"
+                    if sample_id in seen_ids:
+                        raise ValueError("duplicate derived sample id")
+    
+                    filename = f"{sample_id}.wav"
+                    target = audio_dir / filename
+                    target.write_bytes(audio_bytes)
+                    duration_value = row.get("audio_chunk_duration")
+                    if duration_value in (None, ""):
+                        duration_value = row.get("audio_raw_duration")
+                    duration = float(duration_value) if duration_value not in (None, "") else 0.0
+                    if duration <= 0:
+                        raise ValueError("missing or invalid audio duration")
+    
+                    record = {
+                        "id": sample_id,
+                        "audio_filepath": f"audio/{filename}",
+                        "text": transcript,
+                        "lang": "bho",
+                        "speaker_id": speaker_id,
+                        "duration": duration,
+                    }
+                    manifest_handle.write(json.dumps(record, ensure_ascii=False) + "\n")
+                    manifest_handle.flush()
+                    seen_audio.add(audio_hash)
+                    seen_ids.add(sample_id)
+                    speakers.add(speaker_id)
+                    districts[str(row.get("district") or "unknown")] += 1
+                    scenarios[str(row.get("scenario") or "unknown")] += 1
+                    accepted += 1
+                    duration_total += duration
+                except Exception as exc:
+                    rejected += 1
+                    reject_writer.writerow({
+                        "row_number": row_number,
+                        "reason": f"{type(exc).__name__}: {exc}",
+                        "speaker_id": speaker_id,
+                    })
+                    reject_handle.flush()
+        finally:
+            close_iterator = getattr(iterator, "close", None)
+            if callable(close_iterator):
+                close_iterator()
 
     inventory = {
         "dataset_id": DATASET_ID,
@@ -179,14 +189,18 @@ def main() -> int:
         raise SystemExit('Install first: python -m pip install "datasets[audio]"') from exc
 
     try:
+        if args.shuffle_buffer_size < 1:
+            raise ValueError("--shuffle-buffer-size must be positive")
         dataset = load_dataset(DATASET_ID, split=DATASET_SPLIT, streaming=True)
         dataset = dataset.cast_column("audio_path", Audio(decode=False))
+        dataset = dataset.shuffle(seed=args.seed, buffer_size=args.shuffle_buffer_size)
         inventory = convert_rows(
             dataset,
             output_dir,
             transcript_field=args.transcript_field,
             max_samples=args.max_samples,
         )
+        del dataset
     except Exception as exc:
         print(f"RURAL WOMEN EXPORT FAILED: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 2
