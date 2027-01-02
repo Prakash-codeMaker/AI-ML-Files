@@ -53,7 +53,7 @@ def main():
     p.add_argument("--root",type=Path,required=True)
     p.add_argument("--manifest",type=Path,required=True)
     p.add_argument("--output-dir",type=Path,required=True)
-    p.add_argument("--max-rows",type=int,default=0)
+    p.add_argument("--max-per-language",type=int,default=50)
     p.add_argument("--model-revision",default="main")
     p.add_argument("--allow-cpu",action="store_true")
     p.add_argument("--acknowledge-gated-model-access",action="store_true")
@@ -64,11 +64,11 @@ def main():
     out=a.output_dir.expanduser().resolve();out.mkdir(parents=True,exist_ok=True)
     try:
         rows,total_seconds=read_manifest(manifest,root)
-        if a.max_rows<0: raise ValueError("--max-rows cannot be negative")
-        if a.max_rows: rows=rows[:a.max_rows]
-        print(json.dumps({"validated_rows":len(rows),"audio_seconds":round(total_seconds,2),
+        if a.max_per_language<1 or a.max_per_language>50: raise ValueError("--max-per-language must be between 1 and 50")
+        rows=[r for lang in LANGUAGE_NAMES for r in [x for x in rows if x["language"]==lang][:a.max_per_language]]
+        print(json.dumps({"validated_rows":len(rows),"audio_seconds":round(sum(float(r["__duration"]) for r in rows),2),
                           "language_counts":{lang:sum(r["language"]==lang for r in rows) for lang in LANGUAGE_NAMES},
-                          "dry_run":a.dry_run},indent=2),flush=True)
+                          "max_per_language":a.max_per_language,"dry_run":a.dry_run},indent=2),flush=True)
         if a.dry_run:
             print("DRY RUN ONLY: no model download/code import/inference.")
             return 0
@@ -88,7 +88,7 @@ def main():
         model=AutoModel.from_pretrained(MODEL_ID,revision=revision,trust_remote_code=True,token=token).to("cpu").eval()
         out_cfg={"model":MODEL_ID,"revision":revision,"device":"cpu","torch_version":torch.__version__,
                  "languages":LANGUAGE_NAMES,"dataset":"google/fleurs","dataset_revision":"70bb2e84b976b7e960aa89f1c648e09c59f894dd",
-                 "split":"test","rows":len(rows),"audio_seconds":total_seconds,"audio_uploaded":False,
+                 "split":"test","rows":len(rows),"max_per_language":a.max_per_language,"audio_seconds":sum(float(r["__duration"]) for r in rows),"audio_uploaded":False,
                  "custom_code_acknowledged":True}
         (out/"decode_config.json").write_text(json.dumps(out_cfg,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
         pred=out/"predictions.csv"
