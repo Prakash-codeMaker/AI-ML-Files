@@ -223,15 +223,14 @@ def main() -> int:
     if args.max_rows is not None and args.max_rows < 1:
         raise SystemExit("--max-rows must be >= 1")
     try:
-        rows = read_and_validate_manifest(args.manifest, args.split, args.expected_per_language)
-        if args.max_rows is not None:
-            rows = rows[:args.max_rows]
+        all_rows = read_and_validate_manifest(args.manifest, args.split, args.expected_per_language)
+        rows = all_rows[:args.max_rows] if args.max_rows is not None else all_rows
 
         predictions_path = args.predictions.expanduser().resolve()
         completed = read_completed_predictions(predictions_path)
-        sample_ids = {row["sample_id"] for row in rows}
+        all_sample_ids = {row["sample_id"] for row in all_rows}
         candidate_ids = {sid for model, sid in completed if model == PREDICTION_MODEL_KEY}
-        unknown_ids = sorted(candidate_ids - sample_ids)
+        unknown_ids = sorted(candidate_ids - all_sample_ids)
         if unknown_ids:
             raise ValueError(
                 f"Predictions already contain Core rows outside this selected cohort: {unknown_ids[:5]}"
@@ -240,7 +239,7 @@ def main() -> int:
 
         print(
             f"Validated {len(rows)} frozen {args.split} utterances "
-            f"({len(rows) // len(LANGUAGES)} per language); "
+            f"(language counts: { {lang: sum(r[\"language\"] == lang for r in rows) for lang in LANGUAGES} }); "
             f"{len(pending)} Core predictions remain.",
             flush=True,
         )
