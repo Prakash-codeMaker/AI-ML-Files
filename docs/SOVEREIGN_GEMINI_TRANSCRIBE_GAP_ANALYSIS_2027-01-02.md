@@ -5,6 +5,20 @@
 **Branch:** `sovereign-tinyasr-student-distill-2026-12-30`  
 **Status:** Research and release plan only. No Gemini API calls, no paid spend, no checkpoint promotion, no production routing change.
 
+## Free-only execution update — 2 January 2027
+
+Google's current Gemini Developer API pricing page confirms **Gemini Transcribe 1 has a Free tier**: input and output are free of charge, with documented limits of 30 requests/minute, 100,000 input tokens/minute and 300 requests/day. Free-tier content may be used by Google to improve its products. See the official [pricing table](https://ai.google.dev/gemini-api/docs/pricing#gemini-transcribe-1) and [rate-limit table](https://ai.google.dev/gemini-api/docs/rate-limits#gemini-transcribe-1).
+
+The benchmark has now been changed from Vertex AI / GCP credentials to the **Gemini Developer API v1beta Free tier only**:
+- Uses `GEMINI_API_KEY`, never a GCP service-account key, project ID or Vertex endpoint.
+- Uses the documented Files API plus Interactions API transcription flow and VERBATIM mode with explicit language hints.
+- Paces model requests at least 2.1 seconds apart to stay below the published 30 RPM Free-tier limit.
+- Deletes each uploaded audio file immediately after inference (best effort); Google documents automatic Files API deletion after 48 hours.
+- Sends only public FLEURS validation audio. Do not use this Free-tier path for private, customer or confidential recordings.
+- Requires manual confirmation that the API key belongs to a Free-tier project with no billing account attached. If that cannot be confirmed, Gemini remains disabled.
+
+This does **not** prove that an API key is Free-tier; a key linked to a billed project could incur charges. Use a dedicated AI Studio project without a billing account. The workflow fails closed unless the Free-tier confirmation is checked and the `GEMINI_API_KEY` secret exists. Never paste a key into chat or commit it.
+
 ## 1. Resolve the competitor name
 
 The exact product string "Gemini SSP 40" does not match a current Google speech-transcription model name that we could verify. This analysis treats the target as Google's dedicated **Gemini Transcribe 1** (`gemini-transcribe-1`) and its live counterpart **Gemini Transcribe Live 1** (`gemini-transcribe-live-1`). These launched in December 2026 and are listed as General Availability. The prior generation is Gemini 3.5 Transcribe; it is a different model and must not be substituted in a Transcribe 1 comparison.
@@ -69,7 +83,7 @@ Detailed report and artifact:
 
 ### B. SOVEREIGN vs Gemini Transcribe 1: no same-audio result yet
 
-The project benchmark harness has a Gemini Transcribe 1 provider path, but the documented competitive workflow skipped Gemini because Google Cloud service-account/project credentials were absent and paid-provider opt-in was false. No Gemini audio was sent in that run. There is no Gemini output, paired confidence interval, or paid spend attributable to a Gemini head-to-head test.
+The initial benchmark workflow skipped Gemini because Google Cloud service-account/project credentials were absent and paid-provider opt-in was false. No Gemini audio was sent in that run. The current branch now uses the separate Gemini Developer API Free tier route described above; a direct result still does not exist until a Free-tier API key is placed in the private `GEMINI_API_KEY` Actions secret and the workflow is dispatched with the no-billing confirmation.
 
 Google's own December 2026 FLEURS table reports these Gemini Transcribe 1 batch values:
 - Bengali (India): 12.71
@@ -106,7 +120,7 @@ The root repository has no project-level LICENSE. Upstream Apache-2.0 licensing 
 
 ## 6. The exact experiment that will answer “can we beat Gemini?”
 
-Run a new, pre-registered benchmark in two stages. Do not spend money or send additional audio until the maintainer explicitly authorizes it.
+Run a new, pre-registered benchmark in two stages. Use only the Gemini Developer API Free tier through an AI Studio project with no billing account attached; send only public FLEURS validation audio. The Free tier is not suitable for private or confidential audio because Google states Free-tier content may be used to improve its products.
 
 ### Stage 1 — low-cost matched FLEURS reproduction
 - Use the exact pinned 90-clip manifest already used in the Saaras comparison, retaining identical audio bytes and audio hashes.
@@ -184,6 +198,7 @@ Do not say “beats Gemini”, “best Indian ASR”, “all 22 languages”, �
 
 - PR #18 remains a draft, unmerged pull request. Main branch and protected production routes have not been changed.
 - Docker image build was failing due to a wrong model revision/path. The latest change pins the Docker download to the same model revision and hash-checked assets as the verified runtime bundle workflow. That exact change still needs a successful Docker CI run; until then, Docker is not a verified distribution.
+- The Gemini comparison path now uses Developer API Free tier only. It still requires a private `GEMINI_API_KEY` secret from a project with no billing account attached and a workflow confirmation. Google says Free-tier content may be used to improve its products; only public FLEURS audio is in scope.
 - The SOVEREIGN wrapper's root code license is still missing.
 - Linux/Windows preview artifacts are temporary Actions artifacts, not durable GitHub Releases.
 - No paid Gemini benchmark has been performed. No GCP credentials or secrets were put in source control or chat.
