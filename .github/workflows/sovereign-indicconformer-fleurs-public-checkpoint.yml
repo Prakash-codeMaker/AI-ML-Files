@@ -23,7 +23,7 @@ concurrency:
 
 jobs:
   matched-public-test:
-    if: \${{ github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[run-fleurs-indicconformer]') }}
+    if: ${{ github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[run-fleurs-indicconformer]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 360
     env:
@@ -114,7 +114,7 @@ jobs:
 
       - name: Build pinned SOVEREIGN native Linux CPU runtime
         env:
-          NATIVE_ROOT: \${{ runner.temp }}/native-bundle/sovereign-cpu-asr
+          NATIVE_ROOT: ${{ runner.temp }}/native-bundle/sovereign-cpu-asr
           TINYASR_RUNTIME_COMMIT: c2e03f26442ab2e4b9e14c3919a85eede2f86d84
         run: |
           set -euo pipefail
@@ -135,7 +135,7 @@ jobs:
 
       - name: Download and verify pinned SOVEREIGN INT4 packs and VAD
         env:
-          NATIVE_ROOT: \${{ runner.temp }}/native-bundle/sovereign-cpu-asr
+          NATIVE_ROOT: ${{ runner.temp }}/native-bundle/sovereign-cpu-asr
           TINYASR_WEIGHTS_REVISION: 0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239
         run: |
           set -euo pipefail
@@ -195,8 +195,8 @@ jobs:
 
       - name: Run matched four-language FLEURS TEST comparison
         env:
-          NATIVE_ROOT: \${{ runner.temp }}/native-bundle/sovereign-cpu-asr
-          CHECKPOINT: \${{ runner.temp }}/indicconformer_600m.nemo
+          NATIVE_ROOT: ${{ runner.temp }}/native-bundle/sovereign-cpu-asr
+          CHECKPOINT: ${{ runner.temp }}/indicconformer_600m.nemo
         run: |
           set -euo pipefail
           python experiments/benchmark_sovereign_vs_indicconformer_fleurs.py \
