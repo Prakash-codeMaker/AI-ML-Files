@@ -166,7 +166,8 @@ def convert_rows(
         "total_audio_hours": round(duration_total / 3600, 4),
         "district_row_counts": dict(sorted(districts.items())),
         "scenario_row_counts": dict(sorted(scenarios.items())),
-        "audio_uploaded": False,
+        "audio_sent_to_asr_api": False,
+        "storage_note": "local export; any later artifact upload is governed separately",
         "split_policy": "speaker_id grouping; assignment by official itdb BackHalf",
     }
     (output_dir / "inventory.json").write_text(
