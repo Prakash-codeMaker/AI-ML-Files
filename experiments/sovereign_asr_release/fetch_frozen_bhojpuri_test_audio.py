@@ -26,7 +26,10 @@ DATASET = "ai4bharat/Rural_Women_ASR_v2"
 CONFIG = "default"
 SPLIT = "Bhojpuri"
 ROWS_URL = "https://datasets-server.huggingface.co/rows"
+FILTER_URL = "https://datasets-server.huggingface.co/filter"
+IS_VALID_URL = "https://datasets-server.huggingface.co/is-valid"
 PAGE_SIZE = 100
+FILTER_SPEAKER_GROUP_SIZE = 20
 MAX_RETRIES = 12
 
 
@@ -51,7 +54,7 @@ def retry_delay(exc: Exception, attempt: int) -> float:
         retry_after = response.headers.get("Retry-After")
         if retry_after:
             try:
-                return min(max(float(retry_after), 5.0), 900.0)
+                return min(max(float(retry_after), 30.0), 900.0)
             except ValueError:
                 pass
     if status == 429:
@@ -59,11 +62,17 @@ def retry_delay(exc: Exception, attempt: int) -> float:
     return min(2.0 ** attempt, 60.0)
 
 
-def fetch_json(session: requests.Session, params: dict[str, Any]) -> dict[str, Any]:
+def fetch_json(
+    session: requests.Session,
+    params: dict[str, Any],
+    *,
+    endpoint: str = ROWS_URL,
+    require_rows: bool = True,
+) -> dict[str, Any]:
     last_error: Exception | None = None
     for attempt in range(MAX_RETRIES):
         try:
-            response = session.get(ROWS_URL, params=params, timeout=(20, 120))
+            response = session.get(endpoint, params=params, timeout=(20, 120))
             if response.status_code in {429, 500, 502, 503, 504}:
                 raise requests.HTTPError(
                     f"transient dataset-viewer status {response.status_code}",
@@ -71,8 +80,10 @@ def fetch_json(session: requests.Session, params: dict[str, Any]) -> dict[str, A
                 )
             response.raise_for_status()
             data = response.json()
-            if not isinstance(data, dict) or not isinstance(data.get("rows"), list):
+            if not isinstance(data, dict):
                 raise ValueError("dataset viewer returned an unexpected JSON shape")
+            if require_rows and not isinstance(data.get("rows"), list):
+                raise ValueError("dataset viewer returned no row list")
             return data
         except Exception as exc:
             last_error = exc
@@ -87,7 +98,119 @@ def fetch_json(session: requests.Session, params: dict[str, Any]) -> dict[str, A
                     flush=True,
                 )
             time.sleep(delay)
-    raise RuntimeError(f"dataset viewer rows request failed: {last_error}") from last_error
+    raise RuntimeError(f"dataset viewer request failed at {endpoint}: {last_error}") from last_error
+
+
+def build_speaker_filter_clause(speakers: list[str]) -> str:
+    """Build a bounded Dataset Viewer SQL predicate for exact speaker IDs."""
+    unique = sorted({str(value) for value in speakers if str(value)})
+    if not unique:
+        raise ValueError("speaker filter cannot be empty")
+    escaped = [value.replace("'", "''") for value in unique]
+    return " OR ".join(f'"speaker_id"={chr(39)}{value}{chr(39)}' for value in escaped)
+
+
+def chunks(values: list[str], size: int) -> list[list[str]]:
+    if size <= 0:
+        raise ValueError("chunk size must be positive")
+    return [values[index:index + size] for index in range(0, len(values), size)]
+
+
+def iter_dataset_pages(
+    session: requests.Session,
+    test_speakers: set[str],
+):
+    """Prefer server-side speaker filtering; fall back to the original rows scan."""
+    base_params = {"dataset": DATASET, "config": CONFIG, "split": SPLIT}
+    try:
+        capabilities = fetch_json(
+            session, base_params, endpoint=IS_VALID_URL, require_rows=False
+        )
+    except Exception as exc:
+        print(
+            f"dataset viewer capability check failed ({exc}); falling back to /rows",
+            flush=True,
+        )
+        capabilities = {}
+
+    if capabilities.get("filter") is True:
+        speaker_groups = chunks(sorted(test_speakers), FILTER_SPEAKER_GROUP_SIZE)
+        grouped_pages: list[list[dict[str, Any]]] = []
+        filtered_total = 0
+        for group_number, speaker_group in enumerate(speaker_groups, 1):
+            where = build_speaker_filter_clause(speaker_group)
+            group_offset = 0
+            group_total: int | None = None
+            while group_total is None or group_offset < group_total:
+                data = fetch_json(
+                    session,
+                    {
+                        **base_params,
+                        "where": where,
+                        "offset": group_offset,
+                        "length": PAGE_SIZE,
+                    },
+                    endpoint=FILTER_URL,
+                )
+                if bool(data.get("partial", False)):
+                    raise RuntimeError(
+                        "dataset viewer marks filtered speaker rows partial; refusing incomplete audio lookup"
+                    )
+                if group_total is None:
+                    group_total = int(data.get("num_rows_total") or 0)
+                    filtered_total += group_total
+                batch = data["rows"]
+                if not batch:
+                    break
+                grouped_pages.append(batch)
+                group_offset += len(batch)
+                print(
+                    f"filtered speaker group {group_number}/{len(speaker_groups)} "
+                    f"rows={group_offset}/{group_total}",
+                    flush=True,
+                )
+        if filtered_total <= 0:
+            raise RuntimeError("speaker-filter endpoint returned no target-speaker rows")
+        print(
+            f"dataset viewer filter selected {filtered_total} rows for "
+            f"{len(test_speakers)} held-out speakers",
+            flush=True,
+        )
+        for batch in grouped_pages:
+            yield {
+                "rows": batch,
+                "num_rows_total": filtered_total,
+                "partial": False,
+                "access_method": "filter",
+            }
+        return
+
+    print(
+        "dataset viewer server-side filter unavailable; using bounded 100-row /rows pagination",
+        flush=True,
+    )
+    offset = 0
+    total_rows: int | None = None
+    while total_rows is None or offset < total_rows:
+        data = fetch_json(
+            session,
+            {**base_params, "offset": offset, "length": PAGE_SIZE},
+            endpoint=ROWS_URL,
+        )
+        if total_rows is None:
+            total_rows = int(data.get("num_rows_total") or 0)
+            if total_rows <= 0:
+                raise ValueError("dataset viewer reported no rows")
+            if bool(data.get("partial", False)):
+                raise ValueError("dataset viewer marks this split partial; refusing incomplete audio lookup")
+        batch = data["rows"]
+        yield {
+            **data,
+            "access_method": "rows",
+        }
+        if not batch:
+            break
+        offset += len(batch)
 
 
 def audio_src(value: Any) -> str:
@@ -200,21 +323,15 @@ def main() -> int:
     total_rows: int | None = None
     partial = False
 
+    viewer_access_method = "unknown"
     with requests.Session() as session:
-        offset = 0
-        while total_rows is None or offset < total_rows:
-            data = fetch_json(session, {
-                "dataset": DATASET,
-                "config": CONFIG,
-                "split": SPLIT,
-                "offset": offset,
-                "length": PAGE_SIZE,
-            })
+        for data in iter_dataset_pages(session, test_speakers):
             if total_rows is None:
                 total_rows = int(data.get("num_rows_total") or 0)
                 partial = bool(data.get("partial", False))
+                viewer_access_method = str(data.get("access_method") or "unknown")
                 if total_rows <= 0:
-                    raise ValueError("dataset viewer reported no rows")
+                    raise ValueError("dataset viewer reported no matching rows")
                 if partial:
                     raise ValueError("dataset viewer marks this split partial; refusing incomplete audio lookup")
             batch = data["rows"]
@@ -344,6 +461,9 @@ def main() -> int:
         "dataset_viewer_rows_scanned": rows_scanned,
         "dataset_viewer_total_rows": total_rows,
         "dataset_viewer_partial": partial,
+        "dataset_viewer_access_method": viewer_access_method,
+        "dataset_viewer_total_rows_scope": "target speakers only" if viewer_access_method == "filter" else "full dataset split",
+        "target_speaker_count": len(test_speakers),
         "pages_scanned": pages_scanned,
         "frozen_test_samples": len(targets),
         "original_audio_files_sha_verified": len(completed),
