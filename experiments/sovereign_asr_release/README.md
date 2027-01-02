@@ -44,9 +44,30 @@ Supported language codes: Assamese `as`, Bengali `bn`, Bodo `brx`, Dogri `doi`, 
 
 Read the [CLI installation guide](python/README.md), [model/code security notice](python/README.md#model-code-security), and [third-party notices](python/NOTICE.md) before use. In particular, the model loader uses Transformers `trust_remote_code=True`; it executes the pinned model repository's Python code locally. Review and trust the code before running it.
 
+## Browser and local API
+
+Install the API and model extras:
+
+```bash
+python -m pip install -e ".[api,asr]"
+sovereign-asr-serve --host 127.0.0.1 --port 8000 --device cpu
+```
+
+Open `http://127.0.0.1:8000` in your browser, choose one of the model's language codes and upload a short WAV/FLAC/OGG recording. The API deletes its temporary audio file after the request. Its upload limit is 25 MiB.
+
+Or run the Docker image from the Python directory:
+
+```bash
+docker compose up --build
+```
+
+The Compose port mapping binds to `127.0.0.1` only. The first inference downloads the model to a persistent Docker volume; subsequent requests run locally. Do not expose this server to a network without authentication, TLS, rate limits and an explicit privacy review.
+
 ## Project components
 
-- [Local Python package and CLI](python/README.md)
+- [Local Python package, CLI, browser and API](python/README.md)
+- [CPU-first Dockerfile](python/Dockerfile)
+- [Local Docker Compose service](python/docker-compose.yml)
 - [Model-backed one-sample CPU smoke workflow](../../.github/workflows/sovereign-asr-model-smoke.yml)
 - [Gemini Transcribe 1 paired evaluation runner](gemini_transcribe_eval.py)
 - [Gemini runner instructions](GEMINI_RUNNER.md)
@@ -61,7 +82,7 @@ The Gemini comparison runner is separate and opt-in. Google's Gemini API Free Ti
 
 ## Current validation state
 
-- Package utility tests: 9 passing in GitHub Actions.
+- Package and API tests: 15 passing in GitHub Actions before the browser-root test; latest CI rerun is checking the new browser route.
 - CLI language listing: 22 codes verified.
 - Python source compilation and wheel build: passing.
 - Real model-backed CLI inference: separate one-sample CPU workflow running; do not treat it as passed until its final status is successful.
