@@ -53,6 +53,22 @@ The 5,000-clip speaker-independent Bhojpuri cohort currently has 507 test clips;
 
 The 56.34% WER is a clear signal that this current baseline is not ready to be presented as a leading Bhojpuri ASR model. However, it must not be directly subtracted from the published Indic-Transcribe OIWER or SraVaani WER scores: the audio, references, domain and scoring rules differ.
 
+## 2A. Existing SOVEREIGN four-language FLEURS baseline
+
+In addition to Bhojpuri, the project has an existing frozen 200-utterance, parallel-prompt FLEURS test cohort: 50 each in Assamese, Bengali, Gujarati and Hindi. It was evaluated on CPU by IndicConformer-600M, Whisper-small and Whisper-base; the dataset revision and exact sample IDs are recorded in the artifact.
+
+| Model | Assamese micro-WER | Bengali micro-WER | Gujarati micro-WER | Hindi micro-WER | Equal-language average |
+|---|---:|---:|---:|---:|---:|
+| IndicConformer-600M | 20.07% | 13.32% | 14.93% | 12.84% | **15.13%** |
+| Whisper-small | 156.94% | 145.22% | 125.05% | 53.97% | 116.50% |
+| Whisper-base | 172.13% | 167.88% | 158.62% | 117.33% | 151.93% |
+
+This is a 200-utterance read-speech subset, not broad population coverage. FLEURS has no stable speaker ID in the used schema, so its intervals use utterance bootstrap. The equal-language average is the mean of the four language-specific micro-WERs; pooled WER across writing systems is only descriptive.
+
+Artifact/run: https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53246132368
+
+A manual SraVaani 1.5 workflow now compares against the same frozen 200 samples and all three existing baselines: `.github/workflows/sra-vaani-15-fleurs-benchmark.yml`. Its output will be a new independent measurement; it has **not** run yet because SraVaani 1.5 is access-gated.
+
 ## 3. Model landscape
 
 | System | Coverage relevant to India | Publicly reported performance found | Access / license notes | Role in our benchmark |
