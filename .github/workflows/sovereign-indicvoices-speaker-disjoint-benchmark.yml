@@ -227,7 +227,7 @@ jobs:
           set -euo pipefail
           python experiments/prepare_indicvoices_speaker_disjoint_eval.py             --output-dir "$PRIVATE_DIR"             --speakers-per-language "$SPEAKERS_PER_LANGUAGE"             --clips-per-speaker "$CLIPS_PER_SPEAKER"
           python - "$PRIVATE_DIR/summary.json" <<'PY'
-          import json,sys
+          import json, os, sys
           x=json.load(open(sys.argv[1],encoding="utf-8"))
           assert x["speaker_disjoint_from_full_train_scan"] is True
           assert x["publisher_test_accessed"] is False
