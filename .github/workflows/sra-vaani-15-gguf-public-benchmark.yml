@@ -18,7 +18,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: sovereign-sravaani-15-public-gguf-same-audio
+  group: sovereign-sravaani-15-public-gguf-pcm16-fix
   cancel-in-progress: true
 
 env:
