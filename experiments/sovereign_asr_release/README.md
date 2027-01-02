@@ -133,3 +133,12 @@ A separate Transformers/PyTorch sweep on the different `Aditya109/whisper-small-
 - [Refined transcript-QA results](BHOJPURI_TRANSCRIPT_QA_RESULTS_2027-01-02.md) documents the exact train/dev low-risk and review counts, corrected classification and remaining gates.
 - [P1 review analysis](BHOJPURI_P1_REVIEW_ANALYSIS_2027-01-02.md) summarizes 1,025 P1 rows, term frequencies and exploratory review buckets.
 - [P1 audio batch exporter](prepare_bhojpuri_p1_audio_review.py) selects a 30-clip district/speaker-diverse audio sample for human adjudication; no transcripts are approved automatically.
+
+
+### SraVaani 1.5 — leading open-weight comparator (Dec 2026)
+
+Project Vaani's current flagship, SraVaani 1.5, supports 67 Indian languages and dialects including all 22 scheduled languages. Its official December 2026 same-protocol comparison reports 20.1% average WER across 18 widely spoken languages, against 20.9% for Saaras V4 and 22.4% for Bodhan AI Core; differences under one point are considered within noise. The model's own Bhojpuri score is 32.20% on its Vaani test set, not the same dataset as the SOVEREIGN result.
+
+A [manual-only, CPU local benchmark](../../.github/workflows/sra-vaani-15-bhojpuri-benchmark.yml) and [evaluation guide](SRAVAANI_15_BHOJPURI_EVAL.md) now compare it against the existing Whisper-small result on exactly the same 507 held-out Bhojpuri clips, with paired speaker-cluster confidence intervals. The workflow requires that the operator first accepts the gated Hugging Face model condition, reviews the model's custom inference code, and stores an HF token as a protected GitHub Actions secret. It never starts automatically, uploads audio to a hosted ASR API, or rents a GPU.
+
+See the [updated pan-Indian model landscape and public-readiness assessment](PAN_INDIAN_ASR_MODEL_LANDSCAPE_AND_PUBLIC_READINESS_2027-01-02.md). The same-audio SraVaani evaluation has not yet run; no performance result is claimed until its artifact exists.
