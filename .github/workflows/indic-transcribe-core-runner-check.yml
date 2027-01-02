@@ -6,7 +6,10 @@ on:
       - sovereign-asr-saaras-challenge-2027-01-02
     paths:
       - experiments/sovereign_asr_release/indic_transcribe_core_eval.py
+      - experiments/sovereign_asr_release/prepare_rural_bhojpuri.py
+      - experiments/sovereign_asr_release/recipes/rural_women_bhojpuri_core.yaml
       - experiments/sovereign_asr_release/tests/test_indic_transcribe_core_eval.py
+      - experiments/sovereign_asr_release/tests/test_prepare_rural_bhojpuri.py
       - .github/workflows/indic-transcribe-core-runner-check.yml
   workflow_dispatch:
 
@@ -21,9 +24,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Compile runner
-        run: python -m py_compile experiments/sovereign_asr_release/indic_transcribe_core_eval.py
+      - name: Compile runners
+        run: |
+          python -m py_compile experiments/sovereign_asr_release/indic_transcribe_core_eval.py
+          python -m py_compile experiments/sovereign_asr_release/prepare_rural_bhojpuri.py
       - name: Validate CLI without gated model access
         run: python experiments/sovereign_asr_release/indic_transcribe_core_eval.py --help
-      - name: Run CPU-only runner unit tests
+      - name: Run CPU-only runner and exporter unit tests
         run: python -m unittest discover -s experiments/sovereign_asr_release/tests -v
