@@ -249,3 +249,21 @@ The corrected run has passed system tools, CPU PyTorch setup, pinned NeMo source
 This is a matched four-language **read-speech** benchmark. FLEURS TEST is public, may have appeared in published benchmark results and does not replace the gated IndicVoices speaker-disjoint natural-speech evaluation. It can establish whether SOVEREIGN's current compact INT4 system is competitive with a strong official 600M checkpoint on the same speech, but not whether SOVEREIGN is the best model for noisy conversational audio, telephone calls, code-switching or regional field speech.
 
 The natural-speech teacher bake-off remains the next step once the account holder adds a valid HF_TOKEN repository secret after accepting IndicVoices and model access conditions.
+
+
+## 10. Superseding status — public FLEURS fallback schema correction (2 January 2027)
+
+The previous status above is superseded for the no-token public FLEURS fallback.
+
+GitHub Actions run [#53298523389](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53298523389) completed setup, contract tests, native SOVEREIGN build, TinyASR pack verification and the public IndicConformer checkpoint download. It then failed before inference because the pinned FLEURS dataset schema did not contain \`speaker_id\`. Therefore, no predictions, scores or report artifact were produced by this run. This was a sampler/schema failure, not a model-quality result.
+
+The FLEURS maintainers have stated that individual speaker IDs are not planned for release. Consequently, the public fallback implementation has been corrected to:
+- sample 40 utterances per language across Assamese, Bengali, Hindi and Odia (160 utterances total);
+- select deterministically by source utterance ID and stratify proportionally across the publisher's gender labels;
+- compare SOVEREIGN TinyASR INT4 and IndicConformer-600M on exactly the same local waveforms;
+- compute paired utterance-level bootstrap intervals stratified by language and gender, not speaker-cluster intervals;
+- export only aggregate metrics and model metadata.
+
+The corrected implementation does **not** establish speaker independence and does not replace the gated speaker-disjoint IndicVoices natural-speech evaluation. Public FLEURS remains read-speech, and this sample is from the public publisher TEST split. Model promotion is not eligible from this benchmark alone.
+
+The detailed correction and code/test/workflow references are in [SOVEREIGN_FLEURS_BENCHMARK_SCHEMA_CORRECTION_2027-01-02.md](SOVEREIGN_FLEURS_BENCHMARK_SCHEMA_CORRECTION_2027-01-02.md). At this revision, the corrected rerun has not yet yielded any WER/CER result.
