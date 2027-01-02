@@ -1,0 +1,113 @@
+name: SOVEREIGN hosted seven-language CPU benchmark
+
+on:
+  push:
+    branches:
+      - sovereign-tinyasr-student-distill-2026-12-30
+    paths:
+      - ".github/workflows/sovereign-hosted-cpu-benchmark.yml"
+      - "experiments/benchmark_sovereign_hosted_cpu.py"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: sovereign-hosted-cpu-benchmark
+  cancel-in-progress: false
+
+jobs:
+  hosted-cpu-benchmark:
+    name: Public FLEURS validation · 7 languages · CPU only
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      HF_DATASETS_DISABLE_PROGRESS_BARS: "1"
+      TOKENIZERS_PARALLELISM: "false"
+      OMP_NUM_THREADS: "2"
+      OPENBLAS_NUM_THREADS: "2"
+      MKL_NUM_THREADS: "2"
+      CUDA_VISIBLE_DEVICES: ""
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install bounded benchmark dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "numpy==2.1.3" "datasets==3.3.2" "soundfile==0.13.1" "psutil==6.1.1"
+
+      - name: Download the already verified Linux runtime artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: sovereign-cpu-asr-linux-x86_64
+          run-id: 53255021923
+          github-token: \${{ secrets.GITHUB_TOKEN }}
+          path: \${{ runner.temp }}/sovereign-source-artifact
+
+      - name: Verify and extract runtime package
+        shell: bash
+        run: |
+          set -euo pipefail
+          ARTIFACT="\${RUNNER_TEMP}/sovereign-source-artifact"
+          cd "$ARTIFACT"
+          sha256sum --check sovereign-cpu-asr-linux-x86_64.zip.sha256
+          mkdir -p "\${RUNNER_TEMP}/sovereign-extracted"
+          unzip -q sovereign-cpu-asr-linux-x86_64.zip -d "\${RUNNER_TEMP}/sovereign-extracted"
+          BUNDLE="\${RUNNER_TEMP}/sovereign-extracted/sovereign-cpu-asr"
+          test -s "$BUNDLE/lib/libsovereign_tinyasr.so"
+          test -s "$BUNDLE/models/gu-bn-pa-si-or-as.tzf.gz"
+          test -s "$BUNDLE/models/hi-mr-ur.tzf.gz"
+          test -s "$BUNDLE/models/silero_vad.onnx.gz"
+          echo "SOVEREIGN_BUNDLE=$BUNDLE" >> "$GITHUB_ENV"
+          echo "Verified the pinned Linux runtime bundle."
+
+      - name: Run free seven-language FLEURS CPU benchmark
+        run: |
+          python experiments/benchmark_sovereign_hosted_cpu.py \
+            --bundle "$SOVEREIGN_BUNDLE" \
+            --output sovereign-hosted-cpu-report.json
+
+      - name: Publish aggregate report as a workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: sovereign-hosted-cpu-report
+          path: sovereign-hosted-cpu-report.json
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Add concise result to workflow summary
+        if: always()
+        shell: bash
+        run: |
+          if [ -f sovereign-hosted-cpu-report.json ]; then
+            python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json
+          from pathlib import Path
+          r=json.loads(Path("sovereign-hosted-cpu-report.json").read_text())
+          print("# SOVEREIGN hosted CPU benchmark")
+          print()
+          print(f"- Status: **{r.get('status')}**")
+          h=r.get("host", {})
+          print(f"- Host CPU: \`{h.get('cpu_model')}\`")
+          print(f"- Logical CPUs: \`{h.get('logical_cpus')}\`")
+          a=r.get("aggregate", {})
+          if a:
+              print(f"- Languages: {a.get('languages_completed')}")
+              print(f"- Clips scored: {a.get('examples_scored')}")
+              print(f"- Macro WER/CER (exploratory): {a.get('macro_wer', 0):.4%} / {a.get('macro_cer', 0):.4%}")
+              print(f"- Median latency after warm-up: {a.get('median_latency_seconds_excluding_warmup', 0):.3f}s")
+              print(f"- Mean real-time factor: {a.get('mean_real_time_factor_excluding_warmup', 0):.3f}")
+              print(f"- Peak process RSS: {a.get('peak_process_rss_bytes', 0) / (1024**2):.1f} MiB")
+          print()
+          print("> This is a GitHub-hosted runner result, not a benchmark of the user's personal laptop.")
+          PY
+          else
+            echo "Benchmark report was not generated. Inspect the failed workflow step logs." >> "$GITHUB_STEP_SUMMARY"
+          fi
