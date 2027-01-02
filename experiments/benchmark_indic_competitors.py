@@ -28,9 +28,26 @@ import soundfile as sf
 
 
 LANGUAGES = ("as", "bn", "or")
-LANGUAGE_NAMES = {"as": "assamese", "bn": "bengali", "or": "odia"}
-SARVAM_CODES = {"as": "as-IN", "bn": "bn-IN", "or": "od-IN"}
-GEMINI_CODES = {"as": "as-IN", "bn": "bn-IN", "or": "or-IN"}
+LANGUAGE_NAMES = {"as": "assamese", "bn": "bengali", "hi": "hindi", "or": "odia"}
+SARVAM_CODES = {"as": "as-IN", "bn": "bn-IN", "hi": "hi-IN", "or": "od-IN"}
+GEMINI_CODES = {"as": "as-IN", "bn": "bn-IN", "hi": "hi-IN", "or": "or-IN"}
+
+# Pinned TinyASR V10 multilingual packs. Hindi is a distinct hi-mr-ur pack.
+TINYASR_PACK_LANGUAGES = {
+    "gu-bn-pa-si-or-as": frozenset({"as", "bn", "or", "gu", "pa", "si"}),
+    "hi-mr-ur": frozenset({"hi", "mr", "ur"}),
+}
+
+
+def tinyasr_pack_for_language(language: str) -> str:
+    matches = [
+        name for name, languages in TINYASR_PACK_LANGUAGES.items()
+        if language.lower() in languages
+    ]
+    if len(matches) != 1:
+        raise ValueError(f"Expected exactly one TinyASR pack for {language!r}; found {matches}")
+    return matches[0]
+
 NORMALIZATION = (
     "Unicode NFC + casefold; retain Unicode letters/numbers/marks; replace "
     "punctuation and symbols with spaces; collapse whitespace. CER is edit "
@@ -246,65 +263,109 @@ def bootstrap_delta(base: list[dict], candidate: list[dict], iterations: int = 2
 
 
 def native_sovereign(samples: dict, native_root: Path) -> tuple[list[dict], dict]:
-    sys_path = str(native_root.resolve())
+    """Run each language through its exact pinned TinyASR INT4 pack."""
     import sys
+
+    sys_path = str(native_root.resolve())
     if sys_path not in sys.path:
         sys.path.insert(0, sys_path)
     from sovereign_fast.tinyasr_capi import TinyASRPack
 
     models = native_root / "models"
     library = native_root / "lib" / "libsovereign_tinyasr.so"
-    model_gz = models / "gu-bn-pa-si-or-as.tzf.gz"
     vad_gz = models / "silero_vad.onnx.gz"
-    model_path = models / "gu-bn-pa-si-or-as-benchmark.tzf"
     vad_path = models / "silero_vad-benchmark.onnx"
-    for source, destination in ((model_gz, model_path), (vad_gz, vad_path)):
-        if not destination.exists():
-            with gzip.open(source, "rb") as inp, destination.open("wb") as out:
+    if not vad_gz.is_file():
+        raise FileNotFoundError(vad_gz)
+    if not vad_path.exists():
+        with gzip.open(vad_gz, "rb") as source, vad_path.open("wb") as destination:
+            while True:
+                chunk = source.read(1024 * 1024)
+                if not chunk:
+                    break
+                destination.write(chunk)
+
+    languages = tuple(samples.keys())
+    pack_to_languages: dict[str, list[str]] = {}
+    for language in languages:
+        pack_to_languages.setdefault(tinyasr_pack_for_language(language), []).append(language)
+
+    rows = []
+    load_seconds_by_pack: dict[str, float] = {}
+    for pack_name, pack_languages in pack_to_languages.items():
+        model_gz = models / f"{pack_name}.tzf.gz"
+        model_path = models / f"{pack_name}-benchmark.tzf"
+        if not model_gz.is_file():
+            raise FileNotFoundError(model_gz)
+        if not model_path.exists():
+            with gzip.open(model_gz, "rb") as source, model_path.open("wb") as destination:
                 while True:
-                    chunk = inp.read(1024 * 1024)
+                    chunk = source.read(1024 * 1024)
                     if not chunk:
                         break
-                    out.write(chunk)
-    rows = []
-    start_load = time.perf_counter()
-    with TinyASRPack(library, model_path, vad_path, threads=2) as pack:
-        load_seconds = time.perf_counter() - start_load
-        languages = tuple(samples.keys())
-        available = {language.lower() for language in pack.languages}
-        if not set(languages).issubset(available):
-            raise RuntimeError(f"SOVEREIGN pack missing target languages: {available}")
-        for language in languages:
-            for item in samples[language]:
-                audio = read_audio(item["audio_path"])
-                start = time.perf_counter()
-                hypothesis = pack.transcribe(audio, language, beam=4, chunk_samples=80000)
-                latency = time.perf_counter() - start
-                rows.append({
-                    "language": language,
-                    "reference": item["text"],
-                    "hypothesis": hypothesis,
-                    "duration": item["duration"],
-                    "latency_seconds": latency,
-                    "audio_sha256": item["audio_sha256"],
-                })
-    return rows, {"model_id": "SOVEREIGN upstream pretrained INT4", "decode": "native C API, beam=4, threads=2", "model_load_seconds": load_seconds}
+                    destination.write(chunk)
+
+        started = time.perf_counter()
+        with TinyASRPack(library, model_path, vad_path, threads=2) as pack:
+            load_seconds_by_pack[pack_name] = time.perf_counter() - started
+            available = {str(language).lower() for language in pack.languages}
+            missing = set(pack_languages) - available
+            if missing:
+                raise RuntimeError(
+                    f"TinyASR pack {pack_name} is missing required languages "
+                    f"{sorted(missing)}; available={sorted(available)}"
+                )
+            for language in pack_languages:
+                for item in samples[language]:
+                    audio = read_audio(item["audio_path"])
+                    started = time.perf_counter()
+                    hypothesis = pack.transcribe(
+                        audio, language, beam=4, chunk_samples=80000
+                    )
+                    latency = time.perf_counter() - started
+                    rows.append({
+                        "language": language,
+                        "reference": item["text"],
+                        "hypothesis": hypothesis,
+                        "duration": item["duration"],
+                        "latency_seconds": latency,
+                        "audio_sha256": item["audio_sha256"],
+                    })
+
+    if len(rows) != sum(len(items) for items in samples.values()):
+        raise RuntimeError("SOVEREIGN did not return one result for every selected clip")
+    return rows, {
+        "model_id": "SOVEREIGN upstream pretrained INT4",
+        "decode": "native C API, beam=4, threads=2",
+        "model_load_seconds_by_pack": load_seconds_by_pack,
+        "model_pack_by_language": {
+            language: tinyasr_pack_for_language(language) for language in languages
+        },
+    }
 
 
 def run_sravaani(samples: dict, token: str) -> tuple[list[dict], dict]:
+    import gc
     import torch
+    from huggingface_hub import model_info
     from transformers import AutoModel
 
+    model_id = "ARTPARK-IISc/SraVaani-1.5"
+    if not token.strip():
+        raise ValueError("HF_TOKEN is required for gated SraVaani access")
+    info = model_info(model_id, token=token)
+    revision = str(info.sha)
     torch.set_num_threads(2)
     started = time.perf_counter()
     model = AutoModel.from_pretrained(
-        "ARTPARK-IISc/SraVaani-1.5",
+        model_id,
+        revision=revision,
         trust_remote_code=True,
         token=token,
     ).to("cpu").eval()
     load_seconds = time.perf_counter() - started
     rows = []
-    for language in LANGUAGES:
+    for language in samples:
         language_name = LANGUAGE_NAMES[language]
         for item in samples[language]:
             started = time.perf_counter()
@@ -315,10 +376,11 @@ def run_sravaani(samples: dict, token: str) -> tuple[list[dict], dict]:
             )
             latency = time.perf_counter() - started
             if not hypotheses:
-                raise RuntimeError("SraVaani returned no hypothesis")
-            hypothesis = getattr(hypotheses[0], "text", None)
-            if hypothesis is None:
-                hypothesis = str(hypotheses[0])
+                hypothesis = ""
+            else:
+                hypothesis = getattr(hypotheses[0], "text", None)
+                if hypothesis is None:
+                    hypothesis = str(hypotheses[0])
             rows.append({
                 "language": language,
                 "reference": item["text"],
@@ -328,12 +390,76 @@ def run_sravaani(samples: dict, token: str) -> tuple[list[dict], dict]:
                 "audio_sha256": item["audio_sha256"],
             })
     del model
+    gc.collect()
     return rows, {
-        "model_id": "ARTPARK-IISc/SraVaani-1.5",
+        "model_id": model_id,
+        "model_revision": revision,
         "decode": "official model.transcribe; language-restricted ISO language names; no custom vocabulary",
         "device": "CPU, 2 torch threads",
         "model_load_seconds": load_seconds,
         "license": "MIT",
+    }
+
+
+def run_indicconformer_600m(samples: dict, token: str) -> tuple[list[dict], dict]:
+    """Run official gated IndicConformer-600M CTC on identical local audio."""
+    import gc
+    import torch
+    from huggingface_hub import model_info
+    from transformers import AutoModel
+
+    model_id = "ai4bharat/indic-conformer-600m-multilingual"
+    if not token.strip():
+        raise ValueError("HF_TOKEN is required for gated IndicConformer-600M access")
+
+    # Resolve main to an immutable commit first; record it for reproduction.
+    info = model_info(model_id, token=token)
+    revision = str(info.sha)
+    torch.set_num_threads(2)
+    started = time.perf_counter()
+    model = AutoModel.from_pretrained(
+        model_id,
+        revision=revision,
+        trust_remote_code=True,
+        token=token,
+    ).to("cpu").eval()
+    load_seconds = time.perf_counter() - started
+
+    rows = []
+    for language in samples:
+        for item in samples[language]:
+            waveform = torch.from_numpy(read_audio(item["audio_path"])).unsqueeze(0)
+            started = time.perf_counter()
+            with torch.no_grad():
+                transcription = model(waveform, language, "ctc")
+            latency = time.perf_counter() - started
+            if isinstance(transcription, (list, tuple)):
+                transcription = transcription[0] if transcription else ""
+            elif isinstance(transcription, dict):
+                transcription = (
+                    transcription.get("text")
+                    or transcription.get("transcription")
+                    or transcription.get("prediction")
+                    or ""
+                )
+            rows.append({
+                "language": language,
+                "reference": item["text"],
+                "hypothesis": str(transcription or "").strip(),
+                "duration": item["duration"],
+                "latency_seconds": latency,
+                "audio_sha256": item["audio_sha256"],
+            })
+
+    del model
+    gc.collect()
+    return rows, {
+        "model_id": model_id,
+        "model_revision": revision,
+        "decode": "publisher AutoModel forward, CTC, explicit ISO-639-1 language code",
+        "device": "CPU, 2 torch threads",
+        "model_load_seconds": load_seconds,
+        "license": "MIT-tagged publisher model card; repository access is gated",
     }
 
 
