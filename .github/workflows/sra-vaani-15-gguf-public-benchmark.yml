@@ -19,7 +19,7 @@ permissions:
 
 concurrency:
   group: sovereign-sravaani-15-public-gguf-same-audio
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 env:
   PYTHONUNBUFFERED: "1"
