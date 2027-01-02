@@ -124,6 +124,8 @@ jobs:
           $out = Join-Path $env:GITHUB_WORKSPACE "dist\sovereign-cpu-asr"
           Copy-Item runtime/sovereign_cpu_asr/run_sov_cpu_asr.py $out
           Copy-Item runtime/sovereign_cpu_asr/serve_sov_cpu_asr.py $out
+          Copy-Item runtime/sovereign_cpu_asr/verify_install.py $out
+          Copy-Item runtime/sovereign_cpu_asr/VERIFY_INSTALL.bat $out
           Copy-Item runtime/sovereign_cpu_asr/requirements.txt $out
           Copy-Item runtime/sovereign_cpu_asr/requirements-api.txt $out
           Copy-Item runtime/sovereign_cpu_asr/README.md $out
@@ -289,6 +291,8 @@ jobs:
             python (Join-Path $env:BUNDLE "run_sov_cpu_asr.py") --audio $audio --language $lang --threads 2 --beam 1
             if ($LASTEXITCODE -ne 0) { throw "CLI inference failed for $lang" }
           }
+          python (Join-Path $env:BUNDLE "verify_install.py") --audio $audio --language hi --threads 2 --beam 1 --output (Join-Path $env:RUNNER_TEMP "sovereign-device-report.json")
+          if ($LASTEXITCODE -ne 0) { throw "On-device diagnostic failed" }
 
       - name: Exercise installed localhost HTTP API and upload route
         shell: pwsh
