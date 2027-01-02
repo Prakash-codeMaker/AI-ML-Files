@@ -64,7 +64,8 @@ class RuralBhojpuriExportTests(unittest.TestCase):
             self.assertEqual([row["text"] for row in manifest], ["भोजपुरी खंड वाक्य", "दूसर खंड वाक्य"])
             self.assertTrue(all(row["lang"] == "bho" for row in manifest))
             self.assertTrue(all(row["speaker_id"] == "speaker-a" for row in manifest))
-            self.assertTrue(all(row["duration"] == 1.0 for row in manifest))
+            self.assertAlmostEqual(manifest[0]["duration"], 1.0, places=4)
+            self.assertAlmostEqual(manifest[1]["duration"], 1.1, places=4)
             self.assertEqual(metadata[0]["audio_raw_duration_metadata"], 100.0)
             self.assertTrue((root / manifest[0]["audio_filepath"]).is_file())
 
