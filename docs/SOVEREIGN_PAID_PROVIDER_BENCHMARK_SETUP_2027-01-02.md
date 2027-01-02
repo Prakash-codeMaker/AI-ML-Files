@@ -1,0 +1,72 @@
+# SOVEREIGN Paid ASR Provider Benchmark Setup
+
+**Date:** 2 January 2027  
+**Scope:** Explicit, cost-capped comparisons against Gemini Transcribe 1 and Sarvam Saaras V4 using public FLEURS validation audio only.
+
+## What the workflow now does
+
+The competitive workflow stages 30 public FLEURS validation clips each from Assamese, Bengali, Hindi and Odia (120 clips total). It checks the exclusion ledger and never accesses the publisher TEST split. All providers receive the same local files and language hints where supported.
+
+Provider routes are kept separate:
+
+- SOVEREIGN TinyASR INT4: local CPU, no API cost.
+- Hima-ASR Q4: local CPU, no API cost.
+- IndicConformer-120M: local CPU, no API cost.
+- SraVaani 1.5: gated Hugging Face weights; requires accepted model access and the HF_TOKEN secret.
+- Saaras V4: paid Sarvam API; requires SARVAM_API_KEY and the explicit paid-API workflow input.
+- Gemini Transcribe 1 Free tier: AI Studio API key; only public audio. Google states Free-tier content may be used to improve its products.
+- Gemini Transcribe 1 Cloud: paid Google Cloud route with Workload Identity Federation; no permanent JSON service-account key.
+
+## Configure repository secrets
+
+In GitHub repository Settings → Secrets and variables → Actions → Secrets, add only the credentials you have accepted terms for:
+
+- SARVAM_API_KEY: Sarvam API key for Saaras V4.
+- HF_TOKEN: Hugging Face read token after accepting SraVaani model access (also required by the existing gated IndicVoices evaluation workflow).
+- GEMINI_API_KEY: optional AI Studio Free-tier key only. Do not attach a billing account to this project if using the Free route.
+
+Do not paste any key into a chat, commit, issue, workflow file or benchmark artifact.
+
+## Configure Google Cloud Workload Identity Federation
+
+The paid Gemini Cloud route uses the repository's GitHub OIDC identity and a Google service account. Configure Google Cloud once:
+
+1. Create or choose a Google Cloud project with billing enabled and Gemini Transcribe 1 access.
+2. Create a Workload Identity Pool and a GitHub OIDC provider trusting https://token.actions.githubusercontent.com.
+3. Restrict the provider attribute condition to this repository and the research branch (or a dedicated protected GitHub environment). Do not trust every repository under an organization.
+4. Create a dedicated service account for the benchmark only.
+5. Allow the GitHub principal set for this repository to impersonate the service account with roles/iam.workloadIdentityUser.
+6. Grant that service account only the model invocation permissions needed for Gemini Transcribe 1.
+7. Confirm the project billing budget and Cloud quota are configured independently of this workflow's estimate cap.
+
+Add these GitHub Actions repository Variables in Settings → Secrets and variables → Actions → Variables:
+
+- GCP_PROJECT_ID: project ID, not project number.
+- GCP_GEMINI_LOCATION: us or eu only.
+- GCP_WORKLOAD_IDENTITY_PROVIDER: full provider resource name, e.g. projects/123456789/locations/global/workloadIdentityPools/github/providers/sovereign-repo.
+- GCP_SERVICE_ACCOUNT_EMAIL: dedicated service-account email.
+
+Google's current Gemini Transcribe 1 documentation lists us and eu multi-regions. It does not document an India multi-region for this model. Do not send sensitive/private Indian recordings until data-transfer, retention, contract and customer-consent requirements have been reviewed. This initial benchmark sends only public FLEURS audio.
+
+## Cost guardrails
+
+The workflow inputs default to:
+
+- Gemini Cloud: maximum estimated US$5 per run.
+- Saaras V4: maximum estimated ₹500 per run, excluding GST.
+
+The script calculates total audio duration before contacting a paid provider and rejects a run when the estimate plus 15% headroom would exceed its configured cap. Current published estimates are US$0.0031875 per Gemini audio-minute and ₹0.49 per Saaras audio-minute (ex GST).
+
+These are application-level preflight controls, not hard provider billing caps. Configure Google Cloud budget alerts and Sarvam account limits separately. The script does not retry provider requests automatically and writes only aggregate metrics plus audio hashes.
+
+## Dispatch sequence
+
+1. First run without paid APIs to confirm the four-language local comparison.
+2. For the first paid pilot, dispatch with run_gemini_enterprise=true, allow_paid_apis=true, max_gemini_cost_usd=5 and max_sarvam_cost_inr=500. Only enable Saaras if its SARVAM_API_KEY secret is installed and run_sarvam=true.
+3. Review the run summary and actual Cloud/Sarvam billing telemetry before increasing any cap.
+4. Keep Gemini Free-tier and Gemini Cloud results separate; never combine them into one provider label.
+5. Do not use FLEURS DEV results for a public leadership claim. Advance to Vistaar and speaker-disjoint IndicVoices / private human-gold gates.
+
+## Interpretation warning
+
+FLEURS is read speech. This controlled 120-clip development comparison is for debugging coverage and establishing an initial matched provider baseline. It is not a final Indian-language leaderboard and does not establish performance on dialects, noisy conversational speech, telephony, code-switching or low-resource districts.

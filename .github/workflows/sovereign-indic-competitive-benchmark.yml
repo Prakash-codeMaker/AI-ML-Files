@@ -23,12 +23,12 @@ on:
         type: boolean
         default: true
       run_hima:
-        description: "Run public Hima-ASR q4 ONNX CPU comparator on the same 90 clips"
+        description: "Run public Hima-ASR q4 ONNX CPU comparator on the same 120 clips"
         required: false
         type: boolean
         default: true
       run_indicconformer_120m:
-        description: "Run pinned IndicConformer-120M CTC ONNX CPU comparator on the same 90 clips"
+        description: "Run pinned IndicConformer-120M CTC ONNX CPU comparator on the same 120 clips"
         required: false
         type: boolean
         default: false
@@ -57,10 +57,26 @@ on:
         required: false
         type: boolean
         default: false
+      run_gemini_enterprise:
+        description: "Run paid Gemini Transcribe 1 via Google Cloud Workload Identity Federation on public FLEURS audio"
+        required: false
+        type: boolean
+        default: false
+      max_gemini_cost_usd:
+        description: "Hard estimated USD cap for paid Gemini Transcribe 1 (15% estimate headroom is enforced)"
+        required: false
+        type: number
+        default: 5
+      max_sarvam_cost_inr:
+        description: "Hard estimated INR cap (excluding GST) for Saaras V4"
+        required: false
+        type: number
+        default: 500
 
 permissions:
   contents: read
   actions: read
+  id-token: write
 
 concurrency:
   group: sovereign-indic-competitive-benchmark
@@ -76,6 +92,13 @@ env:
   CUDA_VISIBLE_DEVICES: ""
   HF_TOKEN: ${{ secrets.HF_TOKEN }}
   SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
+  GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+  GCP_GEMINI_LOCATION: ${{ vars.GCP_GEMINI_LOCATION || 'us' }}
+  GCP_WORKLOAD_IDENTITY_PROVIDER: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+  GCP_SERVICE_ACCOUNT_EMAIL: ${{ vars.GCP_SERVICE_ACCOUNT_EMAIL }}
+  MAX_GEMINI_COST_USD: ${{ inputs.max_gemini_cost_usd || 5 }}
+  MAX_SARVAM_COST_INR: ${{ inputs.max_sarvam_cost_inr || 500 }}
+  RUN_GEMINI_ENTERPRISE: ${{ github.event_name == 'workflow_dispatch' && inputs.run_gemini_enterprise == true }}
   GEMINI_FREE_TIER_CONFIRMED: ${{ inputs.confirm_gemini_free_tier_no_billing || false }}
   RUN_SRAVAANI: ${{ (github.event_name != 'workflow_dispatch' && !contains(github.event.head_commit.message, '[run-sarvam]') && !contains(github.event.head_commit.message, '[run-sarvam-auto]')) || (github.event_name == 'workflow_dispatch' && inputs.run_sravaani == true) }}
   RUN_HIMA: ${{ (github.event_name != 'workflow_dispatch' && !contains(github.event.head_commit.message, '[run-sarvam]') && !contains(github.event.head_commit.message, '[run-sarvam-auto]')) || (github.event_name == 'workflow_dispatch' && inputs.run_hima == true) }}
@@ -111,6 +134,35 @@ jobs:
             exit 1
           fi
           echo "Saaras opt-in and secret-presence checks passed; secret value was not displayed."
+
+      - name: Preflight paid Gemini Cloud Workload Identity Federation
+        if: env.RUN_GEMINI_ENTERPRISE == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${ALLOW_PAID_APIS:-false}" != "true" ]]; then
+            echo "::error::Paid Gemini requires the explicit allow_paid_apis workflow input."
+            exit 1
+          fi
+          for name in GCP_PROJECT_ID GCP_WORKLOAD_IDENTITY_PROVIDER GCP_SERVICE_ACCOUNT_EMAIL; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "::error::Required GitHub Actions repository variable $name is missing; no audio was sent."
+              exit 1
+            fi
+          done
+          if [[ "${GCP_GEMINI_LOCATION}" != "us" && "${GCP_GEMINI_LOCATION}" != "eu" ]]; then
+            echo "::error::Gemini Transcribe 1 Cloud location must be us or eu; no India multi-region is documented."
+            exit 1
+          fi
+          echo "Paid Gemini WIF variables are present; no credentials or audio have been sent."
+
+      - name: Authenticate to Google Cloud with Workload Identity Federation
+        if: env.RUN_GEMINI_ENTERPRISE == 'true'
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ env.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ env.GCP_SERVICE_ACCOUNT_EMAIL }}
+          project_id: ${{ env.GCP_PROJECT_ID }}
 
       - name: Preflight Gemini Developer API Free tier only
         if: env.RUN_GEMINI == 'true'
@@ -257,21 +309,24 @@ jobs:
           mkdir -p "$OUT/models"
           BASE="https://huggingface.co/TelegramMessenger/TinyASR/resolve/$TINYASR_WEIGHTS_REVISION"
           curl --fail --location --retry 4 --retry-delay 3 "$BASE/models/gu-bn-pa-si-or-as.tzf.gz?download=true" -o "$OUT/models/gu-bn-pa-si-or-as.tzf.gz"
+          curl --fail --location --retry 4 --retry-delay 3 "$BASE/models/hi-mr-ur.tzf.gz?download=true" -o "$OUT/models/hi-mr-ur.tzf.gz"
           curl --fail --location --retry 4 --retry-delay 3 "$BASE/models/silero_vad.onnx.gz?download=true" -o "$OUT/models/silero_vad.onnx.gz"
           echo "5199fb8981ed019731d7baa1b078043607814b9c10ee76f0ef741a4583d9c83d  $OUT/models/gu-bn-pa-si-or-as.tzf.gz" | sha256sum --check -
+          echo "e3e961db0dfb0fc7508b70015280a1e7aae97d5a458840ca08b7d475e59a94ed  $OUT/models/hi-mr-ur.tzf.gz" | sha256sum --check -
           gzip -t "$OUT/models/gu-bn-pa-si-or-as.tzf.gz"
+          gzip -t "$OUT/models/hi-mr-ur.tzf.gz"
           gzip -t "$OUT/models/silero_vad.onnx.gz"
           sha256sum "$OUT/models/"*.gz
           test -s "$OUT/lib/libsovereign_tinyasr.so"
           test -s "$OUT/sovereign_fast/tinyasr_capi.py"
 
-      - name: Materialize the shared 90-clip FLEURS validation benchmark
+      - name: Materialize the shared 120-clip four-language FLEURS validation benchmark
         run: |
           set -euo pipefail
           python experiments/prepare_fleurs14_manifest.py \
             --split validation \
             --max-examples-per-language 30 \
-            --languages "as,bn,or" \
+            --languages "as,bn,hi,or" \
             --output-root "$RUNNER_TEMP/indic-asr-benchmark" \
             --summary-json "$RUNNER_TEMP/indic-asr-validation-summary.json" \
             --exclusion-ledger experiments/fleurs14_exclusion_ledger_2026-12-29.json
@@ -279,13 +334,13 @@ jobs:
           import json,sys
           report=json.load(open(sys.argv[1],encoding="utf-8"))
           assert report["publisher_test_split_accessed"] is False
-          assert report["total_examples"] == 90
-          assert all(report["languages"][code]["examples"] == 30 for code in ("as","bn","or"))
+          assert report["total_examples"] == 120
+          assert all(report["languages"][code]["examples"] == 30 for code in ("as","bn","hi","or"))
           print({
             "dataset": report["dataset"],
             "revision": report["revision"],
             "clips": report["total_examples"],
-            "languages": ["as","bn","or"],
+            "languages": ["as","bn","hi","or"],
             "publisher_test_split_accessed": False,
             "exclusion_ledger_sha256": report["exclusion_ledger_sha256"],
           })
@@ -295,7 +350,6 @@ jobs:
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
           set -euo pipefail
@@ -312,6 +366,13 @@ jobs:
           if [[ "$RUN_GEMINI" == "true" ]]; then
             set -- "$@" --run-gemini --gemini-free-tier-confirmed
           fi
+          if [[ "$RUN_GEMINI_ENTERPRISE" == "true" ]]; then
+            set -- "$@" --run-gemini-enterprise \
+              --gemini-project "$GCP_PROJECT_ID" \
+              --gemini-location "$GCP_GEMINI_LOCATION" \
+              --max-gemini-cost-usd "$MAX_GEMINI_COST_USD"
+          fi
+          set -- "$@" --max-sarvam-cost-inr "$MAX_SARVAM_COST_INR"
           if [[ "$ALLOW_PAID_APIS" == "true" ]]; then set -- "$@" --allow-paid-apis; fi
 
           python experiments/benchmark_indic_competitors.py "$@"

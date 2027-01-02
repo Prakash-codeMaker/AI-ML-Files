@@ -27,7 +27,7 @@ import numpy as np
 import soundfile as sf
 
 
-LANGUAGES = ("as", "bn", "or")
+LANGUAGES = ("as", "bn", "hi", "or")
 LANGUAGE_NAMES = {"as": "assamese", "bn": "bengali", "hi": "hindi", "or": "odia"}
 SARVAM_CODES = {"as": "as-IN", "bn": "bn-IN", "hi": "hi-IN", "or": "od-IN"}
 GEMINI_CODES = {"as": "as-IN", "bn": "bn-IN", "hi": "hi-IN", "or": "or-IN"}
@@ -103,12 +103,47 @@ def sha256_manifest(samples: dict) -> str:
     return hashlib.sha256(encoded).hexdigest()
 
 
+GEMINI_TRANSCRIBE_1_USD_PER_MINUTE = 0.0031875
+SAARAS_V4_INR_PER_MINUTE_EX_GST = 0.49
+
+
+def total_audio_minutes(samples: dict) -> float:
+    return sum(
+        float(row["duration"])
+        for language in samples
+        for row in samples[language]
+    ) / 60.0
+
+
+def estimate_provider_costs(samples: dict) -> dict[str, float]:
+    minutes = total_audio_minutes(samples)
+    return {
+        "audio_minutes": minutes,
+        "gemini_transcribe_1_usd": minutes * GEMINI_TRANSCRIBE_1_USD_PER_MINUTE,
+        "saaras_v4_inr_ex_gst": minutes * SAARAS_V4_INR_PER_MINUTE_EX_GST,
+    }
+
+
+def enforce_cost_cap(provider: str, estimate: float, cap: float, currency: str) -> None:
+    if not np.isfinite(estimate) or not np.isfinite(cap) or cap <= 0:
+        raise ValueError(f"{provider}: a positive finite per-run cost cap is required")
+    guarded_estimate = estimate * 1.15
+    if guarded_estimate > cap:
+        raise ValueError(
+            f"{provider}: guarded estimate {guarded_estimate:.4f} {currency} exceeds "
+            f"the configured per-run cap {cap:.4f} {currency}; no provider calls were made"
+        )
+
+
 def load_samples(validation_dir: Path, summary_path: Path) -> dict:
     summary = json.loads(summary_path.read_text(encoding="utf-8"))
     if summary.get("publisher_test_split_accessed") is not False:
         raise RuntimeError("FLEURS materializer did not confirm publisher TEST exclusion")
-    if summary.get("total_examples") != 90:
-        raise RuntimeError(f"Expected exactly 90 validation clips; got {summary.get('total_examples')}")
+    expected_total = 30 * len(LANGUAGES)
+    if summary.get("total_examples") != expected_total:
+        raise RuntimeError(
+            f"Expected exactly {expected_total} validation clips; got {summary.get('total_examples')}"
+        )
 
     samples = {}
     for language in LANGUAGES:
@@ -218,8 +253,9 @@ def score_rows(rows: list[dict]) -> tuple[dict, list[dict]]:
 
 def bootstrap_delta(base: list[dict], candidate: list[dict], iterations: int = 2000) -> dict:
     """Paired, stratified utterance bootstrap for candidate-minus-baseline macro WER/CER."""
-    if len(base) != 90 or len(candidate) != 90:
-        raise ValueError("Paired bootstrap requires all 90 clips for both systems")
+    expected_clips = 30 * len(LANGUAGES)
+    if len(base) != expected_clips or len(candidate) != expected_clips:
+        raise ValueError(f"Paired bootstrap requires all {expected_clips} clips for both systems")
     base_map = {x["audio_sha256"]: x for x in base}
     cand_map = {x["audio_sha256"]: x for x in candidate}
     if base_map.keys() != cand_map.keys():
@@ -585,6 +621,7 @@ def run_sarvam(
     api_key: str,
     *,
     language_hint: bool = True,
+    max_cost_inr: float = 500.0,
 ) -> tuple[list[dict], dict]:
     """Run Saaras v4 on shared clips, optionally omitting language_code for auto-LID."""
     import requests
@@ -593,6 +630,8 @@ def run_sarvam(
     # the FLEURS language list. Derive validation and inference loops from the
     # supplied pack rather than indexing every global language.
     languages = tuple(samples.keys())
+    estimate = estimate_provider_costs(samples)["saaras_v4_inr_ex_gst"]
+    enforce_cost_cap("Saaras V4", estimate, max_cost_inr, "INR (ex GST)")
     too_long = [
         row for language in languages for row in samples[language]
         if row["duration"] > 30.0
@@ -641,7 +680,9 @@ def run_sarvam(
         ),
         "language_hint_mode": "explicit" if language_hint else "automatic",
         "max_audio_seconds_per_request": 30,
-        "public_pay_as_you_go_price_inr_per_minute_ex_gst": 0.49,
+        "public_pay_as_you_go_price_inr_per_minute_ex_gst": SAARAS_V4_INR_PER_MINUTE_EX_GST,
+        "estimated_cost_inr_ex_gst": estimate,
+        "configured_run_cap_inr_ex_gst": max_cost_inr,
     }
 
 
@@ -712,14 +753,106 @@ def run_gemini(samples: dict, api_key: str) -> tuple[list[dict], dict]:
     }
 
 
-def safe_provider_run(name: str, enabled: bool, function, providers: dict, scored_rows: dict):
+def run_gemini_enterprise(
+    samples: dict,
+    project_id: str,
+    location: str,
+    *,
+    max_cost_usd: float = 5.0,
+) -> tuple[list[dict], dict]:
+    """Run Gemini Transcribe 1 through Google Cloud's paid Gemini platform API.
+
+    Uses short-lived Application Default Credentials from GitHub OIDC / Workload
+    Identity Federation. Only public FLEURS validation audio is sent.
+    """
+    if not project_id.strip():
+        raise ValueError("GCP project ID is required for Gemini Cloud")
+    if location not in {"us", "eu"}:
+        raise ValueError("Gemini Transcribe 1 Cloud location must be us or eu")
+    estimate = estimate_provider_costs(samples)["gemini_transcribe_1_usd"]
+    enforce_cost_cap("Gemini Transcribe 1", estimate, max_cost_usd, "USD")
+
+    from google import genai
+    from google.genai import types
+
+    client = genai.Client(
+        enterprise=True,
+        project=project_id,
+        location=location,
+    )
+    rows = []
+    for language in LANGUAGES:
+        for item in samples[language]:
+            started = time.perf_counter()
+            audio_bytes = item["audio_path"].read_bytes()
+            response = client.models.generate_content(
+                model="gemini-transcribe-1",
+                contents=[
+                    types.Part.from_bytes(data=audio_bytes, mime_type="audio/wav"),
+                ],
+                config=types.GenerateContentConfig(
+                    audio_transcription_config=types.AudioTranscriptionConfig(
+                        mode="VERBATIM",
+                        language_codes=[GEMINI_CODES[language]],
+                    ),
+                ),
+            )
+            latency = time.perf_counter() - started
+            parts = getattr(response, "parts", []) or []
+            text_parts = [
+                str(getattr(part, "text", "") or "")
+                for part in parts
+                if getattr(part, "text", None)
+            ]
+            if not text_parts:
+                text_parts = [
+                    str(getattr(getattr(part, "audio_transcription", None), "text", "") or "")
+                    for part in parts
+                ]
+            hypothesis = "".join(text_parts).strip()
+            if not hypothesis:
+                hypothesis = str(getattr(response, "text", "") or "").strip()
+            if not hypothesis:
+                raise RuntimeError("Gemini Cloud response contained no transcription text")
+            rows.append({
+                "language": language,
+                "reference": item["text"],
+                "hypothesis": hypothesis,
+                "duration": item["duration"],
+                "latency_seconds": latency,
+                "audio_sha256": item["audio_sha256"],
+            })
+    return rows, {
+        "model_id": "gemini-transcribe-1",
+        "api": "Google Cloud Gemini platform GenerateContent; paid enterprise/Cloud billing",
+        "location": location,
+        "project_id": project_id,
+        "decode": "VERBATIM; explicit BCP-47 language hint; no custom vocabulary; no timestamp/diarization",
+        "price_usd_per_audio_minute": GEMINI_TRANSCRIBE_1_USD_PER_MINUTE,
+        "estimated_cost_usd": estimate,
+        "configured_run_cap_usd": max_cost_usd,
+        "cost_guard_headroom_fraction": 0.15,
+        "data_residency_note": "Gemini Transcribe 1 Cloud multi-regions are us and eu; no India multi-region is documented.",
+    }
+
+
+def safe_provider_run(
+    name: str,
+    enabled: bool,
+    function,
+    providers: dict,
+    scored_rows: dict,
+    expected_clips: int,
+):
     if not enabled:
         providers[name] = {"status": "skipped", "reason": "not enabled or credentials unavailable"}
         return
     try:
         rows, metadata = function()
-        if len(rows) != 90:
-            raise RuntimeError(f"Provider returned {len(rows)} of the 90 required clips")
+        if len(rows) != expected_clips:
+            raise RuntimeError(
+                f"Provider returned {len(rows)} of {expected_clips} required clips"
+            )
         metrics, scored = score_rows(rows)
         providers[name] = {"status": "completed", "metadata": metadata, "metrics": metrics}
         scored_rows[name] = scored
@@ -760,7 +893,14 @@ def main() -> int:
     parser.add_argument("--run-sarvam", action="store_true")
     parser.add_argument("--saaras-auto-language", action="store_true",
                         help="Run Saaras without language_code so the service detects language automatically; requires paid opt-in")
-    parser.add_argument("--run-gemini", action="store_true")
+    parser.add_argument("--run-gemini", action="store_true",
+                        help="Run the Gemini Developer API Free tier only on public FLEURS audio")
+    parser.add_argument("--run-gemini-enterprise", action="store_true",
+                        help="Run paid Google Cloud Gemini Transcribe 1 through ADC / Workload Identity Federation")
+    parser.add_argument("--gemini-project", default=os.environ.get("GCP_PROJECT_ID", ""))
+    parser.add_argument("--gemini-location", default=os.environ.get("GCP_GEMINI_LOCATION", "us"))
+    parser.add_argument("--max-gemini-cost-usd", type=float, default=5.0)
+    parser.add_argument("--max-sarvam-cost-inr", type=float, default=500.0)
     parser.add_argument("--allow-paid-apis", action="store_true")
     parser.add_argument(
         "--gemini-free-tier-confirmed", action="store_true",
@@ -773,22 +913,42 @@ def main() -> int:
     if args.saaras_auto_language and not args.run_sarvam:
         raise SystemExit("--saaras-auto-language requires --run-sarvam")
     if args.run_gemini and not args.gemini_free_tier_confirmed:
-        raise SystemExit("Gemini requires --gemini-free-tier-confirmed; paid Vertex access is not used")
+        raise SystemExit("Gemini Developer API Free tier requires --gemini-free-tier-confirmed")
+    if args.run_gemini and args.run_gemini_enterprise:
+        raise SystemExit("Choose either Gemini Developer API Free tier or paid Gemini Cloud, not both")
+    if args.run_gemini_enterprise and not args.allow_paid_apis:
+        raise SystemExit("Paid Gemini Cloud calls are blocked unless --allow-paid-apis is explicitly supplied")
+    if args.run_gemini_enterprise and (not args.gemini_project or args.gemini_location not in {"us", "eu"}):
+        raise SystemExit("Paid Gemini Cloud requires --gemini-project and --gemini-location us|eu")
 
     samples = load_samples(args.validation_dir.resolve(), args.validation_summary.resolve())
     durations = [row["duration"] for language in LANGUAGES for row in samples[language]]
     total_audio_seconds = float(sum(durations))
     manifest_hash = sha256_manifest(samples)
+    estimates = estimate_provider_costs(samples)
+    if args.run_sarvam:
+        enforce_cost_cap("Saaras V4", estimates["saaras_v4_inr_ex_gst"], args.max_sarvam_cost_inr, "INR (ex GST)")
+    if args.run_gemini_enterprise:
+        enforce_cost_cap("Gemini Transcribe 1", estimates["gemini_transcribe_1_usd"], args.max_gemini_cost_usd, "USD")
     print(json.dumps({
         "dataset": "google/fleurs",
         "split": "validation",
-        "clips": 90,
+        "clips": sum(len(samples[language]) for language in LANGUAGES),
         "per_language": 30,
         "manifest_sha256": manifest_hash,
         "total_audio_minutes": round(total_audio_seconds / 60, 3),
-        "estimated_saaras_cost_inr_ex_gst": round(total_audio_seconds / 60 * 0.49, 2),
-        "gemini_api_tier": "Developer API Free Tier" if args.run_gemini else "not enabled",
-        "gemini_expected_api_charge_usd": 0.0 if args.run_gemini else None,
+        "estimated_saaras_cost_inr_ex_gst": round(estimates["saaras_v4_inr_ex_gst"], 2),
+        "estimated_gemini_cloud_cost_usd": round(estimates["gemini_transcribe_1_usd"], 4),
+        "configured_saaras_run_cap_inr_ex_gst": args.max_sarvam_cost_inr,
+        "configured_gemini_run_cap_usd": args.max_gemini_cost_usd,
+        "gemini_api_tier": (
+            "Google Cloud paid enterprise" if args.run_gemini_enterprise
+            else "Developer API Free Tier" if args.run_gemini else "not enabled"
+        ),
+        "gemini_expected_api_charge_usd": (
+            estimates["gemini_transcribe_1_usd"] if args.run_gemini_enterprise
+            else 0.0 if args.run_gemini else None
+        ),
         "publisher_test_split_accessed": False,
     }), flush=True)
 
@@ -810,6 +970,7 @@ def main() -> int:
         lambda: run_sravaani(samples, hf_token),
         providers,
         scored_rows,
+        expected_clips=sum(len(items) for items in samples.values()),
     )
 
     safe_provider_run(
@@ -818,6 +979,7 @@ def main() -> int:
         lambda: run_hima(samples),
         providers,
         scored_rows,
+        expected_clips=sum(len(items) for items in samples.values()),
     )
 
     safe_provider_run(
@@ -826,6 +988,7 @@ def main() -> int:
         lambda: run_indicconformer_120m(samples),
         providers,
         scored_rows,
+        expected_clips=sum(len(items) for items in samples.values()),
     )
 
     sarvam_key = os.environ.get("SARVAM_API_KEY", "").strip()
@@ -836,10 +999,14 @@ def main() -> int:
         sarvam_provider_name,
         args.run_sarvam and args.allow_paid_apis and bool(sarvam_key),
         lambda: run_sarvam(
-            samples, sarvam_key, language_hint=not args.saaras_auto_language
+            samples,
+            sarvam_key,
+            language_hint=not args.saaras_auto_language,
+            max_cost_inr=args.max_sarvam_cost_inr,
         ),
         providers,
         scored_rows,
+        expected_clips=sum(len(items) for items in samples.values()),
     )
 
     gemini_api_key = os.environ.get("GEMINI_API_KEY", "").strip()
@@ -849,6 +1016,21 @@ def main() -> int:
         lambda: run_gemini(samples, gemini_api_key),
         providers,
         scored_rows,
+        expected_clips=sum(len(items) for items in samples.values()),
+    )
+
+    safe_provider_run(
+        "gemini_transcribe_1_cloud_paid",
+        args.run_gemini_enterprise and args.allow_paid_apis,
+        lambda: run_gemini_enterprise(
+            samples,
+            args.gemini_project,
+            args.gemini_location,
+            max_cost_usd=args.max_gemini_cost_usd,
+        ),
+        providers,
+        scored_rows,
+        expected_clips=sum(len(items) for items in samples.values()),
     )
 
     baseline_scored = scored_rows["sovereign_upstream_int4"]
@@ -864,7 +1046,7 @@ def main() -> int:
         "dataset_revision_and_exclusion_ledger": "recorded by validation-summary artifact",
         "languages": list(LANGUAGES),
         "clips_per_language": 30,
-        "total_clips": 90,
+        "total_clips": sum(len(samples[language]) for language in LANGUAGES),
         "manifest_sha256": manifest_hash,
         "audio_sha256s": {
             language: [row["audio_sha256"] for row in samples[language]]
@@ -872,7 +1054,7 @@ def main() -> int:
         },
         "publisher_test_split_accessed": False,
         "normalization": NORMALIZATION,
-        "scoring": "macro WER/CER is the unweighted mean of Assamese, Bengali and Odia rates; micro scores pool references. Lower is better.",
+        "scoring": "macro WER/CER is the unweighted mean of Assamese, Bengali, Hindi and Odia rates; micro scores pool references. Lower is better.",
         "decode_policy": "Saaras automatic-language mode is a separate no-language_code ablation when selected; all other providers use their documented decoder and explicit language hint where supported. No custom vocabulary, prompts, or transcript correction.",
         "providers": providers,
         "paired_bootstrap_vs_sovereign_upstream_int4": comparisons,
@@ -885,10 +1067,11 @@ def main() -> int:
         },
         "limitations": [
             "FLEURS is read speech, not spontaneous or code-switched conversation.",
-            "Gemini Transcribe 1 lists Assamese, Bengali, Gujarati and Oriya as Experimental language readiness in current Google documentation.",
+            "Gemini Transcribe 1 marks Assamese, Bengali and Odia Experimental in current Google language-readiness documentation; Hindi is marked Supported.",
             "Provider-native decoding differs; this compares complete transcription systems, not identical decoder implementations.",
-            "90 clips is a useful controlled diagnostic, not a statistically definitive benchmark.",
-            "Gemini Free-tier content may be used by Google to improve its products; only public FLEURS validation audio is sent.",
+            "120 clips (30 per language) is a controlled DEV diagnostic, not a statistically definitive benchmark.",
+            "FLEURS is read speech, not spontaneous or code-switched conversation.",
+            "Google Cloud Gemini Transcribe 1 multi-regions are us/eu; review residency obligations before using private Indian recordings.",
         ],
         "promotion_eligible": False,
         "raw_transcripts_or_per_utterance_hypotheses_saved": False,

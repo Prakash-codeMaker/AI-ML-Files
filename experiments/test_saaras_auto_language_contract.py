@@ -94,5 +94,45 @@ class SaarasLanguageModeTests(unittest.TestCase):
         self.assertEqual(metadata["language_hint_mode"], "explicit")
 
 
+
+
+class CompetitiveFourLanguageAndBudgetTests(unittest.TestCase):
+    def setUp(self):
+        self.samples = {
+            language: [{
+                "audio_path": Path("/tmp/unused.wav"),
+                "duration": 60.0,
+                "text": "reference",
+                "audio_sha256": "a" * 64,
+            }]
+            for language in bench.LANGUAGES
+        }
+
+    def test_competitive_slice_has_four_languages_including_hindi(self):
+        self.assertEqual(bench.LANGUAGES, ("as", "bn", "hi", "or"))
+        self.assertEqual(bench.GEMINI_CODES["hi"], "hi-IN")
+        self.assertEqual(bench.SARVAM_CODES["hi"], "hi-IN")
+
+    def test_provider_cost_estimate_is_duration_based(self):
+        estimate = bench.estimate_provider_costs(self.samples)
+        self.assertAlmostEqual(estimate["audio_minutes"], 4.0)
+        self.assertAlmostEqual(estimate["gemini_transcribe_1_usd"], 4.0 * 0.0031875)
+        self.assertAlmostEqual(estimate["saaras_v4_inr_ex_gst"], 4.0 * 0.49)
+
+    def test_cost_cap_is_enforced_with_headroom(self):
+        with self.assertRaisesRegex(ValueError, "no provider calls were made"):
+            bench.enforce_cost_cap("Gemini", 1.0, 1.10, "USD")
+        bench.enforce_cost_cap("Gemini", 1.0, 1.20, "USD")
+
+    def test_invalid_or_nonpositive_budget_is_rejected(self):
+        for cap in (0.0, -1.0, float("nan")):
+            with self.assertRaises(ValueError):
+                bench.enforce_cost_cap("Gemini", 0.01, cap, "USD")
+
+    def test_paid_gemini_cloud_blocks_unsupported_region_before_client(self):
+        with self.assertRaisesRegex(ValueError, "us or eu"):
+            bench.run_gemini_enterprise(self.samples, "project", "asia-south1", max_cost_usd=5)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

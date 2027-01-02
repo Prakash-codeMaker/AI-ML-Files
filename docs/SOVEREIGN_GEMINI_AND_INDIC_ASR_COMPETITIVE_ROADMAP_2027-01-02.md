@@ -156,7 +156,7 @@ Published pricing checked 2 January 2027:
 - Sarvam speech-to-text: **₹0.49/audio-minute** pay-as-you-go.
 - Indicative cost for 100 audio-hours: about **US$19.20** for Gemini Transcribe 1 and **₹2,940** for Saaras API, before taxes, storage, retries or plan-specific terms. These prices may change; verify at run time.
 
-No paid API calls or paid GPU jobs have been initiated by this strategy document.
+No paid API calls or paid GPU jobs have been initiated by this strategy document. The paid Gemini Cloud route uses short-lived GitHub OIDC credentials with Google Workload Identity Federation rather than a long-lived service-account JSON key. Configure the repository variables described in docs/SOVEREIGN_PAID_PROVIDER_BENCHMARK_SETUP_2027-01-02.md before dispatching it.
 
 ## Immediate next steps
 
