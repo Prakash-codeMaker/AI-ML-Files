@@ -134,7 +134,7 @@ Gemini Transcribe 1 provides automatic language detection, code-switching, strea
 The preview bundles target Linux x86_64 and Windows x64. We have not qualified macOS, ARM64, Android/iOS, browser/WASM, a PyPI wheel, streaming or on-device smartphone performance. Package size alone is not enough: publish measured resident memory, cold-start, p50/p95 latency and energy on named hardware before advertising an edge advantage.
 
 ### Data and governance gap
-The root repository has no project-level LICENSE. Upstream Apache-2.0 licensing for TinyASR does not automatically license SOVEREIGN's wrapper, API, scripts or documentation. Resolve this before calling the wrapper open source or inviting redistribution. Keep third-party license notices and training-data attribution alongside every package.
+The mixed root repository intentionally has no blanket project-wide LICENSE. The SOVEREIGN runtime bundle now has a scoped Apache-2.0 grant in `LICENSE-SOVEREIGN`, limited to the enumerated original runtime package files. TinyASR runtime/weights retain Apache-2.0; the embedded Silero VAD has a separate MIT notice; the TinyASR model card's YODAS v3 CC BY 3.0 attribution is preserved. Do not interpret the scoped file as licensing the whole repository or third-party components.
 
 ## 6. The exact experiment that will answer “can we beat Gemini?”
 
@@ -207,7 +207,7 @@ The best release is not one giant download. Provide several entry points from th
 Do not say “beats Gemini”, “best Indian ASR”, “all 22 languages”, “seven languages fully benchmarked”, “conversation-ready”, or “trained by SOVEREIGN” in the 0.1 announcement.
 
 ### Phased global launch
-- **0.1 preview:** close Linux Docker CI, pass clean Linux/Windows native tests, resolve root code license, publish immutable tagged archives, checksums, model card and benchmark report.
+- **0.1 preview:** pass fresh Linux/Windows/Docker CI after scoped-license hardening, complete independent clean-machine tests, publish immutable tagged archives, checksums, model card and benchmark report.
 - **0.2 developer usability:** Python wheel, stable REST schema, Colab notebook, sample audio (appropriately licensed), Hugging Face demo, installation troubleshooting and language-specific scorecards.
 - **0.3 broader hardware:** macOS, ARM64 Linux, Android and WebAssembly only after native build/inference tests and memory/latency measurement.
 - **0.4 quality competition:** complete direct Gemini Transcribe 1 benchmark, a speaker-disjoint seven-language natural-speech set, Odia/Hindi improvement work and a domain pilot (finance, civic services, education or customer support).
@@ -215,9 +215,9 @@ Do not say “beats Gemini”, “best Indian ASR”, “all 22 languages”, �
 ## 9. Current release integrity — do not hide this
 
 - PR #18 remains a draft, unmerged pull request. Main branch and protected production routes have not been changed.
-- Docker image build was failing due to a wrong model revision/path. The latest change pins the Docker download to the same model revision and hash-checked assets as the verified runtime bundle workflow. That exact change still needs a successful Docker CI run; until then, Docker is not a verified distribution.
+- The prior Docker build issue was corrected and passed the earlier CI run. A new hardening change now adds scoped code and Silero VAD license files plus a VAD checksum check; the updated Docker build must pass CI again before it is called verified.
 - The Gemini comparison path now uses Developer API Free tier only. It still requires a private `GEMINI_API_KEY` secret from a project with no billing account attached and a workflow confirmation. Google says Free-tier content may be used to improve its products; only public FLEURS audio is in scope.
-- The SOVEREIGN wrapper's root code license is still missing.
+- A scoped Apache-2.0 runtime license has been added; the whole mixed repository remains intentionally unlicensed by a root-level blanket grant.
 - Linux/Windows preview artifacts are temporary Actions artifacts, not durable GitHub Releases.
 - No Gemini call has been performed by this branch yet. The Free-tier-only workflow is prepared, but still needs the repository `GEMINI_API_KEY` secret from a project without billing and the no-billing manual confirmation.
 
