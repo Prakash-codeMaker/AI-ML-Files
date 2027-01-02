@@ -6,7 +6,7 @@ Bengali, Gujarati and Hindi. One recording per prompt/language is selected by
 the same deterministic path tie-break used in the existing SOVEREIGN benchmark.
 """
 from __future__ import annotations
-import argparse, csv, hashlib, json, random, shutil, sys
+import argparse, csv, hashlib, json, random, shutil, subprocess, sys, io
 from pathlib import Path
 from typing import Any, Iterable
 
@@ -14,7 +14,7 @@ DATASET_ID = "google/fleurs"
 DATASET_REVISION = "70bb2e84b976b7e960aa89f1c648e09c59f894dd"
 LANG_CONFIGS = {"as":"as_in","bn":"bn_in","gu":"gu_in","hi":"hi_in"}
 LICENSE = "CC-BY-4.0"
-FIELDS = ["sample_id","language","split","speaker_id","reference","audio_path","audio_sha256","source","dataset_version","license"]
+FIELDS = ["sample_id","language","split","speaker_id","reference","audio_path","audio_sha256","source_audio_path","reference_duration","audio_preprocessing","source","dataset_version","license"]
 
 def dataset_rows(config: str, revision: str, columns: list[str] | None = None) -> Iterable[dict[str,Any]]:
     from datasets import Audio, load_dataset
@@ -86,13 +86,36 @@ def prepare(out: Path, per_language: int=50, seed: int=20270101, revision: str=D
             rel=Path("audio")/lang/f"{sample_id}.wav"
             dest=out/rel
             dest.parent.mkdir(parents=True,exist_ok=True)
+            source_rel=Path("source_audio")/lang/f"{sample_id}.wav"
+            source_dest=out/source_rel
+            source_dest.parent.mkdir(parents=True,exist_ok=True)
             raw=audio_bytes(row.get("audio") or {})
-            dest.write_bytes(raw)
+            source_dest.write_bytes(raw)
+            # SoundFile reads PCM and IEEE-float WAV containers. Preserve the
+            # original bytes for source hashing, then create a separate
+            # 16 kHz mono PCM S16LE copy for transcribe.cpp.
+            import soundfile as sf
+            info=sf.info(io.BytesIO(raw))
+            duration=float(info.duration)
+            if duration<=0:
+                raise ValueError(f"FLEURS audio has invalid duration: {sample_id}")
+            tmp=dest.with_suffix(".wav.part")
+            proc=subprocess.run([
+                ffmpeg,"-nostdin","-hide_banner","-loglevel","error","-y",
+                "-i",str(source_dest),"-map_metadata","-1","-ac","1","-ar","16000",
+                "-c:a","pcm_s16le",str(tmp)
+            ],capture_output=True,text=True,check=False)
+            if proc.returncode!=0:
+                raise RuntimeError(f"ffmpeg conversion failed for {sample_id}: {proc.stderr[-1000:]}")
+            tmp.replace(dest)
             manifest.append({
                 "sample_id":sample_id,"language":lang,"split":"test","speaker_id":"unknown",
                 "reference":reference(row),"audio_path":rel.as_posix(),
-                "audio_sha256":hashlib.sha256(raw).hexdigest(),"source":DATASET_ID,
-                "dataset_version":revision,"license":LICENSE
+                "audio_sha256":hashlib.sha256(raw).hexdigest(),
+                "source_audio_path":source_rel.as_posix(),
+                "reference_duration":round(duration,6),
+                "audio_preprocessing":"ffmpeg PCM S16LE, mono, 16000 Hz; original source bytes preserved separately",
+                "source":DATASET_ID,"dataset_version":revision,"license":LICENSE
             })
         if found!=set(selected):
             raise RuntimeError(f"Selected prompt IDs mismatch for {lang}: missing={sorted(set(selected)-found)[:5]}")
