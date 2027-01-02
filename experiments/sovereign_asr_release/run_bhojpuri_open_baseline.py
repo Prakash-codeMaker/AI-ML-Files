@@ -93,6 +93,7 @@ def load_model(revision: str):
         "whisper",
         repo_id=MODEL_REPO,
         revision=revision,
+        subfolder="whisper-small-bhojpuri-merged",
         quantization="int8",
     )
 
