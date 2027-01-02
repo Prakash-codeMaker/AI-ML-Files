@@ -63,9 +63,9 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: SOVEREIGN-Rural-Women-Bhojpuri-Pilot
-          github-token: \${{ github.token }}
+          github-token: ${{ github.token }}
           run-id: 53256895622
-          path: \${{ runner.temp }}/pilot-export
+          path: ${{ runner.temp }}/pilot-export
 
       - name: Unpack previous pilot
         run: |
@@ -136,7 +136,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: SOVEREIGN-Bhojpuri-5k-Speaker-Independent-Evaluation
-          path: \${{ runner.temp }}/bhojpuri-5k-independent-eval/
+          path: ${{ runner.temp }}/bhojpuri-5k-independent-eval/
           if-no-files-found: error
           retention-days: 7
 
