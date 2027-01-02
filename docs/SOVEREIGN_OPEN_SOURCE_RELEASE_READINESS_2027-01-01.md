@@ -7,14 +7,18 @@ The original preview packaging runs passed in the hosted CI environments:
 - Windows workflow [#53247806391](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53247806391) passed native compilation, DLL linking, model/licence staging, all-seven-language inference smoke tests and archive creation.
 - Their Actions artifacts (Linux `18445408095`; Windows `18444683605`) are temporary 30-day build outputs, not durable GitHub Releases.
 
-A second hardening pass has now been committed on the same isolated feature branch:
+A second hardening pass is now verified on feature-branch commit `8f8ea1e3bf42bb66b513deefd22bb52b4d78e075`:
 - Added a **SOVEREIGN-only Apache-2.0 license scope** in `LICENSE-SOVEREIGN`. It covers only the explicitly enumerated runtime package files, including the C bridge and Python binding; it does not license the entire mixed `AI-ML-Files` repository.
 - Added the separate Silero VAD MIT license text and provenance note. The embedded VAD asset is pinned by compressed and decompressed SHA-256 because the pinned TinyASR model card does not identify the exact Silero VAD model source revision.
 - Updated Linux, Windows and Docker packaging to include the SOVEREIGN license, TinyASR Apache notices, model card attribution and Silero MIT notice.
-- Pinned the CI Rust toolchain to 1.101.0, made checkout use the triggering commit SHA, added per-bundle build metadata and model checksums, and added a portable Windows checksum manifest. Linux checksum paths are relative to the bundle root.
-- Added six no-model HTTP API contract tests for language metadata, input validation and temporary-upload deletion. The updated platform workflows are configured to execute them.
+- Pinned the CI Rust toolchain to 1.101.0, made checkout use the triggering commit SHA, added per-bundle build metadata and model checksums, and added portable Linux/Windows ZIP checksum sidecars.
+- Added six no-model HTTP API contract tests for language metadata, input validation and temporary-upload deletion.
 
-**The hardening changes are committed, but their fresh Linux/Windows/Docker CI runs must pass before the updated package is considered verified.** A local clean-machine installation on independent hardware has not been performed. No durable release tag or GitHub Release has been created.
+Fresh CI results on that exact commit:
+- Linux + Docker: [workflow #53252777798](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53252777798) — **success**. This includes unit tests, native compile, asset checksum verification, all-seven-language smoke tests, archive creation, and Docker build + `/healthz` + seven-language `/v1/languages` checks. Artifact: `18447243262`.
+- Windows x64: [workflow #53252777735](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53252777735) — **success**. This includes unit tests, native static library/DLL build, asset checksum verification, all-seven-language smoke tests and archive creation. Artifact: `18447311765`.
+
+Both latest archives were downloaded and independently inspected in this session. They contain the scoped SOVEREIGN license, TinyASR runtime and weights license texts, model card attribution, Silero MIT notice and provenance, build metadata, and a three-asset SHA256SUMS manifest. The outer Actions artifacts have 30-day retention. Independent clean-machine installation on separate physical hardware has not been performed. No durable release tag or GitHub Release has been created.
 
 ## Release decision
 
@@ -71,9 +75,9 @@ This resolves the **declared code-license scope for the enumerated SOVEREIGN run
 
 ## Release gates
 
-- [ ] Fresh Linux x86_64 build passes on the exact feature-branch commit after license/provenance hardening.
-- [ ] Fresh Windows x64 build passes on the exact feature-branch commit after license/provenance hardening.
-- [ ] Docker image rebuild and HTTP smoke test pass with the updated Docker context and license files.
+- [x] Fresh Linux x86_64 build passes on commit `8f8ea1e3bf42bb66b513deefd22bb52b4d78e075` (run #53252777798).
+- [x] Fresh Windows x64 build passes on the same commit (run #53252777735).
+- [x] Docker image rebuild and HTTP smoke test pass with the updated Docker context and license files (run #53252777798).
 - [x] Original SOVEREIGN runtime files have an explicit scoped Apache-2.0 license notice.
 - [x] TinyASR runtime/model and Silero VAD license texts/attributions are identified and added to the packaging workflow.
 - [x] Runtime API contract tests are added for the HTTP surface, validation and temporary-upload cleanup.
