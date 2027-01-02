@@ -1,0 +1,103 @@
+# SOVEREIGN Vistaar Kathbath Benchmark Protocol
+
+**Date:** 2 January 2027  
+**Status:** First matched six-language evaluation is running; no score should be reported until its aggregate artifact is inspected.
+
+## Why Vistaar
+
+FLEURS gave us reproducible read-speech diagnostics, but the SOVEREIGN decision needs a broader Indian speech reference. AI4Bharat's Vistaar benchmark includes Kathbath and other evaluation resources for Indian-language ASR. This first task isolates the public Kathbath benchmark archive and compares the current TinyASR-derived SOVEREIGN Edge runtime with Saarvam Saaras V4 on identical audio.
+
+Source repository: https://github.com/AI4Bharat/vistaar  
+Pinned source commit: \`21dce3406fddf0e18984165e735d23db38760dd3\`  
+Official evaluation implementation: \`evaluation.py\`, blob SHA \`03c2736b5ea74a2891844f22a87318ffd6778398\`.
+
+## Archive inspection
+
+The archive is:
+
+\`https://indicwhisper.objectstore.e2enetworks.net/vistaar_benchmarks/kathbath.zip\`
+
+A metadata-only and then remote-range ZIP inspection completed in GitHub Actions run [#53309167010](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53309167010). It established:
+
+- Content length: **3,457,654,951 bytes**.
+- ETag: \`"bab49044464c3d44b500ec4258894da7-207"\`.
+- HTTP range requests supported.
+- 19,709 ZIP entries, including 19,672 audio files across 12 language manifests.
+- All 12 manifests contain \`audio_filepath\`, \`duration\` and \`text\`; manifest paths matched archive entries.
+- No speaker-ID field was present in these manifests.
+- The full 3.46 GB archive was not downloaded; only the ZIP directory and small manifests were fetched.
+
+Audio entry counts per language:
+
+| Language | Audio entries |
+|---|---:|
+| Bengali | 1,783 |
+| Gujarati | 1,766 |
+| Hindi | 1,929 |
+| Kannada | 1,388 |
+| Malayalam | 1,216 |
+| Marathi | 1,631 |
+| Odia | 1,862 |
+| Punjabi | 1,914 |
+| Sanskrit | 1,090 |
+| Tamil | 1,642 |
+| Telugu | 1,492 |
+| Urdu | 1,959 |
+
+The six languages overlapping current SOVEREIGN routes are Bengali, Gujarati, Hindi, Marathi, Odia and Punjabi. Assamese is supported by SOVEREIGN but absent from this Kathbath archive. SOVEREIGN does not currently have routes for Kannada, Malayalam, Sanskrit, Tamil, Telugu or Urdu. This is a real product coverage gap; it must not be obscured by the six-language score.
+
+## Matched sample
+
+The first benchmark sample is fixed at **150 clips per overlapping language (900 total)**. Selection is deterministic using SHA-256 over the pinned archive ETag, language code and manifest audio path. Only clips within the hosted Saaras API duration limit are eligible.
+
+For each selected clip:
+
+1. Resolve the manifest path to the corresponding archive entry.
+2. Read the compressed WAV directly from the remote ZIP using bounded HTTP byte ranges. Full-archive download is forbidden.
+3. Decode audio, convert to mono float32 at 16 kHz, and write a temporary PCM16 WAV.
+4. Compute a waveform SHA-256. Both SOVEREIGN and Saaras receive this exact same WAV.
+5. Keep references and hypotheses in memory only for scoring. Do not upload audio, transcript text, hypotheses, manifest paths or source utterance IDs.
+
+The range reader verifies the archive ETag and every \`Content-Range\` header. It stops if the archive changes, range support disappears, or more than 750 MB of range data is requested. The full archive is 3.46 GB and is not copied to the runner.
+
+## Scoring
+
+Scoring follows the published AI4Bharat Vistaar normalization approach for these six languages:
+
+1. Remove \`string.punctuation + "।۔'-॥"\`.
+2. Apply \`IndicNormalizerFactory().get_normalizer(language_code).normalize(text)\`.
+3. Collapse repeated spaces.
+4. Compute WER and CER by edit distance.
+
+SOVEREIGN uses the pinned upstream TinyASR INT4 CPU packs and native runtime. Saaras uses REST \`saaras:v4\`, \`transcribe\` mode, explicit language hints and no custom keyterms.
+
+The paired interval is a 2,000-replicate utterance bootstrap, stratified by language and paired by waveform SHA-256. Because Kathbath's inspected manifests do not contain speaker IDs, it is **not** a speaker-cluster interval.
+
+## Cost and privacy controls
+
+- Saaras published rate used by the estimate: ₹0.49 per audio minute excluding GST.
+- Workflow-level estimate cap: **₹500 ex GST**, with 15% headroom.
+- The cap is checked after materialization and before the first paid request.
+- No automatic provider retries are used, to avoid accidental duplicate billing.
+- Actual provider invoice data is not accessible to the benchmark; estimated usage must be checked against account billing.
+- The run sends only public Kathbath benchmark audio to Saaras.
+- No training, student promotion, production routing change or leadership claim is authorized.
+
+The workflow report is aggregate-only: aggregate WER/CER, per-language metrics, latency, real-time factor, model metadata, the archive ETag, sampled waveform hashes and request/cost accounting.
+
+## Limitations
+
+1. 150 clips per language is a useful first diagnostic, not the full Vistaar Kathbath evaluation.
+2. No speaker IDs were found; speaker independence cannot be established.
+3. The Vistaar repository MIT license does not automatically grant all original source-audio rights. This is evaluation-only; any future training use requires separate source-level license and consent review.
+4. The audio is converted to mono 16 kHz for both systems, so this is a controlled matched comparison but not an exact reproduction of every Vistaar model's native preprocessing.
+5. This six-language subset does not cover Assamese or the six other Vistaar language routes not yet supported by SOVEREIGN.
+6. A strong result on this benchmark still cannot substitute for speaker-disjoint spontaneous conversational evaluation through IndicVoices and a private human-verified set.
+
+## Current linked implementation
+
+- \`experiments/benchmark_sovereign_kathbath_vistaar.py\`
+- \`experiments/test_sovereign_kathbath_vistaar.py\`
+- \`.github/workflows/sovereign-vistaar-kathbath-benchmark.yml\`
+
+The first matched run is [GitHub Actions run #53310368872](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53310368872).
