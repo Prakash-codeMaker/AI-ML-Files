@@ -1,0 +1,237 @@
+#!/usr/bin/env python3
+"""Run a public Bhojpuri ASR fallback on the held-out speaker-disjoint pilot split.
+
+This is an independent baseline, not the AI4Bharat Indic-Transcribe Core / itdb
+pipeline and not a replacement for its tokenizer checks or attestation.
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import hashlib
+import json
+import re
+import statistics
+import time
+import unicodedata
+import wave
+from pathlib import Path
+from typing import Any
+
+import regex as grapheme_regex
+
+MODEL_REPO = "OpenVoiceOS-Model-Exports/whisper-small-bhojpuri-onnx"
+DATASET_ID = "ai4bharat/Rural_Women_ASR_v2"
+DATASET_LICENSE = "CC-BY-4.0"
+
+
+def read_jsonl(path: Path) -> list[dict[str, Any]]:
+    rows = []
+    with path.open("r", encoding="utf-8") as handle:
+        for line_no, line in enumerate(handle, 1):
+            if not line.strip():
+                continue
+            row = json.loads(line)
+            if not isinstance(row, dict):
+                raise ValueError(f"{path}:{line_no}: expected JSON object")
+            rows.append(row)
+    return rows
+
+
+def normalize(value: str) -> str:
+    # Chunk transcripts may contain source markup such as <breathing> and
+    # <Persistent-noise-start>. Keep the original in CSV; strip markup only
+    # in the scored reference because these are annotations, not spoken words.
+    value = re.sub(r"<[^>]*>", " ", value)
+    value = unicodedata.normalize("NFC", value).casefold()
+    value = "".join(
+        " " if unicodedata.category(ch).startswith("P") else ch
+        for ch in value
+    )
+    return " ".join(value.split())
+
+
+def edit_distance(a: list[str], b: list[str]) -> int:
+    if len(a) < len(b):
+        a, b = b, a
+    previous = list(range(len(b) + 1))
+    for i, x in enumerate(a, 1):
+        current = [i]
+        for j, y in enumerate(b, 1):
+            current.append(min(
+                previous[j] + 1,
+                current[j - 1] + 1,
+                previous[j - 1] + (x != y),
+            ))
+        previous = current
+    return previous[-1]
+
+
+def score(reference: str, hypothesis: str) -> dict[str, float | int]:
+    ref = normalize(reference)
+    hyp = normalize(hypothesis)
+    ref_words, hyp_words = ref.split(), hyp.split()
+    ref_chars = grapheme_regex.findall(r"\X", ref)
+    hyp_chars = grapheme_regex.findall(r"\X", hyp)
+    word_edits = edit_distance(ref_words, hyp_words)
+    char_edits = edit_distance(ref_chars, hyp_chars)
+    return {
+        "reference_words": len(ref_words),
+        "word_edits": word_edits,
+        "wer": word_edits / len(ref_words) if ref_words else (0.0 if not hyp_words else 1.0),
+        "reference_graphemes": len(ref_chars),
+        "char_edits": char_edits,
+        "cer": char_edits / len(ref_chars) if ref_chars else (0.0 if not hyp_chars else 1.0),
+    }
+
+
+def load_model(revision: str):
+    import onnx_asr
+    # The repository publishes both fp32 and int8 ONNX exports. The int8
+    # checkpoint is selected to keep CPU memory/runtime within a free runner.
+    return onnx_asr.load_model(
+        "whisper",
+        repo_id=MODEL_REPO,
+        revision=revision,
+        quantization="int8",
+    )
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root", type=Path, required=True,
+                        help="Export root containing manifest.jsonl and audio/")
+    parser.add_argument("--test-manifest", type=Path, required=True)
+    parser.add_argument("--output-dir", type=Path, required=True)
+    parser.add_argument("--max-samples", type=int, default=0,
+                        help="Optional cap for a quick smoke run; 0 means all test rows")
+    args = parser.parse_args()
+
+    root = args.root.resolve()
+    manifest_path = args.test_manifest.resolve()
+    output_dir = args.output_dir.resolve()
+    output_dir.mkdir(parents=True, exist_ok=True)
+    rows = read_jsonl(manifest_path)
+    if args.max_samples:
+        if args.max_samples < 1:
+            raise ValueError("--max-samples must be positive")
+        rows = rows[:args.max_samples]
+    if not rows:
+        raise ValueError("test manifest is empty")
+    if any(row.get("lang") != "bho" for row in rows):
+        raise ValueError("all rows must be Bhojpuri (lang=bho)")
+
+    # Verify each WAV and the exporter's content-addressed filename before
+    # running any model inference.
+    audio_paths: dict[str, Path] = {}
+    total_audio_seconds = 0.0
+    for row in rows:
+        sid = str(row["id"])
+        audio_path = (root / str(row["audio_filepath"])).resolve()
+        if root not in audio_path.parents or not audio_path.is_file():
+            raise ValueError(f"missing or unsafe audio path for {sid}: {audio_path}")
+        digest = hashlib.sha256(audio_path.read_bytes()).hexdigest()
+        if not sid.endswith(digest[:20]):
+            raise ValueError(f"audio hash / sample ID mismatch: {sid}")
+        with wave.open(str(audio_path), "rb") as wav:
+            if wav.getnframes() <= 0 or wav.getframerate() <= 0:
+                raise ValueError(f"invalid WAV: {sid}")
+            duration = wav.getnframes() / wav.getframerate()
+        if abs(duration - float(row["duration"])) > max(0.25, duration * 0.01):
+            raise ValueError(f"manifest duration mismatch: {sid}")
+        total_audio_seconds += duration
+        audio_paths[sid] = audio_path
+
+    from huggingface_hub import HfApi
+    model_revision = HfApi().model_info(MODEL_REPO, revision="main").sha
+    print(f"MODEL_REPO={MODEL_REPO}")
+    print(f"MODEL_REVISION={model_revision}")
+    print(f"TEST_UTTERANCES={len(rows)}")
+    print(f"TEST_SPEAKERS={len({str(row['speaker_id']) for row in rows})}")
+    print(f"TEST_AUDIO_SECONDS={total_audio_seconds:.3f}")
+    print("MODEL_LANGUAGE_ARGUMENT=hi (Whisper has no dedicated Bhojpuri token; see model card)")
+    model = load_model(model_revision)
+
+    prediction_rows = []
+    per_sample_rows = []
+    inference_seconds = 0.0
+    for index, row in enumerate(rows, 1):
+        sid = str(row["id"])
+        started = time.perf_counter()
+        hypothesis = str(model.recognize(str(audio_paths[sid]), language="hi")).strip()
+        inference_seconds += time.perf_counter() - started
+        metric = score(str(row["text"]), hypothesis)
+        prediction_rows.append({
+            "model": MODEL_REPO,
+            "model_revision": model_revision,
+            "sample_id": sid,
+            "speaker_id": row["speaker_id"],
+            "reference_raw": row["text"],
+            "reference_scored": normalize(str(row["text"])),
+            "hypothesis": hypothesis,
+        })
+        per_sample_rows.append({
+            "sample_id": sid,
+            "speaker_id": row["speaker_id"],
+            **metric,
+        })
+        if index % 10 == 0 or index == len(rows):
+            print(f"INFERENCE_PROGRESS={index}/{len(rows)}", flush=True)
+
+    def write_csv(path: Path, data: list[dict[str, Any]]) -> None:
+        fields = list(data[0])
+        with path.open("w", encoding="utf-8", newline="") as handle:
+            writer = csv.DictWriter(handle, fieldnames=fields)
+            writer.writeheader()
+            writer.writerows(data)
+
+    write_csv(output_dir / "predictions.csv", prediction_rows)
+    write_csv(output_dir / "per_sample_metrics.csv", per_sample_rows)
+
+    ref_words = sum(int(row["reference_words"]) for row in per_sample_rows)
+    word_edits = sum(int(row["word_edits"]) for row in per_sample_rows)
+    ref_chars = sum(int(row["reference_graphemes"]) for row in per_sample_rows)
+    char_edits = sum(int(row["char_edits"]) for row in per_sample_rows)
+    summary = {
+        "status": "COMPLETED_INDEPENDENT_BHOJPURI_BASELINE",
+        "official_itdb_status": "NOT_RUN_GATED_CORE_TOKENIZER_UNVERIFIED",
+        "model": MODEL_REPO,
+        "model_revision": model_revision,
+        "model_quantization": "int8",
+        "model_language_argument": "hi",
+        "model_language_note": "Whisper has no dedicated Bhojpuri token; this Bhojpuri fine-tune documents language=hi.",
+        "dataset": DATASET_ID,
+        "dataset_split": "Bhojpuri",
+        "dataset_license": DATASET_LICENSE,
+        "source_manifest": str(manifest_path),
+        "samples": len(rows),
+        "speakers": len({str(row["speaker_id"]) for row in rows}),
+        "audio_hours": total_audio_seconds / 3600,
+        "inference_seconds": inference_seconds,
+        "real_time_factor": inference_seconds / total_audio_seconds if total_audio_seconds else None,
+        "normalization": "NFC + casefold + punctuation-to-space + whitespace collapse; strips angle-bracket annotation tags only; no transliteration or diacritic removal",
+        "wer_micro": word_edits / ref_words if ref_words else 0.0,
+        "wer_macro": statistics.mean(float(row["wer"]) for row in per_sample_rows),
+        "cer_micro": char_edits / ref_chars if ref_chars else 0.0,
+        "cer_macro": statistics.mean(float(row["cer"]) for row in per_sample_rows),
+        "reference_words": ref_words,
+        "word_edits": word_edits,
+        "reference_graphemes": ref_chars,
+        "char_edits": char_edits,
+        "caveats": [
+            "This is an external public Bhojpuri Whisper-small baseline, not Indic-Transcribe Core.",
+            "It is inference-only; no fine-tuning or checkpoint update occurred.",
+            "The model card documents repetition and duplicate English-gloss errors on a sample clip.",
+            "The 500-clip corpus is a pilot, not a representative population benchmark.",
+        ],
+    }
+    (output_dir / "summary.json").write_text(
+        json.dumps(summary, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    print(json.dumps(summary, ensure_ascii=False, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
