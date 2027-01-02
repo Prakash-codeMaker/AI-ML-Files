@@ -86,6 +86,12 @@ jobs:
             experiments/sovereign_asr_release/compare_sra_vaani_fleurs_200.py
           python -m unittest discover -s experiments/sovereign_asr_release/tests -p 'test_sra_vaani_fleurs_200.py' -v
 
+      - name: Install ffmpeg for PCM16 inference copies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          ffmpeg -version | head -n 1
+
       - name: Recreate the exact frozen parallel FLEURS cohort locally
         run: |
           python experiments/sovereign_asr_release/prepare_sra_vaani_fleurs_200.py \
