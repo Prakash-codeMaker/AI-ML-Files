@@ -120,3 +120,52 @@ Do not claim that SOVEREIGN beats SraVaani, IndicConformer-600M, Bodhan Core, Sa
 - Hugging Face account identity check showed a free account, with no visible organisation membership. No HF Jobs compute was started.
 - No main-branch change, merge, model promotion or paid API call was made by this audit.
 
+
+
+## 8. Execution gate — exact status and safe run configuration
+
+### What the prior attempted run actually did
+
+GitHub Actions run 53274178268 completed its preflight step with failure because the job's HF_TOKEN environment value was empty. Its logs explicitly show:
+
+- HF_TOKEN was empty.
+- RUN_SRAVAANI was true.
+- RUN_SARVAM was false.
+- ALLOW_PAID_APIS was false.
+- All model download, dataset preparation and inference steps were skipped.
+
+Therefore, no IndicVoices metadata/audio was accessed by that failed job, no SraVaani weights were downloaded, and no Saaras API transcription was sent. The connected Hugging Face identity check separately returned @PrakashCider with read-repos scope, but that OAuth context is not automatically available as the GitHub Actions repository secret consumed by this workflow.
+
+### Access steps required from the account holder
+
+1. Open the [IndicVoices dataset page](https://huggingface.co/datasets/ai4bharat/IndicVoices) while signed into @PrakashCider and complete the dataset access/conditions step. The dataset is marked gated and CC-BY-4.0.
+2. Open [SraVaani 1.5](https://huggingface.co/ARTPARK-IISc/SraVaani-1.5) and complete its access step if the page asks for it. The live Hub metadata marks it gated, although its model metadata carries an MIT license tag.
+3. Create a Hugging Face read token from [Hugging Face token settings](https://huggingface.co/settings/tokens). Restrict it to read access for the permitted gated repositories; do not paste the token into chat.
+4. In the GitHub repository, open **Settings → Secrets and variables → Actions → New repository secret**. Name it exactly HF_TOKEN and store the token there. This is the secret name the current workflow reads.
+
+### Safe first run
+
+Open the [speaker-disjoint IndicVoices workflow](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/workflows/sovereign-indicvoices-speaker-disjoint-benchmark.yml) and choose **Run workflow** on branch sovereign-tinyasr-student-distill-2026-12-30, with:
+
+- run_benchmark = true
+- run_sravaani = true
+- run_sarvam = false
+- allow_paid_apis = false
+- speakers_per_language = 64
+- clips_per_speaker = 2
+
+This produces a bounded 384-clip comparison: 64 speakers × 2 clips × 3 languages (Assamese, Bengali and Odia). It compares SOVEREIGN with SraVaani 1.5 locally on CPU and uses speaker-clustered paired bootstrap intervals. Saaras v4 remains disabled; no paid API calls are made.
+
+### Scope warning: three languages, not the AACL paper's four
+
+The existing private natural-speech workflow currently defines only Assamese (as), Bengali (bn) and Odia (or). The current SOVEREIGN native model pack in that workflow is the Assamese/Bengali/Odia-capable pack; it does not include Hindi. The AACL paper's 4,041-utterance test contains Assamese, Bengali, Hindi and Odia. Therefore, the 384-clip run is a separate, speaker-disjoint three-language validation experiment. It must not be described as a full reproduction of the AACL four-language test.
+
+A true four-language matched benchmark is a separate engineering task: add and verify the pinned Hindi TinyASR pack and routing, extend the speaker-disjoint manifest builder/tests to Hindi, and add a pinned IndicConformer-600M inference path to the same runner. These changes should be tested before any four-language run is dispatched. The previous recommendation to compare all three models on the 4,041-utterance audio should be treated as a target design, not an already runnable workflow.
+
+### IndicConformer-600M reference metric interpretation
+
+The public reproduction repository's IndicConformer-600M summary reports **20.02% micro WER** on 4,041 clips (95% CI 19.33–20.80%) and per-language corpus WER of 13.92% Assamese, 11.64% Bengali, 19.70% Hindi and 21.59% Odia. The unweighted mean of those four language-specific corpus WERs is **16.71% macro WER**. Its per-language corpus CER values average **6.14% macro CER**. These are different aggregation schemes; the 16.7% macro result must not be labelled as the micro/overall WER.
+
+Source files:
+- https://github.com/suman-15/indic-asr-lalm-benchmark/blob/main/results/finetuned/indicconformer_600m/metrics_summary.json
+- https://github.com/suman-15/indic-asr-lalm-benchmark/blob/main/results/finetuned/indicconformer_600m/per_language_summary.csv
