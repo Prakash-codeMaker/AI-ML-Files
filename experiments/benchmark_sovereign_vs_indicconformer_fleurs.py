@@ -535,7 +535,14 @@ def run(
             for key, value in result["metrics"].items()
         },
         "clips_per_language": clips_per_language,
-        "paidef main() -> int:
+        "paired_comparison": "baseline minus candidate; positive favours IndicConformer",
+        "bootstrap_unit": "utterance, stratified by language and gender",
+        "report": str(output_path),
+        "promotion_eligible": False,
+    }
+
+
+def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--native-root", type=Path, required=True)
     parser.add_argument("--checkpoint", type=Path, required=True)
