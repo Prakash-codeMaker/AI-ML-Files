@@ -337,7 +337,19 @@ def main() -> int:
         "dataset_license": DATASET_LICENSE,
         "source_manifest": str(manifest_path),
         "samples": len(rows),
+        "scorable_samples": len(scorable_rows),
+        "unscorable_reference_samples": len(unscorable_rows),
         "speakers": len({str(row["speaker_id"]) for row in rows}),
+        "scorable_speakers": len({str(row["speaker_id"]) for row in scorable_rows}),
+        "unscorable_reference_outputs": [
+            {
+                "sample_id": row["sample_id"],
+                "speaker_id": row["speaker_id"],
+                "hypothesis_words": int(row["hypothesis_words_on_empty_reference"]),
+                "hypothesis_graphemes": int(row["hypothesis_graphemes_on_empty_reference"]),
+            }
+            for row in unscorable_rows
+        ],
         "audio_hours": total_audio_seconds / 3600,
         "inference_seconds": inference_seconds,
         "real_time_factor": inference_seconds / total_audio_seconds if total_audio_seconds else None,
