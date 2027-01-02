@@ -21,8 +21,6 @@ on:
       - experiments/sovereign_asr_release/compare_sra_vaani_fleurs_200.py
       - experiments/sovereign_asr_release/tests/test_sra_vaani_fleurs_200.py
       - experiments/sovereign_asr_release/run_sra_vaani_gguf_predictions.py
-      - experiments/sovereign_asr_release/recover_bhojpuri_test_audio.py
-      - experiments/sovereign_asr_release/tests/test_recover_bhojpuri_test_audio.py
       - .github/workflows/sra-vaani-15-gguf-public-benchmark.yml
       - .github/workflows/sra-vaani-15-fleurs-benchmark.yml
       - .github/workflows/sra-vaani-15-bhojpuri-benchmark.yml
@@ -51,7 +49,6 @@ jobs:
           python -m py_compile experiments/sovereign_asr_release/sra_vaani_15_fleurs_eval.py
           python -m py_compile experiments/sovereign_asr_release/compare_sra_vaani_fleurs_200.py
           python -m py_compile experiments/sovereign_asr_release/run_sra_vaani_gguf_predictions.py
-          python -m py_compile experiments/sovereign_asr_release/recover_bhojpuri_test_audio.py
       - name: Install lightweight evaluator test dependencies
         run: python -m pip install --disable-pip-version-check regex soundfile
       - name: Validate CLI without gated model access
