@@ -1,0 +1,117 @@
+name: SOVEREIGN Bhojpuri Whisper decoder sweep
+
+on:
+  push:
+    branches:
+      - sovereign-asr-saaras-challenge-2027-01-02
+    paths:
+      - .github/workflows/bhojpuri-whisper-decoder-sweep.yml
+      - experiments/sovereign_asr_release/benchmark_bhojpuri_transformers.py
+      - experiments/sovereign_asr_release/tests/test_bhojpuri_transformers_eval.py
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sovereign-bhojpuri-whisper-decoder-sweep
+  cancel-in-progress: true
+
+env:
+  HF_HUB_DISABLE_TELEMETRY: "1"
+  HF_HUB_DISABLE_PROGRESS_BARS: "1"
+  TOKENIZERS_PARALLELISM: "false"
+  OMP_NUM_THREADS: "2"
+  MKL_NUM_THREADS: "2"
+  PYTHONUNBUFFERED: "1"
+
+jobs:
+  dev-select-test-evaluate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: sovereign-asr-saaras-challenge-2027-01-02
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install bounded CPU dependencies
+        run: |
+          python -m pip install --disable-pip-version-check --upgrade pip
+          python -m pip install --disable-pip-version-check \
+            torch==2.6.0 \
+            transformers==4.57.1 \
+            huggingface-hub==0.36.0 \
+            safetensors==0.6.2 \
+            soundfile==0.13.1 \
+            scipy==1.15.2 \
+            numpy==2.2.3 \
+            regex
+
+      - name: Run offline evaluator tests
+        run: |
+          python -m py_compile experiments/sovereign_asr_release/benchmark_bhojpuri_transformers.py
+          python -m unittest experiments/sovereign_asr_release/tests/test_bhojpuri_transformers_eval.py -v
+
+      - name: Download corrected 500-clip pilot
+        uses: actions/download-artifact@v4
+        with:
+          name: SOVEREIGN-Rural-Women-Bhojpuri-Pilot
+          github-token: \${{ github.token }}
+          run-id: 53256895622
+          path: \${{ runner.temp }}/pilot-export
+
+      - name: Unpack corrected chunk-aligned corpus
+        run: |
+          test -f "$RUNNER_TEMP/pilot-export/rural-women-bhojpuri-pilot.tar.gz"
+          tar -xzf "$RUNNER_TEMP/pilot-export/rural-women-bhojpuri-pilot.tar.gz" -C "$RUNNER_TEMP"
+          ROOT="$RUNNER_TEMP/rural-women-bhojpuri-pilot"
+          test -f "$ROOT/manifest.jsonl"
+          test -f "$ROOT/metadata.jsonl"
+          test -f "$ROOT/inventory.json"
+          python - "$ROOT" <<'PY'
+          import json, pathlib, sys
+          root = pathlib.Path(sys.argv[1])
+          inv = json.loads((root / "inventory.json").read_text(encoding="utf-8"))
+          assert inv["accepted_rows"] == 500, inv
+          assert inv["transcript_field"] == "text", inv
+          assert inv["unique_speakers"] >= 30, inv
+          print(json.dumps(inv, ensure_ascii=False, indent=2))
+          PY
+
+      - name: Recreate deterministic speaker-disjoint split
+        run: |
+          python experiments/sovereign_asr_release/split_bhojpuri_by_speaker.py \
+            --manifest "$RUNNER_TEMP/rural-women-bhojpuri-pilot/manifest.jsonl" \
+            --metadata "$RUNNER_TEMP/rural-women-bhojpuri-pilot/metadata.jsonl" \
+            --output-dir "$RUNNER_TEMP/rural-women-bhojpuri-pilot/splits" \
+            --seed 20270102
+
+      - name: Run dev-only beam sweep and one-shot test evaluation
+        run: |
+          python experiments/sovereign_asr_release/benchmark_bhojpuri_transformers.py \
+            --root "$RUNNER_TEMP/rural-women-bhojpuri-pilot" \
+            --dev-manifest "$RUNNER_TEMP/rural-women-bhojpuri-pilot/splits/dev.jsonl" \
+            --test-manifest "$RUNNER_TEMP/rural-women-bhojpuri-pilot/splits/test.jsonl" \
+            --output-dir "$RUNNER_TEMP/bhojpuri-transformers-sweep"
+
+      - name: Upload predictions and metrics only (no audio)
+        uses: actions/upload-artifact@v4
+        with:
+          name: SOVEREIGN-Bhojpuri-Whisper-Decoder-Sweep
+          path: \${{ runner.temp }}/bhojpuri-transformers-sweep/
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Publish summary
+        if: always()
+        run: |
+          echo "Beam count is selected on dev speakers only; test speakers are decoded once after selection." >> "$GITHUB_STEP_SUMMARY"
+          echo "This is inference-time decoding optimization, not fine-tuning." >> "$GITHUB_STEP_SUMMARY"
+          if [[ -f "$RUNNER_TEMP/bhojpuri-transformers-sweep/summary.json" ]]; then
+            cat "$RUNNER_TEMP/bhojpuri-transformers-sweep/summary.json" >> "$GITHUB_STEP_SUMMARY"
+          fi
