@@ -46,6 +46,7 @@ Not in 0.1: macOS, ARM64, Android/iOS, first-party WASM/browser package, PyPI wh
 - The 120-clip four-language comparison measured 17.53% macro WER / 5.98% macro CER and 0.534 seconds mean CPU latency per clip. This is limited read-speech evidence, not a universal quality guarantee.
 - A separate 90-clip Assamese/Bengali/Odia native-runtime run measured 18.83% macro WER / 4.64% macro CER; do not combine its manifest or metrics with the 120-clip comparison.
 - A separate 80-clip natural-speech pilot (Bengali/Odia) measured 45.467% macro WER / 34.088% macro CER for the SOVEREIGN INT4 baseline. This is exploratory and provider-split-specific, but it is a warning that read-speech FLEURS results must not be presented as call-centre or conversational readiness.
+- The free 90-clip CPU competitor benchmark [#53249924669](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53249924669) compared SOVEREIGN with Hima-ASR Q4 and IndicConformer-120M on the same Assamese/Bengali/Odia manifest. No challenger showed a statistically reliable macro WER/CER improvement; SOVEREIGN was fastest in that CI runner. See [full report](SOVEREIGN_FREE_CPU_ASR_BENCHMARK_2027-01-02.md). Gemini and paid Saaras were skipped; no provider spend occurred.
 - Accents, noise, telephony, code-switching, streaming, diarization and population representativeness remain unproven.
 - Experimental adapted checkpoints are excluded. Include upstream license texts and model-card attribution in every distribution.
 
