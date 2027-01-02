@@ -14,6 +14,7 @@ on:
       - "experiments/fleurs14_exclusion_ledger_2026-12-29.json"
       - "sovereign_fast/indicconformer_120m_onnx.py"
       - "sovereign_fast/requirements-indicconformer-120m.txt"
+      - "docs/SOVEREIGN_GEMINI_FREE_TIER_BENCHMARK_RUNBOOK_2027-01-02.md"
   workflow_dispatch:
     inputs:
       run_sravaani:
