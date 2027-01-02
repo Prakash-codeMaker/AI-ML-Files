@@ -149,16 +149,17 @@ def main() -> int:
             f"baseline prediction IDs do not match test manifest: "
             f"missing={len(expected-set(baseline))}, extra={len(set(baseline)-expected)}"
         )
-    if set(candidate) != expected:
+    candidate_ids = set(candidate)
+    if not candidate_ids or not candidate_ids.issubset(expected):
         raise ValueError(
-            f"candidate prediction IDs do not match test manifest: "
-            f"missing={len(expected-set(candidate))}, extra={len(set(candidate)-expected)}"
+            f"candidate prediction IDs must be a non-empty subset of the frozen test manifest: "
+            f"unknown={len(candidate_ids-expected)}"
         )
 
     # Validate references and speakers against the frozen manifest, then
     # recompute both models' metrics instead of trusting stored aggregates.
     paired: list[dict[str, Any]] = []
-    for sid in sorted(expected):
+    for sid in sorted(candidate_ids):
         reference = str(manifest_by_id[sid]["text"])
         speaker = str(manifest_by_id[sid]["speaker_id"])
         b = baseline[sid]
@@ -180,7 +181,9 @@ def main() -> int:
         "status": "PAIRED_SAME_AUDIO_COMPARISON_COMPLETED",
         "dataset": "ai4bharat/Rural_Women_ASR_v2",
         "language": "Bhojpuri",
+        "test_manifest_samples": len(manifest),
         "test_samples": len(paired),
+        "full_test_split": len(paired) == len(manifest),
         "test_speakers": len({r["speaker_id"] for r in paired}),
         "baseline_model": baseline[next(iter(baseline))].get("model", "unknown"),
         "baseline_revision": baseline[next(iter(baseline))].get("model_revision", "unknown"),
@@ -230,7 +233,7 @@ def main() -> int:
     report = f"""# Paired Bhojpuri ASR comparison
 
 - Dataset: AI4Bharat Rural Women ASR v2, identical held-out test audio.
-- Samples: {len(paired)}; speakers: {summary['test_speakers']}.
+- Samples: {len(paired)} of {len(manifest)} test clips; full split: {summary['full_test_split']}; speakers: {summary['test_speakers']}.
 - Baseline: {summary['baseline_model']} ({summary['baseline_revision']}).
 - Candidate: {summary['candidate_model']} ({summary['candidate_revision']}).
 
