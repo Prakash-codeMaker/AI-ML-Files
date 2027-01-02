@@ -199,3 +199,86 @@ jobs:
           done
           curl --fail --silent http://127.0.0.1:18000/healthz
           curl --fail --silent http://127.0.0.1:18000/v1/languages | python -c 'import json,sys; d=json.load(sys.stdin); assert len(d["languages"]) == 7; assert not d["automatic_language_detection"]; print({"api":"ready","languages":[x["code"] for x in d["languages"]]})'
+
+  clean-install-linux:
+    name: Clean-install Linux x86_64 ZIP on a fresh runner
+    needs: build-linux-cpu
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: sovereign-cpu-asr-linux-x86_64
+          path: ${{ runner.temp }}/download
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install only documented OS dependency
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg unzip curl
+
+      - name: Verify archive checksum and extract the delivered ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "${RUNNER_TEMP}/download"
+          sha256sum --check sovereign-cpu-asr-linux-x86_64.zip.sha256
+          unzip -q sovereign-cpu-asr-linux-x86_64.zip -d "${RUNNER_TEMP}/clean-install"
+          BUNDLE="${RUNNER_TEMP}/clean-install/sovereign-cpu-asr"
+          test -s "$BUNDLE/lib/libsovereign_tinyasr.so"
+          test -s "$BUNDLE/licenses/SOVEREIGN_CODE_LICENSE.txt"
+          test -s "$BUNDLE/licenses/TINYASR_RUNTIME_LICENSE.txt"
+          test -s "$BUNDLE/licenses/TINYASR_WEIGHTS_LICENSE.txt"
+          test -s "$BUNDLE/licenses/SILERO_VAD_LICENSE.txt"
+          test -s "$BUNDLE/licenses/SILERO_VAD_SOURCE.md"
+          test -s "$BUNDLE/licenses/TINYASR_MODEL_CARD.md"
+          (cd "$BUNDLE" && sha256sum --check SHA256SUMS)
+          cat "$BUNDLE/BUILD-INFO.txt"
+
+      - name: Install dependencies from the extracted bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          BUNDLE="${RUNNER_TEMP}/clean-install/sovereign-cpu-asr"
+          python -m pip install --disable-pip-version-check -r "$BUNDLE/requirements-api.txt"
+          python -m py_compile "$BUNDLE/run_sov_cpu_asr.py" "$BUNDLE/serve_sov_cpu_asr.py" "$BUNDLE/sovereign_fast/tinyasr_capi.py"
+
+      - name: Exercise installed CLI for all seven languages
+        shell: bash
+        run: |
+          set -euo pipefail
+          BUNDLE="${RUNNER_TEMP}/clean-install/sovereign-cpu-asr"
+          AUDIO="${RUNNER_TEMP}/clean-install-smoke.wav"
+          python - "$AUDIO" <<'PY'
+          import math, struct, sys, wave
+          path = sys.argv[1]
+          with wave.open(path, "wb") as wav:
+              wav.setnchannels(1); wav.setsampwidth(2); wav.setframerate(16000)
+              samples = (int(3000 * math.sin(2 * math.pi * 440 * i / 16000)) for i in range(16000))
+              wav.writeframes(b"".join(struct.pack("<h", value) for value in samples))
+          PY
+          for lang in as bn gu hi mr or pa; do
+            echo "Clean-install CLI smoke: $lang"
+            python "$BUNDLE/run_sov_cpu_asr.py" --audio "$AUDIO" --language "$lang" --threads 2 --beam 1
+          done
+
+      - name: Exercise installed localhost HTTP API and upload route
+        shell: bash
+        run: |
+          set -euo pipefail
+          BUNDLE="${RUNNER_TEMP}/clean-install/sovereign-cpu-asr"
+          AUDIO="${RUNNER_TEMP}/clean-install-smoke.wav"
+          cd "$BUNDLE"
+          python serve_sov_cpu_asr.py --host 127.0.0.1 --port 18081 > "${RUNNER_TEMP}/sovereign-api.log" 2>&1 &
+          SERVER_PID=$!
+          trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 40); do
+            if curl --fail --silent http://127.0.0.1:18081/healthz >/dev/null; then break; fi
+            sleep 1
+          done
+          curl --fail --silent http://127.0.0.1:18081/healthz | python -c 'import json,sys; d=json.load(sys.stdin); assert d["status"]=="ok" and d["mode"]=="offline"'
+          curl --fail --silent http://127.0.0.1:18081/v1/languages | python -c 'import json,sys; d=json.load(sys.stdin); assert len(d["languages"])==7 and d["automatic_language_detection"] is False'
+          curl --fail --silent -F "file=@$AUDIO;type=audio/wav" -F "language=hi" http://127.0.0.1:18081/v1/transcribe | python -c 'import json,sys; d=json.load(sys.stdin); assert d["language"]=="hi" and d["runtime"]=="local-cpu" and isinstance(d["text"],str)'
