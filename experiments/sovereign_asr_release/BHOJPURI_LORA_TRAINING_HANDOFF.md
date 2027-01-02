@@ -81,3 +81,9 @@ The previous OpenVoiceOS ONNX score (56.34% micro WER / 32.41% micro CER on the 
 - Project: https://github.com/Prakash-codeMaker/AI-ML-Files/tree/sovereign-asr-saaras-challenge-2027-01-02
 
 The dataset and base model are marked CC-BY-4.0 in their public metadata. Preserve dataset and model attribution and inspect the full terms before redistributing adapters or checkpoints.
+
+## Latest transcript QA status (2 January 2027)
+
+The refined QA workflow [run 53298030485](https://github.com/Prakash-codeMaker/AI-ML-Files/actions/runs/53298030485) completed successfully. It produced 1,602 low-risk train candidates from 4,002 rows and 232 low-risk dev candidates from 491 rows. The remaining 2,659 train/dev rows are held for audio-based human review. The candidate manifests contain 3.61 hours of audio in total. No human decisions have been applied, and the 507-clip test partition remains unopened.
+
+The refined auditor distinguishes bracketed Latin glosses from genuine Latin outside square brackets and angle-tag annotations. See [the complete QA results](BHOJPURI_TRANSCRIPT_QA_RESULTS_2027-01-02.md) and [reviewer guide](BHOJPURI_TRANSCRIPT_REVIEWER_GUIDE.md). The minimum row thresholds in the trainer are satisfied, but training still requires an authorized self-hosted NVIDIA GPU runner with at least 16 GiB VRAM and explicit confirmation.
