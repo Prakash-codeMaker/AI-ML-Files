@@ -106,7 +106,7 @@ def prepare(out: Path, per_language: int=50, seed: int=20270101, revision: str=D
             duration=float(info.duration)
             if duration<=0:
                 raise ValueError(f"FLEURS audio has invalid duration: {sample_id}")
-            tmp=inference_dest.with_suffix(".wav.part")
+            tmp=inference_dest.with_name(inference_dest.stem+".tmp.wav")
             proc=subprocess.run([
                 ffmpeg,"-nostdin","-hide_banner","-loglevel","error","-y",
                 "-i",str(dest),"-map_metadata","-1","-ac","1","-ar","16000",
