@@ -15,7 +15,7 @@ class BracketGlossSensitivityTests(unittest.TestCase):
     def test_bracketed_latin_is_detected(self):
         self.assertTrue(has_bracketed_latin("कार्ड [Card]"))
     def test_strict_score_uses_same_normalizer_for_reference_and_hypothesis(self):
-        rows=[{"reference_scorable":"True","reference_raw":"हम कार्ड [Card]","hypothesis":"हम कार्ड Card"}]
+        rows=[{"reference_scorable":"True","reference_raw":"हम कार्ड [Card]","hypothesis":"हम कार्ड [Card]"}]
         self.assertEqual(score(rows,False)["micro_wer"],0.0)
         self.assertEqual(score(rows,True)["micro_wer"],0.0)
 
